@@ -1,0 +1,467 @@
+"""
+Added in 27.01.0. A mount a session profile adds to a kernel.
+"""
+type SessionProfileMount {
+  """
+  UUID of the folder.
+  """
+  vfolderId: UUID!
+  """
+  Path in the container. `null` is the default path.
+  """
+  mountDestination: String
+  """
+  Permission of the mount. `null` is the permission of the folder.
+  """
+  mountPermission: VFolderMountPermission
+  """
+  Path inside the folder. `null` is the folder root.
+  """
+  subpath: String
+  """
+  The folder. `null` if it cannot be read.
+  """
+  vfolder: VFolder
+}
+
+"""
+Added in 27.01.0. The default values of a kernel in a session profile.
+"""
+type SessionProfileKernel {
+  """
+  UUID of the image.
+  """
+  imageId: UUID
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt
+  """
+  The amount of each slot.
+  """
+  resources: [ResourceSlotQuantity!]!
+  """
+  The environment variables, names and values.
+  """
+  environ: JSON!
+  """
+  Startup command.
+  """
+  startupCommand: String
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String
+  """
+  Seconds a batch session may run.
+  """
+  batchTimeoutSeconds: Int
+  """
+  The mounts.
+  """
+  mounts: [SessionProfileMount!]!
+  """
+  The image. `null` if it cannot be read.
+  """
+  image: Image
+}
+
+"""
+Added in 27.01.0. A session profile, the values applied when a session is created: the account it runs as and the defaults a request does not give. A user, a project, a domain and a resource group may use it.
+"""
+type SessionProfile implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the session profile.
+  """
+  entityId: UUID!
+  """
+  Name of the profile.
+  """
+  name: String!
+  """
+  Container uid shared by the users of the profile. `null` is none.
+  """
+  containerUid: Int
+  """
+  Main gid of the container. `null` is none.
+  """
+  containerMainGid: Int
+  """
+  The supplementary gids. An empty list adds none.
+  """
+  supplementaryGids: [Int!]!
+  """
+  Whether a session may use sudo. `null` is none.
+  """
+  useSudo: Boolean
+  """
+  Cluster mode. `null` is none.
+  """
+  clusterMode: ClusterMode
+  """
+  The delimiters of the interpolation.
+  """
+  interpolationDelimiters: [ServiceArgumentInterpolationDelimiter!]
+  """
+  The default values of a kernel.
+  """
+  kernel: SessionProfileKernel!
+  """
+  Time the session profile was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the session profile was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The labels of the session profile. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of session profiles.
+"""
+type SessionProfilePage {
+  """
+  The session profiles of the page.
+  """
+  items: [SessionProfile!]!
+  """
+  Number of session profiles that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a session profile. The conditions that are set apply together.
+"""
+input SessionProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  containerUid: IntFilter = null
+  """
+  Rows with this value of `useSudo`.
+  """
+  useSudo: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level session profile search: the fields of `SessionProfileFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminSessionProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  containerUid: IntFilter = null
+  """
+  Rows with this value of `useSudo`.
+  """
+  useSudo: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminSessionProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminSessionProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminSessionProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped session profile search: the fields of `SessionProfileFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedSessionProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  containerUid: IntFilter = null
+  """
+  Rows with this value of `useSudo`.
+  """
+  useSudo: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedSessionProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedSessionProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedSessionProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the session profile search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SessionProfileOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped session profile search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input SessionProfileScope {
+  """
+  The users whose session profiles are read.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100")
+  """
+  The projects whose session profiles are read.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100")
+  """
+  The domains whose session profiles are read.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. A mount of a session profile.
+"""
+input SessionProfileMountInput {
+  """
+  UUID of the folder.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Path in the container.
+  """
+  mountDestination: String = null
+  """
+  Permission of the mount.
+  """
+  mountPermission: VFolderMountPermission = null
+  """
+  Path inside the folder.
+  """
+  subpath: String = null
+}
+
+"""
+Added in 27.01.0. The default values of a kernel to set.
+"""
+input SessionProfileKernelInput {
+  """
+  UUID of the image.
+  """
+  imageId: UUID = null
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  The amount of each slot.
+  """
+  resources: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  The environment variables, names and values.
+  """
+  environ: JSON = null
+  """
+  Startup command.
+  """
+  startupCommand: String = null
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String = null
+  """
+  Seconds a batch session may run.
+  """
+  batchTimeoutSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  The mounts.
+  """
+  mounts: [SessionProfileMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+}
+
+"""
+Added in 27.01.0. The default values of a kernel to update. A field left out stays as it is.
+"""
+input UpdateSessionProfileKernelInput {
+  """
+  UUID of the image. `null` clears it.
+  """
+  imageId: UUID = null @goField(omittable: true)
+  """
+  Shared memory in bytes. `null` clears it.
+  """
+  sharedMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  The amount of each slot. The list replaces the slots.
+  """
+  resources: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  The environment variables, names and values. The value replaces them.
+  """
+  environ: JSON = null
+  """
+  Startup command. `null` clears it.
+  """
+  startupCommand: String = null @goField(omittable: true)
+  """
+  Bootstrap script. `null` clears it.
+  """
+  bootstrapScript: String = null @goField(omittable: true)
+  """
+  Seconds a batch session may run. `null` clears it.
+  """
+  batchTimeoutSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  The mounts. The list replaces the mounts.
+  """
+  mounts: [SessionProfileMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+}
+
+"""
+Added in 27.01.0. Input for creating a session profile. A field left out is `null`, empty or none.
+"""
+input CreateSessionProfileInput {
+  """
+  Name of the profile. 1 to 256 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Container uid shared by the users of the profile. 0 or more.
+  """
+  containerUid: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Main gid of the container. 0 or more.
+  """
+  containerMainGid: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  The supplementary gids.
+  """
+  supplementaryGids: [Int!] = null @goTag(key: "validate", value: "omitnil,dive,min=0")
+  """
+  Whether a session may use sudo.
+  """
+  useSudo: Boolean = null
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode = null
+  """
+  The delimiters of the interpolation. At least one.
+  """
+  interpolationDelimiters: [ServiceArgumentInterpolationDelimiterInput!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The default values of a kernel.
+  """
+  kernel: SessionProfileKernelInput = null
+}
+
+"""
+Added in 27.01.0. Input for updating a session profile. A field left out stays as it is, and a value sent as `null` is cleared where the field allows it. The lists of gids, slots and mounts replace the lists of the profile, and the kernel values are saved in the same transaction. A session already running does not change.
+"""
+input UpdateSessionProfileInput {
+  """
+  New name of the profile. 1 to 256 characters, unique.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Container uid shared by the users of the profile. 0 or more. `null` clears it.
+  """
+  containerUid: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Main gid of the container. 0 or more. `null` clears it.
+  """
+  containerMainGid: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  The supplementary gids. The list replaces the gids.
+  """
+  supplementaryGids: [Int!] = null @goTag(key: "validate", value: "omitnil,dive,min=0")
+  """
+  Whether a session may use sudo. `null` clears it.
+  """
+  useSudo: Boolean = null @goField(omittable: true)
+  """
+  Cluster mode. `null` clears it.
+  """
+  clusterMode: ClusterMode = null @goField(omittable: true)
+  """
+  The delimiters of the interpolation. At least one. `null` clears it.
+  """
+  interpolationDelimiters: [ServiceArgumentInterpolationDelimiterInput!] = null @goTag(key: "validate", value: "omitnil,min=1,dive") @goField(omittable: true)
+  """
+  The default values of a kernel to update.
+  """
+  kernel: UpdateSessionProfileKernelInput = null
+}
+
+"""
+Added in 27.01.0. The values of the session profiles of the whole result.
+"""
+type SessionProfileAggregateValues {
+  """
+  Number of session profiles. It equals the `totalCount` of `adminSessionProfiles` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the session profile aggregate.
+"""
+type SessionProfileAggregate {
+  """
+  The values of every session profile that matches the filter.
+  """
+  total: SessionProfileAggregateValues!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a session profile by its UUID.
+  """
+  sessionProfile(id: UUID!): SessionProfile
+  """
+  Added in 27.01.0. Search session profiles (a superadmin or a monitor). With no `limit` the page has 10 session profiles. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminSessionProfiles(filter: AdminSessionProfileFilter = null, orderBy: [SessionProfileOrderBy!] = null, limit: Int = null, offset: Int = null): SessionProfilePage!
+  """
+  Added in 27.01.0. Search the session profiles the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 session profiles.
+  """
+  scopedSessionProfiles(scope: SessionProfileScope!, filter: ScopedSessionProfileFilter = null, orderBy: [SessionProfileOrderBy!] = null, limit: Int = null, offset: Int = null): SessionProfilePage!
+  """
+  Added in 27.01.0. Aggregate session profiles in total (a superadmin or a monitor, as `adminSessionProfiles`). The filter is that of `adminSessionProfiles`. There is no group.
+  """
+  adminSessionProfileAggregate(filter: AdminSessionProfileFilter = null): SessionProfileAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a session profile (superadmin only). Another user's uid gives access to the files of that user, so writes need a superadmin.
+  """
+  adminCreateSessionProfile(input: CreateSessionProfileInput!): SessionProfile!
+  """
+  Added in 27.01.0. Update a session profile. Only the fields sent are changed. Superadmin only.
+  """
+  updateSessionProfile(id: UUID!, input: UpdateSessionProfileInput!): SessionProfile!
+  """
+  Added in 27.01.0. Delete a session profile for good. The row is removed inside the request and the answer is its value just before. A user, a project, a domain or a resource group still uses the session profile.
+  """
+  purgeSessionProfile(id: UUID!): SessionProfile!
+}

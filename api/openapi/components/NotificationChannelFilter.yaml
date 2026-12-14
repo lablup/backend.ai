@@ -1,0 +1,16 @@
+NotificationChannelFilter:
+  description: "Filter on the fields of a notification channel. The conditions that are set apply together."
+  properties:
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    enabled:
+      type: boolean
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    name:
+      $ref: "#/components/schemas/StringFilter"
+    type:
+      $ref: "#/components/schemas/StringFilter"
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+  type: object

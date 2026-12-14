@@ -1,0 +1,205 @@
+"""
+Added in 27.01.0. A kind of storage backend a Storage Proxy or an agent reports, such as a file system or an object store.
+"""
+type StorageBackendType implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the storage backend type.
+  """
+  entityId: UUID!
+  """
+  Name of the storage backend type. A plugin may add a name, so it is not an enum.
+  """
+  name: String!
+  """
+  What the type supports, such as `vfolder`, `metric`, `quota`, `fast-fs-size`, `fast-scan` and `fast-size`.
+  """
+  capabilities: [String!]!
+  """
+  Time the type was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the type was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. A storage appliance a service reaches. The id is declared in the service configuration.
+"""
+type StorageBackend implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the storage backend.
+  """
+  entityId: UUID!
+  """
+  Name of the storage backend, for people to read.
+  """
+  name: String!
+  """
+  UUID of the storage backend type.
+  """
+  storageBackendTypeId: UUID!
+  """
+  Time the storage backend was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the storage backend was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The storage backend type of the backend. `null` where the caller may not read it.
+  """
+  storageBackendType: StorageBackendType
+  """
+  The storage volumes on the backend. `filter` selects volumes; with no `limit` the page has 10 volumes.
+  """
+  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+  """
+  The labels of the storage backend. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of storage backend types.
+"""
+type StorageBackendTypePage {
+  """
+  The storage backend types of the page.
+  """
+  items: [StorageBackendType!]!
+  """
+  Number of storage backend types that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of storage backends.
+"""
+type StorageBackendPage {
+  """
+  The storage backends of the page.
+  """
+  items: [StorageBackend!]!
+  """
+  Number of storage backends that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a storage backend type. The conditions that are set apply together.
+"""
+input StorageBackendTypeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `StorageBackendTypeFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminStorageBackendTypeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminStorageBackendTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminStorageBackendTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminStorageBackendTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a storage backend. The conditions that are set apply together.
+"""
+input StorageBackendFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  storageBackendTypeId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `StorageBackendFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminStorageBackendFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  storageBackendTypeId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminStorageBackendFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminStorageBackendFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminStorageBackendFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the storage backend type search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input StorageBackendTypeOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Order of the storage backend search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input StorageBackendOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a storage backend by its UUID.
+  """
+  storageBackend(id: UUID!): StorageBackend
+
+  """
+  Added in 27.01.0. Search storage backends (a superadmin or a monitor). With no `limit` the page has 10 backends.
+  """
+  adminStorageBackends(filter: AdminStorageBackendFilter = null, orderBy: [StorageBackendOrderBy!] = null, limit: Int = null, offset: Int = null): StorageBackendPage!
+
+  """
+  Added in 27.01.0. Search storage backend types (a superadmin or a monitor). With no `limit` the page has 10 types.
+  """
+  adminStorageBackendTypes(filter: AdminStorageBackendTypeFilter = null, orderBy: [StorageBackendTypeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageBackendTypePage!
+
+}

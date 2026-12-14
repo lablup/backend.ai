@@ -1,0 +1,471 @@
+"""
+Added in 27.01.0. The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.
+"""
+enum AgentStatus {
+  ALIVE
+  LOST
+  RESTARTING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `AgentStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input AgentStatusEnumFilter {
+  equals: AgentStatus = null
+  """
+  At least one value.
+  """
+  in: [AgentStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: AgentStatus = null
+  """
+  At least one value.
+  """
+  notIn: [AgentStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. What to do with the sessions that block an agent from leaving its resource group: `TERMINATE` or `RESCHEDULE` (not supported yet, rejected as invalid input).
+"""
+enum AgentResourceGroupMovePolicy {
+  TERMINATE
+  RESCHEDULE
+}
+
+"""
+Added in 27.01.0. A compute plugin an agent reports and its value.
+"""
+type AgentComputePlugin {
+  """
+  Name of the compute plugin.
+  """
+  pluginName: String!
+  """
+  The value the agent reports for the plugin, as a JSON string.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. A node that runs kernels. One resource group owns it.
+"""
+type Agent implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the agent.
+  """
+  entityId: UUID!
+  """
+  Name of the agent, unique across the system. Do not read a kind or a cluster out of it.
+  """
+  name: String!
+  """
+  UUID of the resource group the agent belongs to.
+  """
+  resourceGroupId: UUID!
+  """
+  Whether new sessions may be placed on the agent. An administrator sets it.
+  """
+  schedulable: Boolean!
+  """
+  Status the agent reported. Read only.
+  """
+  status: AgentStatus!
+  """
+  Time of the first report.
+  """
+  firstContactAt: DateTime
+  """
+  Region the node reports. `null` when the node has none.
+  """
+  region: String
+  """
+  Address the node reports. `null` when the node has none.
+  """
+  addr: String
+  """
+  Public host of the node.
+  """
+  publicHost: String
+  """
+  CPU architecture of the node: `x86_64` or `aarch64`.
+  """
+  architecture: String!
+  """
+  Version of the program that runs kernels on the node.
+  """
+  version: String!
+  """
+  The compute plugins the agent reports.
+  """
+  computePlugins: [AgentComputePlugin!]!
+  """
+  The resource slots of the agent.
+  """
+  resources: [AgentResource!]!
+  """
+  Time the agent was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the agent was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group of the agent. `null` when the caller may not read it.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The images on the node of the agent. A Kubernetes agent has none. Without a condition on `state`, only the ready images are returned.
+  """
+  installedImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  """
+  The sessions that have a kernel on the agent.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  The kernels on the agent. Without a condition on `state`, only the current kernels are returned.
+  """
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of Agents.
+"""
+type AgentPage {
+  """
+  The Agents of the page.
+  """
+  items: [Agent!]!
+  """
+  Number of Agents that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an agent. The conditions that are set apply together.
+"""
+input AgentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  status: AgentStatusEnumFilter = null
+  schedulable: Boolean = null
+  resourceGroupId: UUIDFilter = null
+  architecture: StringFilter = null
+  region: StringFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of an agent: the fields of `AgentFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminAgentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  status: AgentStatusEnumFilter = null
+  schedulable: Boolean = null
+  resourceGroupId: UUIDFilter = null
+  architecture: StringFilter = null
+  region: StringFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The sessions that have a kernel on the agent.
+  """
+  sessions: SessionRelationFilter = null
+  """
+  The kernels on the agent.
+  """
+  kernels: KernelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of an agent: the fields of `AgentFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedAgentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  status: AgentStatusEnumFilter = null
+  schedulable: Boolean = null
+  resourceGroupId: UUIDFilter = null
+  architecture: StringFilter = null
+  region: StringFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The sessions that have a kernel on the agent.
+  """
+  sessions: SessionRelationFilter = null
+  """
+  The kernels on the agent.
+  """
+  kernels: KernelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the agent search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input AgentOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt FirstContactAt,excluded_with=CreatedAt FirstContactAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name FirstContactAt,excluded_with=Name FirstContactAt")
+  firstContactAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped agent search. The ids of every list are ORed, and at least one id is needed. A domain, a project or a user reads the agents of the resource groups related to it.
+"""
+input AgentScope {
+  """
+  UUIDs of the resource groups. At most 100.
+  """
+  resourceGroupIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds ResourceGroupIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ResourceGroupIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds ResourceGroupIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for updating an agent. A field left out stays as it is.
+"""
+input UpdateAgentInput {
+  """
+  Whether new sessions may be placed on the agent.
+  """
+  schedulable: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for moving an agent to another resource group.
+"""
+input UpdateAgentResourceGroupInput {
+  """
+  UUID of the resource group to move the agent into.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  What to do with the sessions that block the move. Defaults to `TERMINATE`.
+  """
+  policy: AgentResourceGroupMovePolicy = null
+  """
+  When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed.
+  """
+  force: Boolean = null
+}
+
+"""
+Added in 27.01.0. Result of moving an agent to another resource group.
+"""
+type UpdateAgentResourceGroupPayload {
+  """
+  The agent after the move.
+  """
+  agent: Agent!
+  """
+  UUIDs of the sessions that blocked the move.
+  """
+  conflictingSessionIds: [UUID!]!
+  """
+  UUIDs of the blocking sessions whose `desiredState` the move set to `TERMINATED`.
+  """
+  terminatingSessionIds: [UUID!]!
+}
+
+"""
+Added in 27.01.0. One agent of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateAgentItemInput {
+  """
+  UUID of the agent to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the agent.
+  """
+  input: UpdateAgentInput! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input for updating several agents, each answered for separately.
+"""
+input PartialBulkUpdateAgentInput {
+  """
+  The agents to update. At least one and at most 100, and an agent at most once.
+  """
+  items: [PartialBulkUpdateAgentItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on agents. A agent that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkAgentPayload {
+  """
+  The agents processed, as they stand after the request.
+  """
+  successes: [Agent!]!
+  """
+  The agents not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. The fields the agent aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+"""
+input AgentGroupBy {
+  status: EnumGroup = null
+  resourceGroupId: UUIDGroup = null
+  schedulable: BooleanGroup = null
+  architecture: StringGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the agent aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of agents of a group, and the others by the value of the field.
+"""
+input AgentAggregateOrderBy @oneOf {
+  status: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ResourceGroupID Schedulable Architecture Count,excluded_with=ResourceGroupID Schedulable Architecture Count")
+  resourceGroupId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Status Schedulable Architecture Count,excluded_with=Status Schedulable Architecture Count")
+  schedulable: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Status ResourceGroupID Architecture Count,excluded_with=Status ResourceGroupID Architecture Count")
+  architecture: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Status ResourceGroupID Schedulable Count,excluded_with=Status ResourceGroupID Schedulable Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Status ResourceGroupID Schedulable Architecture,excluded_with=Status ResourceGroupID Schedulable Architecture")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type AgentGroupKey {
+  status: AgentStatus
+  resourceGroupId: UUID
+  schedulable: Boolean
+  architecture: String
+}
+
+"""
+Added in 27.01.0. The values of the agents of the whole result.
+"""
+type AgentAggregateValues {
+  """
+  Number of agents. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the agent aggregate: its key and the values of its agents.
+"""
+type AgentAggregateGroup {
+  key: AgentGroupKey!
+  """
+  Number of agents of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the agent aggregate.
+"""
+type AgentAggregate {
+  """
+  The values of every agent that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: AgentAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [AgentAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. Input for delete several agents that are `LOST` or `TERMINATED`, each answered for separately.
+"""
+input PartialBulkPurgeAgentInput {
+  """
+  UUIDs of the agents to delete. At least one and at most 100, and a agent at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an agent by its UUID. The caller needs the read permission of the agent.
+  """
+  agent(id: UUID!): Agent
+  """
+  Added in 27.01.0. Search agents (a superadmin, a monitor or a role with the global read of agents). With no `limit` the page has 10 agents.
+  """
+  adminAgents(filter: AdminAgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  """
+  Added in 27.01.0. Search agents in a scope (the caller needs the read permission of the scope). With no `limit` the page has 10 agents.
+  """
+  scopedAgents(scope: AgentScope!, filter: ScopedAgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  """
+  Added in 27.01.0. Aggregate agents in total and by group (as `adminAgents`). The filter is that of `adminAgents`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminAgentAggregate(filter: AdminAgentFilter = null, groupBy: AgentGroupBy = null, orderBy: [AgentAggregateOrderBy!] = null, limit: Int = null): AgentAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
+  """
+  updateAgent(id: UUID!, input: UpdateAgentInput!): Agent!
+  """
+  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. The policy `RESCHEDULE` is rejected as invalid input.
+  """
+  updateAgentResourceGroup(id: UUID!, input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload!
+  """
+  Added in 27.01.0. Delete an agent that is `LOST` or `TERMINATED`, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels still refer to.
+  """
+  purgeAgent(id: UUID!): Agent!
+  """
+  Added in 27.01.0. Delete several agents that are `LOST` or `TERMINATED`. Each item is answered for separately.
+  """
+  partialBulkPurgeAgent(input: PartialBulkPurgeAgentInput!): PartialBulkAgentPayload!
+  """
+  Added in 27.01.0. Update several agents. Each item is answered for separately.
+  """
+  partialBulkUpdateAgent(input: PartialBulkUpdateAgentInput!): PartialBulkAgentPayload!
+}

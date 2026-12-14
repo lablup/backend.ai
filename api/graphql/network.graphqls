@@ -1,0 +1,289 @@
+"""
+Added in 27.01.0. The request the worker handles for a network: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum NetworkDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. The state of a network: `CREATING`, `READY`, `FAILED` or `PURGING`. The worker sets it.
+"""
+enum NetworkState {
+  CREATING
+  READY
+  FAILED
+  PURGING
+}
+
+"""
+Added in 27.01.0. Filter for `NetworkState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input NetworkStateEnumFilter {
+  equals: NetworkState = null
+  """
+  At least one value.
+  """
+  in: [NetworkState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: NetworkState = null
+  """
+  At least one value.
+  """
+  notIn: [NetworkState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A persistent network a project makes in advance and several sessions share. The worker makes and deletes the network in the runtime.
+"""
+type Network implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the network.
+  """
+  entityId: UUID!
+  """
+  Name of the network.
+  """
+  name: String!
+  """
+  Name of the driver in the server settings. Fixed when the network is created.
+  """
+  driver: String!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: NetworkDesiredState
+  """
+  State of the network. Read only.
+  """
+  state: NetworkState!
+  """
+  Time the network was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the network was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The project of the network.
+  """
+  project: Project
+  """
+  The domain of the network, read from its project.
+  """
+  domain: Domain
+  """
+  The sessions that use the network.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of Networks.
+"""
+type NetworkPage {
+  """
+  The Networks of the page.
+  """
+  items: [Network!]!
+  """
+  Number of Networks that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a network. The conditions that are set apply together.
+"""
+input NetworkFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  driver: StringFilter = null
+  projectId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the networks with `state` `READY` are returned.
+  """
+  state: NetworkStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a network: the fields of `NetworkFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminNetworkFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  driver: StringFilter = null
+  projectId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the networks with `state` `READY` are returned.
+  """
+  state: NetworkStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminNetworkFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminNetworkFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminNetworkFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a network: the fields of `NetworkFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedNetworkFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  driver: StringFilter = null
+  projectId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the networks with `state` `READY` are returned.
+  """
+  state: NetworkStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedNetworkFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedNetworkFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedNetworkFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the network search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input NetworkOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped network search. The ids of every list are ORed, and at least one id is needed.
+"""
+input NetworkScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a network.
+"""
+input CreateNetworkInput {
+  """
+  UUID of the project. It must be `READY`.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the network. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+}
+
+"""
+Added in 27.01.0. Input for updating a network. A field left out stays as it is.
+"""
+input UpdateNetworkInput {
+  """
+  New name. 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on networks. A network that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkNetworkPayload {
+  """
+  The networks processed, as they stand after the request.
+  """
+  successes: [Network!]!
+  """
+  The networks not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for request the permanent deletion of several networks, each answered for separately.
+"""
+input PartialBulkPurgeNetworkInput {
+  """
+  UUIDs of the networks to purge. At least one and at most 100, and a network at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a network by its UUID. The caller needs the read permission of the network.
+  """
+  network(id: UUID!): Network
+  """
+  Added in 27.01.0. Search networks (a superadmin, a monitor or a role with the global read of networks). Without a condition on `state`, only the `READY` networks are returned. With no `limit` the page has 10 networks.
+  """
+  adminNetworks(filter: AdminNetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  """
+  Added in 27.01.0. Search networks in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` networks are returned. With no `limit` the page has 10 networks.
+  """
+  scopedNetworks(scope: NetworkScope!, filter: ScopedNetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a network in a project. The request does not wait for the worker: the network is `CREATING` and becomes `READY` when the runtime has made it. The driver is the default of the server settings; without one the request is invalid. A project over the `max_network_count` of its resource policy answers a conflict, and so does a project that is not `READY`. Needs the create permission of the network in the project scope.
+  """
+  createNetwork(input: CreateNetworkInput!): Network!
+  """
+  Added in 27.01.0. Update the name of a network. Needs the update permission of the network.
+  """
+  updateNetwork(id: UUID!, input: UpdateNetworkInput!): Network!
+  """
+  Added in 27.01.0. Request the permanent deletion of a network. The request sets `desiredState` to `PURGED` and does not wait for the worker. Sending it again returns the same network. Needs the purge permission of the network.
+  """
+  purgeNetwork(id: UUID!): Network!
+  """
+  Added in 27.01.0. Request the permanent deletion of several networks. Each item is answered for separately.
+  """
+  partialBulkPurgeNetwork(input: PartialBulkPurgeNetworkInput!): PartialBulkNetworkPayload!
+}

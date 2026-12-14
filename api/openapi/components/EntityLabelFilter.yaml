@@ -1,0 +1,18 @@
+EntityLabelFilter:
+  description: "Filter on the fields of a label. The conditions that are set apply together."
+  properties:
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    entity_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    entity_type:
+      $ref: "#/components/schemas/StringFilter"
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    key:
+      $ref: "#/components/schemas/StringFilter"
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    value:
+      $ref: "#/components/schemas/StringFilter"
+  type: object

@@ -1,0 +1,948 @@
+"""
+Added in 27.01.0. The system role of a user: `SUPERADMIN`, `ADMIN`, `USER` or `MONITOR`.
+"""
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  USER
+  MONITOR
+}
+
+"""
+Added in 27.01.0. Filter for `UserRole`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input UserRoleEnumFilter {
+  equals: UserRole = null
+  """
+  At least one value.
+  """
+  in: [UserRole!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: UserRole = null
+  """
+  At least one value.
+  """
+  notIn: [UserRole!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum UserDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. Filter for `UserDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input UserDesiredStateEnumFilter {
+  equals: UserDesiredState = null
+  """
+  At least one value.
+  """
+  in: [UserDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: UserDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [UserDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of a user: `READY` (kept), `DELETED` (soft deleted, restorable) or `PURGING` (cleanup in progress, set by the worker; the user is gone when `node` returns nothing).
+"""
+enum UserState {
+  READY
+  DELETED
+  PURGING
+}
+
+"""
+Added in 27.01.0. Filter for `UserState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input UserStateEnumFilter {
+  equals: UserState = null
+  """
+  At least one value.
+  """
+  in: [UserState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: UserState = null
+  """
+  At least one value.
+  """
+  notIn: [UserState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The password state of a user. The hash is never returned.
+"""
+type UserPassword {
+  """
+  Whether the user has to change the password at the next login.
+  """
+  changeRequired: Boolean!
+  """
+  Time the password was last changed.
+  """
+  changedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. The TOTP state of a user. Read only.
+"""
+type UserTotp {
+  """
+  Whether TOTP is activated.
+  """
+  activated: Boolean!
+  """
+  Time TOTP was activated.
+  """
+  activatedAt: DateTime
+}
+
+"""
+Added in 27.01.0. The account a personal session runs as.
+"""
+type UserContainer {
+  """
+  User id of the account in the container.
+  """
+  uid: Int
+  """
+  Main group id of the account in the container.
+  """
+  mainGid: Int
+}
+
+"""
+Added in 27.01.0. A user, owned by a domain. A user is a scope too.
+"""
+type User implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the user.
+  """
+  entityId: UUID!
+  """
+  Username, unique across the system.
+  """
+  username: String!
+  """
+  Email address, unique across the system.
+  """
+  email: String!
+  """
+  Full name.
+  """
+  fullName: String
+  """
+  Description of the user.
+  """
+  description: String
+  """
+  Name of the external account the user is integrated with.
+  """
+  integrationName: String
+  """
+  System role of the user.
+  """
+  role: UserRole!
+  """
+  UUID of the domain of the user.
+  """
+  domainId: UUID!
+  """
+  UUID of the resource policy, the limit over all resource groups. Only a superadmin changes it.
+  """
+  resourcePolicyId: UUID!
+  """
+  UUID of the storage policy, the folder limit. Only a superadmin changes it.
+  """
+  storagePolicyId: UUID!
+  """
+  UUID of the storage profile. Only a superadmin changes it.
+  """
+  storageProfileId: UUID
+  """
+  UUID of the session profile. Only a superadmin changes it.
+  """
+  sessionProfileId: UUID
+  """
+  Whether the user may log in.
+  """
+  isActive: Boolean!
+  """
+  Whether the email address is verified.
+  """
+  emailVerified: Boolean!
+  """
+  The password state. `null` for a user with no password.
+  """
+  password: UserPassword
+  """
+  The client IP ranges the user may log in from. `null` is no limit.
+  """
+  allowedClientIps: [String!]
+  """
+  The TOTP state. Read only.
+  """
+  totp: UserTotp!
+  """
+  The account a personal session runs as. Only a superadmin changes it.
+  """
+  container: UserContainer!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: UserDesiredState
+  """
+  The state of the user: a soft delete and a restore change it between `READY` and `DELETED`, and the worker sets `PURGING`. Read only.
+  """
+  state: UserState!
+  """
+  Time the user was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the user was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The domain of the user. `null` when the caller may not read it.
+  """
+  domain: Domain
+  """
+  The resource policy of the user.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The storage policy of the user.
+  """
+  storagePolicy: StoragePolicy
+  """
+  The storage profile of the user.
+  """
+  storageProfile: StorageProfile
+  """
+  The session profile of the user.
+  """
+  sessionProfile: SessionProfile
+  """
+  The policy and the profile of the user for each resource group.
+  """
+  resourceGroupAssignments: [UserResourceGroupAssignment!]!
+  """
+  The policy and the profile of the user for each storage group.
+  """
+  storageGroupAssignments: [UserStorageGroupAssignment!]!
+  """
+  Added in 27.01.0. The projects the user belongs to. `filter` selects projects; with no `limit` the page has 10 projects.
+  """
+  projects(filter: ProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  """
+  Added in 27.01.0. The roles granted to the user, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the grant time, newest first.
+  """
+  roles(filter: RoleUserFilter = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  """
+  Added in 27.01.0. The public SSH keys of the user. `filter` selects keys; with no `limit` the page has 10 keys.
+  """
+  sshKeys(filter: SSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  """
+  Added in 27.01.0. The resource groups the user may use. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
+  """
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  """
+  Added in 27.01.0. The bootstrap scripts of the user. `filter` selects scripts; with no `limit` the page has 10 scripts.
+  """
+  bootstrapScripts(filter: BootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  """
+  Added in 27.01.0. The idle checkers bound to the user. `filter` selects bindings; with no `limit` the page has 10 bindings.
+  """
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  """
+  Added in 27.01.0. The auto mounts of the user. `filter` selects auto mounts; with no `limit` the page has 10 auto mounts.
+  """
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  """
+  Added in 27.01.0. The folders of the user. `filter` selects folders; with no `limit` the page has 10 folders.
+  """
+  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  """
+  Added in 27.01.0. The labels of the user. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of users.
+"""
+type UserPage {
+  """
+  The users of the page.
+  """
+  items: [User!]!
+  """
+  Number of users that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a user. The conditions that are set apply together.
+"""
+input UserFilter {
+  entityId: UUIDFilter = null
+  username: StringFilter = null
+  email: StringFilter = null
+  fullName: StringFilter = null
+  description: StringFilter = null
+  integrationName: StringFilter = null
+  domainId: UUIDFilter = null
+  resourcePolicyId: UUIDFilter = null
+  storagePolicyId: UUIDFilter = null
+  storageProfileId: UUIDFilter = null
+  sessionProfileId: UUIDFilter = null
+  role: UserRoleEnumFilter = null
+  """
+  Without a condition on `state`, only the users with `state` `READY` are returned.
+  """
+  state: UserStateEnumFilter = null
+  desiredState: UserDesiredStateEnumFilter = null
+  isActive: Boolean = null
+  emailVerified: Boolean = null
+  needPasswordChange: Boolean = null
+  totpActivated: Boolean = null
+  totpActivatedAt: DateTimeFilter = null
+  containerUid: IntFilter = null
+  containerMainGid: IntFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the users of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input UserRelationFilter {
+  """
+  The parent has users that matches.
+  """
+  some: UserFilter = null
+  """
+  Every users of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: UserFilter = null
+  """
+  No users of the parent matches.
+  """
+  none: UserFilter = null
+  """
+  `true` for a parent with users, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level user search: the fields of `UserFilter`, domain, projects, roles, labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminUserFilter {
+  entityId: UUIDFilter = null
+  username: StringFilter = null
+  email: StringFilter = null
+  fullName: StringFilter = null
+  description: StringFilter = null
+  integrationName: StringFilter = null
+  domainId: UUIDFilter = null
+  resourcePolicyId: UUIDFilter = null
+  storagePolicyId: UUIDFilter = null
+  storageProfileId: UUIDFilter = null
+  sessionProfileId: UUIDFilter = null
+  role: UserRoleEnumFilter = null
+  """
+  Without a condition on `state`, only the users with `state` `READY` are returned.
+  """
+  state: UserStateEnumFilter = null
+  desiredState: UserDesiredStateEnumFilter = null
+  isActive: Boolean = null
+  emailVerified: Boolean = null
+  needPasswordChange: Boolean = null
+  totpActivated: Boolean = null
+  totpActivatedAt: DateTimeFilter = null
+  containerUid: IntFilter = null
+  containerMainGid: IntFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The domain of the user.
+  """
+  domain: DomainRelationFilter = null
+  """
+  The projects of the user.
+  """
+  projects: ProjectRelationFilter = null
+  """
+  The roles granted to the user.
+  """
+  roles: RoleUserRelationFilter = null
+  """
+  The labels of the user.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped user search: the fields of `UserFilter`, domain, projects, roles, labels, and `AND`, `OR`, `NOT`.
+"""
+input ScopedUserFilter {
+  entityId: UUIDFilter = null
+  username: StringFilter = null
+  email: StringFilter = null
+  fullName: StringFilter = null
+  description: StringFilter = null
+  integrationName: StringFilter = null
+  domainId: UUIDFilter = null
+  resourcePolicyId: UUIDFilter = null
+  storagePolicyId: UUIDFilter = null
+  storageProfileId: UUIDFilter = null
+  sessionProfileId: UUIDFilter = null
+  role: UserRoleEnumFilter = null
+  """
+  Without a condition on `state`, only the users with `state` `READY` are returned.
+  """
+  state: UserStateEnumFilter = null
+  desiredState: UserDesiredStateEnumFilter = null
+  isActive: Boolean = null
+  emailVerified: Boolean = null
+  needPasswordChange: Boolean = null
+  totpActivated: Boolean = null
+  totpActivatedAt: DateTimeFilter = null
+  containerUid: IntFilter = null
+  containerMainGid: IntFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The domain of the user.
+  """
+  domain: DomainRelationFilter = null
+  """
+  The projects of the user.
+  """
+  projects: ProjectRelationFilter = null
+  """
+  The roles granted to the user.
+  """
+  roles: RoleUserRelationFilter = null
+  """
+  The labels of the user.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the user search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input UserOrderBy @oneOf {
+  username: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Email CreatedAt UpdatedAt,excluded_with=Email CreatedAt UpdatedAt")
+  email: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Username CreatedAt UpdatedAt,excluded_with=Username CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Username Email UpdatedAt,excluded_with=Username Email UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Username Email CreatedAt,excluded_with=Username Email CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a user.
+"""
+input CreateUserInput {
+  """
+  UUID of the domain the user belongs to.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Email address, 1 to 64 characters, unique across the system.
+  """
+  email: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Username, 1 to 64 characters, unique across the system.
+  """
+  username: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Initial password. Left out, the user has no password.
+  """
+  password: String = null
+  """
+  System role. Defaults to `USER`. Only a superadmin gives `SUPERADMIN` or `MONITOR`.
+  """
+  role: UserRole = USER
+  """
+  Whether the user may log in. Defaults to `true`.
+  """
+  isActive: Boolean = true
+  """
+  Whether the email address is verified. Defaults to `true`.
+  """
+  emailVerified: Boolean = true
+  """
+  Whether the user has to change the password at the next login. Defaults to `false`; `true` with no password is rejected.
+  """
+  needPasswordChange: Boolean = false
+  """
+  Full name, at most 64 characters.
+  """
+  fullName: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  Description, at most 500 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=500")
+  """
+  Name of the external account, at most 512 characters.
+  """
+  integrationName: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  """
+  The client IP ranges the user may log in from. Left out, there is no limit.
+  """
+  allowedClientIps: [String!] = null
+  """
+  UUID of the resource policy. Left out, the default policy for users. Only a superadmin gives it.
+  """
+  resourcePolicyId: UUID = null
+  """
+  UUID of the storage policy. Left out, the default policy for users. Only a superadmin gives it.
+  """
+  storagePolicyId: UUID = null
+  """
+  UUID of the storage profile. Only a superadmin gives it.
+  """
+  storageProfileId: UUID = null
+  """
+  UUID of the session profile. Only a superadmin gives it.
+  """
+  sessionProfileId: UUID = null
+  """
+  User id of the account in the container. Only a superadmin gives it.
+  """
+  containerUid: Int = null
+  """
+  Main group id of the account in the container. Only a superadmin gives it.
+  """
+  containerMainGid: Int = null
+  """
+  UUIDs of the projects the user joins besides the personal project and the model-store project. Left out, none.
+  """
+  projectIds: [UUID!] = [] @goTag(key: "validate", value: "omitnil,unique")
+}
+
+"""
+Added in 27.01.0. Input for updating a user. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+"""
+input UpdateUserInput {
+  """
+  UUID of the new domain (superadmin only). The request moves the personal project and the permissions with the user.
+  """
+  domainId: UUID = null
+  """
+  New email address, 1 to 64 characters, unique across the system.
+  """
+  email: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  New username, 1 to 64 characters, unique across the system.
+  """
+  username: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  New password, set by an administrator. The request revokes every login session of the user.
+  """
+  password: String = null
+  """
+  New system role. Only a superadmin gives `SUPERADMIN` or `MONITOR`.
+  """
+  role: UserRole = null
+  """
+  Whether the user may log in.
+  """
+  isActive: Boolean = null
+  """
+  Whether the email address is verified.
+  """
+  emailVerified: Boolean = null
+  """
+  Whether the user has to change the password at the next login.
+  """
+  needPasswordChange: Boolean = null
+  """
+  Full name, at most 64 characters.
+  """
+  fullName: String = null @goTag(key: "validate", value: "omitnil,max=64") @goField(omittable: true)
+  """
+  Description, at most 500 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=500") @goField(omittable: true)
+  """
+  Name of the external account, at most 512 characters.
+  """
+  integrationName: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
+  """
+  The client IP ranges the user may log in from.
+  """
+  allowedClientIps: [String!] = null @goField(omittable: true)
+  """
+  UUID of the resource policy (superadmin only).
+  """
+  resourcePolicyId: UUID = null
+  """
+  UUID of the storage policy (superadmin only).
+  """
+  storagePolicyId: UUID = null
+  """
+  UUID of the storage profile (superadmin only).
+  """
+  storageProfileId: UUID = null @goField(omittable: true)
+  """
+  UUID of the session profile (superadmin only).
+  """
+  sessionProfileId: UUID = null @goField(omittable: true)
+  """
+  User id of the account in the container (superadmin only).
+  """
+  containerUid: Int = null @goField(omittable: true)
+  """
+  Main group id of the account in the container (superadmin only).
+  """
+  containerMainGid: Int = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. Input for updating the caller's own user.
+"""
+input UpdateMyUserInput {
+  """
+  Full name, at most 64 characters.
+  """
+  fullName: String = null @goTag(key: "validate", value: "omitnil,max=64") @goField(omittable: true)
+  """
+  The client IP ranges the caller may log in from. A list without the current client IP is rejected unless `force` is `true`.
+  """
+  allowedClientIps: [String!] = null @goField(omittable: true)
+  """
+  Accept an `allowedClientIps` that leaves out the current client IP. Defaults to `false`.
+  """
+  force: Boolean = false
+}
+
+"""
+Added in 27.01.0. The client IP address the server sees for the request.
+"""
+type MyClientIp {
+  """
+  The address of the client.
+  """
+  clientIp: String!
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped user search. The ids of every list are ORed, and at least one id is needed.
+"""
+input UserScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds RoleIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds RoleIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the roles. At most 100.
+  """
+  roleIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. A user with the cursor of its position.
+"""
+type UserEdge {
+  """
+  The user.
+  """
+  node: User!
+  """
+  Position of the user. Send it as `after` to read the users after it.
+  """
+  cursor: String!
+}
+
+"""
+Added in 27.01.0. One page of the users of a cursor search. The page has no total count.
+"""
+type UserConnection {
+  """
+  The users of the page.
+  """
+  edges: [UserEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+"""
+Added in 27.01.0. The fields the user aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order `domainId`, `role`, `state`, `isActive`, `createdAt`.
+"""
+input UserGroupBy {
+  domainId: UUIDGroup = null
+  role: EnumGroup = null
+  state: EnumGroup = null
+  isActive: BooleanGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the user aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of rows of a group, and the others by the value of the field.
+"""
+input UserAggregateOrderBy @oneOf {
+  domainId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Role State IsActive CreatedAt Count,excluded_with=Role State IsActive CreatedAt Count")
+  role: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID State IsActive CreatedAt Count,excluded_with=DomainID State IsActive CreatedAt Count")
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID Role IsActive CreatedAt Count,excluded_with=DomainID Role IsActive CreatedAt Count")
+  isActive: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID Role State CreatedAt Count,excluded_with=DomainID Role State CreatedAt Count")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID Role State IsActive Count,excluded_with=DomainID Role State IsActive Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID Role State IsActive CreatedAt,excluded_with=DomainID Role State IsActive CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type UserGroupKey {
+  domainId: UUID
+  role: UserRole
+  state: UserState
+  isActive: Boolean
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the users of the whole result.
+"""
+type UserAggregateValues {
+  """
+  Number of rows. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the user aggregate: its key and the values of its rows.
+"""
+type UserAggregateGroup {
+  key: UserGroupKey!
+  """
+  Number of rows of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the user aggregate.
+"""
+type UserAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: UserAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [UserAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. Input for creating several users, each answered for separately.
+"""
+input PartialBulkCreateUserInput {
+  """
+  The users to create. At least one and at most 100.
+  """
+  items: [CreateUserInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk create. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkCreateUserPayload {
+  """
+  The users this request created.
+  """
+  successes: [User!]!
+  """
+  The items not processed, each with its position and the reason.
+  """
+  failed: [PartialBulkCreateFailure!]!
+}
+
+"""
+Added in 27.01.0. One user of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateUserItemInput {
+  """
+  UUID of the user to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the user.
+  """
+  input: UpdateUserInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several users, each answered for separately.
+"""
+input PartialBulkUpdateUserInput {
+  """
+  The users to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateUserItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on users. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkUserPayload {
+  """
+  The users processed, as they stand after the request.
+  """
+  successes: [User!]!
+  """
+  The users not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `delete` of several users, each answered for separately.
+"""
+input PartialBulkDeleteUserInput {
+  """
+  UUIDs of the users to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `restore` of several users, each answered for separately.
+"""
+input PartialBulkRestoreUserInput {
+  """
+  UUIDs of the users to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several users, each answered for separately.
+"""
+input PartialBulkPurgeUserInput {
+  """
+  UUIDs of the users to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a user by its UUID. The caller needs the read permission on the user.
+  """
+  user(id: UUID!): User
+  """
+  Added in 27.01.0. Get the caller's own user.
+  """
+  myUser: User!
+  """
+  Added in 27.01.0. Get the client IP address the server sees for the request. Use it to choose the allowed client IPs.
+  """
+  myClientIp: MyClientIp!
+  """
+  Added in 27.01.0. Search users (a superadmin, a monitor, or a role with the global read of users). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminUsers(filter: AdminUserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  """
+  Added in 27.01.0. Search users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of users). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
+  """
+  adminUsersConnection(filter: AdminUserFilter = null, first: Int = null, after: String = null): UserConnection!
+  """
+  Added in 27.01.0. Search the users of domains, projects or roles. The caller needs the read permission on the users of every scope named. With no `limit` the page has 10 rows.
+  """
+  scopedUsers(scope: UserScope!, filter: ScopedUserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  """
+  Added in 27.01.0. Aggregate users in total and by group (a superadmin, a monitor, or a role with the global read of users). The filter is that of `adminUsers`, so with no state condition only the ready users count. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminUserAggregate(filter: AdminUserFilter = null, groupBy: UserGroupBy = null, orderBy: [UserAggregateOrderBy!] = null, limit: Int = null): UserAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a user in a domain. The request creates the personal project and the roles of the user and joins the model-store project. The caller needs the create permission on users of the domain.
+  """
+  createUser(input: CreateUserInput!): User!
+  """
+  Added in 27.01.0. Create several users. Each item is answered for separately.
+  """
+  partialBulkCreateUser(input: PartialBulkCreateUserInput!): PartialBulkCreateUserPayload!
+  """
+  Added in 27.01.0. Update a user. Only the fields sent are changed. A user whose purge is requested or under way answers a conflict. Only a superadmin gives the policies, the profiles and the container account, a system role of `SUPERADMIN` or `MONITOR`, and a new domain.
+  """
+  updateUser(id: UUID!, input: UpdateUserInput!): User!
+  """
+  Added in 27.01.0. Update several users. Each item is answered for separately.
+  """
+  partialBulkUpdateUser(input: PartialBulkUpdateUserInput!): PartialBulkUserPayload!
+  """
+  Added in 27.01.0. Update the caller's own full name and allowed client IPs.
+  """
+  updateMyUser(input: UpdateMyUserInput!): User!
+  """
+  Added in 27.01.0. Soft delete a user. The request sets `state` to `DELETED`. A user whose purge is requested or under way answers a conflict.
+  """
+  deleteUser(id: UUID!): User!
+  """
+  Added in 27.01.0. Restore a soft deleted user. The request sets `state` to `READY`. The domain has to be ready.
+  """
+  restoreUser(id: UUID!): User!
+  """
+  Added in 27.01.0. Request the permanent deletion of a soft deleted user. The request sets `desiredState` to `PURGED` and does not wait for the worker. A user whose `state` is not `DELETED` answers a conflict.
+  """
+  purgeUser(id: UUID!): User!
+  """
+  Added in 27.01.0. Soft delete several users. Each item is answered for separately.
+  """
+  partialBulkDeleteUser(input: PartialBulkDeleteUserInput!): PartialBulkUserPayload!
+  """
+  Added in 27.01.0. Restore several soft deleted users. Each item is answered for separately.
+  """
+  partialBulkRestoreUser(input: PartialBulkRestoreUserInput!): PartialBulkUserPayload!
+  """
+  Added in 27.01.0. Request the permanent deletion of several users. Like `purgeUser`, the request does not wait for the worker, and a user whose `state` is `READY` is in `failed` with a conflict.
+  """
+  partialBulkPurgeUser(input: PartialBulkPurgeUserInput!): PartialBulkUserPayload!
+}

@@ -1,0 +1,838 @@
+"""
+Added in 27.01.0. Where a role comes from: `SYSTEM` (declared by a role preset, not changed by a request) or `CUSTOM`.
+"""
+enum RoleSource {
+  SYSTEM
+  CUSTOM
+}
+
+"""
+Added in 27.01.0. Filter for `RoleSource`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input RoleSourceEnumFilter {
+  equals: RoleSource = null
+  """
+  At least one value.
+  """
+  in: [RoleSource!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RoleSource = null
+  """
+  At least one value.
+  """
+  notIn: [RoleSource!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of a role: `READY` or `DELETED` (soft deleted, restorable). A deleted role stays granted and drops out of the permission decision.
+"""
+enum RoleState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `RoleState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input RoleStateEnumFilter {
+  equals: RoleState = null
+  """
+  At least one value.
+  """
+  in: [RoleState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RoleState = null
+  """
+  At least one value.
+  """
+  notIn: [RoleState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A role, a set of permissions owned by a scope.
+"""
+type Role implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the role.
+  """
+  entityId: UUID!
+  """
+  Role name, at most 64 characters. Not unique.
+  """
+  name: String!
+  """
+  Description of the role.
+  """
+  description: String
+  """
+  Where the role comes from.
+  """
+  source: RoleSource!
+  """
+  The state of the role. Read only.
+  """
+  state: RoleState!
+  """
+  Whether the role is granted to every new member of its scope.
+  """
+  autoAssign: Boolean!
+  """
+  Type of the scope that owns the role: `domain`, `project`, `user`, `global` or `public`.
+  """
+  scopeType: String!
+  """
+  UUID of the scope that owns the role.
+  """
+  scopeId: UUID!
+  """
+  UUID of the role preset the role was made from.
+  """
+  rolePresetId: UUID
+  """
+  Time the role was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the role was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The scope that owns the role.
+  """
+  scope: Node
+  """
+  The role preset the role was made from.
+  """
+  rolePreset: RolePreset
+  """
+  Added in 27.01.0. The permissions of the role. `filter` selects permissions; with no `limit` the page has 10 permissions.
+  """
+  permissions(filter: PermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  """
+  Added in 27.01.0. The users the role is granted to, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the grant time, newest first.
+  """
+  users(filter: RoleUserFilter = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  """
+  Added in 27.01.0. The labels of the role. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of roles.
+"""
+type RolePage {
+  """
+  The roles of the page.
+  """
+  items: [Role!]!
+  """
+  Number of roles that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A relation between one role and one user. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type RoleUser implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the role.
+  """
+  roleId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the user who granted the role. `null` for a grant by the system.
+  """
+  grantedBy: UUID
+  """
+  Time the role was granted.
+  """
+  grantedAt: DateTime!
+  """
+  The role. `null` when the caller may not read it.
+  """
+  role: Role
+  """
+  The user. `null` when the caller may not read it.
+  """
+  user: User
+  """
+  The user who granted the role.
+  """
+  grantedByUser: User
+}
+
+"""
+Added in 27.01.0. One page of relations between roles and users.
+"""
+type RoleUserPage {
+  """
+  The relations between roles and users of the page.
+  """
+  items: [RoleUser!]!
+  """
+  Number of relations between roles and users that match the filter (under one role or user for `Role.users` and `User.roles`), not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a role and a user. The conditions that are set apply together.
+"""
+input RoleUserFilter {
+  roleId: UUIDFilter = null
+  userId: UUIDFilter = null
+  grantedBy: UUIDFilter = null
+  grantedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `RoleUserFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminRoleUserFilter {
+  roleId: UUIDFilter = null
+  userId: UUIDFilter = null
+  grantedBy: UUIDFilter = null
+  grantedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRoleUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRoleUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRoleUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of the relations: the fields of `RoleUserFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedRoleUserFilter {
+  roleId: UUIDFilter = null
+  userId: UUIDFilter = null
+  grantedBy: UUIDFilter = null
+  grantedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedRoleUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedRoleUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedRoleUserFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition on the relations to users of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input RoleUserRelationFilter {
+  """
+  The parent has relations to users that matches.
+  """
+  some: RoleUserFilter = null
+  """
+  Every relations to users of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: RoleUserFilter = null
+  """
+  No relations to users of the parent matches.
+  """
+  none: RoleUserFilter = null
+  """
+  `true` for a parent with relations to users, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the relation search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RoleUserOrderBy @oneOf {
+  grantedAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a role. The conditions that are set apply together.
+"""
+input RoleFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  source: RoleSourceEnumFilter = null
+  """
+  Without a condition on `state`, only the roles with `state` `READY` are returned.
+  """
+  state: RoleStateEnumFilter = null
+  autoAssign: Boolean = null
+  scopeType: StringFilter = null
+  scopeId: UUIDFilter = null
+  rolePresetId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level role search: the fields of `RoleFilter`, users, permissions, rolePreset, labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminRoleFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  source: RoleSourceEnumFilter = null
+  """
+  Without a condition on `state`, only the roles with `state` `READY` are returned.
+  """
+  state: RoleStateEnumFilter = null
+  autoAssign: Boolean = null
+  scopeType: StringFilter = null
+  scopeId: UUIDFilter = null
+  rolePresetId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRoleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRoleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRoleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The users the role is granted to.
+  """
+  users: RoleUserRelationFilter = null
+  """
+  The permissions of the role.
+  """
+  permissions: PermissionRelationFilter = null
+  """
+  The role preset of the role.
+  """
+  rolePreset: RolePresetRelationFilter = null
+  """
+  The labels of the role.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped role search: the fields of `RoleFilter`, users, permissions, rolePreset, labels, and `AND`, `OR`, `NOT`.
+"""
+input ScopedRoleFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  source: RoleSourceEnumFilter = null
+  """
+  Without a condition on `state`, only the roles with `state` `READY` are returned.
+  """
+  state: RoleStateEnumFilter = null
+  autoAssign: Boolean = null
+  scopeType: StringFilter = null
+  scopeId: UUIDFilter = null
+  rolePresetId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedRoleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedRoleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedRoleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The users the role is granted to.
+  """
+  users: RoleUserRelationFilter = null
+  """
+  The permissions of the role.
+  """
+  permissions: PermissionRelationFilter = null
+  """
+  The role preset of the role.
+  """
+  rolePreset: RolePresetRelationFilter = null
+  """
+  The labels of the role.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the role search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RoleOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped role search: the roles a domain, a project or a user owns. The ids of every list are ORed, and at least one id is needed.
+"""
+input RoleScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped search of the role and user relations. The ids of every list are ORed, and at least one id is needed.
+"""
+input RoleUserScope {
+  """
+  UUIDs of the roles. At most 100.
+  """
+  roleIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=RoleIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The scope that owns a new role: exactly one of a domain, a project or a user.
+"""
+input RoleOwnerScope @oneOf {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of the project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID UserID,excluded_with=DomainID UserID")
+  """
+  UUID of the user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID ProjectID,excluded_with=DomainID ProjectID")
+}
+
+"""
+Added in 27.01.0. Input for creating a role. The `source` is always `CUSTOM`.
+"""
+input CreateRoleInput {
+  """
+  Role name, 1 to 64 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The scope that owns the role.
+  """
+  scope: RoleOwnerScope!
+  """
+  Description of the role.
+  """
+  description: String = null
+  """
+  Whether the role is granted to every new member of its scope. Defaults to `false`. Changing it later does not grant the role to the existing members.
+  """
+  autoAssign: Boolean = false
+}
+
+"""
+Added in 27.01.0. Input for updating a role. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. A role whose `source` is `SYSTEM` answers a conflict.
+"""
+input UpdateRoleInput {
+  """
+  New role name, 1 to 64 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Description of the role.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  Whether the role is granted to every new member of its scope.
+  """
+  autoAssign: Boolean = null
+}
+
+"""
+Added in 27.01.0. One role and one user, the two ends of a relation.
+"""
+input RoleUserPairInput {
+  """
+  UUID of the role.
+  """
+  roleId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type RoleUserFailure {
+  """
+  UUID of the role.
+  """
+  roleId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedRoleUser {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the role.
+  """
+  roleId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+}
+
+"""
+Added in 27.01.0. Input for relating several roles and users, each pair answered for separately.
+"""
+input PartialBulkLinkRoleUserInput {
+  """
+  The role and user pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [RoleUserPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Input for unrelating several roles and users, each pair answered for separately.
+"""
+input PartialBulkUnlinkRoleUserInput {
+  """
+  The role and user pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [RoleUserPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkRoleUserPayload {
+  """
+  The relations this request created.
+  """
+  successes: [RoleUser!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [RoleUserFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkRoleUserPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedRoleUser!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [RoleUserFailure!]!
+}
+
+"""
+Added in 27.01.0. A role with the cursor of its position.
+"""
+type RoleEdge {
+  """
+  The role.
+  """
+  node: Role!
+  """
+  Position of the role. Send it as `after` to read the roles after it.
+  """
+  cursor: String!
+}
+
+"""
+Added in 27.01.0. One page of the roles of a cursor search. The page has no total count.
+"""
+type RoleConnection {
+  """
+  The roles of the page.
+  """
+  edges: [RoleEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+"""
+Added in 27.01.0. The fields the role aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order `scopeType`, `source`, `state`, `rolePresetId`, `createdAt`.
+"""
+input RoleGroupBy {
+  scopeType: StringGroup = null
+  source: EnumGroup = null
+  state: EnumGroup = null
+  rolePresetId: UUIDGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the role aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of rows of a group, and the others by the value of the field.
+"""
+input RoleAggregateOrderBy @oneOf {
+  scopeType: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Source State RolePresetID CreatedAt Count,excluded_with=Source State RolePresetID CreatedAt Count")
+  source: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ScopeType State RolePresetID CreatedAt Count,excluded_with=ScopeType State RolePresetID CreatedAt Count")
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ScopeType Source RolePresetID CreatedAt Count,excluded_with=ScopeType Source RolePresetID CreatedAt Count")
+  rolePresetId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ScopeType Source State CreatedAt Count,excluded_with=ScopeType Source State CreatedAt Count")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ScopeType Source State RolePresetID Count,excluded_with=ScopeType Source State RolePresetID Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ScopeType Source State RolePresetID CreatedAt,excluded_with=ScopeType Source State RolePresetID CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type RoleGroupKey {
+  scopeType: String
+  source: RoleSource
+  state: RoleState
+  rolePresetId: UUID
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the roles of the whole result.
+"""
+type RoleAggregateValues {
+  """
+  Number of rows. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the role aggregate: its key and the values of its rows.
+"""
+type RoleAggregateGroup {
+  key: RoleGroupKey!
+  """
+  Number of rows of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the role aggregate.
+"""
+type RoleAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: RoleAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [RoleAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One role of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRoleItemInput {
+  """
+  UUID of the role to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the role.
+  """
+  input: UpdateRoleInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several roles, each answered for separately.
+"""
+input PartialBulkUpdateRoleInput {
+  """
+  The roles to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateRoleItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on roles. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkRolePayload {
+  """
+  The roles processed, as they stand after the request.
+  """
+  successes: [Role!]!
+  """
+  The roles not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `delete` of several roles, each answered for separately.
+"""
+input PartialBulkDeleteRoleInput {
+  """
+  UUIDs of the roles to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `restore` of several roles, each answered for separately.
+"""
+input PartialBulkRestoreRoleInput {
+  """
+  UUIDs of the roles to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several roles, each answered for separately.
+"""
+input PartialBulkPurgeRoleInput {
+  """
+  UUIDs of the roles to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a role by its UUID. The caller needs the read permission on the role.
+  """
+  role(id: UUID!): Role
+  """
+  Added in 27.01.0. Search roles (a superadmin, a monitor, or a role with the global read of roles). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminRoles(filter: AdminRoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  """
+  Added in 27.01.0. Search roles by cursor, with no total count (a superadmin, a monitor, or a role with the global read of roles). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
+  """
+  adminRolesConnection(filter: AdminRoleFilter = null, first: Int = null, after: String = null): RoleConnection!
+  """
+  Added in 27.01.0. Search the roles of domains, projects or users. The caller needs the read permission on the roles of every scope named. With no `limit` the page has 10 rows.
+  """
+  scopedRoles(scope: RoleScope!, filter: ScopedRoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  """
+  Added in 27.01.0. Search the relations between roles and users (a superadmin, a monitor, or a role with the global read of roles). With no `limit` the page has 10 relations.
+  """
+  adminRoleUsers(filter: AdminRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  """
+  Added in 27.01.0. Search the relations of roles or users. The caller needs the read permission on the roles or users of every scope named. With no `limit` the page has 10 relations.
+  """
+  scopedRoleUsers(scope: RoleUserScope!, filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  """
+  Added in 27.01.0. Search the roles the caller holds. With no `limit` the page has 10 relations.
+  """
+  myRoleUsers(filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  """
+  Added in 27.01.0. Aggregate roles in total and by group (a superadmin, a monitor, or a role with the global read of roles). The filter is that of `adminRoles`, so with no state condition only the ready roles count. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminRoleAggregate(filter: AdminRoleFilter = null, groupBy: RoleGroupBy = null, orderBy: [RoleAggregateOrderBy!] = null, limit: Int = null): RoleAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a custom role in a scope. The caller needs the create permission on roles of the scope.
+  """
+  createRole(input: CreateRoleInput!): Role!
+  """
+  Added in 27.01.0. Update a role. Only the fields sent are changed. A role of the source `SYSTEM` answers a conflict.
+  """
+  updateRole(id: UUID!, input: UpdateRoleInput!): Role!
+  """
+  Added in 27.01.0. Update several roles. Each item is answered for separately.
+  """
+  partialBulkUpdateRole(input: PartialBulkUpdateRoleInput!): PartialBulkRolePayload!
+  """
+  Added in 27.01.0. Soft delete a role. The grants stay and the role drops out of the permission decision. A role of the source `SYSTEM` answers a conflict.
+  """
+  deleteRole(id: UUID!): Role!
+  """
+  Added in 27.01.0. Restore a soft deleted role. The scope has to be ready, or the request answers a conflict.
+  """
+  restoreRole(id: UUID!): Role!
+  """
+  Added in 27.01.0. Delete a soft deleted role. The request deletes the role itself and does not wait for a worker. A role whose `state` is not `DELETED` and a role of the source `SYSTEM` answer a conflict.
+  """
+  purgeRole(id: UUID!): Role!
+  """
+  Added in 27.01.0. Soft delete several roles. Each item is answered for separately.
+  """
+  partialBulkDeleteRole(input: PartialBulkDeleteRoleInput!): PartialBulkRolePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted roles. Each item is answered for separately.
+  """
+  partialBulkRestoreRole(input: PartialBulkRestoreRoleInput!): PartialBulkRolePayload!
+  """
+  Added in 27.01.0. Delete several soft deleted roles. Each item is answered for separately.
+  """
+  partialBulkPurgeRole(input: PartialBulkPurgeRoleInput!): PartialBulkRolePayload!
+  """
+  Added in 27.01.0. Grant a role to a user. The permission is asked of the role and of the user. The grantor is the caller. A pair that is granted already, a deleted role, a user whose `state` is not `READY`, and a user outside the project of a project role answer a conflict.
+  """
+  linkRoleUser(input: RoleUserPairInput!): RoleUser!
+  """
+  Added in 27.01.0. Revoke a role from a user. The permission is asked of the role and of the user. A pair that is not granted answers not found. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkRoleUser(input: RoleUserPairInput!): UnlinkedRoleUser!
+  """
+  Added in 27.01.0. Relate several roles and users. Each pair is answered for separately: a pair that is related already and a missing end are in `failed`.
+  """
+  partialBulkLinkRoleUser(input: PartialBulkLinkRoleUserInput!): PartialBulkLinkRoleUserPayload!
+  """
+  Added in 27.01.0. Unrelate several roles and users. Each pair is answered for separately, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkRoleUser(input: PartialBulkUnlinkRoleUserInput!): PartialBulkUnlinkRoleUserPayload!
+}

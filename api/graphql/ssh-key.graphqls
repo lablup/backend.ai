@@ -1,0 +1,199 @@
+"""
+Added in 27.01.0. A public SSH key of a user, a field of the user.
+"""
+type SSHKey implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the key.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user the key belongs to.
+  """
+  userId: UUID!
+  """
+  The public key, one line in the OpenSSH format. The private key is never returned.
+  """
+  publicKey: String!
+  """
+  Whether the key is the default of the user. A user has at most one.
+  """
+  isDefault: Boolean!
+  """
+  Time the key was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the key was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The user the key belongs to.
+  """
+  user: User
+}
+
+"""
+Added in 27.01.0. One page of SSH keys.
+"""
+type SSHKeyPage {
+  """
+  The SSH keys of the page.
+  """
+  items: [SSHKey!]!
+  """
+  Number of SSH keys that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an SSH key. The conditions that are set apply together.
+"""
+input SSHKeyFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped SSH key search: the fields of `SSHKeyFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedSSHKeyFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedSSHKeyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedSSHKeyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedSSHKeyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the SSH key search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SSHKeyOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped SSH key search. The ids are ORed, and at least one id is needed.
+"""
+input SSHKeyScope {
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for registering a public key of a user.
+"""
+input CreateSSHKeyInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The public key, one line in the OpenSSH format. A key that cannot be parsed is rejected.
+  """
+  publicKey: String! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. Input for registering a public key of the caller.
+"""
+input CreateMySSHKeyInput {
+  """
+  The public key, one line in the OpenSSH format. A key that cannot be parsed is rejected.
+  """
+  publicKey: String! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. Input for making a key the default of its user. The content of a key does not change: register a new key and purge the old one.
+"""
+input UpdateSSHKeyInput {
+  """
+  Only `true` is accepted. The previous default of the user is cleared in the same transaction.
+  """
+  isDefault: Boolean! @goTag(key: "validate", value: "eq=true")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several SSH keys, each answered for separately.
+"""
+input PartialBulkPurgeSSHKeyInput {
+  """
+  UUIDs of the SSH keys to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on SSH keys. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkSSHKeyPayload {
+  """
+  The SSH keys processed, as they stand after the request.
+  """
+  successes: [SSHKey!]!
+  """
+  The SSH keys not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a SSH key by its UUID. The caller needs the read permission on the user of the key.
+  """
+  sshKey(id: UUID!): SSHKey
+  """
+  Added in 27.01.0. Search the SSH keys of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
+  """
+  scopedSshKeys(scope: SSHKeyScope!, filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  """
+  Added in 27.01.0. Search the SSH keys of the caller. With no `limit` the page has 10 rows.
+  """
+  mySshKeys(filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Register a public key of a user. The caller needs the update permission on the user. The first key of a user becomes the default.
+  """
+  createSshKey(input: CreateSSHKeyInput!): SSHKey!
+  """
+  Added in 27.01.0. Register a public key of the caller. The first key of the caller becomes the default.
+  """
+  createMySshKey(input: CreateMySSHKeyInput!): SSHKey!
+  """
+  Added in 27.01.0. Make a key the default of its user. The previous default is cleared in the same transaction, and two requests that collide answer a conflict.
+  """
+  updateSshKey(id: UUID!, input: UpdateSSHKeyInput!): SSHKey!
+  """
+  Added in 27.01.0. Delete a key. The default key can be deleted too, and no other key becomes the default. The caller needs the update permission on the user.
+  """
+  purgeSshKey(id: UUID!): SSHKey!
+  """
+  Added in 27.01.0. Delete several keys. Each item is answered for separately.
+  """
+  partialBulkPurgeSshKey(input: PartialBulkPurgeSSHKeyInput!): PartialBulkSSHKeyPayload!
+}

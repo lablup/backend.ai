@@ -1,0 +1,13 @@
+ImageLabel:
+  type: object
+  properties:
+    key:
+      description: Key of the label.
+      type: string
+    value:
+      description: Value of the label.
+      type: string
+  description: A label of an image.
+  required:
+  - key
+  - value

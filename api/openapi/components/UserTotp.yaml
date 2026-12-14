@@ -1,0 +1,14 @@
+UserTotp:
+  description: "The TOTP state of a user. Read only."
+  properties:
+    activated:
+      description: "Whether TOTP is activated."
+      type: boolean
+    activated_at:
+      description: "Time TOTP was activated."
+      format: date-time
+      nullable: true
+      type: string
+  required:
+  - activated
+  type: object

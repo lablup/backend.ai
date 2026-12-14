@@ -1,0 +1,16 @@
+DomainRelationFilter:
+  description: "Condition on the domain of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input."
+  properties:
+    every:
+      $ref: "#/components/schemas/DomainFilter"
+      description: "Every domain of the parent matches. A parent with none satisfies it; use exists to ask for one."
+    exists:
+      description: "true for a parent with a domain, false for a parent with none."
+      type: boolean
+    none:
+      $ref: "#/components/schemas/DomainFilter"
+      description: "No domain of the parent matches."
+    some:
+      $ref: "#/components/schemas/DomainFilter"
+      description: "The parent has a domain that matches."
+  type: object

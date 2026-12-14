@@ -1,0 +1,6 @@
+VFolderAutoMountState:
+  description: 'The state of an auto mount: ready (kept) or deleted (soft deleted, restorable).'
+  enum:
+    - ready
+    - deleted
+  type: string

@@ -1,0 +1,538 @@
+"""
+Added in 27.01.0. The state of a role preset: `READY` or `DELETED` (soft deleted, restorable). A deleted preset makes no role for a new scope, and the roles made from it stay.
+"""
+enum RolePresetState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `RolePresetState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input RolePresetStateEnumFilter {
+  equals: RolePresetState = null
+  """
+  At least one value.
+  """
+  in: [RolePresetState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RolePresetState = null
+  """
+  At least one value.
+  """
+  notIn: [RolePresetState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The operation a permission allows.
+"""
+enum PermissionBit {
+  READ
+  UPDATE
+  CREATE
+  SOFT_DELETE
+  HARD_DELETE
+}
+
+"""
+Added in 27.01.0. Filter for `PermissionBit`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input PermissionBitEnumFilter {
+  equals: PermissionBit = null
+  """
+  At least one value.
+  """
+  in: [PermissionBit!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: PermissionBit = null
+  """
+  At least one value.
+  """
+  notIn: [PermissionBit!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A role preset, the declaration of the roles and permissions made when a scope is created.
+"""
+type RolePreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the role preset.
+  """
+  entityId: UUID!
+  """
+  Preset name. The name, the scope type and the scope id are unique together.
+  """
+  name: String!
+  """
+  Type of the scope the preset makes roles for: `domain`, `project`, `user` or `global`.
+  """
+  scopeType: String!
+  """
+  UUID of the one scope the preset makes a role for. `null` for every scope of the type.
+  """
+  scopeId: UUID
+  """
+  Template of the role name. Only `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}` are allowed.
+  """
+  roleNameTemplate: String
+  """
+  Whether the role is granted to every new member of the scope.
+  """
+  autoAssign: Boolean!
+  """
+  Whether the role is granted to the owner of a new project. Only a preset for projects sets it.
+  """
+  autoAssignToOwner: Boolean!
+  """
+  The state of the preset. Read only.
+  """
+  state: RolePresetState!
+  """
+  Time the role preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the role preset was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The permissions of the preset. `filter` selects permissions; with no `limit` the page has 10 permissions.
+  """
+  permissionPresets(filter: RolePermissionPresetFilter = null, limit: Int = null, offset: Int = null): RolePermissionPresetPage!
+  """
+  Added in 27.01.0. The roles made from the preset. `filter` selects roles; with no `limit` the page has 10 roles.
+  """
+  roles(filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  """
+  Added in 27.01.0. The labels of the role preset. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of role presets.
+"""
+type RolePresetPage {
+  """
+  The role presets of the page.
+  """
+  items: [RolePreset!]!
+  """
+  Number of role presets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A permission of a role preset, a field of the preset.
+"""
+type RolePermissionPreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the permission preset.
+  """
+  fieldId: UUID!
+  """
+  UUID of the role preset.
+  """
+  rolePresetId: UUID!
+  """
+  Entity type the permission applies to.
+  """
+  entityType: String!
+  """
+  The operation the permission allows.
+  """
+  permission: PermissionBit!
+  """
+  Time the permission preset was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of permissions of role presets.
+"""
+type RolePermissionPresetPage {
+  """
+  The permissions of role presets of the page.
+  """
+  items: [RolePermissionPreset!]!
+  """
+  Number of permissions of role presets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a permission of a role preset. The conditions that are set apply together.
+"""
+input RolePermissionPresetFilter {
+  fieldId: UUIDFilter = null
+  rolePresetId: UUIDFilter = null
+  entityType: StringFilter = null
+  permission: PermissionBitEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a role preset. The conditions that are set apply together.
+"""
+input RolePresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  scopeType: StringFilter = null
+  scopeId: UUIDFilter = null
+  autoAssign: Boolean = null
+  autoAssignToOwner: Boolean = null
+  """
+  Without a condition on `state`, only the presets with `state` `READY` are returned.
+  """
+  state: RolePresetStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level role preset search: the fields of `RolePresetFilter`, labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminRolePresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  scopeType: StringFilter = null
+  scopeId: UUIDFilter = null
+  autoAssign: Boolean = null
+  autoAssignToOwner: Boolean = null
+  """
+  Without a condition on `state`, only the presets with `state` `READY` are returned.
+  """
+  state: RolePresetStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRolePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRolePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRolePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The labels of the preset.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the role presets of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input RolePresetRelationFilter {
+  """
+  The parent has role presets that matches.
+  """
+  some: RolePresetFilter = null
+  """
+  Every role presets of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: RolePresetFilter = null
+  """
+  No role presets of the parent matches.
+  """
+  none: RolePresetFilter = null
+  """
+  `true` for a parent with role presets, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the role preset search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RolePresetOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. A permission to give a role preset. A type that is not in the permission matrix is rejected.
+"""
+input RolePermissionPresetInput {
+  """
+  Entity type the permission applies to.
+  """
+  entityType: String! @goTag(key: "validate", value: "min=1")
+  """
+  The operation the permission allows.
+  """
+  permission: PermissionBit!
+}
+
+"""
+Added in 27.01.0. Input for creating a role preset with its permissions in one transaction.
+"""
+input CreateRolePresetInput {
+  """
+  Preset name, 1 to 64 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Type of the scope the preset makes roles for: `domain`, `project` or `user`.
+  """
+  scopeType: String! @goTag(key: "validate", value: "min=1")
+  """
+  Template of the role name. Only `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}` are allowed, and a template that makes an empty name is rejected.
+  """
+  roleNameTemplate: String = null
+  """
+  Whether the role is granted to every new member of the scope. Defaults to `false`.
+  """
+  autoAssign: Boolean = false
+  """
+  Whether the role is granted to the owner of a new project. Defaults to `false`; `true` needs a preset for projects.
+  """
+  autoAssignToOwner: Boolean = false
+  """
+  The permissions of the preset. Left out, none.
+  """
+  permissions: [RolePermissionPresetInput!] = [] @goTag(key: "validate", value: "omitnil,dive")
+}
+
+"""
+Added in 27.01.0. Input for updating a role preset. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The roles made from the preset follow the name and the template.
+"""
+input UpdateRolePresetInput {
+  """
+  New preset name, 1 to 64 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Template of the role name.
+  """
+  roleNameTemplate: String = null @goField(omittable: true)
+  """
+  Whether the role is granted to every new member of the scope. The existing members get no grant.
+  """
+  autoAssign: Boolean = null
+  """
+  Whether the role is granted to the owner of a new project.
+  """
+  autoAssignToOwner: Boolean = null
+}
+
+"""
+Added in 27.01.0. One permission a partial bulk add or remove did not process.
+"""
+type PartialBulkPermissionPresetFailure {
+  """
+  Entity type of the permission, for an add.
+  """
+  entityType: String
+  """
+  Operation of the permission, for an add.
+  """
+  permission: PermissionBit
+  """
+  UUID of the permission preset, for a remove.
+  """
+  permissionPresetId: UUID
+  """
+  Reason the permission failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for adding permissions to a role preset, each answered for separately.
+"""
+input PartialBulkAddRolePresetPermissionInput {
+  """
+  UUID of the role preset.
+  """
+  rolePresetId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The permissions to add. At least one and at most 100.
+  """
+  permissions: [RolePermissionPresetInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. Input for removing permissions from role presets, each answered for separately.
+"""
+input PartialBulkRemoveRolePresetPermissionInput {
+  """
+  UUIDs of the permission presets to remove. At least one and at most 100, and a row at most once.
+  """
+  permissionPresetIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk add or remove of permissions of role presets. A permission that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkRolePresetPermissionPayload {
+  """
+  The permission presets this request created, or removed as they were before the removal.
+  """
+  successes: [RolePermissionPreset!]!
+  """
+  The permissions not processed, each with the reason.
+  """
+  failed: [PartialBulkPermissionPresetFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for replacing the whole permission list of a role preset in one transaction.
+"""
+input ReplaceRolePresetPermissionsInput {
+  """
+  UUID of the role preset.
+  """
+  rolePresetId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The new permission list. An entity type that is not in the list loses its permissions.
+  """
+  permissions: [RolePermissionPresetInput!]! @goTag(key: "validate", value: "dive")
+  """
+  The `updatedAt` of the preset the caller read. A different value answers a conflict.
+  """
+  expectedUpdatedAt: DateTime = null
+}
+
+"""
+Added in 27.01.0. One role preset of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRolePresetItemInput {
+  """
+  UUID of the role preset to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the role preset.
+  """
+  input: UpdateRolePresetInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several role presets, each answered for separately.
+"""
+input PartialBulkUpdateRolePresetInput {
+  """
+  The role presets to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateRolePresetItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on role presets. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkRolePresetPayload {
+  """
+  The role presets processed, as they stand after the request.
+  """
+  successes: [RolePreset!]!
+  """
+  The role presets not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `delete` of several role presets, each answered for separately.
+"""
+input PartialBulkDeleteRolePresetInput {
+  """
+  UUIDs of the role presets to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `restore` of several role presets, each answered for separately.
+"""
+input PartialBulkRestoreRolePresetInput {
+  """
+  UUIDs of the role presets to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several role presets, each answered for separately.
+"""
+input PartialBulkPurgeRolePresetInput {
+  """
+  UUIDs of the role presets to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a role preset by its UUID. The caller needs the read permission on the role preset.
+  """
+  rolePreset(id: UUID!): RolePreset
+  """
+  Added in 27.01.0. Search role presets (a superadmin, a monitor, or a role with the global read of role presets). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminRolePresets(filter: AdminRolePresetFilter = null, orderBy: [RolePresetOrderBy!] = null, limit: Int = null, offset: Int = null): RolePresetPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a role preset with its permissions in one transaction (superadmin only). Roles already made for existing scopes stay as they are.
+  """
+  adminCreateRolePreset(input: CreateRolePresetInput!): RolePreset!
+  """
+  Added in 27.01.0. Update a role preset. Only the fields sent are changed. The roles made from the preset follow the name and the template, and the grants stay as they are.
+  """
+  updateRolePreset(id: UUID!, input: UpdateRolePresetInput!): RolePreset!
+  """
+  Added in 27.01.0. Update several role presets. Each item is answered for separately.
+  """
+  partialBulkUpdateRolePreset(input: PartialBulkUpdateRolePresetInput!): PartialBulkRolePresetPayload!
+  """
+  Added in 27.01.0. Soft delete a role preset. A new scope gets no role from it, and the roles made from it stay.
+  """
+  deleteRolePreset(id: UUID!): RolePreset!
+  """
+  Added in 27.01.0. Restore a soft deleted role preset.
+  """
+  restoreRolePreset(id: UUID!): RolePreset!
+  """
+  Added in 27.01.0. Delete a soft deleted role preset. The request deletes the preset itself and does not wait for a worker. A preset whose `state` is not `DELETED` answers a conflict.
+  """
+  purgeRolePreset(id: UUID!): RolePreset!
+  """
+  Added in 27.01.0. Soft delete several role presets. Each item is answered for separately.
+  """
+  partialBulkDeleteRolePreset(input: PartialBulkDeleteRolePresetInput!): PartialBulkRolePresetPayload!
+  """
+  Added in 27.01.0. Restore several soft deleted role presets. Each item is answered for separately.
+  """
+  partialBulkRestoreRolePreset(input: PartialBulkRestoreRolePresetInput!): PartialBulkRolePresetPayload!
+  """
+  Added in 27.01.0. Delete several soft deleted role presets. Each item is answered for separately.
+  """
+  partialBulkPurgeRolePreset(input: PartialBulkPurgeRolePresetInput!): PartialBulkRolePresetPayload!
+  """
+  Added in 27.01.0. Add permissions to a role preset. The caller needs the update permission on the preset. A duplicate owner, entity type and operation is in `failed` with a conflict, and an entity type that is not in the permission matrix is in `failed` as invalid. The roles made from the preset get the same permissions.
+  """
+  partialBulkAddRolePresetPermission(input: PartialBulkAddRolePresetPermissionInput!): PartialBulkRolePresetPermissionPayload!
+  """
+  Added in 27.01.0. Remove permissions from role presets. The caller needs the update permission on the preset of each permission. The roles made from the preset lose the same permissions.
+  """
+  partialBulkRemoveRolePresetPermission(input: PartialBulkRemoveRolePresetPermissionInput!): PartialBulkRolePresetPermissionPayload!
+  """
+  Added in 27.01.0. Replace the whole permission list of a role preset in one transaction. The caller needs the update permission on the preset. A different `expectedUpdatedAt` answers a conflict. The roles made from the preset get the same list, and a permission added to a role by hand is lost.
+  """
+  replaceRolePresetPermissions(input: ReplaceRolePresetPermissionsInput!): RolePreset!
+}

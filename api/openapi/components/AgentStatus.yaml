@@ -1,0 +1,8 @@
+AgentStatus:
+  description: 'The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.'
+  enum:
+  - alive
+  - lost
+  - restarting
+  - terminated
+  type: string

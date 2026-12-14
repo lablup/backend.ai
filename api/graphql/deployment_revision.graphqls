@@ -1,0 +1,491 @@
+"""
+Added in 27.01.0. The model folder of a revision and where it is mounted.
+"""
+type ModelMountConfig {
+  """
+  UUID of the folder. `null` after the folder is purged.
+  """
+  vfolderId: UUID
+  """
+  Path the folder is mounted at. Default `/models`.
+  """
+  mountDestination: String!
+  """
+  Path inside the folder. `null` is the root.
+  """
+  subpath: String
+  """
+  Permission of the mount.
+  """
+  permission: VFolderMountPermission!
+  """
+  Path of the model definition file in the folder.
+  """
+  definitionPath: String
+  """
+  The folder. `null` when the folder is purged or the caller may not read it.
+  """
+  vfolder: VFolder
+}
+
+"""
+Added in 27.01.0. The model folder of a revision and where it is mounted.
+"""
+input ModelMountConfigInput {
+  """
+  UUID of the model folder. The caller needs the read permission of the folder.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Path the folder is mounted at, at most 1024 characters. Default `/models`.
+  """
+  mountDestination: String = null @goTag(key: "validate", value: "omitnil,max=1024")
+  """
+  Path inside the folder, at most 1024 characters. Leave it out for the root.
+  """
+  subpath: String = null @goTag(key: "validate", value: "omitnil,max=1024")
+  """
+  Permission of the mount: `READ_ONLY` or `READ_WRITE`. Without it the permission of the caller is used, and a value above the caller's is rejected.
+  """
+  permission: VFolderMountPermission = null @goTag(key: "validate", value: "omitnil,oneof=READ_ONLY READ_WRITE")
+  """
+  Path of the model definition file in the folder, at most 128 characters.
+  """
+  definitionPath: String = null @goTag(key: "validate", value: "omitnil,max=128")
+}
+
+"""
+Added in 27.01.0. An extra folder a revision mounts.
+"""
+type DeploymentRevisionMount {
+  """
+  UUID of the folder. `null` after the folder is purged.
+  """
+  vfolderId: UUID
+  """
+  Path the folder is mounted at. `null` lets the session choose the default path.
+  """
+  mountDestination: String
+  """
+  Permission of the mount.
+  """
+  mountPermission: VFolderMountPermission!
+  """
+  Path inside the folder.
+  """
+  subpath: String
+}
+
+"""
+Added in 27.01.0. An extra folder a revision mounts.
+"""
+input DeploymentRevisionMountInput {
+  """
+  UUID of the folder. The caller needs the read permission of the folder.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Path the folder is mounted at, at most 1024 characters.
+  """
+  mountDestination: String = null @goTag(key: "validate", value: "omitnil,max=1024")
+  """
+  Permission of the mount: `READ_ONLY` or `READ_WRITE`. It is lowered to the caller's permission.
+  """
+  mountPermission: VFolderMountPermission = null @goTag(key: "validate", value: "omitnil,oneof=READ_ONLY READ_WRITE")
+  """
+  Path inside the folder, at most 1024 characters.
+  """
+  subpath: String = null @goTag(key: "validate", value: "omitnil,max=1024")
+}
+
+"""
+Added in 27.01.0. The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
+"""
+type DeploymentRevisionPresetValue {
+  """
+  UUID of the runtime variant preset. `null` after the preset is purged.
+  """
+  runtimeVariantPresetId: UUID
+  """
+  Where the value goes.
+  """
+  presetTarget: PresetTarget!
+  """
+  Type of the value.
+  """
+  valueType: PresetValueType!
+  """
+  Name of the environment variable or argument.
+  """
+  key: String!
+  """
+  The value, as text.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
+"""
+type DeploymentRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the revision.
+  """
+  fieldId: UUID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  Number of the revision in its deployment, from 1.
+  """
+  revisionNumber: Int!
+  """
+  UUID of the image. `null` after the image is purged.
+  """
+  imageId: UUID
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode!
+  """
+  Number of nodes.
+  """
+  clusterSize: Int!
+  """
+  Resource options, names and values.
+  """
+  resourceOpts: JSON!
+  """
+  The resources of the revision.
+  """
+  resourceSlots: [ResourceSlotQuantity!]!
+  """
+  UUID of the runtime variant.
+  """
+  runtimeVariantId: UUID!
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON!
+  """
+  The values of the runtime variant presets.
+  """
+  presetValues: [DeploymentRevisionPresetValue!]!
+  """
+  The model folder.
+  """
+  modelMountConfig: ModelMountConfig!
+  """
+  The merged model definition. `null` until the worker has read the model folder.
+  """
+  modelDefinition: JSON
+  """
+  The extra folders.
+  """
+  mounts: [DeploymentRevisionMount!]!
+  """
+  Startup command.
+  """
+  startupCommand: String
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String
+  """
+  URL the replicas call back.
+  """
+  callbackUrl: String
+  """
+  Seconds to wait before a replica is killed.
+  """
+  terminationGracePeriod: Float!
+  """
+  UUID of the deployment revision preset the revision started from.
+  """
+  revisionPresetId: UUID
+  """
+  Time the revision was created.
+  """
+  createdAt: DateTime!
+  """
+  The deployment of the revision.
+  """
+  deployment: Deployment
+  """
+  The image. `null` when the image is purged or the caller may not read it.
+  """
+  image: Image
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The runtime variant.
+  """
+  runtimeVariant: RuntimeVariant
+  """
+  The preset the revision started from.
+  """
+  revisionPreset: DeploymentRevisionPreset
+}
+
+"""
+Added in 27.01.0. One page of deployment revisions.
+"""
+type DeploymentRevisionPage {
+  """
+  The deployment revisions of the page.
+  """
+  items: [DeploymentRevision!]!
+  """
+  Number of deployment revisions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for `ClusterMode`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ClusterModeEnumFilter {
+  equals: ClusterMode = null
+  """
+  At least one value.
+  """
+  in: [ClusterMode!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ClusterMode = null
+  """
+  At least one value.
+  """
+  notIn: [ClusterMode!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a deployment revision. The conditions that are set apply together.
+"""
+input DeploymentRevisionFilter {
+  fieldId: UUIDFilter = null
+  deploymentId: UUIDFilter = null
+  revisionNumber: IntFilter = null
+  imageId: UUIDFilter = null
+  """
+  UUID of the model folder.
+  """
+  modelVfolderId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null
+  revisionPresetId: UUIDFilter = null
+  clusterMode: ClusterModeEnumFilter = null
+  clusterSize: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a deployment revision: the fields of `DeploymentRevisionFilter`, `AND`, `OR`, `NOT`.
+"""
+input AdminDeploymentRevisionFilter {
+  fieldId: UUIDFilter = null
+  deploymentId: UUIDFilter = null
+  revisionNumber: IntFilter = null
+  imageId: UUIDFilter = null
+  """
+  UUID of the model folder.
+  """
+  modelVfolderId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null
+  revisionPresetId: UUIDFilter = null
+  clusterMode: ClusterModeEnumFilter = null
+  clusterSize: IntFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeploymentRevisionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeploymentRevisionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeploymentRevisionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the deployment revision search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeploymentRevisionOrderBy @oneOf {
+  revisionNumber: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=RevisionNumber,excluded_with=RevisionNumber")
+}
+
+"""
+Added in 27.01.0. Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request.
+"""
+input AddDeploymentRevisionInput {
+  """
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  """
+  revisionPresetId: UUID = null
+  """
+  UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+  """
+  runtimeVariantId: UUID = null
+  """
+  UUID of the image. The caller needs the read permission of the image.
+  """
+  imageId: UUID = null
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Number of nodes, 1 or more.
+  """
+  clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The resources of the revision.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Resource options, names and values.
+  """
+  resourceOpts: JSON = null
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON = null
+  """
+  The values of the runtime variant presets. Each preset belongs to the runtime variant.
+  """
+  presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  The model folder and where it is mounted.
+  """
+  modelMountConfig: ModelMountConfigInput!
+  """
+  The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
+  """
+  modelDefinition: JSON = null
+  """
+  The extra folders to mount.
+  """
+  mounts: [DeploymentRevisionMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Startup command.
+  """
+  startupCommand: String = null
+  """
+  Bootstrap script, at most 16384 characters.
+  """
+  bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=16384")
+  """
+  URL the replicas call back.
+  """
+  callbackUrl: String = null
+  """
+  Seconds to wait before a replica is killed, 0 or more. Default 30.
+  """
+  terminationGracePeriod: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Whether the revision becomes the target revision of the deployment in the same transaction. Default `false`.
+  """
+  activate: Boolean = false
+}
+
+"""
+Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.
+"""
+input InitialDeploymentRevisionInput {
+  """
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  """
+  revisionPresetId: UUID = null
+  """
+  UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+  """
+  runtimeVariantId: UUID = null
+  """
+  UUID of the image. The caller needs the read permission of the image.
+  """
+  imageId: UUID = null
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Number of nodes, 1 or more.
+  """
+  clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The resources of the revision.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Resource options, names and values.
+  """
+  resourceOpts: JSON = null
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON = null
+  """
+  The values of the runtime variant presets. Each preset belongs to the runtime variant.
+  """
+  presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  The model folder and where it is mounted.
+  """
+  modelMountConfig: ModelMountConfigInput!
+  """
+  The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
+  """
+  modelDefinition: JSON = null
+  """
+  The extra folders to mount.
+  """
+  mounts: [DeploymentRevisionMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Startup command.
+  """
+  startupCommand: String = null
+  """
+  Bootstrap script, at most 16384 characters.
+  """
+  bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=16384")
+  """
+  URL the replicas call back.
+  """
+  callbackUrl: String = null
+  """
+  Seconds to wait before a replica is killed, 0 or more. Default 30.
+  """
+  terminationGracePeriod: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a deployment revision by its UUID. The caller needs the read permission of its deployment.
+  """
+  deploymentRevision(id: UUID!): DeploymentRevision
+  """
+  Added in 27.01.0. Search the deployment revisions (a superadmin or a monitor). With no `limit` the page has 10 revisions. The default order is `createdAt` descending.
+  """
+  adminDeploymentRevisions(filter: AdminDeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With `activate` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past `revisionHistoryLimit` are removed, except the target revision and the revisions replica groups or unfinished replicas use.
+  """
+  addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
+}

@@ -1,0 +1,366 @@
+"""
+Added in 27.01.0. A resource preset, a set of resources to pick when a session is created. A preset belongs to one resource group, or to none and every user may read it.
+"""
+type ResourcePreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource preset.
+  """
+  entityId: UUID!
+  """
+  Name of the preset.
+  """
+  name: String!
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt
+  """
+  UUID of the resource group the preset belongs to. `null` for a preset of no resource group.
+  """
+  resourceGroupId: UUID
+  """
+  Time the resource preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the resource preset was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The amount of each slot.
+  """
+  resourceSlots: [ResourceSlotQuantity!]!
+  """
+  The resource group the preset belongs to. `null` for a preset of no resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The labels of the resource preset. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of resource presets.
+"""
+type ResourcePresetPage {
+  """
+  The resource presets of the page.
+  """
+  items: [ResourcePreset!]!
+  """
+  Number of resource presets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a resource preset. The conditions that are set apply together.
+"""
+input ResourcePresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  resourceGroupId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level resource preset search: the fields of `ResourcePresetFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminResourcePresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  resourceGroupId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminResourcePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminResourcePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminResourcePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped resource preset search: the fields of `ResourcePresetFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedResourcePresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  resourceGroupId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedResourcePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedResourcePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedResourcePresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the resource preset search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ResourcePresetOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped resource preset search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input ResourcePresetScope {
+  """
+  The resource groups whose resource presets are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for creating a resource preset in a resource group.
+"""
+input CreateResourcePresetInput {
+  """
+  UUID of the resource group the preset belongs to.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the preset. 1 to 256 characters, unique in the resource group.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The amount of each slot.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!]! @goTag(key: "validate", value: "unique=SlotName,dive")
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=0")
+}
+
+"""
+Added in 27.01.0. Input for creating a resource preset that belongs to no resource group and that every user may read.
+"""
+input AdminCreateResourcePresetInput {
+  """
+  Name of the preset. 1 to 256 characters, unique among the presets of no resource group.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The amount of each slot.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!]! @goTag(key: "validate", value: "unique=SlotName,dive")
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=0")
+}
+
+"""
+Added in 27.01.0. Input for updating a resource preset. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+"""
+input UpdateResourcePresetInput {
+  """
+  New name. 1 to 256 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  The amount of each slot. The list replaces the slots of the preset.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. The resource group to move a resource preset to. The field is needed: left out is invalid input, and `null` moves the preset to no resource group.
+"""
+input UpdateResourcePresetResourceGroupInput {
+  """
+  UUID of the resource group. `null` is no resource group.
+  """
+  resourceGroupId: UUID = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. The fields the resource preset aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `resourceGroupId`.
+"""
+input ResourcePresetGroupBy {
+  resourceGroupId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the resource preset aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of resource presets of a group, and the others by the value of the field.
+"""
+input ResourcePresetAggregateOrderBy @oneOf {
+  resourceGroupId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count,excluded_with=Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ResourceGroupID,excluded_with=ResourceGroupID")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ResourcePresetGroupKey {
+  resourceGroupId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the resource presets of the whole result.
+"""
+type ResourcePresetAggregateValues {
+  """
+  Number of resource presets. It equals the `totalCount` of `adminResourcePresets` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the resource preset aggregate: its key and the values of its resource presets.
+"""
+type ResourcePresetAggregateGroup {
+  key: ResourcePresetGroupKey!
+  """
+  Number of resource presets of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the resource preset aggregate.
+"""
+type ResourcePresetAggregate {
+  """
+  The values of every resource preset that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ResourcePresetAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ResourcePresetAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One resource preset of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateResourcePresetItemInput {
+  """
+  UUID of the resource preset to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the resource preset.
+  """
+  input: UpdateResourcePresetInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several resource presets, each answered for separately.
+"""
+input PartialBulkUpdateResourcePresetInput {
+  """
+  The resource presets to update. At least one and at most 100, and a resource preset at most once.
+  """
+  items: [PartialBulkUpdateResourcePresetItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on resource presets. A resource preset that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all resource presets failed, so the client has to check `failed`.
+"""
+type PartialBulkResourcePresetPayload {
+  """
+  The resource presets processed, as they stand after the request.
+  """
+  successes: [ResourcePreset!]!
+  """
+  The resource presets not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several resource presets for good, each answered for separately.
+"""
+input PartialBulkPurgeResourcePresetInput {
+  """
+  UUIDs of the resource presets to purge. At least one and at most 100, and a resource preset at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a resource preset by its UUID.
+  """
+  resourcePreset(id: UUID!): ResourcePreset
+  """
+  Added in 27.01.0. Search resource presets (a superadmin or a monitor). With no `limit` the page has 10 resource presets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminResourcePresets(filter: AdminResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  """
+  Added in 27.01.0. Search the resource presets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 resource presets.
+  """
+  scopedResourcePresets(scope: ResourcePresetScope!, filter: ScopedResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  """
+  Added in 27.01.0. Search the resource presets every authenticated user may read. These are the presets that belong to no resource group. With no `limit` the page has 10 resource presets.
+  """
+  publicResourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  """
+  Added in 27.01.0. Aggregate resource presets in total and by group (a superadmin or a monitor, as `adminResourcePresets`). The filter is that of `adminResourcePresets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminResourcePresetAggregate(filter: AdminResourcePresetFilter = null, groupBy: ResourcePresetGroupBy = null, orderBy: [ResourcePresetAggregateOrderBy!] = null, limit: Int = null): ResourcePresetAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a resource preset (the caller may create a resource preset in the resource group).
+  """
+  createResourcePreset(input: CreateResourcePresetInput!): ResourcePreset!
+  """
+  Added in 27.01.0. Create a resource preset (superadmin only).
+  """
+  adminCreateResourcePreset(input: AdminCreateResourcePresetInput!): ResourcePreset!
+  """
+  Added in 27.01.0. Update a resource preset. Only the fields sent are changed.
+  """
+  updateResourcePreset(id: UUID!, input: UpdateResourcePresetInput!): ResourcePreset!
+  """
+  Added in 27.01.0. Move a resource preset to another resource group, or to none with a `null` `resourceGroupId`. A `resourceGroupId` that is left out is invalid input. The caller needs the update permission on the preset and the create permission in the new resource group, or the global create permission for none. The owning scope moves with it. A name taken in the new resource group answers a conflict.
+  """
+  updateResourcePresetResourceGroup(id: UUID!, input: UpdateResourcePresetResourceGroupInput!): ResourcePreset!
+  """
+  Added in 27.01.0. Delete a resource preset for good. The row is removed inside the request and the answer is its value just before.
+  """
+  purgeResourcePreset(id: UUID!): ResourcePreset!
+  """
+  Added in 27.01.0. Update several resource presets. Each item is answered for separately.
+  """
+  partialBulkUpdateResourcePreset(input: PartialBulkUpdateResourcePresetInput!): PartialBulkResourcePresetPayload!
+  """
+  Added in 27.01.0. Delete several resource presets for good. Each item is answered for separately.
+  """
+  partialBulkPurgeResourcePreset(input: PartialBulkPurgeResourcePresetInput!): PartialBulkResourcePresetPayload!
+}

@@ -1,0 +1,51 @@
+ContainerRegistryNamespaceScan:
+  description: 'One scan of a container registry namespace: the whole namespace, or one image and tag when reference is set.'
+  type: object
+  properties:
+    id:
+      description: UUID of the scan.
+      format: uuid
+      type: string
+    namespace_id:
+      description: UUID of the container registry namespace that is scanned.
+      format: uuid
+      type: string
+    reference:
+      description: The image and tag of a scan of one image. null for a scan of the whole namespace.
+      nullable: true
+      type: string
+    scanned_count:
+      description: Number of images the scan wrote.
+      type: integer
+    skipped_count:
+      description: Number of images the scan skipped, as their names do not match the namespace.
+      type: integer
+    failed_count:
+      description: Number of images the scan failed to read.
+      type: integer
+    desired_state:
+      allOf:
+      - $ref: '#/components/schemas/ContainerRegistryNamespaceScanDesiredState'
+      description: 'The result the worker works towards: succeeded. null once the scan is finished. Read only.'
+      nullable: true
+    state:
+      allOf:
+      - $ref: '#/components/schemas/ContainerRegistryNamespaceScanState'
+      description: The state of the scan. Read only.
+    created_at:
+      description: Time the scan was requested.
+      format: date-time
+      type: string
+    updated_at:
+      description: Time the scan was last updated.
+      format: date-time
+      type: string
+  required:
+  - id
+  - namespace_id
+  - scanned_count
+  - skipped_count
+  - failed_count
+  - state
+  - created_at
+  - updated_at

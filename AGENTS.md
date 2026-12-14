@@ -39,7 +39,7 @@ Read the `AGENTS.md` of a directory before you work in it.
 | Directory | Content |
 |---|---|
 | `.github/AGENTS.md` | CI workflow and called script rules |
-| `api/AGENTS.md` | API schema sources, the legacy split, the schema PR rules and `tools/apischema` |
+| `api/AGENTS.md` | API schema sources, the legacy split, the schema rules and `tools/apischema` |
 | `internal/AGENTS.md` | Go server layer table, import rules, assembly and the index of the package `AGENTS.md` under `internal/` |
 | `migrations/AGENTS.md` | Migration file rules |
 | `proposals/AGENTS.md` | BEP writing rules |

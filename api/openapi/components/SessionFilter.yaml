@@ -1,0 +1,52 @@
+SessionFilter:
+  description: Filter on the fields of a session. The conditions that are set apply together.
+  properties:
+    batch_timeout_sec:
+      $ref: '#/components/schemas/IntFilter'
+    cluster_size:
+      $ref: '#/components/schemas/IntFilter'
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    desired_state:
+      $ref: '#/components/schemas/SessionDesiredStateEnumFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    is_preemptible:
+      type: boolean
+    name:
+      $ref: '#/components/schemas/StringFilter'
+    network_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    network_type:
+      $ref: '#/components/schemas/SessionNetworkTypeEnumFilter'
+    priority:
+      $ref: '#/components/schemas/IntFilter'
+    project_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    replica_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    requested_starts_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    resource_group_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    result:
+      $ref: '#/components/schemas/SessionResultEnumFilter'
+    session_group_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    session_type:
+      $ref: '#/components/schemas/SessionTypeEnumFilter'
+    started_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    state:
+      $ref: '#/components/schemas/SessionStateEnumFilter'
+    tag:
+      $ref: '#/components/schemas/StringFilter'
+    terminated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    tier:
+      $ref: '#/components/schemas/IntFilter'
+    updated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    user_id:
+      $ref: '#/components/schemas/UUIDFilter'
+  type: object

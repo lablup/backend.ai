@@ -142,25 +142,6 @@ components:
           title: Before
       title: DateTimeRangeFilter
       type: object
-    KeypairExportCSVInput:
-      description: Input body for keypair CSV export operations (POST /export/keypairs/csv).
-      properties:
-        encoding:
-          default: utf-8
-          description: 'Character encoding for the CSV output. Supported values: ''utf-8'' (default, recommended for most uses), ''euc-kr'' (for Korean systems requiring legacy encoding).'
-          title: Encoding
-          type: string
-        fields:
-          anyOf:
-            - items:
-                type: string
-              type: array
-            - type: "null"
-          default: null
-          description: 'List of field keys to include in the export. Available basic fields: access_key, user_id, user_uuid, is_active, is_admin, created_at, modified_at, last_used, resource_policy_name. Available JOIN fields: user_*, resource_policy_*, resource_group_*, session_*. If not specified or empty, all available fields will be exported.'
-          title: Fields
-      title: KeypairExportCSVInput
-      type: object
     ProjectExportCSVInput:
       description: Input body for project CSV export operations (POST /export/projects/csv).
       properties:
@@ -520,48 +501,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AuditLogExportCSVInput'
-      responses:
-        "200":
-          description: Successful response
-      security:
-        - TokenAuth: []
-      tags:
-        - v2/export
-  /v2/export/keypairs/csv:
-    post:
-      description: |
-        Export keypair data as CSV.
-
-        **Preconditions:**
-        * Superadmin privilege required.
-      operationId: v2/export.export_keypairs_csv
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/KeypairExportCSVInput'
-      responses:
-        "200":
-          description: Successful response
-      security:
-        - TokenAuth: []
-      tags:
-        - v2/export
-  /v2/export/keypairs/my/csv:
-    post:
-      description: |
-        Export keypair data as CSV scoped to the current user.
-
-        **Preconditions:**
-        * User privilege required.
-      operationId: v2/export.export_my_keypairs_csv
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/KeypairExportCSVInput'
       responses:
         "200":
           description: Successful response

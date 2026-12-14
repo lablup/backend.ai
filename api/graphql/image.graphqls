@@ -1,0 +1,807 @@
+"""
+Added in 27.01.0. A container image.
+"""
+type Image implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the image.
+  """
+  entityId: UUID!
+  """
+  Canonical name of the image.
+  """
+  name: String!
+  """
+  Hostname of the registry in the canonical name.
+  """
+  registryHost: String!
+  """
+  Project (namespace) within the registry.
+  """
+  project: String
+  """
+  Namespace and path of the image within the registry.
+  """
+  image: String!
+  """
+  Tag of the image.
+  """
+  tag: String
+  """
+  CPU architecture.
+  """
+  architecture: String!
+  """
+  Config digest of the image.
+  """
+  configDigest: String!
+  """
+  Size of the image in bytes.
+  """
+  sizeBytes: BigInt!
+  """
+  Whether the image exists only on the agents.
+  """
+  isLocal: Boolean!
+  """
+  Type category of the image.
+  """
+  type: ImageType!
+  """
+  Accelerator types the image supports, such as `cuda`. Read from the label `ai.backend.accelerators`.
+  """
+  accelerators: [String!]!
+  """
+  The labels the last scan read from the image. Read only.
+  """
+  labels: [ImageLabel!]!
+  """
+  The labels an administrator set. A session takes the value of a key from here before `labels`, and a label whose `value` is `null` is not used. A scan does not change them.
+  """
+  labelOverrides: [ImageLabelOverride!]!
+  """
+  The minimum and maximum of each resource slot an administrator set for a session of the image. The minimum the image needs is in the labels `ai.backend.resource.min.*`.
+  """
+  resourceLimits: [ImageResourceLimit!]!
+  """
+  Whether a session commit made the image.
+  """
+  customized: Boolean!
+  """
+  UUID of the user a customized image was committed for. `null` where the image is not customized or the user is gone.
+  """
+  creatorId: UUID
+  """
+  UUID of the container registry namespace that holds the image.
+  """
+  namespaceId: UUID!
+  """
+  Added in 27.01.0. The container registry namespace that holds the image. `null` where the caller may not read it.
+  """
+  namespace: ContainerRegistryNamespace
+  """
+  Added in 27.01.0. The aliases of the image. `filter` selects aliases; with no `limit` the page has 10 aliases. The order is the alias.
+  """
+  aliases(filter: ImageAliasFilter = null, limit: Int = null, offset: Int = null): ImageAliasPage!
+  """
+  Added in 27.01.0. The agents that have the image. The page shows only the agents the caller may read. With no `limit` the page has 10 agents.
+  """
+  installedAgents(limit: Int = null, offset: Int = null): AgentPage!
+  """
+  Added in 27.01.0. The sessions that run the image. `filter` selects sessions; with no `limit` the page has 10 sessions.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  Added in 27.01.0. The labels of the image. `filter` selects labels; with no `limit` the page has 10 labels. The order is `createdAt` descending, then the id.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: ImageDesiredState
+  """
+  The state of the image: a soft delete and a restore change it between `READY` and `DELETED`, and the worker sets `PURGING`. Read only.
+  """
+  state: ImageState!
+  """
+  Time of the most recent session created with the image, or the time the image was registered when none was.
+  """
+  lastUsedAt: DateTime!
+  """
+  Time the image was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the image was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. The type category of an image.
+"""
+enum ImageType {
+  COMPUTE
+  SYSTEM
+  SERVICE
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum ImageDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. The state of an image: `READY` (kept), `DELETED` (soft deleted, restorable) or `PURGING` (cleanup in progress, set by the worker; the image is gone when `node` returns nothing).
+"""
+enum ImageState {
+  READY
+  DELETED
+  PURGING
+}
+
+"""
+Added in 27.01.0. A label of an image.
+"""
+type ImageLabel {
+  """
+  Key of the label.
+  """
+  key: String!
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. The limit of one resource slot of an image.
+"""
+type ImageResourceLimit {
+  """
+  Name of the resource slot, such as `cpu`.
+  """
+  slotName: String!
+  """
+  The minimum a session takes, a decimal number. `null` where there is none.
+  """
+  min: String
+  """
+  The maximum a session takes, a decimal number. `null` where there is none.
+  """
+  max: String
+}
+
+"""
+Added in 27.01.0. A label an administrator set on an image.
+"""
+type ImageLabelOverride {
+  """
+  Key of the label.
+  """
+  key: String!
+  """
+  Value of the label. `null` means a session does not use the label.
+  """
+  value: String
+}
+
+"""
+Added in 27.01.0. One page of images.
+"""
+type ImagePage {
+  """
+  The images of the page.
+  """
+  items: [Image!]!
+  """
+  Number of images that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for `ImageType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ImageTypeEnumFilter {
+  equals: ImageType = null
+  """
+  At least one value.
+  """
+  in: [ImageType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ImageType = null
+  """
+  At least one value.
+  """
+  notIn: [ImageType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `ImageDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ImageDesiredStateEnumFilter {
+  equals: ImageDesiredState = null
+  """
+  At least one value.
+  """
+  in: [ImageDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ImageDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [ImageDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `ImageState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ImageStateEnumFilter {
+  equals: ImageState = null
+  """
+  At least one value.
+  """
+  in: [ImageState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ImageState = null
+  """
+  At least one value.
+  """
+  notIn: [ImageState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an image. The conditions that are set apply together. Without a condition on `state`, only the rows with `state` `READY` are returned.
+"""
+input ImageFilter {
+  entityId: UUIDFilter = null
+  namespaceId: UUIDFilter = null
+  name: StringFilter = null
+  registryHost: StringFilter = null
+  project: StringFilter = null
+  image: StringFilter = null
+  tag: StringFilter = null
+  architecture: StringFilter = null
+  configDigest: StringFilter = null
+  accelerators: StringFilter = null
+  isLocal: Boolean = null
+  customized: Boolean = null
+  creatorId: UUIDFilter = null
+  type: ImageTypeEnumFilter = null
+  desiredState: ImageDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ImageStateEnumFilter = null
+  lastUsedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level image search: the fields of `ImageFilter`, `aliases`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminImageFilter {
+  entityId: UUIDFilter = null
+  namespaceId: UUIDFilter = null
+  name: StringFilter = null
+  registryHost: StringFilter = null
+  project: StringFilter = null
+  image: StringFilter = null
+  tag: StringFilter = null
+  architecture: StringFilter = null
+  configDigest: StringFilter = null
+  accelerators: StringFilter = null
+  isLocal: Boolean = null
+  customized: Boolean = null
+  creatorId: UUIDFilter = null
+  type: ImageTypeEnumFilter = null
+  desiredState: ImageDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ImageStateEnumFilter = null
+  lastUsedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The aliases of the image. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  aliases: ImageAliasRelationFilter = null
+  """
+  The labels of the image. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminImageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminImageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminImageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped image search: the fields of `ImageFilter`, `aliases`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedImageFilter {
+  entityId: UUIDFilter = null
+  namespaceId: UUIDFilter = null
+  name: StringFilter = null
+  registryHost: StringFilter = null
+  project: StringFilter = null
+  image: StringFilter = null
+  tag: StringFilter = null
+  architecture: StringFilter = null
+  configDigest: StringFilter = null
+  accelerators: StringFilter = null
+  isLocal: Boolean = null
+  customized: Boolean = null
+  creatorId: UUIDFilter = null
+  type: ImageTypeEnumFilter = null
+  desiredState: ImageDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ImageStateEnumFilter = null
+  lastUsedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The aliases of the image. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  aliases: ImageAliasRelationFilter = null
+  """
+  The labels of the image. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedImageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedImageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedImageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a container registry namespace search on the images. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ImageRelationFilter {
+  """
+  The namespace has an image that matches.
+  """
+  some: ImageFilter = null
+  """
+  Every image of the namespace matches. A namespace with none satisfies it; use `exists` to ask for one.
+  """
+  every: ImageFilter = null
+  """
+  No image of the namespace matches.
+  """
+  none: ImageFilter = null
+  """
+  `true` for a namespace that has one, `false` for a namespace with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the Image search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ImageOrderBy @oneOf {
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=UpdatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=UpdatedAt Name Image RegistryHost Architecture LastUsedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt Name Image RegistryHost Architecture LastUsedAt")
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt")
+  image: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt")
+  registryHost: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt Name Image Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image Architecture LastUsedAt")
+  architecture: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt")
+  lastUsedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt Name Image RegistryHost Architecture,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost Architecture")
+}
+
+"""
+Added in 27.01.0. The scope of the scoped image search: the container registry namespaces whose images are read. The namespaces are ORed, and naming one the caller may not read rejects the whole request.
+"""
+input ImageScope {
+  """
+  UUIDs of the container registry namespaces. At least one and at most 100, and a namespace at most once.
+  """
+  containerRegistryNamespaceIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. A label an administrator sets on an image.
+"""
+input ImageLabelOverrideInput {
+  """
+  Key of the label. 1 to 256 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Value of the label, at most 4096 characters. `null` means a session does not use the label.
+  """
+  value: String = null @goTag(key: "validate", value: "omitnil,max=4096")
+}
+
+"""
+Added in 27.01.0. The limit of one resource slot of an image.
+"""
+input ImageResourceLimitInput {
+  """
+  Name of the resource slot, such as `cpu`. 1 to 64 characters.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The minimum a session takes, a decimal number. At least one of `min` and `max` is needed.
+  """
+  min: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  The maximum a session takes, a decimal number. At least one of `min` and `max` is needed.
+  """
+  max: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+}
+
+"""
+Added in 27.01.0. Input for updating an image. A field left out or sent as `null` stays as it is. The address, the digest, `isLocal` and the labels the scan read are not updated. The accelerators change with the label `ai.backend.accelerators` in `labelOverrides`.
+"""
+input UpdateImageInput {
+  """
+  New type category.
+  """
+  type: ImageType = null
+  """
+  The labels an administrator sets. The list replaces the old one. At most 128. The label `ai.backend.service-ports` is checked for its format and for reserved ports.
+  """
+  labelOverrides: [ImageLabelOverrideInput!] = null @goTag(key: "validate", value: "omitnil,max=128,dive")
+  """
+  The resource limits of the image. The list replaces the old one. At most 32.
+  """
+  resourceLimits: [ImageResourceLimitInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+}
+
+"""
+Added in 27.01.0. One image of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateImageItemInput {
+  """
+  UUID of the image to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the image.
+  """
+  input: UpdateImageInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several images, each answered for separately.
+"""
+input PartialBulkUpdateImageInput {
+  """
+  The images to update. At least one and at most 100, and an image at most once.
+  """
+  items: [PartialBulkUpdateImageItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several images, each answered for separately.
+"""
+input PartialBulkDeleteImageInput {
+  """
+  UUIDs of the images to soft delete. At least one and at most 100, and an image at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted images, each answered for separately.
+"""
+input PartialBulkRestoreImageInput {
+  """
+  UUIDs of the images to restore. At least one and at most 100, and an image at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for requesting the permanent deletion of several images, each answered for separately.
+"""
+input PartialBulkPurgeImageInput {
+  """
+  UUIDs of the images to purge. At least one and at most 100, and an image at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on images. An image that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all images failed, so the client has to check `failed`.
+"""
+type PartialBulkImagePayload {
+  """
+  The images processed, as they stand after the request. After a soft delete `state` is `DELETED`, and after a purge request `desiredState` is `PURGED` and `state` is `DELETED` until the worker sets `PURGING`.
+  """
+  successes: [Image!]!
+  """
+  The images not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. An alias of an image, another name that finds it.
+"""
+type ImageAlias implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the alias.
+  """
+  fieldId: UUID!
+  """
+  UUID of the image the alias names.
+  """
+  imageId: UUID!
+  """
+  The alias.
+  """
+  alias: String!
+}
+
+"""
+Added in 27.01.0. One page of image aliases.
+"""
+type ImageAliasPage {
+  """
+  The image aliases of the page.
+  """
+  items: [ImageAlias!]!
+  """
+  Number of image aliases that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an image alias. The conditions that are set apply together.
+"""
+input ImageAliasFilter {
+  """
+  UUID of the alias.
+  """
+  fieldId: UUIDFilter = null
+  """
+  The alias.
+  """
+  alias: StringFilter = null
+}
+
+"""
+Added in 27.01.0. Condition of an image search on the aliases. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ImageAliasRelationFilter {
+  """
+  The image has an alias that matches.
+  """
+  some: ImageAliasFilter = null
+  """
+  Every alias of the image matches. An image with none satisfies it; use `exists` to ask for one.
+  """
+  every: ImageAliasFilter = null
+  """
+  No alias of the image matches.
+  """
+  none: ImageAliasFilter = null
+  """
+  `true` for an image that has an alias, `false` for an image with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for adding an alias to an image.
+"""
+input AddImageAliasInput {
+  """
+  UUID of the image.
+  """
+  imageId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The alias. 1 to 256 characters, unique across the images.
+  """
+  alias: String! @goTag(key: "validate", value: "min=1,max=256")
+}
+
+"""
+Added in 27.01.0. An alias a removal deleted.
+"""
+type RemovedImageAlias {
+  """
+  The Globally Unique ID the alias had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the alias.
+  """
+  fieldId: UUID!
+  """
+  UUID of the image the alias named.
+  """
+  imageId: UUID!
+  """
+  The alias.
+  """
+  alias: String!
+}
+
+"""
+Added in 27.01.0. Input for deleting images from the disk of an agent.
+"""
+input PurgeAgentImagesInput {
+  """
+  UUIDs of the images to delete from the agent. At least one and at most 100, and an image at most once.
+  """
+  imageIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+  """
+  Delete the images even where a stopped container uses them or they have other tags. `false` when left out.
+  """
+  force: Boolean = false
+  """
+  Keep the untagged parent images. `false` when left out.
+  """
+  noPrune: Boolean = false
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an image by its UUID. A soft deleted image is returned too.
+  """
+  image(id: UUID!): Image
+  """
+  Added in 27.01.0. Search images (a superadmin or a monitor). With no `limit` the page has 10 images. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminImages(filter: AdminImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  """
+  Added in 27.01.0. Aggregate images in total and by group (a superadmin or a monitor, as `adminImages`). The filter is that of `adminImages`, so with no state condition only the ready rows count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminImageAggregate(filter: AdminImageFilter = null, groupBy: ImageGroupBy = null, orderBy: [ImageAggregateOrderBy!] = null, limit: Int = null): ImageAggregate!
+  """
+  Added in 27.01.0. Search the images of the container registry namespaces `scope` names. The caller needs the read permission on each namespace. The page, filter and order are those of `adminImages`.
+  """
+  scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  """
+  Added in 27.01.0. Search the images of the public container registry namespaces (`isGlobal`). Every authenticated account may call it. The page and order are those of `adminImages`, and the filter has the fields of an image only.
+  """
+  publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update an image. Only the fields sent are changed. An image whose purge is requested or under way answers a conflict.
+  """
+  updateImage(id: UUID!, input: UpdateImageInput!): Image!
+  """
+  Added in 27.01.0. Soft delete an image. The request sets `state` to `DELETED`. An image whose purge is requested or under way answers a conflict.
+  """
+  deleteImage(id: UUID!): Image!
+  """
+  Added in 27.01.0. Restore a soft deleted image. The request sets `state` to `READY`. An image whose purge is requested or under way answers a conflict.
+  """
+  restoreImage(id: UUID!): Image!
+  """
+  Added in 27.01.0. Request the permanent deletion of a soft deleted image and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. An image whose `state` is not `DELETED` answers a conflict, and sending it again to an image whose `desiredState` is `PURGED` returns the same image. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
+  """
+  purgeImage(id: UUID!): Image!
+  """
+  Added in 27.01.0. Update several images. Each item is answered for separately.
+  """
+  partialBulkUpdateImage(input: PartialBulkUpdateImageInput!): PartialBulkImagePayload!
+  """
+  Added in 27.01.0. Soft delete several images. Each item is answered for separately.
+  """
+  partialBulkDeleteImage(input: PartialBulkDeleteImageInput!): PartialBulkImagePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted images. Each item is answered for separately.
+  """
+  partialBulkRestoreImage(input: PartialBulkRestoreImageInput!): PartialBulkImagePayload!
+  """
+  Added in 27.01.0. Request the permanent deletion of several images (superadmin only). Like `purgeImage`, the request does not wait for the worker, and an image whose `state` is `READY` is in `failed` with a conflict.
+  """
+  partialBulkPurgeImage(input: PartialBulkPurgeImageInput!): PartialBulkImagePayload!
+  """
+  Added in 27.01.0. Add an alias to an image (superadmin only). An alias another image has answers a conflict, and so does an image whose purge is requested or under way.
+  """
+  addImageAlias(input: AddImageAliasInput!): ImageAlias!
+  """
+  Added in 27.01.0. Remove an alias from its image (superadmin only). The answer has the `purgedId` the alias had.
+  """
+  removeImageAlias(id: UUID!): RemovedImageAlias!
+  """
+  Added in 27.01.0. Ask for a scan of one image and its tag in its namespace (superadmin only). The request makes a scan row of the namespace with a `reference` and does not wait for the worker. A namespace that is not `READY` and an entity extension that is turned off answer a conflict.
+  """
+  scanImage(id: UUID!): ContainerRegistryNamespaceScan!
+  """
+  Added in 27.01.0. Delete images from the disk of an agent (superadmin only). The images in the database stay as they are. The request is sent to the runtime of the agent and does not wait for it.
+  """
+  purgeAgentImages(id: UUID!, input: PurgeAgentImagesInput!): Agent!
+}
+
+"""
+Added in 27.01.0. The fields the Image aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `type`, `architecture`, `namespaceId`, `state`.
+"""
+input ImageGroupBy {
+  type: EnumGroup = null
+  architecture: StringGroup = null
+  namespaceId: UUIDGroup = null
+  state: EnumGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the Image aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `type`, `architecture`, `namespaceId`, `state` order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of images of a group, and the others by the value of the field.
+"""
+input ImageAggregateOrderBy @oneOf {
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=Architecture NamespaceID State Count,excluded_with=Architecture NamespaceID State Count")
+  architecture: OrderDirection @goTag(key: "validate", value: "required_without_all=Type NamespaceID State Count,excluded_with=Type NamespaceID State Count")
+  namespaceId: OrderDirection @goTag(key: "validate", value: "required_without_all=Type Architecture State Count,excluded_with=Type Architecture State Count")
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=Type Architecture NamespaceID Count,excluded_with=Type Architecture NamespaceID Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=Type Architecture NamespaceID State,excluded_with=Type Architecture NamespaceID State")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ImageGroupKey {
+  type: ImageType
+  architecture: String
+  namespaceId: UUID
+  state: ImageState
+}
+
+"""
+Added in 27.01.0. The values of the images of the whole result.
+"""
+type ImageAggregateValues {
+  """
+  Number of images. It equals the `totalCount` of `adminImages` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the Image aggregate: its key and the values of its images.
+"""
+type ImageAggregateGroup {
+  key: ImageGroupKey!
+  """
+  Number of images of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the Image aggregate.
+"""
+type ImageAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ImageAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ImageAggregateGroup!]!
+}

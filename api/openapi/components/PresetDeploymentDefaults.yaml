@@ -1,0 +1,24 @@
+PresetDeploymentDefaults:
+  description: The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
+  properties:
+    open_to_public:
+      description: 'Whether the deployment is open to the public. `null` is `false` at creation.'
+      nullable: true
+      type: boolean
+    replica_count:
+      description: Number of replicas.
+      type: integer
+    revision_history_limit:
+      description: 'Number of revisions to keep. `null` is 10 at creation.'
+      nullable: true
+      type: integer
+    strategy:
+      description: "Deployment strategy: `rolling`, `blue_green` or `canary`."
+      type: string
+    strategy_settings:
+      $ref: '#/components/schemas/JSON'
+  required:
+  - replica_count
+  - strategy
+  - strategy_settings
+  type: object

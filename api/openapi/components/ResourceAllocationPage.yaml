@@ -1,0 +1,15 @@
+ResourceAllocationPage:
+  description: One page of ResourceAllocations.
+  properties:
+    items:
+      description: The ResourceAllocations of the page.
+      items:
+        $ref: '#/components/schemas/ResourceAllocation'
+      type: array
+    total_count:
+      description: Number of ResourceAllocations that match the filter, not only those of the page.
+      type: integer
+  required:
+  - items
+  - total_count
+  type: object

@@ -1,0 +1,402 @@
+"""
+Added in 27.01.0. The shape of the action a record is of.
+"""
+enum AuditLogActionKind {
+  SINGLE_ENTITY
+  BULK
+  SCOPE
+  RELATION
+  GLOBAL
+  MEMBERSHIP
+}
+
+"""
+Added in 27.01.0. Filter for `AuditLogActionKind`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input AuditLogActionKindEnumFilter {
+  equals: AuditLogActionKind = null
+  """
+  At least one value.
+  """
+  in: [AuditLogActionKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: AuditLogActionKind = null
+  """
+  At least one value.
+  """
+  notIn: [AuditLogActionKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The operation of the action.
+"""
+enum AuditLogOperation {
+  CREATE
+  GET
+  SEARCH
+  UPDATE
+  DELETE
+  RESTORE
+  PURGE
+}
+
+"""
+Added in 27.01.0. Filter for `AuditLogOperation`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input AuditLogOperationEnumFilter {
+  equals: AuditLogOperation = null
+  """
+  At least one value.
+  """
+  in: [AuditLogOperation!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: AuditLogOperation = null
+  """
+  At least one value.
+  """
+  notIn: [AuditLogOperation!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The result of the action.
+"""
+enum AuditLogStatus {
+  SUCCESS
+  DENIED
+  ERROR
+}
+
+"""
+Added in 27.01.0. Filter for `AuditLogStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input AuditLogStatusEnumFilter {
+  equals: AuditLogStatus = null
+  """
+  At least one value.
+  """
+  in: [AuditLogStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: AuditLogStatus = null
+  """
+  At least one value.
+  """
+  notIn: [AuditLogStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A scope a record belongs to. The rows are read under the record.
+"""
+type AuditLogScope {
+  """
+  Type of the scope.
+  """
+  scopeType: String!
+  """
+  UUID of the scope.
+  """
+  scopeId: UUID!
+}
+
+"""
+Added in 27.01.0. A record of an action. A record is only appended and stays after its target is purged.
+"""
+type AuditLog {
+  """
+  UUID of the record.
+  """
+  id: UUID!
+  """
+  UUID of the run of the action. The rows of a bulk action share it.
+  """
+  actionId: UUID!
+  """
+  The shape of the action. `null` for an old row.
+  """
+  actionKind: AuditLogActionKind
+  """
+  Name of the action.
+  """
+  actionName: String!
+  """
+  The operation of the action.
+  """
+  operation: AuditLogOperation!
+  """
+  Entity type of the target. `null` for a relation with no target.
+  """
+  entityType: String
+  """
+  UUID of the target. The record keeps it after the target is purged.
+  """
+  entityId: UUID
+  """
+  The result of the action.
+  """
+  status: AuditLogStatus!
+  """
+  `Success` for a success, the error code and the message for a failure.
+  """
+  description: String!
+  """
+  UUID of the user who made the request. `null` for an old row.
+  """
+  triggeredBy: UUID
+  """
+  UUID of the user the action ran as.
+  """
+  actedAs: UUID
+  """
+  The id of the request.
+  """
+  requestId: String
+  """
+  The client IP address, stored with the masking policy applied.
+  """
+  clientIp: String
+  """
+  Time the action took, in milliseconds.
+  """
+  durationMs: Float
+  """
+  Time the action started. The records are ordered by it, newest first.
+  """
+  createdAt: DateTime!
+  """
+  The scopes of the record, at most 100. The rest of a bulk record is read with the scope search of the record.
+  """
+  scopes: [AuditLogScope!]!
+}
+
+"""
+Added in 27.01.0. One page of audit logs.
+"""
+type AuditLogPage {
+  """
+  The audit logs of the page.
+  """
+  items: [AuditLog!]!
+  """
+  Number of audit logs that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an audit log. The conditions that are set apply together.
+"""
+input AuditLogFilter {
+  entityType: StringFilter = null
+  entityId: UUIDFilter = null
+  actionId: UUIDFilter = null
+  actionKind: AuditLogActionKindEnumFilter = null
+  actionName: StringFilter = null
+  operation: AuditLogOperationEnumFilter = null
+  status: AuditLogStatusEnumFilter = null
+  triggeredBy: UUIDFilter = null
+  actedAs: UUIDFilter = null
+  requestId: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level audit log search: the fields of `AuditLogFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminAuditLogFilter {
+  entityType: StringFilter = null
+  entityId: UUIDFilter = null
+  actionId: UUIDFilter = null
+  actionKind: AuditLogActionKindEnumFilter = null
+  actionName: StringFilter = null
+  operation: AuditLogOperationEnumFilter = null
+  status: AuditLogStatusEnumFilter = null
+  triggeredBy: UUIDFilter = null
+  actedAs: UUIDFilter = null
+  requestId: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminAuditLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminAuditLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminAuditLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped audit log search: the fields of `AuditLogFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedAuditLogFilter {
+  entityType: StringFilter = null
+  entityId: UUIDFilter = null
+  actionId: UUIDFilter = null
+  actionKind: AuditLogActionKindEnumFilter = null
+  actionName: StringFilter = null
+  operation: AuditLogOperationEnumFilter = null
+  status: AuditLogStatusEnumFilter = null
+  triggeredBy: UUIDFilter = null
+  actedAs: UUIDFilter = null
+  requestId: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedAuditLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedAuditLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedAuditLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. One entity to read the records of.
+"""
+input AuditLogEntityTargetInput {
+  """
+  Entity type.
+  """
+  type: String! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the entity.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The target of the scoped audit log search: exactly one of an entity or a user who made the requests.
+"""
+input AuditLogTargetInput @oneOf {
+  """
+  The records of the entity: the ones whose target is the entity, and the ones that list the entity among their scopes.
+  """
+  entity: AuditLogEntityTargetInput = null @goTag(key: "validate", value: "required_without_all=TriggeredByUserID,excluded_with=TriggeredByUserID")
+  """
+  The records of the requests the user made.
+  """
+  triggeredByUserId: UUID = null @goTag(key: "validate", value: "required_without_all=Entity,excluded_with=Entity")
+}
+
+"""
+Added in 27.01.0. A audit log with the cursor of its position.
+"""
+type AuditLogEdge {
+  """
+  The audit log.
+  """
+  node: AuditLog!
+  """
+  Position of the audit log. Send it as `after` to read the audit logs after it.
+  """
+  cursor: String!
+}
+
+"""
+Added in 27.01.0. One page of the audit logs of a cursor search. The page has no total count.
+"""
+type AuditLogConnection {
+  """
+  The audit logs of the page.
+  """
+  edges: [AuditLogEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+"""
+Added in 27.01.0. The fields the audit log aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order `entityType`, `operation`, `status`, `actionName`, `triggeredBy`.
+"""
+input AuditLogGroupBy {
+  entityType: StringGroup = null
+  operation: EnumGroup = null
+  status: EnumGroup = null
+  actionName: StringGroup = null
+  triggeredBy: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the audit log aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of rows of a group, and the others by the value of the field.
+"""
+input AuditLogAggregateOrderBy @oneOf {
+  entityType: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Operation Status ActionName TriggeredBy Count,excluded_with=Operation Status ActionName TriggeredBy Count")
+  operation: OrderDirection = null @goTag(key: "validate", value: "required_without_all=EntityType Status ActionName TriggeredBy Count,excluded_with=EntityType Status ActionName TriggeredBy Count")
+  status: OrderDirection = null @goTag(key: "validate", value: "required_without_all=EntityType Operation ActionName TriggeredBy Count,excluded_with=EntityType Operation ActionName TriggeredBy Count")
+  actionName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=EntityType Operation Status TriggeredBy Count,excluded_with=EntityType Operation Status TriggeredBy Count")
+  triggeredBy: OrderDirection = null @goTag(key: "validate", value: "required_without_all=EntityType Operation Status ActionName Count,excluded_with=EntityType Operation Status ActionName Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=EntityType Operation Status ActionName TriggeredBy,excluded_with=EntityType Operation Status ActionName TriggeredBy")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type AuditLogGroupKey {
+  entityType: String
+  operation: AuditLogOperation
+  status: AuditLogStatus
+  actionName: String
+  triggeredBy: UUID
+}
+
+"""
+Added in 27.01.0. The values of the audit logs of the whole result.
+"""
+type AuditLogAggregateValues {
+  """
+  Number of rows. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the audit log aggregate: its key and the values of its rows.
+"""
+type AuditLogAggregateGroup {
+  key: AuditLogGroupKey!
+  """
+  Number of rows of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the audit log aggregate.
+"""
+type AuditLogAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: AuditLogAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [AuditLogAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the audit logs of all targets (a superadmin, a monitor, or a role with the global read of audit logs). The order is fixed to the creation time, newest first. A target that does not exist and one the caller cannot read answer the same bad request, and the records of a purged target are read with the global read only. With no `limit` the page has 10 rows.
+  """
+  adminAuditLogs(filter: AdminAuditLogFilter = null, limit: Int = null, offset: Int = null): AuditLogPage!
+  """
+  Added in 27.01.0. Search the audit logs of all targets by cursor, with no total count (a superadmin, a monitor, or a role with the global read of audit logs). The newest few seconds are left out. The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
+  """
+  adminAuditLogConnection(filter: AdminAuditLogFilter = null, first: Int = null, after: String = null): AuditLogConnection!
+  """
+  Added in 27.01.0. Search the audit logs of a target: an entity or a user who made the requests. The caller needs the read permission on the target, or the global read of audit logs. The order is fixed to the creation time, newest first. A target that does not exist and one the caller cannot read answer the same bad request, and the records of a purged target are read with the global read only. With no `limit` the page has 10 rows.
+  """
+  scopedAuditLogs(target: AuditLogTargetInput!, filter: ScopedAuditLogFilter = null, limit: Int = null, offset: Int = null): AuditLogPage!
+  """
+  Added in 27.01.0. Search the audit logs of a target by cursor, with no total count. The caller needs the read permission on the target, or the global read of audit logs. The newest few seconds are left out. The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
+  """
+  scopedAuditLogConnection(target: AuditLogTargetInput!, filter: ScopedAuditLogFilter = null, first: Int = null, after: String = null): AuditLogConnection!
+  """
+  Added in 27.01.0. Aggregate audit logs in total and by group (a superadmin, a monitor, or a role with the global read of audit logs). The filter is required and has to hold a condition on `createdAt`, or the request is a bad request. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminAuditLogAggregate(filter: AdminAuditLogFilter!, groupBy: AuditLogGroupBy = null, orderBy: [AuditLogAggregateOrderBy!] = null, limit: Int = null): AuditLogAggregate!
+}

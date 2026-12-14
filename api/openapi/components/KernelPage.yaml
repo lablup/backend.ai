@@ -1,0 +1,15 @@
+KernelPage:
+  description: One page of Kernels.
+  properties:
+    items:
+      description: The Kernels of the page.
+      items:
+        $ref: '#/components/schemas/Kernel'
+      type: array
+    total_count:
+      description: Number of Kernels that match the filter, not only those of the page.
+      type: integer
+  required:
+  - items
+  - total_count
+  type: object

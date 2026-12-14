@@ -1,0 +1,24 @@
+ImageStateEnumFilter:
+  type: object
+  properties:
+    equals:
+      $ref: '#/components/schemas/ImageState'
+    in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/ImageState'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+    not_equals:
+      $ref: '#/components/schemas/ImageState'
+    not_in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/ImageState'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+  description: 'Filter for ImageState: equals, in, not_equals and not_in. The operators that are set apply together.'

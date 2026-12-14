@@ -49,6 +49,33 @@ func tagRuleParams(tag, rule string) ([]string, bool) {
 // require it when the others are absent or exclude it when another is present. where
 // names the input and the schema language for the messages.
 func oneOfProblems(lang, where string, fields []oneOfField) []string {
+	return othersRuleProblems(lang, where, fields, ruleSet{"an exactly-one input", []string{"required_without_all", "excluded_with"}})
+}
+
+// scopeProblems reports a scope input whose fields are all optional but that has no rule against
+// an empty value: with one field the field is required, with several each field needs
+// `required_without_all=<the other fields>`, and a scope of single ids needs `excluded_with` too.
+func scopeProblems(lang, where string, fields []oneOfField, singleIDs bool) []string {
+	if len(fields) == 1 {
+		return []string{fmt.Sprintf("%s: %s.%s: the only field of a scope input is optional, so `{}` is accepted: make the field required", lang, where, fields[0].name)}
+	}
+	rules := []string{"required_without_all"}
+	if singleIDs {
+		rules = append(rules, "excluded_with")
+	}
+	return othersRuleProblems(lang, where, fields, ruleSet{"a scope input whose fields are all optional", rules})
+}
+
+// ruleSet is the rules each field of an input needs, and what names the input for the messages.
+type ruleSet struct {
+	what  string
+	rules []string
+}
+
+// othersRuleProblems checks that each field has each rule of the set with the Go names of the
+// other fields as its parameters.
+func othersRuleProblems(lang, where string, fields []oneOfField, set ruleSet) []string {
+	what, rules := set.what, set.rules
 	var out []string
 	for _, f := range fields {
 		var names, others []string
@@ -65,14 +92,14 @@ func oneOfProblems(lang, where string, fields []oneOfField) []string {
 		label := fmt.Sprintf("%s: %s.%s", lang, where, f.name)
 		if len(others) == 0 {
 			if !hasRule(f.tag, "required") {
-				out = append(out, fmt.Sprintf("%s: the only field of an exactly-one input needs `required` in the %s tag", label, tagKey))
+				out = append(out, fmt.Sprintf("%s: the only field of %s needs `required` in the %s tag", label, what, tagKey))
 			}
 			continue
 		}
-		for _, rule := range []string{"required_without_all", "excluded_with"} {
+		for _, rule := range rules {
 			params, ok := tagRuleParams(f.tag, rule)
 			if !ok {
-				out = append(out, fmt.Sprintf("%s: a field of an exactly-one input needs `%s=<the other fields>` in the %s tag", label, rule, tagKey))
+				out = append(out, fmt.Sprintf("%s: a field of %s needs `%s=<the other fields>` in the %s tag", label, what, rule, tagKey))
 				continue
 			}
 			got := slices.Sorted(slices.Values(params))
@@ -122,4 +149,9 @@ func topLevelListProblems(paths, schemas object) []string {
 		}
 	}
 	return out
+}
+
+// isScopeInput reports whether the name is that of a scope input: `<Entity>Scope` or `<Entity>ScopeInput`.
+func isScopeInput(name string) bool {
+	return strings.HasSuffix(name, "Scope") || strings.HasSuffix(name, "ScopeInput")
 }

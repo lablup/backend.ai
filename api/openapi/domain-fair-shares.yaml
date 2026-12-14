@@ -1,0 +1,397 @@
+components:
+  schemas:
+    AdminDomainFairShareFilter:
+      allOf:
+      - $ref: '#/components/schemas/DomainFairShareFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainFairShareFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainFairShareFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainFairShareFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level domain fair share search: the properties of DomainFairShareFilter, and AND, OR, NOT.'
+    AdminSearchDomainFairSharesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminDomainFairShareFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/DomainFairShareOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the domain fair share search. The page arguments are those of PageInput.
+    AtomicBulkUpsertDomainFairShareWeightsInput:
+      description: Input for setting the weights of several domains of one resource group, all or none.
+      properties:
+        items:
+          description: The weights. At least one and at most 100, and a domain at most once.
+          items:
+            $ref: '#/components/schemas/DomainFairShareWeightItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=DomainId,dive
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - resource_group_id
+      - items
+      type: object
+    DomainFairShare:
+      description: 'The fair share of a domain in a resource group: its weight and what the worker calculated. The id is made from both ends, and a domain with no row has the same id.'
+      properties:
+        calculation_snapshot:
+          $ref: '#/components/schemas/FairShareCalculationSnapshot'
+          description: The result the worker calculated.
+        created_at:
+          description: Time the row was created. null for a domain with no row.
+          format: date-time
+          nullable: true
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        effective_weight:
+          $ref: '#/components/schemas/Decimal'
+          description: The weight the calculation uses.
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        updated_at:
+          description: Time the row was updated. null for a domain with no row.
+          format: date-time
+          nullable: true
+          type: string
+        weight:
+          allOf:
+          - $ref: '#/components/schemas/Decimal'
+          description: Weight of the domain, more than 0. null uses the default weight of the scheduling profile of the resource group.
+          nullable: true
+      required:
+      - resource_group_id
+      - domain_id
+      - effective_weight
+      - calculation_snapshot
+      type: object
+    DomainFairShareFilter:
+      description: Filter on the fields of a domain fair share. The conditions that are set apply together.
+      properties:
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        fair_share_factor:
+          $ref: '#/components/schemas/DecimalFilter'
+        last_calculated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    DomainFairShareOrderBy:
+      description: Order of the domain fair share search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=FairShareFactor,excluded_with=FairShareFactor
+        fair_share_factor:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    DomainFairSharePage:
+      description: One page of domain fair shares.
+      properties:
+        items:
+          description: The domain fair shares of the page.
+          items:
+            $ref: '#/components/schemas/DomainFairShare'
+          type: array
+        total_count:
+          description: Number of domain fair shares that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DomainFairShareScope:
+      description: Scope of the scoped domain fair share search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+      properties:
+        resource_group_ids:
+          description: The resource groups whose domain fair shares are read. At least one and at most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100
+      required:
+      - resource_group_ids
+      type: object
+    DomainFairShareWeightItemInput:
+      description: The weight of one domain.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        weight:
+          $ref: '#/components/schemas/Decimal'
+          description: Weight, more than 0. null uses the default weight.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+      required:
+      - domain_id
+      type: object
+    ScopedDomainFairShareFilter:
+      allOf:
+      - $ref: '#/components/schemas/DomainFairShareFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedDomainFairShareFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedDomainFairShareFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedDomainFairShareFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the scoped domain fair share search: the properties of DomainFairShareFilter, and AND, OR, NOT.'
+    ScopedSearchDomainFairSharesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedDomainFairShareFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/DomainFairShareOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/DomainFairShareScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, the filter, the order and the page of the scoped domain fair share search. The page arguments are those of PageInput.
+    UpsertDomainFairShareWeightInput:
+      description: Input for setting the weight of a domain in a resource group.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        weight:
+          $ref: '#/components/schemas/Decimal'
+          description: Weight, more than 0. null uses the default weight of the scheduling profile.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+      required:
+      - resource_group_id
+      - domain_id
+      type: object
+paths:
+  /v2/domain-fair-shares/scoped/search:
+    post:
+      operationId: scopedSearchDomainFairShares
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchDomainFairSharesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainFairSharePage'
+          description: A page of domain fair shares.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the resource groups named.
+      summary: Search the domain fair shares the named resource groups reaches, combined with OR. With no limit the page has 10 domain fair shares.
+      tags:
+      - domain-fair-shares
+  /v2/domain-fair-shares/search:
+    post:
+      operationId: adminSearchDomainFairShares
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDomainFairSharesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainFairSharePage'
+          description: A page of domain fair shares.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search domain fair shares (a superadmin or a monitor). With no limit the page has 10 domain fair shares.
+      tags:
+      - domain-fair-shares
+  /v2/domain-fair-shares/weight:
+    put:
+      operationId: upsertDomainFairShareWeight
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertDomainFairShareWeightInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainFairShare'
+          description: The domain fair share.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the update permission on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The resource group or the domain does not exist.
+      summary: Set the weight of a domain in a resource group.
+      tags:
+      - domain-fair-shares
+  /v2/domain-fair-shares/weights:
+    put:
+      operationId: atomicBulkUpsertDomainFairShareWeights
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AtomicBulkUpsertDomainFairShareWeightsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DomainFairShare'
+                type: array
+          description: The domain fair shares.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or a domain is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the update permission on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The resource group or a domain does not exist.
+      summary: Set the weights of several domains of one resource group. If one fails, none is set.
+      tags:
+      - domain-fair-shares

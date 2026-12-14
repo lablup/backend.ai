@@ -1,0 +1,13 @@
+ImageLabelOverride:
+  description: A label an administrator set on an image.
+  type: object
+  properties:
+    key:
+      description: Key of the label.
+      type: string
+    value:
+      description: Value of the label. null means a session does not use the label.
+      nullable: true
+      type: string
+  required:
+  - key

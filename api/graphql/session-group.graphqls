@@ -1,0 +1,322 @@
+"""
+Added in 27.01.0. How the sessions of a group are spread over the agents: `SPREAD`, `PACK` or `NONE`.
+"""
+enum SessionGroupPlacementDirection {
+  SPREAD
+  PACK
+  NONE
+}
+
+"""
+Added in 27.01.0. Filter for `SessionGroupPlacementDirection`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionGroupPlacementDirectionEnumFilter {
+  equals: SessionGroupPlacementDirection = null
+  """
+  At least one value.
+  """
+  in: [SessionGroupPlacementDirection!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionGroupPlacementDirection = null
+  """
+  At least one value.
+  """
+  notIn: [SessionGroupPlacementDirection!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Whether the placement direction is a hard condition: `PREFERRED` or `STRICT`.
+"""
+enum SessionGroupPlacementEnforcement {
+  PREFERRED
+  STRICT
+}
+
+"""
+Added in 27.01.0. Filter for `SessionGroupPlacementEnforcement`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionGroupPlacementEnforcementEnumFilter {
+  equals: SessionGroupPlacementEnforcement = null
+  """
+  At least one value.
+  """
+  in: [SessionGroupPlacementEnforcement!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionGroupPlacementEnforcement = null
+  """
+  At least one value.
+  """
+  notIn: [SessionGroupPlacementEnforcement!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A group of sessions to place together, with its placement policy. A user makes it in a project, or a replica group owns it.
+"""
+type SessionGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the session group.
+  """
+  entityId: UUID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the owner.
+  """
+  ownerUserId: UUID!
+  """
+  How the sessions are spread over the agents.
+  """
+  placementDirection: SessionGroupPlacementDirection!
+  """
+  Whether the direction is a hard condition.
+  """
+  placementEnforcement: SessionGroupPlacementEnforcement!
+  """
+  Time the group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the group was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the replica group that owns the group ended.
+  """
+  deletedAt: DateTime
+  """
+  The project of the group.
+  """
+  project: Project
+  """
+  The domain of the group, read from its project.
+  """
+  domain: Domain
+  """
+  The owner of the group.
+  """
+  owner: User
+  """
+  The sessions of the group.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of session groups.
+"""
+type SessionGroupPage {
+  """
+  The session groups of the page.
+  """
+  items: [SessionGroup!]!
+  """
+  Number of session groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a session group. The conditions that are set apply together.
+"""
+input SessionGroupFilter {
+  entityId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  ownerUserId: UUIDFilter = null
+  placementDirection: SessionGroupPlacementDirectionEnumFilter = null
+  placementEnforcement: SessionGroupPlacementEnforcementEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a session group: the fields of `SessionGroupFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminSessionGroupFilter {
+  entityId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  ownerUserId: UUIDFilter = null
+  placementDirection: SessionGroupPlacementDirectionEnumFilter = null
+  placementEnforcement: SessionGroupPlacementEnforcementEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The sessions of the group.
+  """
+  sessions: SessionRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminSessionGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminSessionGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminSessionGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a session group: the fields of `SessionGroupFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedSessionGroupFilter {
+  entityId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  ownerUserId: UUIDFilter = null
+  placementDirection: SessionGroupPlacementDirectionEnumFilter = null
+  placementEnforcement: SessionGroupPlacementEnforcementEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The sessions of the group.
+  """
+  sessions: SessionRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedSessionGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedSessionGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedSessionGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the session group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SessionGroupOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped session group search. The ids of every list are ORed, and at least one id is needed.
+"""
+input SessionGroupScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a session group. The owner is the caller.
+"""
+input CreateSessionGroupInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  How the sessions are spread over the agents.
+  """
+  placementDirection: SessionGroupPlacementDirection!
+  """
+  Whether the direction is a hard condition.
+  """
+  placementEnforcement: SessionGroupPlacementEnforcement!
+}
+
+"""
+Added in 27.01.0. Input for updating a session group. Set at least one field; a field left out stays as it is. A session already placed is not moved.
+"""
+input UpdateSessionGroupInput {
+  """
+  How the sessions are spread over the agents.
+  """
+  placementDirection: SessionGroupPlacementDirection = null @goTag(key: "validate", value: "required_without_all=PlacementEnforcement")
+  """
+  Whether the direction is a hard condition.
+  """
+  placementEnforcement: SessionGroupPlacementEnforcement = null @goTag(key: "validate", value: "required_without_all=PlacementDirection")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on session groups. A session group that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkSessionGroupPayload {
+  """
+  The session groups processed, as they stand after the request.
+  """
+  successes: [SessionGroup!]!
+  """
+  The session groups not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for delete several session groups, each answered for separately.
+"""
+input PartialBulkPurgeSessionGroupInput {
+  """
+  UUIDs of the session groups to purge. At least one and at most 100, and a session group at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a session group by its UUID. A group a replica group owns answers not found.
+  """
+  sessionGroup(id: UUID!): SessionGroup
+  """
+  Added in 27.01.0. Search session groups (a superadmin, a monitor or a role with the global read of session groups). A group a replica group owns is included. With no `limit` the page has 10 session groups.
+  """
+  adminSessionGroups(filter: AdminSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  """
+  Added in 27.01.0. Search session groups in a scope (the caller needs the read permission of the scope). A group a replica group owns is left out. With no `limit` the page has 10 session groups.
+  """
+  scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a session group in a project. The caller is the owner. Needs the create permission of the session group in the project scope.
+  """
+  createSessionGroup(input: CreateSessionGroupInput!): SessionGroup!
+  """
+  Added in 27.01.0. Update the placement of a session group. Needs the update permission of the session group.
+  """
+  updateSessionGroup(id: UUID!, input: UpdateSessionGroupInput!): SessionGroup!
+  """
+  Added in 27.01.0. Delete a session group. Needs the purge permission of the session group. A group a replica group owns answers a conflict.
+  """
+  purgeSessionGroup(id: UUID!): SessionGroup!
+  """
+  Added in 27.01.0. Delete several session groups. Each item is answered for separately.
+  """
+  partialBulkPurgeSessionGroup(input: PartialBulkPurgeSessionGroupInput!): PartialBulkSessionGroupPayload!
+}

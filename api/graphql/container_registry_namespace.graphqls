@@ -1,0 +1,521 @@
+"""
+Added in 27.01.0. A namespace of a container registry server: the scope that selects the repositories and holds the images. The id of a registry row of the earlier versions is the id of its namespace.
+"""
+type ContainerRegistryNamespace implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the namespace.
+  """
+  entityId: UUID!
+  """
+  UUID of the container registry server that holds the namespace.
+  """
+  registryId: UUID!
+  """
+  The scope in the registry that selects the repositories: a Harbor project, a GitHub owner, a GitLab project path, a repository prefix. The empty string for an entity extension that takes none (`local`). The legacy API calls it `project`. Unique within the server.
+  """
+  namespace: String!
+  """
+  The values only the entity extension reads for the namespace (the GitHub `owner_kind`), an object of at most 8192 bytes. The entity extension rejects an unknown field. It holds no secret.
+  """
+  settings: JSON!
+  """
+  Whether a webhook secret is issued. The namespace accepts a webhook only when it is. The value is never returned.
+  """
+  hasWebhookSecret: Boolean!
+  """
+  Whether the namespace is public, readable by every account.
+  """
+  isGlobal: Boolean!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: ContainerRegistryNamespaceDesiredState
+  """
+  The state: `READY`, or `PURGING` while the worker cleans up. Read only. Without a condition on `state` in a filter, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryNamespaceState!
+  """
+  Time it was created.
+  """
+  createdAt: DateTime!
+  """
+  Time it was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The server of the namespace. `null` where the caller may not read the server.
+  """
+  registry: ContainerRegistry
+  """
+  Added in 27.01.0. The images of the namespace. `filter` selects images; with no `limit` the page has 10 images. The order is `createdAt` descending, then the image id. With no condition on `state` only the ready images are returned.
+  """
+  images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  """
+  Added in 27.01.0. The relations of the namespace to projects. `filter` selects relations; with no `limit` the page has 10 relations. The order is the project id; the relation has no field to order by.
+  """
+  projects(filter: ProjectContainerRegistryFilter = null, limit: Int = null, offset: Int = null): ProjectContainerRegistryPage!
+  """
+  Added in 27.01.0. The scans of the namespace, the latest first. With no `limit` the page has 10 scans.
+  """
+  scans(limit: Int = null, offset: Int = null): ContainerRegistryNamespaceScanPage!
+  """
+  Added in 27.01.0. The labels of the container registry namespace. `filter` selects labels; with no `limit` the page has 10 labels. The order is `createdAt` descending, then the id.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum ContainerRegistryNamespaceDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. The state of a container registry namespace: `READY` (kept) or `PURGING` (cleanup in progress, set by the worker; it is gone when `node` returns nothing).
+"""
+enum ContainerRegistryNamespaceState {
+  READY
+  PURGING
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryNamespaceDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryNamespaceDesiredStateEnumFilter {
+  equals: ContainerRegistryNamespaceDesiredState = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryNamespaceDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryNamespaceDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryNamespaceDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryNamespaceState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryNamespaceStateEnumFilter {
+  equals: ContainerRegistryNamespaceState = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryNamespaceState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryNamespaceState = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryNamespaceState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One page of container registry namespaces.
+"""
+type ContainerRegistryNamespacePage {
+  """
+  The container registry namespaces of the page.
+  """
+  items: [ContainerRegistryNamespace!]!
+  """
+  Number of container registry namespaces that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a container registry namespace. The conditions that are set apply together. Without a condition on `state`, only the rows with `state` `READY` are returned.
+"""
+input ContainerRegistryNamespaceFilter {
+  entityId: UUIDFilter = null
+  registryId: UUIDFilter = null
+  namespace: StringFilter = null
+  hasWebhookSecret: Boolean = null
+  isGlobal: Boolean = null
+  desiredState: ContainerRegistryNamespaceDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryNamespaceStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level container registry namespace search: the fields of `ContainerRegistryNamespaceFilter`, `images`, `projects`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminContainerRegistryNamespaceFilter {
+  entityId: UUIDFilter = null
+  registryId: UUIDFilter = null
+  namespace: StringFilter = null
+  hasWebhookSecret: Boolean = null
+  isGlobal: Boolean = null
+  desiredState: ContainerRegistryNamespaceDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryNamespaceStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The images of the namespace. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  images: ImageRelationFilter = null
+  """
+  The relations of the namespace to projects. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  projects: ProjectContainerRegistryRelationFilter = null
+  """
+  The labels of the container registry namespace. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminContainerRegistryNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminContainerRegistryNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminContainerRegistryNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped container registry namespace search: the fields of `ContainerRegistryNamespaceFilter`, `images`, `projects`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedContainerRegistryNamespaceFilter {
+  entityId: UUIDFilter = null
+  registryId: UUIDFilter = null
+  namespace: StringFilter = null
+  hasWebhookSecret: Boolean = null
+  isGlobal: Boolean = null
+  desiredState: ContainerRegistryNamespaceDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryNamespaceStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The images of the namespace. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  images: ImageRelationFilter = null
+  """
+  The relations of the namespace to projects. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  projects: ProjectContainerRegistryRelationFilter = null
+  """
+  The labels of the container registry namespace. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedContainerRegistryNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedContainerRegistryNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedContainerRegistryNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a container registry server search on the namespaces. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ContainerRegistryNamespaceRelationFilter {
+  """
+  The container registry server has a namespace that matches.
+  """
+  some: ContainerRegistryNamespaceFilter = null
+  """
+  Every one of the namespaces of the container registry server matches. A container registry server with none satisfies it; use `exists` to ask for one.
+  """
+  every: ContainerRegistryNamespaceFilter = null
+  """
+  None of the namespaces of the container registry server matches.
+  """
+  none: ContainerRegistryNamespaceFilter = null
+  """
+  `true` for a container registry server that has one, `false` for a container registry server with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the container registry namespace search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ContainerRegistryNamespaceOrderBy @oneOf {
+  namespace: OrderDirection @goTag(key: "validate", value: "required_without_all=IsGlobal CreatedAt UpdatedAt,excluded_with=IsGlobal CreatedAt UpdatedAt")
+  isGlobal: OrderDirection @goTag(key: "validate", value: "required_without_all=Namespace CreatedAt UpdatedAt,excluded_with=Namespace CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Namespace IsGlobal UpdatedAt,excluded_with=Namespace IsGlobal UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Namespace IsGlobal CreatedAt,excluded_with=Namespace IsGlobal CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a container registry namespace.
+"""
+input CreateContainerRegistryNamespaceInput {
+  """
+  UUID of the container registry server that holds the namespace.
+  """
+  registryId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The namespace, at most 255 characters. The entity extension of the server decides whether it is required and which values it accepts; the empty string for the entity extension that takes none.
+  """
+  namespace: String! @goTag(key: "validate", value: "max=255")
+  """
+  The namespace settings of the entity extension, an object. `{}` when left out. The entity extension rejects an unknown field.
+  """
+  settings: JSON = null
+  """
+  Whether the namespace is public. `true` when left out.
+  """
+  isGlobal: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for updating a container registry namespace. A field left out stays as it is. `isGlobal` has its own operation.
+"""
+input UpdateContainerRegistryNamespaceInput {
+  """
+  New namespace, at most 255 characters.
+  """
+  namespace: String = null @goTag(key: "validate", value: "omitnil,max=255")
+  """
+  The namespace settings of the entity extension. The object replaces the old one whole.
+  """
+  settings: JSON = null
+}
+
+"""
+Added in 27.01.0. Input for making a container registry namespace public or not.
+"""
+input UpdateContainerRegistryNamespaceIsGlobalInput {
+  """
+  `true` to make the namespace readable by every account.
+  """
+  isGlobal: Boolean!
+}
+
+"""
+Added in 27.01.0. Input for requesting the permanent deletion of several container registry namespaces, each answered for separately.
+"""
+input PartialBulkPurgeContainerRegistryNamespaceInput {
+  """
+  UUIDs of the container registry namespaces to purge. At least one and at most 100, and one at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on container registry namespaces. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkContainerRegistryNamespacePayload {
+  """
+  The container registry namespaces processed, as they stand after the request: `desiredState` is `PURGED` and `state` is `PURGING` while the cleanup runs.
+  """
+  successes: [ContainerRegistryNamespace!]!
+  """
+  The container registry namespaces not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. The webhook secret of a container registry namespace, shown once.
+"""
+type IssueContainerRegistryNamespaceWebhookSecretPayload {
+  """
+  UUID of the namespace.
+  """
+  namespaceId: UUID!
+  """
+  The namespace, with `hasWebhookSecret` true. `null` where the caller may not read it.
+  """
+  namespace: ContainerRegistryNamespace
+  """
+  The secret to enter in the sender (Harbor). Only its SHA-256 hash is stored, so it cannot be read again: issue a new one to replace it.
+  """
+  secret: String!
+}
+
+"""
+Added in 27.01.0. The scope of the scoped container registry namespace search: the domains and the projects whose related namespaces are read. The ids of every list are ORed, and at least one id is needed.
+"""
+input ContainerRegistryNamespaceScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The storage quota of a namespace, read from the registry.
+"""
+type ContainerRegistryNamespaceQuota {
+  """
+  The quota in bytes. `null` where the namespace has no limit.
+  """
+  limitBytes: BigInt
+}
+
+"""
+Added in 27.01.0. Input for setting the quota of a container registry namespace.
+"""
+input UpdateContainerRegistryNamespaceQuotaInput {
+  """
+  The quota in bytes, at least 1.
+  """
+  limitBytes: BigInt! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. Input for requesting a scan of a container registry namespace.
+"""
+input ScanContainerRegistryNamespaceInput {
+  """
+  Reference of one image and tag to scan, 1 to 512 characters. Left out, the whole namespace is scanned.
+  """
+  reference: String = null @goTag(key: "validate", value: "omitnil,min=1,max=512")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a container registry namespace by its UUID.
+  """
+  containerRegistryNamespace(id: UUID!): ContainerRegistryNamespace
+  """
+  Added in 27.01.0. Search container registry namespaces (a superadmin or a monitor). With no `limit` the page has 10 namespaces. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminContainerRegistryNamespaces(filter: AdminContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  """
+  Added in 27.01.0. Search the container registry namespaces a scope reaches by its relations. The caller needs the read permission on the scope. The page, filter and order are those of `adminContainerRegistryNamespaces`.
+  """
+  scopedContainerRegistryNamespaces(scope: ContainerRegistryNamespaceScope!, filter: ScopedContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  """
+  Added in 27.01.0. Aggregate container registry namespaces in total and by group (a superadmin or a monitor, as `adminContainerRegistryNamespaces`). The filter is that of `adminContainerRegistryNamespaces`, so with no state condition only the ready rows count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminContainerRegistryNamespaceAggregate(filter: AdminContainerRegistryNamespaceFilter = null, groupBy: ContainerRegistryNamespaceGroupBy = null, orderBy: [ContainerRegistryNamespaceAggregateOrderBy!] = null, limit: Int = null): ContainerRegistryNamespaceAggregate!
+  """
+  Added in 27.01.0. Get the storage quota of a container registry namespace from the registry (a superadmin or a monitor). An entity extension that has no quota answers a conflict.
+  """
+  containerRegistryNamespaceQuota(id: UUID!): ContainerRegistryNamespaceQuota!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a container registry namespace (superadmin only). The entity extension of the server checks the namespace, its settings and the webhook rule.
+  """
+  adminCreateContainerRegistryNamespace(input: CreateContainerRegistryNamespaceInput!): ContainerRegistryNamespace!
+  """
+  Added in 27.01.0. Update a container registry namespace (superadmin only). Only the fields sent are changed. A namespace whose purge is requested or under way answers a conflict.
+  """
+  updateContainerRegistryNamespace(id: UUID!, input: UpdateContainerRegistryNamespaceInput!): ContainerRegistryNamespace!
+  """
+  Added in 27.01.0. Make a container registry namespace public or not (superadmin only). A namespace whose purge is requested or under way answers a conflict.
+  """
+  updateContainerRegistryNamespaceIsGlobal(id: UUID!, input: UpdateContainerRegistryNamespaceIsGlobalInput!): ContainerRegistryNamespace!
+  """
+  Added in 27.01.0. Issue a webhook secret for a container registry namespace (superadmin only). Backend.AI generates a 256-bit random value, shows it in this answer only and stores its hash; an issued secret is replaced. An entity extension that receives no webhook (only `harbor2` does) is rejected. A namespace whose purge is requested or under way answers a conflict.
+  """
+  issueContainerRegistryNamespaceWebhookSecret(id: UUID!): IssueContainerRegistryNamespaceWebhookSecretPayload!
+  """
+  Added in 27.01.0. Request the permanent deletion of a container registry namespace and its images (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker; sending it again to a namespace whose `desiredState` is `PURGED` returns the same namespace.
+  """
+  purgeContainerRegistryNamespace(id: UUID!): ContainerRegistryNamespace!
+  """
+  Added in 27.01.0. Request the permanent deletion of several container registry namespaces (superadmin only). Like `purgeContainerRegistryNamespace`, the request does not wait for the worker.
+  """
+  partialBulkPurgeContainerRegistryNamespace(input: PartialBulkPurgeContainerRegistryNamespaceInput!): PartialBulkContainerRegistryNamespacePayload!
+  """
+  Added in 27.01.0. Ask for a scan of a container registry namespace (superadmin only). `reference` scans one image and tag, and left out the whole namespace is scanned. The request does not wait for the worker: it answers the scan row. A namespace that is not `READY`, an entity extension that is turned off answer a conflict, and an unfinished scan of the whole namespace is answered as it is.
+  """
+  scanContainerRegistryNamespace(id: UUID!, input: ScanContainerRegistryNamespaceInput = null): ContainerRegistryNamespaceScan!
+  """
+  Added in 27.01.0. Set the storage quota of a container registry namespace in the registry (superadmin only). The request calls the registry, and a failure answers an error with its reason.
+  """
+  updateContainerRegistryNamespaceQuota(id: UUID!, input: UpdateContainerRegistryNamespaceQuotaInput!): ContainerRegistryNamespaceQuota!
+  """
+  Added in 27.01.0. Remove the storage quota of a container registry namespace in the registry (superadmin only). The answer has `limitBytes` `null`.
+  """
+  deleteContainerRegistryNamespaceQuota(id: UUID!): ContainerRegistryNamespaceQuota!
+}
+
+"""
+Added in 27.01.0. The fields the ContainerRegistryNamespace aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `registryId`, `isGlobal`, `state`.
+"""
+input ContainerRegistryNamespaceGroupBy {
+  registryId: UUIDGroup = null
+  isGlobal: BooleanGroup = null
+  state: EnumGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the ContainerRegistryNamespace aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `registryId`, `isGlobal`, `state` order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of container registry namespaces of a group, and the others by the value of the field.
+"""
+input ContainerRegistryNamespaceAggregateOrderBy @oneOf {
+  registryId: OrderDirection @goTag(key: "validate", value: "required_without_all=IsGlobal State Count,excluded_with=IsGlobal State Count")
+  isGlobal: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryID State Count,excluded_with=RegistryID State Count")
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryID IsGlobal Count,excluded_with=RegistryID IsGlobal Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryID IsGlobal State,excluded_with=RegistryID IsGlobal State")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ContainerRegistryNamespaceGroupKey {
+  registryId: UUID
+  isGlobal: Boolean
+  state: ContainerRegistryNamespaceState
+}
+
+"""
+Added in 27.01.0. The values of the container registry namespaces of the whole result.
+"""
+type ContainerRegistryNamespaceAggregateValues {
+  """
+  Number of container registry namespaces. It equals the `totalCount` of `adminContainerRegistryNamespaces` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the ContainerRegistryNamespace aggregate: its key and the values of its container registry namespaces.
+"""
+type ContainerRegistryNamespaceAggregateGroup {
+  key: ContainerRegistryNamespaceGroupKey!
+  """
+  Number of container registry namespaces of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the ContainerRegistryNamespace aggregate.
+"""
+type ContainerRegistryNamespaceAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ContainerRegistryNamespaceAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ContainerRegistryNamespaceAggregateGroup!]!
+}

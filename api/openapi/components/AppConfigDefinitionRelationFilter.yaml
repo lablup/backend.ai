@@ -1,0 +1,16 @@
+AppConfigDefinitionRelationFilter:
+  description: "Condition on the definitions of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input."
+  properties:
+    every:
+      $ref: "#/components/schemas/AppConfigDefinitionFilter"
+      description: "Every definitions of the parent matches. A parent with none satisfies it; use exists to ask for one."
+    exists:
+      description: "true for a parent with definitions, false for a parent with none."
+      type: boolean
+    none:
+      $ref: "#/components/schemas/AppConfigDefinitionFilter"
+      description: "No definitions of the parent matches."
+    some:
+      $ref: "#/components/schemas/AppConfigDefinitionFilter"
+      description: "The parent has definitions that matches."
+  type: object

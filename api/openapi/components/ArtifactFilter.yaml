@@ -1,0 +1,24 @@
+ArtifactFilter:
+  description: Filter on the fields of an artifact. The conditions that are set apply together. Without a condition on state, only the artifacts with state ready are returned.
+  properties:
+    id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    type:
+      '$ref': '#/components/schemas/ArtifactTypeEnumFilter'
+    name:
+      '$ref': '#/components/schemas/StringFilter'
+    registry_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    source_registry_type:
+      '$ref': '#/components/schemas/StringFilter'
+    readonly:
+      type: boolean
+    state:
+      '$ref': '#/components/schemas/ArtifactStateEnumFilter'
+    scanned_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    created_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    updated_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+  type: object

@@ -1,0 +1,12 @@
+AppConfigDefinitionFilter:
+  description: "Filter on the fields of an app config definition. The conditions that are set apply together."
+  properties:
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    name:
+      $ref: "#/components/schemas/StringFilter"
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+  type: object

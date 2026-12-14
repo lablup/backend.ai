@@ -1,0 +1,15 @@
+DeploymentRevisionPresetPage:
+  description: One page of deployment revision presets.
+  properties:
+    items:
+      description: The deployment revision presets of the page.
+      items:
+        $ref: '#/components/schemas/DeploymentRevisionPreset'
+      type: array
+    total_count:
+      description: Number of deployment revision presets that match the filter, not only those of the page.
+      type: integer
+  required:
+  - items
+  - total_count
+  type: object

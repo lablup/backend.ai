@@ -1,0 +1,11 @@
+ServiceArgumentInterpolation:
+  description: Variable syntax of the service arguments, fixed for the session.
+  properties:
+    delimiters:
+      description: Delimiters that mark the variables to fill in the service arguments.
+      items:
+        $ref: '#/components/schemas/ServiceArgumentInterpolationDelimiter'
+      type: array
+  required:
+  - delimiters
+  type: object

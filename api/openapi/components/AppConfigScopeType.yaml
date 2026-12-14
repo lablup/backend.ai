@@ -1,0 +1,7 @@
+AppConfigScopeType:
+  description: "The kind of scope a fragment belongs to: PUBLIC, DOMAIN or USER."
+  enum:
+  - public
+  - domain
+  - user
+  type: string

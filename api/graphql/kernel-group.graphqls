@@ -1,0 +1,329 @@
+"""
+Added in 27.01.0. One environment variable of a kernel group.
+"""
+type KernelGroupEnviron implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the environment variable.
+  """
+  fieldId: UUID!
+  """
+  UUID of the kernel group.
+  """
+  kernelGroupId: UUID!
+  """
+  Name of the variable.
+  """
+  key: String!
+  """
+  Value of the variable.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One requested resource slot of a kernel group.
+"""
+type KernelGroupResourceSlot implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource slot.
+  """
+  fieldId: UUID!
+  """
+  UUID of the kernel group.
+  """
+  kernelGroupId: UUID!
+  """
+  Name of the resource slot.
+  """
+  slotName: String!
+  """
+  Requested quantity.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 27.01.0. One virtual folder mounted by a kernel group.
+"""
+type KernelGroupVFolderMount implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the mount.
+  """
+  fieldId: UUID!
+  """
+  UUID of the kernel group.
+  """
+  kernelGroupId: UUID!
+  """
+  UUID of the virtual folder.
+  """
+  vfolderId: UUID!
+  """
+  Path inside the folder that is mounted.
+  """
+  subpath: String!
+  """
+  Mount path inside the container.
+  """
+  mountDestination: String!
+  """
+  Mount permission.
+  """
+  mountPermission: VFolderMountPermission!
+  """
+  The virtual folder. `null` when the caller may not read it.
+  """
+  vfolder: VFolder
+}
+
+"""
+Added in 27.01.0. The execution settings that one role of a session and its kernels share. Fixed when the session is created.
+"""
+type KernelGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the kernel group.
+  """
+  fieldId: UUID!
+  """
+  UUID of the session.
+  """
+  sessionId: UUID!
+  """
+  Role of the group, unique in the session.
+  """
+  role: String!
+  """
+  Number of kernels to create when the session runs again.
+  """
+  replicaCount: Int!
+  """
+  UUID of the image. `null` after the image is purged.
+  """
+  imageId: UUID
+  """
+  Name of the image when the session was created.
+  """
+  imageName: String
+  """
+  Architecture of the image.
+  """
+  architecture: String
+  """
+  Shared memory size. `null` uses the default of the runtime.
+  """
+  shmem: BinarySizeInfo
+  """
+  Command the kernel runs.
+  """
+  startupCommand: String
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String
+  """
+  Ports opened before the kernel runs.
+  """
+  preopenPorts: [Int!]!
+  """
+  Time the group was created.
+  """
+  createdAt: DateTime!
+  """
+  The session of the group.
+  """
+  session: Session
+  """
+  The image of the group.
+  """
+  image: Image
+  """
+  The environment variables.
+  """
+  environ(filter: KernelGroupEnvironFilter = null, orderBy: [KernelGroupEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupEnvironPage!
+  """
+  The requested resource slots.
+  """
+  resourceSlots(filter: KernelGroupResourceSlotFilter = null, orderBy: [KernelGroupResourceSlotOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupResourceSlotPage!
+  """
+  The mounted virtual folders.
+  """
+  vfolderMounts(filter: KernelGroupVFolderMountFilter = null, limit: Int = null, offset: Int = null): KernelGroupVFolderMountPage!
+  """
+  The kernels of the group. Without a condition on `state`, only the current kernels are returned.
+  """
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+}
+
+"""
+Added in 27.01.0. One page of kernel groups.
+"""
+type KernelGroupPage {
+  """
+  The kernel groups of the page.
+  """
+  items: [KernelGroup!]!
+  """
+  Number of kernel groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of environment variables.
+"""
+type KernelGroupEnvironPage {
+  """
+  The environment variables of the page.
+  """
+  items: [KernelGroupEnviron!]!
+  """
+  Number of environment variables that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of resource slots.
+"""
+type KernelGroupResourceSlotPage {
+  """
+  The resource slots of the page.
+  """
+  items: [KernelGroupResourceSlot!]!
+  """
+  Number of resource slots that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of virtual folder mounts.
+"""
+type KernelGroupVFolderMountPage {
+  """
+  The virtual folder mounts of the page.
+  """
+  items: [KernelGroupVFolderMount!]!
+  """
+  Number of virtual folder mounts that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition on the related environment variables of the kernel groups. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input KernelGroupEnvironRelationFilter {
+  """
+  environment variables of the kernel groups has an item that matches.
+  """
+  some: KernelGroupEnvironFilter = null
+  """
+  Every item of environment variables of the kernel groups matches. An entity with no item satisfies it; use `exists` to ask for an item.
+  """
+  every: KernelGroupEnvironFilter = null
+  """
+  No item of environment variables of the kernel groups matches.
+  """
+  none: KernelGroupEnvironFilter = null
+  """
+  `true` for an entity with an item, `false` for an entity with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Condition on the related resource slots of the kernel groups. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input KernelGroupResourceSlotRelationFilter {
+  """
+  resource slots of the kernel groups has an item that matches.
+  """
+  some: KernelGroupResourceSlotFilter = null
+  """
+  Every item of resource slots of the kernel groups matches. An entity with no item satisfies it; use `exists` to ask for an item.
+  """
+  every: KernelGroupResourceSlotFilter = null
+  """
+  No item of resource slots of the kernel groups matches.
+  """
+  none: KernelGroupResourceSlotFilter = null
+  """
+  `true` for an entity with an item, `false` for an entity with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a kernel group. The conditions that are set apply together.
+"""
+input KernelGroupFilter {
+  fieldId: UUIDFilter = null
+  role: StringFilter = null
+  imageId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the kernel group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input KernelGroupOrderBy @oneOf {
+  role: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Role,excluded_with=Role")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an environment variable. The conditions that are set apply together.
+"""
+input KernelGroupEnvironFilter {
+  fieldId: UUIDFilter = null
+  key: StringFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the environment variable search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input KernelGroupEnvironOrderBy @oneOf {
+  key: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a resource slot. The conditions that are set apply together.
+"""
+input KernelGroupResourceSlotFilter {
+  fieldId: UUIDFilter = null
+  slotName: StringFilter = null
+  quantity: DecimalFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the resource slot search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input KernelGroupResourceSlotOrderBy @oneOf {
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Quantity,excluded_with=Quantity")
+  quantity: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName,excluded_with=SlotName")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a virtual folder mount. The conditions that are set apply together.
+"""
+input KernelGroupVFolderMountFilter {
+  vfolderId: UUIDFilter = null
+  mountDestination: StringFilter = null
+}

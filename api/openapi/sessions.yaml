@@ -1,0 +1,1537 @@
+components:
+  schemas:
+    AdminAggregateSessionsInput:
+      description: The filter, the group fields, the order and the group limit of the session aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminSessionFilter'
+        group_by:
+          $ref: '#/components/schemas/SessionGroupBy'
+        limit: &id001
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by: &id002
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/SessionAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminSearchSessionsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminSessionFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of sessions. The page arguments are those of PageInput.
+    AdminSessionFilter:
+      allOf:
+      - $ref: '#/components/schemas/SessionFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSessionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSessionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSessionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          kernel_group_environ:
+            $ref: '#/components/schemas/KernelGroupEnvironRelationFilter'
+            description: The environment variables of the kernel groups.
+          kernel_group_resource_slots:
+            $ref: '#/components/schemas/KernelGroupResourceSlotRelationFilter'
+            description: The resource slots of the kernel groups.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the top-level search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.'
+    ComputeScheduleInput:
+      description: Input for computing the placement of a session on a resource group without creating it.
+      properties:
+        agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        designated_agent_ids:
+          description: Restrict the fitting check to these agents. Left out means no restriction.
+          items:
+            format: uuid
+            type: string
+          type: array
+        kernels:
+          description: The kernels to place.
+          items:
+            $ref: '#/components/schemas/ComputeScheduleKernelResourceInput'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,dive
+        project_id:
+          description: UUID of the project the session would be created in. The caller needs the create permission of the session in the project scope.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - kernels
+      - cluster_mode
+      - project_id
+      - resource_group_id
+      type: object
+    ComputeScheduleKernelResourceInput:
+      description: The resource request of one kernel of a schedule computation.
+      properties:
+        image_id:
+          description: UUID of the image. Left out when a default of the resource group supplies it.
+          format: uuid
+          type: string
+        resources:
+          description: Requested resource slots.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+      type: object
+    ComputeScheduleKernelResult:
+      description: The outcome for one kernel of a schedule computation.
+      properties:
+        reason_hint:
+          allOf:
+          - $ref: '#/components/schemas/UnschedulableReasonHint'
+          description: What to change so the kernel would fit. `null` when `success` is `true`.
+          nullable: true
+        requested_architecture:
+          description: Architecture resolved for the kernel.
+          type: string
+        requested_slots:
+          description: Resource slots resolved for the kernel after the defaults.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        success:
+          description: Whether the kernel could be placed on a node.
+          type: boolean
+      required:
+      - requested_slots
+      - requested_architecture
+      - success
+      type: object
+    ComputeSchedulePayload:
+      description: Result of a schedule computation.
+      properties:
+        results:
+          description: The outcome of each kernel, in the order of the request.
+          items:
+            $ref: '#/components/schemas/ComputeScheduleKernelResult'
+          type: array
+      required:
+      - results
+      type: object
+    CreateSessionInput:
+      description: Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+      properties:
+        agent_ids:
+          description: UUIDs of agents of the resource group to place the kernels on.
+          items:
+            format: uuid
+            type: string
+          type: array
+        agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+        batch:
+          $ref: '#/components/schemas/SessionBatchInput'
+        bootstrap_script:
+          description: Bootstrap script. At most 65,536 characters.
+          maxLength: 65536
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=65536
+        callback_url:
+          description: Webhook URL.
+          type: string
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        cluster_size:
+          description: Number of kernels. Left out is 1.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        dependencies:
+          description: UUIDs of the sessions this session waits for.
+          items:
+            format: uuid
+            type: string
+          type: array
+        environ:
+          description: Environment variables.
+          items:
+            $ref: '#/components/schemas/KernelGroupEnvironInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=Key,dive
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        interpolation:
+          $ref: '#/components/schemas/ServiceArgumentInterpolationInput'
+        is_preemptible:
+          description: Whether the session may be preempted.
+          type: boolean
+        kernel_groups:
+          description: The kernel groups, instead of the values above.
+          items:
+            $ref: '#/components/schemas/CreateSessionKernelGroupInput'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,unique=Role,dive
+        mounts:
+          description: Virtual folders to mount.
+          items:
+            $ref: '#/components/schemas/KernelGroupVFolderMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        name:
+          description: Name of the session. At most 64 characters, unique among the unfinished sessions of the user.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        network_id:
+          description: UUID of a `READY` network. The session is then `PERSISTENT`. Left out follows the host network setting of the resource group.
+          format: uuid
+          type: string
+        preopen_ports:
+          description: Ports to open before the kernel runs.
+          items:
+            type: integer
+          type: array
+        priority:
+          description: Priority compared when a session is preempted.
+          type: integer
+        project_id:
+          description: UUID of the project. It must be `READY`.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_group_id:
+          description: UUID of the resource group. Left out picks one the project, the domain and the user may use.
+          format: uuid
+          type: string
+        resources:
+          description: Requested resource slots.
+          items:
+            $ref: '#/components/schemas/KernelGroupResourceSlotInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+        session_group_id:
+          description: UUID of a session group of the same owner and project.
+          format: uuid
+          type: string
+        session_template_id:
+          description: UUID of a session template to fill the left out values from. It is not stored.
+          format: uuid
+          type: string
+        session_type:
+          $ref: '#/components/schemas/SessionType'
+          description: interactive or batch.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=interactive batch
+        shmem:
+          $ref: '#/components/schemas/BinarySizeInput'
+        tag:
+          description: User-defined tag. At most 64 characters.
+          maxLength: 64
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64
+        tier:
+          description: Tier of the session, 0 to 100.
+          maximum: 100
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=100
+        user_id:
+          description: UUID of the user to create the session for. The caller needs the create permission of the user.
+          format: uuid
+          type: string
+      required:
+      - project_id
+      type: object
+    CreateSessionKernelGroupInput:
+      description: One kernel group of a session to create.
+      properties:
+        bootstrap_script:
+          description: Bootstrap script. At most 65,536 characters.
+          maxLength: 65536
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=65536
+        environ:
+          description: Environment variables.
+          items:
+            $ref: '#/components/schemas/KernelGroupEnvironInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=Key,dive
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        mounts:
+          description: Virtual folders to mount.
+          items:
+            $ref: '#/components/schemas/KernelGroupVFolderMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        preopen_ports:
+          description: Ports to open before the kernel runs.
+          items:
+            type: integer
+          type: array
+        replica_count:
+          description: Number of kernels of the group. At least 1; left out is 1.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        resources:
+          description: Requested resource slots.
+          items:
+            $ref: '#/components/schemas/KernelGroupResourceSlotInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+        role:
+          description: Role of the group, unique in the session. `main` is required once. 1 to 16 characters.
+          maxLength: 16
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=16
+        shmem:
+          $ref: '#/components/schemas/BinarySizeInput'
+      required:
+      - role
+      type: object
+    KernelGroupEnvironInput:
+      description: One environment variable of a kernel group.
+      properties:
+        key:
+          description: Name of the variable. 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        value:
+          description: Value of the variable.
+          type: string
+      required:
+      - key
+      - value
+      type: object
+    KernelGroupResourceSlotInput:
+      description: One resource slot quantity of a kernel group.
+      properties:
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+          x-oapi-codegen-extra-tags:
+            validate: decimal
+        slot_name:
+          description: Name of the resource slot. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - slot_name
+      - quantity
+      type: object
+    KernelGroupVFolderMountInput:
+      description: One virtual folder mount of a kernel group.
+      properties:
+        mount_destination:
+          description: Mount path inside the container. Left out uses the default path.
+          type: string
+        mount_permission:
+          $ref: '#/components/schemas/VFolderMountPermission'
+          description: Mount permission.
+        subpath:
+          description: Path inside the folder to mount. Left out mounts the folder root.
+          type: string
+        vfolder_id:
+          description: UUID of the virtual folder.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - vfolder_id
+      type: object
+    MySearchSessionsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedSessionFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of sessions. The page arguments are those of PageInput.
+    PartialBulkCreateSessionInput:
+      description: Input for creating several sessions, each answered for separately.
+      properties:
+        items:
+          description: The sessions to create. At least one and at most 100.
+          items:
+            $ref: '#/components/schemas/CreateSessionInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,dive
+      required:
+      - items
+      type: object
+    PartialBulkCreateSessionPayload:
+      description: 'Result of a partial bulk create of sessions. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The items not processed, each with its position and the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkCreateFailure'
+          type: array
+        successes:
+          description: The sessions this request created.
+          items:
+            $ref: '#/components/schemas/Session'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkSessionPayload:
+      description: 'Result of a partial bulk operation on sessions. A session that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The sessions not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The sessions processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/Session'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkTerminateSessionInput:
+      description: Input for terminating several sessions, each answered for separately.
+      properties:
+        force:
+          description: Terminate without waiting for the runtime. `false` or left out waits.
+          type: boolean
+        ids:
+          description: UUIDs of the sessions to terminate. At least one and at most 100, and a session at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    ScopedAggregateSessionsInput:
+      description: The scopes, the filter, the group fields, the order and the group limit of the scoped aggregate of sessions.
+      properties:
+        filter:
+          $ref: '#/components/schemas/ScopedSessionFilter'
+        group_by:
+          $ref: '#/components/schemas/SessionGroupBy'
+        limit: *id001
+        order_by: *id002
+        scope:
+          description: The scopes to answer for, at least one and at most 100.
+          items:
+            $ref: '#/components/schemas/SessionAggregateScope'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,dive
+      required:
+      - scope
+      type: object
+    ScopedSearchSessionsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedSessionFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/SessionScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, filter, the order and the page of the search of sessions. The page arguments are those of PageInput.
+    ScopedSessionAggregate:
+      description: The answer of the scoped aggregate of sessions for one scope. A scope the caller may not read is answered with `error` and no `total`.
+      properties:
+        error:
+          description: Reason the scope could not be answered. `null` when it was.
+          nullable: true
+          type: string
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy` or with an error.
+          items:
+            $ref: '#/components/schemas/SessionAggregateGroup'
+          type: array
+        scope:
+          $ref: '#/components/schemas/SessionScopeRef'
+        total:
+          allOf:
+          - $ref: '#/components/schemas/SessionAggregateValues'
+          description: The values of every session of the scope that matches the filter.
+          nullable: true
+      required:
+      - scope
+      - groups
+      type: object
+    ScopedSessionAggregateList:
+      description: The answers of the scoped aggregate of sessions, one per scope, in the request order.
+      properties:
+        items:
+          description: The answers.
+          items:
+            $ref: '#/components/schemas/ScopedSessionAggregate'
+          type: array
+      required:
+      - items
+      type: object
+    ScopedSessionFilter:
+      allOf:
+      - $ref: '#/components/schemas/SessionFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSessionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSessionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSessionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          kernel_group_environ:
+            $ref: '#/components/schemas/KernelGroupEnvironRelationFilter'
+            description: The environment variables of the kernel groups.
+          kernel_group_resource_slots:
+            $ref: '#/components/schemas/KernelGroupResourceSlotRelationFilter'
+            description: The resource slots of the kernel groups.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the scoped search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.'
+    SearchKernelGroupsOfSessionInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/KernelGroupFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/KernelGroupOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the kernel groups of the session. The page arguments are those of PageInput.
+    SearchKernelsOfSessionInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/KernelFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/KernelOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the kernels of the session. Without a condition on state, only the current kernels are returned. The page arguments are those of PageInput.
+    SearchSessionIdleChecksOfSessionInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties: {}
+        type: object
+      description: The filter, the order and the page of the search of the idle check results of the session. The page arguments are those of PageInput.
+    ServiceArgumentInterpolationInput:
+      description: Variable syntax of the service arguments.
+      properties:
+        delimiters:
+          description: Delimiters that mark the variables to fill in the service arguments. At least one.
+          items:
+            $ref: '#/components/schemas/ServiceArgumentInterpolationDelimiterInput'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,dive
+      required:
+      - delimiters
+      type: object
+    SessionAggregate:
+      description: The answer of the session aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy`.
+          items:
+            $ref: '#/components/schemas/SessionAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/SessionAggregateValues'
+      required:
+      - total
+      - groups
+      type: object
+    SessionAggregateGroup:
+      description: 'A group of the session aggregate: its key and the values of its sessions.'
+      properties:
+        count:
+          description: Number of sessions of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/SessionGroupKey'
+      required:
+      - key
+      - count
+      type: object
+    SessionAggregateOrderBy:
+      description: Order of the groups of the session aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State SessionType ResourceGroupId ProjectId,excluded_with=State SessionType ResourceGroupId ProjectId
+        project_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State SessionType ResourceGroupId Count,excluded_with=State SessionType ResourceGroupId Count
+        resource_group_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State SessionType ProjectId Count,excluded_with=State SessionType ProjectId Count
+        session_type:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State ResourceGroupId ProjectId Count,excluded_with=State ResourceGroupId ProjectId Count
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionType ResourceGroupId ProjectId Count,excluded_with=SessionType ResourceGroupId ProjectId Count
+      type: object
+    SessionAggregateScope:
+      description: The scope of a scoped session aggregate. Set exactly one field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectId UserId,excluded_with=ProjectId UserId
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainId UserId,excluded_with=DomainId UserId
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainId ProjectId,excluded_with=DomainId ProjectId
+      type: object
+    SessionAggregateValues:
+      description: The values of the sessions of the whole result.
+      properties:
+        count:
+          description: Number of sessions. It equals the `totalCount` of the search with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    SessionBatchInput:
+      description: The batch settings of a `BATCH` session.
+      properties:
+        starts_at:
+          description: Time to start the session at. Left out starts it as soon as it is placed.
+          format: date-time
+          type: string
+        startup_command:
+          description: Command the kernel runs.
+          type: string
+        timeout_sec:
+          description: Seconds after the start at which the session is terminated.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      required:
+      - startup_command
+      type: object
+    SessionGroupBy:
+      description: The fields the session aggregate groups by. Set a field to group by it. At most two fields.
+      properties:
+        project_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        session_type:
+          $ref: '#/components/schemas/EnumGroup'
+        state:
+          $ref: '#/components/schemas/EnumGroup'
+      type: object
+    SessionGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        project_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: &id003
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        resource_group_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id003
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        session_type:
+          allOf:
+          - $ref: '#/components/schemas/SessionType'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id003
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/SessionState'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id003
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    SessionScope:
+      description: The scope of a scoped session search. The ids of every list are ORed, and at least one id is needed.
+      properties:
+        domain_ids:
+          description: UUIDs of the domains. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of the projects. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of the users. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique
+      type: object
+    SessionScopeRef:
+      description: The scope an entry of a scoped aggregate answers for.
+      properties:
+        id:
+          description: UUID of the scope.
+          format: uuid
+          type: string
+        type:
+          description: Kind of the scope, for example `domain`.
+          type: string
+      required:
+      - type
+      - id
+      type: object
+    TerminateSessionInput:
+      description: Input for terminating a session.
+      properties:
+        force:
+          description: Terminate without waiting for the runtime. false or left out waits.
+          type: boolean
+      type: object
+    UnschedulableReasonHint:
+      description: What to change so a kernel that does not fit would fit.
+      properties:
+        required_reduction:
+          description: Slots to subtract to fit the best fitting node.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          nullable: true
+          type: array
+      type: object
+    UpdateSessionInput:
+      description: Input for updating a session. A field left out stays as it is. A finished session answers a conflict.
+      properties:
+        name:
+          description: New name. At most 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        tag:
+          description: User-defined tag. At most 64 characters.
+          maxLength: 64
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id003
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64
+          x-omitzero: true
+        tier:
+          description: New tier, 0 to 100. Only a `PENDING` session accepts it.
+          maximum: 100
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=100
+      type: object
+paths:
+  /v2/sessions:
+    post:
+      operationId: createSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: The new session.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The name is taken by an unfinished session, or the project or a named entity is not in a state that allows the session.
+      summary: Create a session. The worker places and starts it.
+      tags:
+      - sessions
+  /v2/sessions/aggregate:
+    post:
+      operationId: adminAggregateSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateSessionsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate sessions in total and by group (as `adminSessions`).
+      tags:
+      - sessions
+  /v2/sessions/compute-schedule:
+    post:
+      operationId: computeSchedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeScheduleInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeSchedulePayload'
+          description: The outcome of each kernel.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Compute whether a session could be placed on a resource group, without writing a row.
+      tags:
+      - sessions
+  /v2/sessions/my/search:
+    post:
+      operationId: mySearchSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchSessionsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+          description: A page of sessions.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search sessions of the caller.
+      tags:
+      - sessions
+  /v2/sessions/partial-bulk-create:
+    post:
+      operationId: partialBulkCreateSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkCreateSessionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkCreateSessionPayload'
+          description: The sessions created and the items that failed, each with its position and the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Create several sessions. Each item is answered for separately.
+      tags:
+      - sessions
+  /v2/sessions/partial-bulk-terminate:
+    post:
+      operationId: partialBulkTerminateSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkTerminateSessionInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSessionPayload'
+          description: The sessions with desired_state terminated and the sessions that failed, each with the reason. The status is 202 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Request to terminate several sessions. Each item is answered for separately.
+      tags:
+      - sessions
+  /v2/sessions/scoped/aggregate:
+    post:
+      operationId: scopedAggregateSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAggregateSessionsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopedSessionAggregateList'
+          description: One answer per scope.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate sessions in total and by group for each scope named, answered per scope in the request order.
+      tags:
+      - sessions
+  /v2/sessions/scoped/search:
+    post:
+      operationId: scopedSearchSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchSessionsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+          description: A page of sessions.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search sessions in a scope (the caller needs the read permission of the scope). Without a condition on `state`, every state is returned.
+      tags:
+      - sessions
+  /v2/sessions/search:
+    post:
+      operationId: adminSearchSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSessionsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+          description: A page of sessions.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is returned.
+      tags:
+      - sessions
+  /v2/sessions/{session_id}:
+    get:
+      operationId: getSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: The session.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get a session. The caller needs the read permission of the session.
+      tags:
+      - sessions
+    patch:
+      operationId: updateSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSessionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: The session.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/idle-checks/search:
+    post:
+      operationId: searchSessionIdleChecksOfSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchSessionIdleChecksOfSessionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionIdleCheckPage'
+          description: A page of the idle check results of the session.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the idle check results of the session. The caller needs the read permission of the session.
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/kernel-groups/search:
+    post:
+      operationId: searchKernelGroupsOfSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchKernelGroupsOfSessionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KernelGroupPage'
+          description: A page of the kernel groups of the session.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the kernel groups of the session. The caller needs the read permission of the session.
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/kernels/search:
+    post:
+      operationId: searchKernelsOfSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchKernelsOfSessionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KernelPage'
+          description: A page of the kernels of the session. Without a condition on state, only the current kernels are returned.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the kernels of the session. Without a condition on state, only the current kernels are returned. The caller needs the read permission of the session.
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/start:
+    post:
+      operationId: startSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: The session.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: 'Request to start a stopped interactive session again: `desiredState` becomes `RUNNING` and the request does not wait for the worker. Needs the update permission of the session. A session that is terminating, terminated or cancelled answers a conflict; a running session answers the session.'
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/stop:
+    post:
+      operationId: stopSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: The session.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: 'Request to stop an interactive session: `desiredState` becomes `STOPPED` and the request does not wait for the worker. Needs the update permission of the session. A session that is terminating, terminated or cancelled answers a conflict; a stopped session answers the session.'
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/terminate:
+    post:
+      operationId: terminateSession
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TerminateSessionInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: The session with desired_state terminated.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Request to terminate a session. The request does not wait for the worker.
+      tags:
+      - sessions

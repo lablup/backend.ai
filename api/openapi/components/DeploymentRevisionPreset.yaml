@@ -1,0 +1,83 @@
+DeploymentRevisionPreset:
+  description: "A template for creating a deployment: the revision values and the defaults of the deployment, for one runtime variant."
+  properties:
+    bootstrap_script:
+      description: Bootstrap script.
+      nullable: true
+      type: string
+    cluster_mode:
+      $ref: '#/components/schemas/ClusterMode'
+    cluster_size:
+      description: Number of nodes of the cluster, 1 or more.
+      type: integer
+    created_at:
+      description: Time the preset was created.
+      format: date-time
+      type: string
+    deployment_defaults:
+      $ref: '#/components/schemas/PresetDeploymentDefaults'
+    description:
+      description: Description of the preset.
+      nullable: true
+      type: string
+    environ:
+      $ref: '#/components/schemas/JSON'
+    id:
+      description: UUID of the preset.
+      format: uuid
+      type: string
+    image_id:
+      description: UUID of the image.
+      format: uuid
+      type: string
+    model_definition:
+      allOf:
+      - $ref: '#/components/schemas/JSON'
+      description: The model definition of the revision.
+      nullable: true
+    name:
+      description: Name of the preset, unique within its runtime variant.
+      type: string
+    preset_values:
+      description: The values of the runtime variant presets.
+      items:
+        $ref: '#/components/schemas/RuntimeVariantPresetValue'
+      type: array
+    rank:
+      description: Position in the list of the runtime variant. A smaller value comes first.
+      type: integer
+    resource_opts:
+      $ref: '#/components/schemas/JSON'
+    resource_slots:
+      description: The resources of the revision.
+      items:
+        $ref: '#/components/schemas/ResourceSlotQuantity'
+      type: array
+    runtime_variant_id:
+      description: UUID of the runtime variant.
+      format: uuid
+      type: string
+    startup_command:
+      description: Startup command.
+      nullable: true
+      type: string
+    updated_at:
+      description: Time the preset was last updated.
+      format: date-time
+      type: string
+  required:
+  - id
+  - runtime_variant_id
+  - name
+  - rank
+  - image_id
+  - cluster_mode
+  - cluster_size
+  - resource_opts
+  - resource_slots
+  - environ
+  - preset_values
+  - deployment_defaults
+  - created_at
+  - updated_at
+  type: object

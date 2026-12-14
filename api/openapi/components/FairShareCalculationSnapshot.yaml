@@ -1,0 +1,40 @@
+FairShareCalculationSnapshot:
+  description: The result the worker calculated for a fair share.
+  properties:
+    average_daily_decayed_usage:
+      description: The decayed usage of each slot per day, computed on read.
+      items:
+        $ref: '#/components/schemas/ResourceSlotQuantity'
+      type: array
+    fair_share_factor:
+      $ref: '#/components/schemas/Decimal'
+      description: Factor the scheduler orders by. The smaller the usage against the weight, the nearer to 1.
+    last_calculated_at:
+      description: Time of the last calculation. null is not calculated yet.
+      format: date-time
+      nullable: true
+      type: string
+    lookback_end:
+      allOf:
+      - $ref: '#/components/schemas/Date'
+      description: Last day of the lookback.
+      nullable: true
+    lookback_start:
+      allOf:
+      - $ref: '#/components/schemas/Date'
+      description: First day of the lookback.
+      nullable: true
+    normalized_usage:
+      $ref: '#/components/schemas/Decimal'
+      description: The usage divided by the capacity.
+    total_decayed_usage:
+      description: The decayed usage of each slot over the lookback.
+      items:
+        $ref: '#/components/schemas/ResourceSlotQuantity'
+      type: array
+  required:
+  - fair_share_factor
+  - normalized_usage
+  - total_decayed_usage
+  - average_daily_decayed_usage
+  type: object

@@ -50,10 +50,6 @@ type ServiceCatalog implements Node {
   Hash of the service configuration.
   """
   configHash: String!
-  """
-  Added in 26.10.0. The storage volumes attached to this service, one attachment per volume.
-  """
-  storageVolumeAttachments(filter: StorageVolumeServiceAttachmentFilter = null, orderBy: [StorageVolumeServiceAttachmentOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): StorageVolumeServiceAttachmentConnection
 }
 
 """

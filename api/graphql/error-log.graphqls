@@ -1,0 +1,294 @@
+"""
+Added in 27.01.0. The severity of an error log.
+"""
+enum ErrorLogSeverity {
+  CRITICAL
+  ERROR
+  WARNING
+  INFO
+  DEBUG
+}
+
+"""
+Added in 27.01.0. Filter for `ErrorLogSeverity`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ErrorLogSeverityEnumFilter {
+  equals: ErrorLogSeverity = null
+  """
+  At least one value.
+  """
+  in: [ErrorLogSeverity!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ErrorLogSeverity = null
+  """
+  At least one value.
+  """
+  notIn: [ErrorLogSeverity!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. An error a client reported, a field of the user.
+"""
+type ErrorLog implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the error log.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user who reported it. `null` for an old row.
+  """
+  userId: UUID
+  """
+  Severity of the log.
+  """
+  severity: ErrorLogSeverity!
+  """
+  The program that reported the error.
+  """
+  source: String!
+  """
+  The message, at most 65536 characters.
+  """
+  message: String!
+  """
+  The language of the context.
+  """
+  contextLang: String!
+  """
+  The environment of the context, an object. The keys are the client's; the stored size is at most 8192 bytes.
+  """
+  contextEnv: JSON!
+  """
+  The URL of the request that failed.
+  """
+  requestUrl: String
+  """
+  The HTTP status code of the request that failed.
+  """
+  requestStatus: Int
+  """
+  The traceback, at most 65536 characters.
+  """
+  traceback: String
+  """
+  Whether the user cleared the log from the list.
+  """
+  isCleared: Boolean!
+  """
+  Time the log was reported.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of error logs.
+"""
+type ErrorLogPage {
+  """
+  The error logs of the page.
+  """
+  items: [ErrorLog!]!
+  """
+  Number of error logs that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an error log. The conditions that are set apply together.
+"""
+input ErrorLogFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  severity: ErrorLogSeverityEnumFilter = null
+  source: StringFilter = null
+  isCleared: Boolean = null
+  requestStatus: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level error log search: the fields of `ErrorLogFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminErrorLogFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  severity: ErrorLogSeverityEnumFilter = null
+  source: StringFilter = null
+  isCleared: Boolean = null
+  requestStatus: IntFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminErrorLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminErrorLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminErrorLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped error log search: the fields of `ErrorLogFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedErrorLogFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  severity: ErrorLogSeverityEnumFilter = null
+  source: StringFilter = null
+  isCleared: Boolean = null
+  requestStatus: IntFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedErrorLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedErrorLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedErrorLogFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the error log search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ErrorLogOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scope of the scoped error log search.
+"""
+input ErrorLogScope {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input for reporting an error. The owner is the caller.
+"""
+input CreateErrorLogInput {
+  """
+  Severity of the log.
+  """
+  severity: ErrorLogSeverity!
+  """
+  The program that reports the error.
+  """
+  source: String! @goTag(key: "validate", value: "min=1")
+  """
+  The message, 1 to 65536 characters.
+  """
+  message: String! @goTag(key: "validate", value: "min=1,max=65536")
+  """
+  The language of the context.
+  """
+  contextLang: String! @goTag(key: "validate", value: "min=1")
+  """
+  The environment of the context, an object of at most 8192 bytes.
+  """
+  contextEnv: JSON!
+  """
+  The URL of the request that failed.
+  """
+  requestUrl: String = null
+  """
+  The HTTP status code of the request that failed.
+  """
+  requestStatus: Int = null
+  """
+  The traceback, at most 65536 characters.
+  """
+  traceback: String = null @goTag(key: "validate", value: "omitnil,max=65536")
+}
+
+"""
+Added in 27.01.0. Input for clearing or restoring an error log in the list.
+"""
+input UpdateErrorLogInput {
+  """
+  Whether the log is cleared from the list.
+  """
+  isCleared: Boolean!
+}
+
+"""
+Added in 27.01.0. One error log of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateErrorLogItemInput {
+  """
+  UUID of the error log to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the error log.
+  """
+  input: UpdateErrorLogInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several error logs, each answered for separately.
+"""
+input PartialBulkUpdateErrorLogInput {
+  """
+  The error logs to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateErrorLogItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on error logs. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkErrorLogPayload {
+  """
+  The error logs processed, as they stand after the request.
+  """
+  successes: [ErrorLog!]!
+  """
+  The error logs not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a error log by its UUID. The caller needs the read permission on the user who owns the log, or the global read of error logs.
+  """
+  errorLog(id: UUID!): ErrorLog
+  """
+  Added in 27.01.0. Search error logs, the cleared rows and the rows with no user too (a superadmin, a monitor, or a role with the global read of error logs). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminErrorLogs(filter: AdminErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+  """
+  Added in 27.01.0. Search the error logs of a user. With no condition on `isCleared`, only the logs that are not cleared are returned. The caller needs the read permission on the user. With no `limit` the page has 10 rows.
+  """
+  scopedErrorLogs(scope: ErrorLogScope!, filter: ScopedErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Report an error. The owner is the caller. The caller needs the update permission on the own user.
+  """
+  createErrorLog(input: CreateErrorLogInput!): ErrorLog!
+  """
+  Added in 27.01.0. Clear an error log from the list, or put it back. Only `isCleared` changes. The caller needs the update permission on the owner.
+  """
+  updateErrorLog(id: UUID!, input: UpdateErrorLogInput!): ErrorLog!
+  """
+  Added in 27.01.0. Clear or restore several error logs. Each item is answered for separately.
+  """
+  partialBulkUpdateErrorLog(input: PartialBulkUpdateErrorLogInput!): PartialBulkErrorLogPayload!
+}

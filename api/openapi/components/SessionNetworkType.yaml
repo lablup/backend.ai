@@ -1,0 +1,7 @@
+SessionNetworkType:
+  description: 'The network of a session: `VOLATILE` (made for the session), `PERSISTENT` (a `Network` of a project) or `HOST`.'
+  enum:
+  - volatile
+  - persistent
+  - host
+  type: string

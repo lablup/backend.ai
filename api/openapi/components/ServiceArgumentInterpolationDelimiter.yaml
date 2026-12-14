@@ -1,0 +1,13 @@
+ServiceArgumentInterpolationDelimiter:
+  description: A pair of delimiters that marks a variable in the service arguments.
+  properties:
+    end:
+      description: Closing delimiter.
+      type: string
+    start:
+      description: Opening delimiter.
+      type: string
+  required:
+  - start
+  - end
+  type: object

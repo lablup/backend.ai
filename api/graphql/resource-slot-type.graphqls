@@ -1,0 +1,468 @@
+"""
+Added in 27.01.0. An amount of one resource slot, such as `cpu`, `mem` or `cuda.device`.
+"""
+type ResourceSlotQuantity {
+  """
+  Name of the resource slot, such as `cpu`, `mem` or `cuda.device`.
+  """
+  slotName: String!
+  """
+  Amount of the slot, in the unit of its slot type.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 27.01.0. An amount of one resource slot.
+"""
+input ResourceSlotQuantityInput {
+  """
+  Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Amount of the slot, in the unit of its slot type.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 27.01.0. A limit on one resource slot. A slot with no limit has a null `quantity`.
+"""
+type ResourceLimit {
+  """
+  Name of the resource slot, such as `cpu`, `mem` or `cuda.device`.
+  """
+  slotName: String!
+  """
+  Limit of the slot, in the unit of its slot type. `null` is no limit.
+  """
+  quantity: Decimal
+}
+
+"""
+Added in 27.01.0. A limit on one resource slot.
+"""
+input ResourceLimitInput {
+  """
+  Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Limit of the slot, in the unit of its slot type. `null` is no limit.
+  """
+  quantity: Decimal = null
+}
+
+"""
+Added in 27.01.0. How the quantity of a resource slot is counted: `COUNT`, `BYTES`, `UNIQUE` or `UNIFIED`.
+"""
+enum ResourceSlotKind {
+  COUNT
+  BYTES
+  UNIQUE
+  UNIFIED
+}
+
+"""
+Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as `cpu`, `mem` or `cuda.device`.
+"""
+type ResourceSlotType implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource slot type.
+  """
+  entityId: UUID!
+  """
+  Name of the resource slot. The Manager and the user API use it as the key. It cannot be changed.
+  """
+  slotName: String!
+  """
+  How the quantity of the slot is counted. It cannot be changed.
+  """
+  slotType: ResourceSlotKind!
+  """
+  Whether a request has to name this slot.
+  """
+  required: Boolean!
+  """
+  Whether the slot is in use.
+  """
+  enabled: Boolean!
+  """
+  Name shown to users.
+  """
+  displayName: String!
+  """
+  Description of the slot.
+  """
+  description: String!
+  """
+  Unit shown to users.
+  """
+  displayUnit: String!
+  """
+  Icon shown to users.
+  """
+  displayIcon: String!
+  """
+  Whether a quantity is shown in binary units.
+  """
+  numberFormatBinary: Boolean!
+  """
+  Number of decimal places a quantity is rounded to.
+  """
+  numberFormatRoundLength: Int!
+  """
+  Position of the slot in a list for users, the smallest first.
+  """
+  rank: Int!
+  """
+  Time the resource slot type was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the resource slot type was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The labels of the resource slot type. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of resource slot types.
+"""
+type ResourceSlotTypePage {
+  """
+  The resource slot types of the page.
+  """
+  items: [ResourceSlotType!]!
+  """
+  Number of resource slot types that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for `ResourceSlotKind`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ResourceSlotKindEnumFilter {
+  equals: ResourceSlotKind = null
+  """
+  At least one value.
+  """
+  in: [ResourceSlotKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ResourceSlotKind = null
+  """
+  At least one value.
+  """
+  notIn: [ResourceSlotKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a resource slot type. The conditions that are set apply together.
+"""
+input ResourceSlotTypeFilter {
+  entityId: UUIDFilter = null
+  slotName: StringFilter = null
+  slotType: ResourceSlotKindEnumFilter = null
+  displayName: StringFilter = null
+  """
+  Rows with this value of `enabled`.
+  """
+  enabled: Boolean = null
+  """
+  Rows with this value of `required`.
+  """
+  required: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level resource slot type search: the fields of `ResourceSlotTypeFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminResourceSlotTypeFilter {
+  entityId: UUIDFilter = null
+  slotName: StringFilter = null
+  slotType: ResourceSlotKindEnumFilter = null
+  displayName: StringFilter = null
+  """
+  Rows with this value of `enabled`.
+  """
+  enabled: Boolean = null
+  """
+  Rows with this value of `required`.
+  """
+  required: Boolean = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminResourceSlotTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminResourceSlotTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminResourceSlotTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the resource slot type search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ResourceSlotTypeOrderBy @oneOf {
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt Rank,excluded_with=CreatedAt Rank")
+  rank: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt SlotName,excluded_with=CreatedAt SlotName")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank SlotName,excluded_with=Rank SlotName")
+}
+
+"""
+Added in 27.01.0. Input for creating a resource slot type.
+"""
+input CreateResourceSlotTypeInput {
+  """
+  Name of the slot. 1 to 64 characters, unique across the system.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  How the quantity of the slot is counted.
+  """
+  slotType: ResourceSlotKind!
+  """
+  Whether a request has to name this slot.
+  """
+  required: Boolean = null
+  """
+  Whether the slot is in use.
+  """
+  enabled: Boolean = null
+  """
+  Name shown to users, at most 128 characters.
+  """
+  displayName: String = null @goTag(key: "validate", value: "omitnil,max=128")
+  """
+  Description, at most 256 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=256")
+  """
+  Unit shown to users, at most 32 characters.
+  """
+  displayUnit: String = null @goTag(key: "validate", value: "omitnil,max=32")
+  """
+  Icon shown to users, at most 64 characters.
+  """
+  displayIcon: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  Whether a quantity is shown in binary units.
+  """
+  numberFormatBinary: Boolean = null
+  """
+  Number of decimal places a quantity is rounded to. 0 or more.
+  """
+  numberFormatRoundLength: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Position of the slot in a list for users, the smallest first.
+  """
+  rank: Int = null
+}
+
+"""
+Added in 27.01.0. Input for updating a resource slot type. A field left out stays as it is. `slotName` and `slotType` cannot be changed.
+"""
+input UpdateResourceSlotTypeInput {
+  """
+  Whether a request has to name this slot.
+  """
+  required: Boolean = null
+  """
+  Whether the slot is in use.
+  """
+  enabled: Boolean = null
+  """
+  Name shown to users, at most 128 characters.
+  """
+  displayName: String = null @goTag(key: "validate", value: "omitnil,max=128")
+  """
+  Description, at most 256 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=256")
+  """
+  Unit shown to users, at most 32 characters.
+  """
+  displayUnit: String = null @goTag(key: "validate", value: "omitnil,max=32")
+  """
+  Icon shown to users, at most 64 characters.
+  """
+  displayIcon: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  Whether a quantity is shown in binary units.
+  """
+  numberFormatBinary: Boolean = null
+  """
+  Number of decimal places a quantity is rounded to. 0 or more.
+  """
+  numberFormatRoundLength: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Position of the slot in a list for users, the smallest first.
+  """
+  rank: Int = null
+}
+
+"""
+Added in 27.01.0. The fields the resource slot type aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `slotType`, `enabled`.
+"""
+input ResourceSlotTypeGroupBy {
+  slotType: EnumGroup = null
+  enabled: BooleanGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the resource slot type aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of resource slot types of a group, and the others by the value of the field.
+"""
+input ResourceSlotTypeAggregateOrderBy @oneOf {
+  slotType: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count Enabled,excluded_with=Count Enabled")
+  enabled: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count SlotType,excluded_with=Count SlotType")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Enabled SlotType,excluded_with=Enabled SlotType")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ResourceSlotTypeGroupKey {
+  slotType: ResourceSlotKind
+  enabled: Boolean
+}
+
+"""
+Added in 27.01.0. The values of the resource slot types of the whole result.
+"""
+type ResourceSlotTypeAggregateValues {
+  """
+  Number of resource slot types. It equals the `totalCount` of `adminResourceSlotTypes` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the resource slot type aggregate: its key and the values of its resource slot types.
+"""
+type ResourceSlotTypeAggregateGroup {
+  key: ResourceSlotTypeGroupKey!
+  """
+  Number of resource slot types of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the resource slot type aggregate.
+"""
+type ResourceSlotTypeAggregate {
+  """
+  The values of every resource slot type that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ResourceSlotTypeAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ResourceSlotTypeAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One resource slot type of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateResourceSlotTypeItemInput {
+  """
+  UUID of the resource slot type to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the resource slot type.
+  """
+  input: UpdateResourceSlotTypeInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several resource slot types, each answered for separately.
+"""
+input PartialBulkUpdateResourceSlotTypeInput {
+  """
+  The resource slot types to update. At least one and at most 100, and a resource slot type at most once.
+  """
+  items: [PartialBulkUpdateResourceSlotTypeItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on resource slot types. A resource slot type that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all resource slot types failed, so the client has to check `failed`.
+"""
+type PartialBulkResourceSlotTypePayload {
+  """
+  The resource slot types processed, as they stand after the request.
+  """
+  successes: [ResourceSlotType!]!
+  """
+  The resource slot types not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several resource slot types for good, each answered for separately.
+"""
+input PartialBulkPurgeResourceSlotTypeInput {
+  """
+  UUIDs of the resource slot types to purge. At least one and at most 100, and a resource slot type at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a resource slot type by its UUID. Every authenticated user may read it.
+  """
+  resourceSlotType(id: UUID!): ResourceSlotType
+  """
+  Added in 27.01.0. Search the resource slot types every authenticated user may read. With no `limit` the page has 10 resource slot types.
+  """
+  publicResourceSlotTypes(filter: ResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceSlotTypePage!
+  """
+  Added in 27.01.0. Search resource slot types (a superadmin or a monitor). With no `limit` the page has 10 resource slot types. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminResourceSlotTypes(filter: AdminResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceSlotTypePage!
+  """
+  Added in 27.01.0. Aggregate resource slot types in total and by group (a superadmin or a monitor, as `adminResourceSlotTypes`). The filter is that of `adminResourceSlotTypes`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminResourceSlotTypeAggregate(filter: AdminResourceSlotTypeFilter = null, groupBy: ResourceSlotTypeGroupBy = null, orderBy: [ResourceSlotTypeAggregateOrderBy!] = null, limit: Int = null): ResourceSlotTypeAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a resource slot type (superadmin only).
+  """
+  adminCreateResourceSlotType(input: CreateResourceSlotTypeInput!): ResourceSlotType!
+  """
+  Added in 27.01.0. Update a resource slot type. Only the fields sent are changed.
+  """
+  updateResourceSlotType(id: UUID!, input: UpdateResourceSlotTypeInput!): ResourceSlotType!
+  """
+  Added in 27.01.0. Delete a resource slot type for good. The row is removed inside the request and the answer is its value just before. A row still refers to the resource slot type.
+  """
+  purgeResourceSlotType(id: UUID!): ResourceSlotType!
+  """
+  Added in 27.01.0. Update several resource slot types. Each item is answered for separately.
+  """
+  partialBulkUpdateResourceSlotType(input: PartialBulkUpdateResourceSlotTypeInput!): PartialBulkResourceSlotTypePayload!
+  """
+  Added in 27.01.0. Delete several resource slot types for good. Each item is answered for separately.
+  """
+  partialBulkPurgeResourceSlotType(input: PartialBulkPurgeResourceSlotTypeInput!): PartialBulkResourceSlotTypePayload!
+}

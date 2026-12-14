@@ -1,0 +1,6 @@
+PresetTarget:
+  description: "Where a runtime variant preset value goes: `ENV` (an environment variable) or `ARGS` (a command line argument)."
+  enum:
+  - env
+  - args
+  type: string

@@ -1,0 +1,17 @@
+ImageResourceLimit:
+  description: The limit of one resource slot of an image.
+  type: object
+  properties:
+    slot_name:
+      description: Name of the resource slot, such as cpu.
+      type: string
+    min:
+      description: The minimum a session takes, a decimal number. null where there is none.
+      nullable: true
+      type: string
+    max:
+      description: The maximum a session takes, a decimal number. null where there is none.
+      nullable: true
+      type: string
+  required:
+  - slot_name

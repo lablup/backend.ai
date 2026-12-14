@@ -1,0 +1,730 @@
+components:
+  schemas:
+    Artifact:
+      description: A model, package or image found in an artifact registry.
+      properties:
+        id:
+          description: UUID of the artifact.
+          type: string
+          format: uuid
+        type:
+          '$ref': '#/components/schemas/ArtifactType'
+        name:
+          description: Name of the artifact, unique in its registry.
+          type: string
+        description:
+          description: Description of the artifact.
+          type: string
+          nullable: true
+        readonly:
+          description: Whether the artifact is read only.
+          type: boolean
+        extra:
+          allOf:
+            - '$ref': '#/components/schemas/JSON'
+          description: The values a scan took from the external registry.
+          nullable: true
+        registry_id:
+          description: UUID of the artifact registry the artifact was found in.
+          type: string
+          format: uuid
+        source_registry_type:
+          description: Type of the registry an artifact from a reservoir registry was found in first.
+          type: string
+          nullable: true
+        source_registry_id:
+          description: ID of that registry in the remote Backend.AI. It does not point to a row of this server.
+          type: string
+          format: uuid
+          nullable: true
+        state:
+          '$ref': '#/components/schemas/ArtifactState'
+        scanned_at:
+          description: Time of the last scan that read the artifact.
+          type: string
+          format: date-time
+        created_at:
+          description: Time the artifact was created.
+          type: string
+          format: date-time
+        updated_at:
+          description: Time the artifact was last updated.
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - name
+        - readonly
+        - registry_id
+        - state
+        - scanned_at
+        - created_at
+        - updated_at
+      type: object
+    ArtifactPage:
+      description: One page of artifacts.
+      properties:
+        items:
+          items:
+            '$ref': '#/components/schemas/Artifact'
+          type: array
+        total_count:
+          description: Number of artifacts that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    AdminArtifactFilter:
+      allOf:
+        - '$ref': '#/components/schemas/ArtifactFilter'
+        - properties:
+            registry:
+              '$ref': '#/components/schemas/ArtifactRegistryRelationFilter'
+            revisions:
+              '$ref': '#/components/schemas/ArtifactRevisionRelationFilter'
+            labels:
+              '$ref': '#/components/schemas/EntityLabelRelationFilter'
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                '$ref': '#/components/schemas/AdminArtifactFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                '$ref': '#/components/schemas/AdminArtifactFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                '$ref': '#/components/schemas/AdminArtifactFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the top-level search: the fields of ArtifactFilter, registry, revisions, labels, and and, or, not.'
+    ArtifactOrderBy:
+      description: Order of the artifact search. Set exactly one field. In a list of these, the list order is the priority.
+      properties:
+        name:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type ScannedAt CreatedAt UpdatedAt,excluded_with=Type ScannedAt CreatedAt UpdatedAt
+        type:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name ScannedAt CreatedAt UpdatedAt,excluded_with=Name ScannedAt CreatedAt UpdatedAt
+        scanned_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Type CreatedAt UpdatedAt,excluded_with=Name Type CreatedAt UpdatedAt
+        created_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Type ScannedAt UpdatedAt,excluded_with=Name Type ScannedAt UpdatedAt
+        updated_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Type ScannedAt CreatedAt,excluded_with=Name Type ScannedAt CreatedAt
+      type: object
+      minProperties: 1
+      maxProperties: 1
+    UpdateArtifactInput:
+      description: Input for updating an artifact. A field left out stays as it is and a field sent as null is cleared where the field allows it.
+      properties:
+        description:
+          description: Description of the artifact.
+          type: string
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        readonly:
+          description: Whether the artifact is read only.
+          type: boolean
+      type: object
+    PartialBulkUpdateArtifactItemInput:
+      description: One artifact of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the artifact to update.
+          type: string
+          format: uuid
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          '$ref': '#/components/schemas/UpdateArtifactInput'
+          x-go-type: '*UpdateArtifactInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - id
+        - input
+      type: object
+    PartialBulkUpdateArtifactInput:
+      description: Input for updating several artifacts, each answered for separately.
+      properties:
+        items:
+          description: The artifacts to update. At least one and at most 100, and an artifact at most once.
+          items:
+            '$ref': '#/components/schemas/PartialBulkUpdateArtifactItemInput'
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+        - items
+      type: object
+    PartialBulkDeleteArtifactInput:
+      description: Input for soft deleting several artifacts, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the artifacts to soft delete. At least one and at most 100, and an artifact at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkRestoreArtifactInput:
+      description: Input for restoring several soft deleted artifacts, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the artifacts to restore. At least one and at most 100, and an artifact at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkPurgeArtifactInput:
+      description: Input for purging several artifacts, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the artifacts to purge. At least one and at most 100, and an artifact at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkArtifactPayload:
+      description: 'Result of a partial bulk operation on artifacts. After a purge successes holds the artifacts as they were before the removal. An artifact that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all failed, so the client has to check failed.'
+      properties:
+        successes:
+          description: The artifacts processed, as they stand after the request.
+          items:
+            '$ref': '#/components/schemas/Artifact'
+          type: array
+        failed:
+          description: The artifacts not processed, each with the reason.
+          items:
+            '$ref': '#/components/schemas/PartialBulkFailure'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    ArtifactGroupBy:
+      description: The fields the artifact aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order type, state, registry_id.
+      properties:
+        type:
+          '$ref': '#/components/schemas/EnumGroup'
+        state:
+          '$ref': '#/components/schemas/EnumGroup'
+        registry_id:
+          '$ref': '#/components/schemas/UUIDGroup'
+      type: object
+    ArtifactAggregateOrderBy:
+      description: Order of the groups of the artifact aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in group_by is rejected) and count by the number of artifacts of a group.
+      properties:
+        type:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State RegistryId Count,excluded_with=State RegistryId Count
+        state:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type RegistryId Count,excluded_with=Type RegistryId Count
+        registry_id:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type State Count,excluded_with=Type State Count
+        count:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type State RegistryId,excluded_with=Type State RegistryId
+      type: object
+      minProperties: 1
+      maxProperties: 1
+    AdminAggregateArtifactsInput:
+      description: The filter, the group fields, the order and the group limit of the artifact aggregate.
+      properties:
+        filter:
+          '$ref': '#/components/schemas/AdminArtifactFilter'
+        group_by:
+          '$ref': '#/components/schemas/ArtifactGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            '$ref': '#/components/schemas/ArtifactAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    ArtifactGroupKey:
+      description: 'The key of a group: the value of each field in group_by. A field that is not in group_by and a field whose value is none are both null.'
+      properties:
+        type:
+          allOf:
+            - '$ref': '#/components/schemas/ArtifactType'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+            - '$ref': '#/components/schemas/ArtifactState'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        registry_id:
+          type: string
+          format: uuid
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    ArtifactAggregateValues:
+      description: The values of the artifacts of the whole result.
+      properties:
+        count:
+          description: Number of artifacts. It equals the total_count of the search with the same filter.
+          type: integer
+      required:
+        - count
+      type: object
+    ArtifactAggregateGroup:
+      description: A group of the artifact aggregate, its key and the values of its artifacts.
+      properties:
+        key:
+          '$ref': '#/components/schemas/ArtifactGroupKey'
+        count:
+          description: Number of artifacts of the group.
+          type: integer
+      required:
+        - key
+        - count
+      type: object
+    ArtifactAggregate:
+      description: The answer of the artifact aggregate.
+      properties:
+        total:
+          '$ref': '#/components/schemas/ArtifactAggregateValues'
+        groups:
+          description: The groups, in the order requested. Empty with no group_by.
+          items:
+            '$ref': '#/components/schemas/ArtifactAggregateGroup'
+          type: array
+      required:
+        - total
+        - groups
+      type: object
+    AdminSearchArtifactsInput:
+      allOf:
+        - '$ref': '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              '$ref': '#/components/schemas/AdminArtifactFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                '$ref': '#/components/schemas/ArtifactOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, order and page of the artifact search. The page arguments are those of PageInput.
+paths:
+  /v2/artifacts/search:
+    post:
+      operationId: adminSearchArtifacts
+      summary: Search artifacts (a superadmin or a monitor). With no limit the page has 10 artifacts. Without a condition on state, only the ready artifacts are returned.
+      tags:
+        - artifacts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/AdminSearchArtifactsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/ArtifactPage'
+          description: A page of artifacts.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+  /v2/artifacts/aggregate:
+    post:
+      operationId: adminAggregateArtifacts
+      summary: Aggregate artifacts in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+        - artifacts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/AdminAggregateArtifactsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/ArtifactAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+  /v2/artifacts/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateArtifact
+      summary: Update several artifacts. Each item is answered for separately.
+      tags:
+        - artifacts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkUpdateArtifactInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkArtifactPayload'
+          description: The artifacts processed and the artifacts that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or an artifact is named twice. A field broke an input rule.
+  /v2/artifacts/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteArtifact
+      summary: Soft delete several artifacts. Each item is answered for separately.
+      tags:
+        - artifacts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkDeleteArtifactInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkArtifactPayload'
+          description: The artifacts processed and the artifacts that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or an artifact is named twice.
+  /v2/artifacts/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreArtifact
+      summary: Restore several artifacts. Each item is answered for separately.
+      tags:
+        - artifacts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkRestoreArtifactInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkArtifactPayload'
+          description: The artifacts processed and the artifacts that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or an artifact is named twice.
+  /v2/artifacts/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeArtifact
+      summary: Purge several artifacts. Each item is answered for separately.
+      tags:
+        - artifacts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkPurgeArtifactInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkArtifactPayload'
+          description: The artifacts processed and the artifacts that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or an artifact is named twice.
+  /v2/artifacts/{artifact_id}:
+    get:
+      operationId: getArtifact
+      summary: Get an artifact. A soft deleted artifact is returned too.
+      tags:
+        - artifacts
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/Artifact'
+          description: The artifact.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not read the artifact.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such artifact.
+    patch:
+      operationId: updateArtifact
+      summary: Update an artifact. A field left out stays as it is.
+      tags:
+        - artifacts
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/UpdateArtifactInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/Artifact'
+          description: The updated artifact.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not update the artifact.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such artifact.
+  /v2/artifacts/{artifact_id}/delete:
+    post:
+      operationId: deleteArtifact
+      summary: Soft delete an artifact. The request sets state to deleted.
+      tags:
+        - artifacts
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/Artifact'
+          description: The artifact with state deleted.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not delete the artifact.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such artifact.
+  /v2/artifacts/{artifact_id}/restore:
+    post:
+      operationId: restoreArtifact
+      summary: Restore a soft deleted artifact. The request sets state to ready.
+      tags:
+        - artifacts
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/Artifact'
+          description: The artifact with state ready.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not restore the artifact.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such artifact.
+  /v2/artifacts/{artifact_id}/purge:
+    post:
+      operationId: purgeArtifact
+      summary: Purge a soft deleted artifact in the request.
+      tags:
+        - artifacts
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/Artifact'
+          description: The artifact as it was before the removal.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not purge the artifact.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such artifact.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The state of the artifact is not deleted, or a revision is not scanned.

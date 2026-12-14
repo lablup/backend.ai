@@ -1,0 +1,41 @@
+DeploymentFilter:
+  description: Filter on the fields of a deployment. The conditions that are set apply together.
+  properties:
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    creator_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    desired_replica_count:
+      $ref: '#/components/schemas/IntFilter'
+    desired_state:
+      $ref: '#/components/schemas/DeploymentDesiredStateEnumFilter'
+    domain_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    name:
+      $ref: '#/components/schemas/StringFilter'
+    open_to_public:
+      type: boolean
+    owner_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    project_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    replica_count:
+      $ref: '#/components/schemas/IntFilter'
+    resource_group_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    state:
+      $ref: '#/components/schemas/DeploymentStateEnumFilter'
+    strategy:
+      $ref: '#/components/schemas/StringFilter'
+    tags:
+      $ref: '#/components/schemas/StringFilter'
+      description: Matches the deployments that have a tag satisfying the condition.
+    terminated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    updated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    url:
+      $ref: '#/components/schemas/StringFilter'
+  type: object

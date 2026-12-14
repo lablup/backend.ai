@@ -1,0 +1,12 @@
+ArtifactRevisionState:
+  description: 'The state of an artifact revision: scanned (only the metadata is known), pulling, verifying, needs_approval, available, failed, rejected or cleaning. Set by the worker and the approval.'
+  enum:
+    - scanned
+    - pulling
+    - verifying
+    - needs_approval
+    - available
+    - failed
+    - rejected
+    - cleaning
+  type: string

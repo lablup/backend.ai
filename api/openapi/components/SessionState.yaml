@@ -1,0 +1,14 @@
+SessionState:
+  description: 'The state of a session: `PENDING`, `RESERVED`, `PREPARING`, `CREATING`, `RUNNING`, `STOPPING`, `STOPPED`, `TERMINATING`, `TERMINATED` or `CANCELLED`. The worker sets it.'
+  enum:
+  - pending
+  - reserved
+  - preparing
+  - creating
+  - running
+  - stopping
+  - stopped
+  - terminating
+  - terminated
+  - cancelled
+  type: string

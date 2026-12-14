@@ -1,0 +1,900 @@
+components:
+  schemas:
+    AdminCreateSystemSessionEnvironInput:
+      description: Input for creating a public system session environ.
+      properties:
+        key:
+          description: Name of the environment variable. 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        value_source:
+          description: The system value to put in the variable. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - key
+      - value_source
+      type: object
+    AdminSearchSystemSessionEnvironsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminSystemSessionEnvironFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SystemSessionEnvironOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of system session environs. The page arguments are those of PageInput.
+    AdminSystemSessionEnvironFilter:
+      allOf:
+      - $ref: '#/components/schemas/SystemSessionEnvironFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSystemSessionEnvironFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSystemSessionEnvironFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSystemSessionEnvironFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the top-level search of a system session environ: the properties of SystemSessionEnvironFilter, the relations, and AND, OR, NOT.'
+    CreateSystemSessionEnvironInput:
+      description: Input for creating a system session environ in a domain or a project.
+      properties:
+        key:
+          description: Name of the environment variable. 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        scope_id:
+          description: UUID of the domain or the project. It must be `READY`.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        scope_type:
+          $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+        value_source:
+          description: The system value to put in the variable. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - scope_type
+      - scope_id
+      - key
+      - value_source
+      type: object
+    PartialBulkDeleteSystemSessionEnvironInput:
+      description: Input for soft delete several system session environs, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the system session environs to soft delete. At least one and at most 100, and a system session environ at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkPurgeSystemSessionEnvironInput:
+      description: Input for delete several system session environs, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the system session environs to purge. At least one and at most 100, and a system session environ at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkRestoreSystemSessionEnvironInput:
+      description: Input for restore several soft deleted system session environs, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the system session environs to restore. At least one and at most 100, and a system session environ at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkSystemSessionEnvironPayload:
+      description: 'Result of a partial bulk operation on system session environs. A system session environ that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The system session environs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The system session environs processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/SystemSessionEnviron'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PublicSearchSystemSessionEnvironsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/SystemSessionEnvironFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SystemSessionEnvironOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the public system session environs. The page arguments are those of PageInput.
+    ScopedSearchSystemSessionEnvironsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedSystemSessionEnvironFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SystemSessionEnvironOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/SystemSessionEnvironScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, filter, the order and the page of the search of system session environs. The page arguments are those of PageInput.
+    ScopedSystemSessionEnvironFilter:
+      allOf:
+      - $ref: '#/components/schemas/SystemSessionEnvironFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSystemSessionEnvironFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSystemSessionEnvironFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSystemSessionEnvironFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the scoped search of a system session environ: the properties of SystemSessionEnvironFilter, the relations, and AND, OR, NOT.'
+    SystemSessionEnviron:
+      description: The name of the environment variable a system value of a starting session is put in. A narrower scope wins.
+      properties:
+        created_at:
+          description: Time the row was created.
+          format: date-time
+          type: string
+        deleted_at:
+          description: Time the row was soft deleted.
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the system session environ.
+          format: uuid
+          type: string
+        key:
+          description: Name of the environment variable.
+          type: string
+        scope_id:
+          description: UUID of the scope. `null` for `PUBLIC`.
+          format: uuid
+          nullable: true
+          type: string
+        scope_type:
+          $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+        state:
+          $ref: '#/components/schemas/SystemSessionEnvironState'
+        updated_at:
+          description: Time the row was last updated.
+          format: date-time
+          type: string
+        value_source:
+          description: The system value to put in the variable, a name `systemSessionEnvironValueSources` lists.
+          type: string
+      required:
+      - id
+      - key
+      - value_source
+      - scope_type
+      - state
+      - created_at
+      - updated_at
+      type: object
+    SystemSessionEnvironFilter:
+      description: Filter on the fields of a system session environ. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        deleted_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        key:
+          $ref: '#/components/schemas/StringFilter'
+        scope_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        scope_type:
+          $ref: '#/components/schemas/SystemSessionEnvironScopeTypeEnumFilter'
+        state:
+          $ref: '#/components/schemas/SystemSessionEnvironStateEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        value_source:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    SystemSessionEnvironOrderBy:
+      description: Order of the system session environ search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Key ValueSource UpdatedAt,excluded_with=Key ValueSource UpdatedAt
+        key:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ValueSource CreatedAt UpdatedAt,excluded_with=ValueSource CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Key ValueSource CreatedAt,excluded_with=Key ValueSource CreatedAt
+        value_source:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Key CreatedAt UpdatedAt,excluded_with=Key CreatedAt UpdatedAt
+      type: object
+    SystemSessionEnvironPage:
+      description: One page of system session environs.
+      properties:
+        items:
+          description: The system session environs of the page.
+          items:
+            $ref: '#/components/schemas/SystemSessionEnviron'
+          type: array
+        total_count:
+          description: Number of system session environs that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    SystemSessionEnvironScope:
+      description: The scope of a scoped system session environ search. The ids of every list are ORed, and at least one id is needed.
+      properties:
+        domain_ids:
+          description: UUIDs of the domains. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of the projects. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds,omitnil,min=1,max=100,unique
+      type: object
+    SystemSessionEnvironScopeType:
+      description: 'The scope of a system session environ: `PUBLIC`, `DOMAIN` or `PROJECT`.'
+      enum:
+      - public
+      - domain
+      - project
+      type: string
+    SystemSessionEnvironScopeTypeEnumFilter:
+      description: 'Filter for SystemSessionEnvironScopeType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SystemSessionEnvironState:
+      description: 'The state of a system session environ: `READY` or `DELETED` (soft deleted, restorable).'
+      enum:
+      - ready
+      - deleted
+      type: string
+    SystemSessionEnvironStateEnumFilter:
+      description: 'Filter for SystemSessionEnvironState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SystemSessionEnvironState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SystemSessionEnvironState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SystemSessionEnvironState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SystemSessionEnvironState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SystemSessionEnvironValueSourceList:
+      description: Every value source name a system session environ can carry.
+      properties:
+        items:
+          description: The value source names.
+          items:
+            type: string
+          type: array
+      required:
+      - items
+      type: object
+    UpdateSystemSessionEnvironInput:
+      description: Input for updating a system session environ. A field left out stays as it is. A soft deleted row answers a conflict.
+      properties:
+        key:
+          description: New name of the environment variable. 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+      type: object
+paths:
+  /v2/system-session-environs:
+    post:
+      operationId: createSystemSessionEnviron
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSystemSessionEnvironInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The new system session environ.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The scope has the key already, a soft deleted row included, or the scope is not ready.
+      summary: Create a system session environ in a domain or a project.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/admin:
+    post:
+      operationId: adminCreateSystemSessionEnviron
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateSystemSessionEnvironInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The new system session environ.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The public scope has the key already, a soft deleted row included.
+      summary: Create a public system session environ (superadmin only).
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteSystemSessionEnviron
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteSystemSessionEnvironInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSystemSessionEnvironPayload'
+          description: The system session environs processed and the system session environs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Soft delete several system session environs. Each item is answered for separately.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeSystemSessionEnviron
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeSystemSessionEnvironInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSystemSessionEnvironPayload'
+          description: The system session environs processed and the system session environs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Delete several system session environs. Each item is answered for separately.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreSystemSessionEnviron
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreSystemSessionEnvironInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSystemSessionEnvironPayload'
+          description: The system session environs processed and the system session environs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Restore several soft deleted system session environs. Each item is answered for separately.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/public/search:
+    post:
+      operationId: publicSearchSystemSessionEnvirons
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicSearchSystemSessionEnvironsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnvironPage'
+          description: A page of system session environs.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the public system session environs.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/scoped/search:
+    post:
+      operationId: scopedSearchSystemSessionEnvirons
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchSystemSessionEnvironsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnvironPage'
+          description: A page of system session environs.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search system session environs in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` rows are returned.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/search:
+    post:
+      operationId: adminSearchSystemSessionEnvirons
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSystemSessionEnvironsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnvironPage'
+          description: A page of system session environs.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search system session environs (a superadmin, a monitor or a role with the global read of system session environs). Without a condition on `state`, only the `READY` rows are returned.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/value-sources:
+    get:
+      operationId: listSystemSessionEnvironValueSources
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnvironValueSourceList'
+          description: The value source names.
+      summary: List every value source name a system session environ can carry.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/{system_session_environ_id}:
+    get:
+      operationId: getSystemSessionEnviron
+      parameters:
+      - in: path
+        name: system_session_environ_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The system session environ.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get a system session environ. A soft deleted row is returned too.
+      tags:
+      - system-session-environs
+    patch:
+      operationId: updateSystemSessionEnviron
+      parameters:
+      - in: path
+        name: system_session_environ_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSystemSessionEnvironInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The system session environ.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Update the key of a system session environ. Needs the update permission of the row.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/{system_session_environ_id}/delete:
+    post:
+      operationId: deleteSystemSessionEnviron
+      parameters:
+      - in: path
+        name: system_session_environ_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The system session environ.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Soft delete a system session environ. The request sets `state` to `DELETED`. Needs the soft delete permission of the row.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/{system_session_environ_id}/purge:
+    post:
+      operationId: purgeSystemSessionEnviron
+      parameters:
+      - in: path
+        name: system_session_environ_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The system session environ.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Delete a system session environ, a `READY` one too. Needs the purge permission of the row.
+      tags:
+      - system-session-environs
+  /v2/system-session-environs/{system_session_environ_id}/restore:
+    post:
+      operationId: restoreSystemSessionEnviron
+      parameters:
+      - in: path
+        name: system_session_environ_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSessionEnviron'
+          description: The system session environ.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Restore a soft deleted system session environ. The request sets `state` to `READY`. Needs the update permission of the row. The scope must be `READY`.
+      tags:
+      - system-session-environs

@@ -14,6 +14,7 @@ import (
 //
 //   - internal/store/api/search: the arguments and the scan targets of pgx.
 //   - internal/api/graphql/resolver: the extensions map of a gqlgen error and its recover function.
+//   - internal/api/graphql/scalar: gqlgen passes the input of a custom scalar to `UnmarshalGQL` as `any`.
 //   - internal/api/validate: validator takes the input as `any`, and the strict server middleware
 //     of oapi-codegen and the field middleware of gqlgen pass the request and the arguments as `any`.
 //
@@ -23,6 +24,7 @@ func anyBoundaries() []string {
 	return []string{
 		"internal/store/api/search",
 		"internal/api/graphql/resolver",
+		"internal/api/graphql/scalar",
 		"internal/api/validate",
 	}
 }

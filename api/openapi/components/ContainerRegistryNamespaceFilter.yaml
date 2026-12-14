@@ -1,0 +1,22 @@
+ContainerRegistryNamespaceFilter:
+  type: object
+  properties:
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    registry_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    namespace:
+      $ref: '#/components/schemas/StringFilter'
+    has_webhook_secret:
+      type: boolean
+    is_global:
+      type: boolean
+    desired_state:
+      $ref: '#/components/schemas/ContainerRegistryNamespaceDesiredStateEnumFilter'
+    state:
+      $ref: '#/components/schemas/ContainerRegistryNamespaceStateEnumFilter'
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    updated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+  description: Filter on the fields of a container registry namespace. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.

@@ -1,0 +1,249 @@
+"""
+Added in 27.01.0. The kind of record a policy deletes after its retention period.
+"""
+enum RetentionCategory {
+  LOGS
+  LOGIN
+  TRANSITION_HISTORY
+  RUNTIME_OBSERVATIONS
+  ROLES_INVITATIONS
+  DEPLOYMENTS
+  SESSIONS
+  USAGE_RECORDS
+  USAGE_BUCKETS
+  PROJECTS
+}
+
+"""
+Added in 27.01.0. Filter for `RetentionCategory`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input RetentionCategoryEnumFilter {
+  equals: RetentionCategory = null
+  """
+  At least one value.
+  """
+  in: [RetentionCategory!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RetentionCategory = null
+  """
+  At least one value.
+  """
+  notIn: [RetentionCategory!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A policy of how long a kind of record is kept.
+"""
+type RetentionPolicy implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the policy.
+  """
+  entityId: UUID!
+  """
+  The kind of record the policy deletes. One policy per category. The category does not change.
+  """
+  category: RetentionCategory!
+  """
+  Days a record is kept, at least 1.
+  """
+  retentionPeriodDays: Int!
+  """
+  Whether the sweep deletes records of the category.
+  """
+  enabled: Boolean!
+  """
+  Time the sweep last processed the category. Read only.
+  """
+  lastSweptAt: DateTime
+  """
+  Time the policy was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the policy was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The labels of the policy. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of retention policies.
+"""
+type RetentionPolicyPage {
+  """
+  The retention policies of the page.
+  """
+  items: [RetentionPolicy!]!
+  """
+  Number of retention policies that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a retention policy. The conditions that are set apply together.
+"""
+input RetentionPolicyFilter {
+  entityId: UUIDFilter = null
+  category: RetentionCategoryEnumFilter = null
+  enabled: Boolean = null
+  lastSweptAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level retention policy search: the fields of `RetentionPolicyFilter`, labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminRetentionPolicyFilter {
+  entityId: UUIDFilter = null
+  category: RetentionCategoryEnumFilter = null
+  enabled: Boolean = null
+  lastSweptAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRetentionPolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRetentionPolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRetentionPolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The labels of the policy.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the retention policy search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RetentionPolicyOrderBy @oneOf {
+  category: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Category,excluded_with=Category")
+}
+
+"""
+Added in 27.01.0. Input for creating a retention policy.
+"""
+input CreateRetentionPolicyInput {
+  """
+  The kind of record. A category that has a policy answers a conflict.
+  """
+  category: RetentionCategory!
+  """
+  Days a record is kept, at least 1.
+  """
+  retentionPeriodDays: Int! @goTag(key: "validate", value: "min=1")
+  """
+  Whether the sweep deletes records of the category. Defaults to `true`.
+  """
+  enabled: Boolean = true
+}
+
+"""
+Added in 27.01.0. Input for updating a retention policy. A field left out stays as it is. The category does not change: purge the policy and create it again.
+"""
+input UpdateRetentionPolicyInput {
+  """
+  Days a record is kept, at least 1.
+  """
+  retentionPeriodDays: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Whether the sweep deletes records of the category.
+  """
+  enabled: Boolean = null
+}
+
+"""
+Added in 27.01.0. One retention policy of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRetentionPolicyItemInput {
+  """
+  UUID of the retention policy to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the retention policy.
+  """
+  input: UpdateRetentionPolicyInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several retention policies, each answered for separately.
+"""
+input PartialBulkUpdateRetentionPolicyInput {
+  """
+  The retention policies to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateRetentionPolicyItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on retention policies. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkRetentionPolicyPayload {
+  """
+  The retention policies processed, as they stand after the request.
+  """
+  successes: [RetentionPolicy!]!
+  """
+  The retention policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several retention policies, each answered for separately.
+"""
+input PartialBulkPurgeRetentionPolicyInput {
+  """
+  UUIDs of the retention policies to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a retention policy by its UUID. The caller needs the read permission on the policy.
+  """
+  retentionPolicy(id: UUID!): RetentionPolicy
+  """
+  Added in 27.01.0. Search retention policies (a superadmin, a monitor, or a role with the global read of the policies). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminRetentionPolicies(filter: AdminRetentionPolicyFilter = null, orderBy: [RetentionPolicyOrderBy!] = null, limit: Int = null, offset: Int = null): RetentionPolicyPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a retention policy (a superadmin, or a role with the global create permission).
+  """
+  adminCreateRetentionPolicy(input: CreateRetentionPolicyInput!): RetentionPolicy!
+  """
+  Added in 27.01.0. Update a retention policy. Only the fields sent are changed.
+  """
+  updateRetentionPolicy(id: UUID!, input: UpdateRetentionPolicyInput!): RetentionPolicy!
+  """
+  Added in 27.01.0. Update several retention policies. Each item is answered for separately.
+  """
+  partialBulkUpdateRetentionPolicy(input: PartialBulkUpdateRetentionPolicyInput!): PartialBulkRetentionPolicyPayload!
+  """
+  Added in 27.01.0. Delete a policy. The category is not deleted any more. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeRetentionPolicy(id: UUID!): RetentionPolicy!
+  """
+  Added in 27.01.0. Delete several policies. Each item is answered for separately.
+  """
+  partialBulkPurgeRetentionPolicy(input: PartialBulkPurgeRetentionPolicyInput!): PartialBulkRetentionPolicyPayload!
+}

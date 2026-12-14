@@ -1,0 +1,73 @@
+Agent:
+  description: A node that runs kernels. One resource group owns it.
+  properties:
+    addr:
+      description: Address the node reports. `null` when the node has none.
+      nullable: true
+      type: string
+    architecture:
+      description: 'CPU architecture of the node: `x86_64` or `aarch64`.'
+      type: string
+    compute_plugins:
+      description: The compute plugins the agent reports.
+      items:
+        $ref: '#/components/schemas/AgentComputePlugin'
+      type: array
+    created_at:
+      description: Time the agent was created.
+      format: date-time
+      type: string
+    first_contact_at:
+      description: Time of the first report.
+      format: date-time
+      nullable: true
+      type: string
+    id:
+      description: UUID of the agent.
+      format: uuid
+      type: string
+    name:
+      description: Name of the agent, unique across the system. Do not read a kind or a cluster out of it.
+      type: string
+    public_host:
+      description: Public host of the node.
+      nullable: true
+      type: string
+    region:
+      description: Region the node reports. `null` when the node has none.
+      nullable: true
+      type: string
+    resource_group_id:
+      description: UUID of the resource group the agent belongs to.
+      format: uuid
+      type: string
+    resources:
+      description: The resource slots of the agent.
+      items:
+        $ref: '#/components/schemas/AgentResource'
+      type: array
+    schedulable:
+      description: Whether new sessions may be placed on the agent. An administrator sets it.
+      type: boolean
+    status:
+      $ref: '#/components/schemas/AgentStatus'
+    updated_at:
+      description: Time the agent was last updated.
+      format: date-time
+      type: string
+    version:
+      description: Version of the program that runs kernels on the node.
+      type: string
+  required:
+  - id
+  - name
+  - resource_group_id
+  - schedulable
+  - status
+  - architecture
+  - version
+  - compute_plugins
+  - resources
+  - created_at
+  - updated_at
+  type: object

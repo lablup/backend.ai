@@ -1,0 +1,42 @@
+SessionOrderBy:
+  description: Order of the session search. Set exactly one property. In a list of these, the list order is the priority.
+  maxProperties: 1
+  minProperties: 1
+  properties:
+    created_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier Priority State UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+    name:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+    priority:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+    requested_starts_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt
+    started_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier Priority State CreatedAt UpdatedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt TerminatedAt RequestedStartsAt
+    state:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier Priority CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+    terminated_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier Priority State CreatedAt UpdatedAt StartedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt StartedAt RequestedStartsAt
+    tier:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+    updated_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name Tier Priority State CreatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt StartedAt TerminatedAt RequestedStartsAt
+  type: object

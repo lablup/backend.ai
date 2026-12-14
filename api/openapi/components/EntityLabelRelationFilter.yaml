@@ -1,0 +1,16 @@
+EntityLabelRelationFilter:
+  description: "Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input."
+  properties:
+    every:
+      $ref: "#/components/schemas/EntityLabelFilter"
+      description: "Every labels of the parent matches. A parent with none satisfies it; use exists to ask for one."
+    exists:
+      description: "true for a parent with labels, false for a parent with none."
+      type: boolean
+    none:
+      $ref: "#/components/schemas/EntityLabelFilter"
+      description: "No labels of the parent matches."
+    some:
+      $ref: "#/components/schemas/EntityLabelFilter"
+      description: "The parent has labels that matches."
+  type: object

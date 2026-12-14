@@ -1,0 +1,19 @@
+ResourceSlotQuantityInput:
+  description: An amount of one resource slot.
+  properties:
+    quantity:
+      $ref: '#/components/schemas/Decimal'
+      description: Amount of the slot, in the unit of its slot type.
+      x-oapi-codegen-extra-tags:
+        validate: decimal
+    slot_name:
+      description: Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
+      maxLength: 64
+      minLength: 1
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: min=1,max=64
+  required:
+  - slot_name
+  - quantity
+  type: object

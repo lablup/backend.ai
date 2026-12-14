@@ -1,0 +1,10 @@
+KernelGroupResourceSlotFilter:
+  description: Filter on the fields of a resource slot. The conditions that are set apply together.
+  properties:
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    quantity:
+      $ref: '#/components/schemas/DecimalFilter'
+    slot_name:
+      $ref: '#/components/schemas/StringFilter'
+  type: object

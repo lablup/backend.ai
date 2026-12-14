@@ -1,0 +1,20 @@
+ArtifactRegistryFilter:
+  description: Filter on the fields of an artifact registry. The conditions that are set apply together.
+  properties:
+    id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    name:
+      '$ref': '#/components/schemas/StringFilter'
+    type:
+      '$ref': '#/components/schemas/StringFilter'
+    url:
+      '$ref': '#/components/schemas/StringFilter'
+    settings:
+      '$ref': '#/components/schemas/JSON'
+    credential_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    created_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    updated_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+  type: object

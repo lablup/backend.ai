@@ -88,7 +88,7 @@ main 의 엔티티 하나를 v2 로 옮기는 PR 은 domain 파일럿(BAI-1703)�
 | history | 상태 변경만 `transition_history` 에 쓰고 history 검색으로 읽음. 엔티티별 history 읽기는 없음 | 엔티티별 history table 은 BEP-1095 의 복사 대상 |
 | 엔티티 연결 | FK column 이나 relation table(`migrations/AGENTS.md`). relation 동작은 link, unlink, enable, disable 이고 두 끝 모두에 권한을 물음 | 배열, JSONB 의 id 와 이름은 이관 전에 relation table 로 옮김 |
 | 자원 값 | 엔티티는 자기 성격의 값만 가짐 | 자원 값 column 은 table 에 남기고 resource policy 이관이 옮김 |
-| API 스키마 | 엔티티의 스키마 PR 이 `api/legacy/` 의 그 엔티티 파일을 지움 | 없음 |
+| API 스키마 | 스키마 선언이 `api/legacy/` 의 대체한 엔티티 파일을 지움 | 없음 |
 | PR 단위 | 기반 기능 하나, 엔티티 하나가 PR 하나 | 엔티티 하나가 큰 경우 동작 모양별로 나눔 |
 
 기각한 대안: 엔티티 PR 이 필요한 동작 모양을 함께 추가. 같은 모양이 엔티티마다 다르게 만들어집니다.

@@ -1,0 +1,111 @@
+Image:
+  type: object
+  properties:
+    id:
+      description: UUID of the image.
+      format: uuid
+      type: string
+    name:
+      description: Canonical name of the image.
+      type: string
+    registry_host:
+      description: Hostname of the registry in the canonical name.
+      type: string
+    project:
+      description: Project (namespace) within the registry.
+      nullable: true
+      type: string
+    image:
+      description: Namespace and path of the image within the registry.
+      type: string
+    tag:
+      description: Tag of the image.
+      nullable: true
+      type: string
+    architecture:
+      description: CPU architecture.
+      type: string
+    config_digest:
+      description: Config digest of the image.
+      type: string
+    size_bytes:
+      description: Size of the image in bytes.
+      format: int64
+      type: integer
+    is_local:
+      description: Whether the image exists only on the agents.
+      type: boolean
+    type:
+      $ref: '#/components/schemas/ImageType'
+    accelerators:
+      description: Accelerator types the image supports, such as cuda. Read from the label ai.backend.accelerators.
+      items:
+        type: string
+      type: array
+    labels:
+      description: The labels the last scan read from the image. Read only.
+      items:
+        $ref: '#/components/schemas/ImageLabel'
+      type: array
+    label_overrides:
+      description: The labels an administrator set. A session takes the value of a key from here before labels, and a label whose value is null is not used. A scan does not change them.
+      items:
+        $ref: '#/components/schemas/ImageLabelOverride'
+      type: array
+    resource_limits:
+      description: The minimum and maximum of each resource slot an administrator set for a session of the image. The minimum the image needs is in the labels ai.backend.resource.min.*.
+      items:
+        $ref: '#/components/schemas/ImageResourceLimit'
+      type: array
+    customized:
+      description: Whether a session commit made the image.
+      type: boolean
+    creator_id:
+      description: UUID of the user a customized image was committed for. Null where the image is not customized or the user is gone.
+      format: uuid
+      nullable: true
+      type: string
+    namespace_id:
+      description: UUID of the container registry namespace that holds the image.
+      format: uuid
+      type: string
+    desired_state:
+      allOf:
+      - $ref: '#/components/schemas/ImageDesiredState'
+      description: The purge request the worker handles. Absent while there is none.
+      nullable: true
+    state:
+      $ref: '#/components/schemas/ImageState'
+    last_used_at:
+      description: Time of the most recent session created with the image, or the time the image was registered when none was.
+      format: date-time
+      type: string
+    created_at:
+      description: Time the image was created.
+      format: date-time
+      type: string
+    updated_at:
+      description: Time the image was last updated.
+      format: date-time
+      type: string
+  description: A container image.
+  required:
+  - id
+  - name
+  - registry_host
+  - image
+  - architecture
+  - config_digest
+  - size_bytes
+  - is_local
+  - type
+  - accelerators
+  - labels
+  - label_overrides
+  - resource_limits
+  - customized
+  - namespace_id
+  - state
+  - last_used_at
+  - created_at
+  - updated_at

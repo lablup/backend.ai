@@ -1,8 +1,0 @@
-AllocatedResourceSlotOrderField:
-  description: Fields available for ordering allocated resource slots (revision/preset).
-  enum:
-    - slot_name
-    - quantity
-    - rank
-  title: AllocatedResourceSlotOrderField
-  type: string

@@ -1,0 +1,886 @@
+"""
+Added in 27.01.0. The type of an artifact: `MODEL`, `PACKAGE` or `IMAGE`.
+"""
+enum ArtifactType {
+  MODEL
+  PACKAGE
+  IMAGE
+}
+
+"""
+Added in 27.01.0. Filter for `ArtifactType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ArtifactTypeEnumFilter {
+  equals: ArtifactType = null
+  """
+  At least one value.
+  """
+  in: [ArtifactType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ArtifactType = null
+  """
+  At least one value.
+  """
+  notIn: [ArtifactType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of an artifact: `READY` (kept) or `DELETED` (soft deleted, restorable).
+"""
+enum ArtifactState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `ArtifactState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ArtifactStateEnumFilter {
+  equals: ArtifactState = null
+  """
+  At least one value.
+  """
+  in: [ArtifactState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ArtifactState = null
+  """
+  At least one value.
+  """
+  notIn: [ArtifactState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A model, package or image found in an artifact registry.
+"""
+type Artifact implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the artifact.
+  """
+  entityId: UUID!
+  """
+  Type of the artifact.
+  """
+  type: ArtifactType!
+  """
+  Name of the artifact, unique in its registry.
+  """
+  name: String!
+  """
+  Description of the artifact.
+  """
+  description: String
+  """
+  Whether the artifact is read only.
+  """
+  readonly: Boolean!
+  """
+  The values a scan took from the external registry.
+  """
+  extra: JSON
+  """
+  UUID of the artifact registry the artifact was found in.
+  """
+  registryId: UUID!
+  """
+  Type of the registry an artifact from a `reservoir` registry was found in first.
+  """
+  sourceRegistryType: String
+  """
+  ID of that registry in the remote Backend.AI. It does not point to a row of this server.
+  """
+  sourceRegistryId: UUID
+  """
+  The state of the artifact: a soft delete and a restore change it between `READY` and `DELETED`. Read only.
+  """
+  state: ArtifactState!
+  """
+  Time of the last scan that read the artifact.
+  """
+  scannedAt: DateTime!
+  """
+  Time the artifact was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the artifact was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The artifact registry of the artifact. `null` where the caller may not read it.
+  """
+  registry: ArtifactRegistry
+  """
+  The revisions of the artifact. `filter` selects revisions; with no `limit` the page has 10 revisions.
+  """
+  revisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRevisionPage!
+  """
+  The labels of the artifact. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `AVAILABLE` (an import is requested) or `SCANNED` (a cancel or a cleanup is requested).
+"""
+enum ArtifactRevisionDesiredState {
+  AVAILABLE
+  SCANNED
+}
+
+"""
+Added in 27.01.0. Filter for `ArtifactRevisionDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ArtifactRevisionDesiredStateEnumFilter {
+  equals: ArtifactRevisionDesiredState = null
+  """
+  At least one value.
+  """
+  in: [ArtifactRevisionDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ArtifactRevisionDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [ArtifactRevisionDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of an artifact revision: `SCANNED` (only the metadata is known), `PULLING`, `VERIFYING`, `NEEDS_APPROVAL`, `AVAILABLE`, `FAILED`, `REJECTED` or `CLEANING`. Set by the worker and the approval.
+"""
+enum ArtifactRevisionState {
+  SCANNED
+  PULLING
+  VERIFYING
+  NEEDS_APPROVAL
+  AVAILABLE
+  FAILED
+  REJECTED
+  CLEANING
+}
+
+"""
+Added in 27.01.0. Filter for `ArtifactRevisionState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ArtifactRevisionStateEnumFilter {
+  equals: ArtifactRevisionState = null
+  """
+  At least one value.
+  """
+  in: [ArtifactRevisionState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ArtifactRevisionState = null
+  """
+  At least one value.
+  """
+  notIn: [ArtifactRevisionState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of the revision in the remote Backend.AI: `SCANNED`, `AVAILABLE` or `FAILED`.
+"""
+enum ArtifactRemoteState {
+  SCANNED
+  AVAILABLE
+  FAILED
+}
+
+"""
+Added in 27.01.0. Filter for `ArtifactRemoteState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ArtifactRemoteStateEnumFilter {
+  equals: ArtifactRemoteState = null
+  """
+  At least one value.
+  """
+  in: [ArtifactRemoteState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ArtifactRemoteState = null
+  """
+  At least one value.
+  """
+  notIn: [ArtifactRemoteState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One key and value a verifier reported.
+"""
+type ArtifactVerifierMetadata {
+  """
+  Key of the value.
+  """
+  key: String!
+  """
+  The value.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. The result of one verifier on the files of an artifact revision.
+"""
+type ArtifactVerificationResult {
+  """
+  Name of the verifier.
+  """
+  verifier: String!
+  """
+  Whether the verifier passed the files.
+  """
+  success: Boolean!
+  """
+  Number of infected files.
+  """
+  infectedCount: Int!
+  """
+  Number of scanned files.
+  """
+  scannedCount: Int!
+  """
+  Time of the scan.
+  """
+  scannedAt: DateTime!
+  """
+  Seconds the scan took.
+  """
+  scanTimeSeconds: Float!
+  """
+  The values the verifier reported.
+  """
+  metadata: [ArtifactVerifierMetadata!]!
+  """
+  Error of the verifier. `null` where it ran.
+  """
+  error: String
+}
+
+"""
+Added in 27.01.0. The progress of an import: the totals over every file.
+"""
+type ArtifactImportProgress {
+  """
+  Number of files to download.
+  """
+  totalFiles: Int!
+  """
+  Number of files downloaded.
+  """
+  completedFiles: Int!
+  """
+  Number of bytes to download.
+  """
+  totalBytes: BigInt!
+  """
+  Number of bytes downloaded.
+  """
+  downloadedBytes: BigInt!
+  """
+  Time of the observation.
+  """
+  observedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. A version of an artifact. It is a field of the artifact: the artifact decides the permission.
+"""
+type ArtifactRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the artifact revision.
+  """
+  fieldId: UUID!
+  """
+  UUID of the artifact.
+  """
+  artifactId: UUID!
+  """
+  Version of the artifact.
+  """
+  version: String!
+  """
+  README text of the revision.
+  """
+  readme: String
+  """
+  Size of the files in bytes.
+  """
+  sizeBytes: BigInt
+  """
+  Digest of the files, set after an import.
+  """
+  digest: String
+  """
+  The request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: ArtifactRevisionDesiredState
+  """
+  The state of the revision. Read only.
+  """
+  state: ArtifactRevisionState!
+  """
+  The state of the revision in the remote Backend.AI. `null` for a registry that is not `reservoir`.
+  """
+  remoteState: ArtifactRemoteState
+  """
+  UUID of the vfolder the revision was imported into. `null` where it was not imported into a vfolder.
+  """
+  targetVfolderId: UUID
+  """
+  Path prefix the files are stored under.
+  """
+  storagePrefix: String
+  """
+  UUID of the storage namespace the files are in.
+  """
+  storageNamespaceId: UUID
+  """
+  The results of the verifiers. Empty before the verification.
+  """
+  verificationResults: [ArtifactVerificationResult!]!
+  """
+  The progress of the import. `null` unless `state` is `PULLING`.
+  """
+  progress: ArtifactImportProgress
+  """
+  Time the external registry created the revision.
+  """
+  sourceCreatedAt: DateTime
+  """
+  Time the external registry last updated the revision.
+  """
+  sourceUpdatedAt: DateTime
+  """
+  Time this server created the revision.
+  """
+  createdAt: DateTime!
+  """
+  Time this server last updated the revision.
+  """
+  updatedAt: DateTime!
+  """
+  The artifact of the revision. `null` where the caller may not read it.
+  """
+  artifact: Artifact
+}
+
+"""
+Added in 27.01.0. One page of artifacts.
+"""
+type ArtifactPage {
+  """
+  The artifacts of the page.
+  """
+  items: [Artifact!]!
+  """
+  Number of artifacts that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of artifact revisions.
+"""
+type ArtifactRevisionPage {
+  """
+  The artifact revisions of the page.
+  """
+  items: [ArtifactRevision!]!
+  """
+  Number of artifact revisions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an artifact. The conditions that are set apply together. Without a condition on `state`, only the artifacts with `state` `READY` are returned.
+"""
+input ArtifactFilter {
+  entityId: UUIDFilter = null
+  type: ArtifactTypeEnumFilter = null
+  name: StringFilter = null
+  registryId: UUIDFilter = null
+  sourceRegistryType: StringFilter = null
+  readonly: Boolean = null
+  """
+  Without a condition on `state`, only the artifacts with `state` `READY` are returned.
+  """
+  state: ArtifactStateEnumFilter = null
+  scannedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `ArtifactFilter`, `registry`, `revisions`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminArtifactFilter {
+  entityId: UUIDFilter = null
+  type: ArtifactTypeEnumFilter = null
+  name: StringFilter = null
+  registryId: UUIDFilter = null
+  sourceRegistryType: StringFilter = null
+  readonly: Boolean = null
+  """
+  Without a condition on `state`, only the artifacts with `state` `READY` are returned.
+  """
+  state: ArtifactStateEnumFilter = null
+  scannedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The artifact registry of the artifact. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  registry: ArtifactRegistryRelationFilter = null
+  """
+  The revisions of the artifact. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  revisions: ArtifactRevisionRelationFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminArtifactFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminArtifactFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminArtifactFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the artifacts of a row. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ArtifactRelationFilter {
+  """
+  A related row matches.
+  """
+  some: ArtifactFilter = null
+  """
+  Every related row matches. A row with no related row satisfies it; use `exists` to ask for one.
+  """
+  every: ArtifactFilter = null
+  """
+  No related row matches.
+  """
+  none: ArtifactFilter = null
+  """
+  `true` for a row with a related row, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an artifact revision. The conditions that are set apply together.
+"""
+input ArtifactRevisionFilter {
+  fieldId: UUIDFilter = null
+  artifactId: UUIDFilter = null
+  version: StringFilter = null
+  sizeBytes: BigIntFilter = null
+  desiredState: ArtifactRevisionDesiredStateEnumFilter = null
+  state: ArtifactRevisionStateEnumFilter = null
+  remoteState: ArtifactRemoteStateEnumFilter = null
+  storageNamespaceId: UUIDFilter = null
+  targetVfolderId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  sourceUpdatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `ArtifactRevisionFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminArtifactRevisionFilter {
+  fieldId: UUIDFilter = null
+  artifactId: UUIDFilter = null
+  version: StringFilter = null
+  sizeBytes: BigIntFilter = null
+  desiredState: ArtifactRevisionDesiredStateEnumFilter = null
+  state: ArtifactRevisionStateEnumFilter = null
+  remoteState: ArtifactRemoteStateEnumFilter = null
+  storageNamespaceId: UUIDFilter = null
+  targetVfolderId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  sourceUpdatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminArtifactRevisionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminArtifactRevisionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminArtifactRevisionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the revisions of a row. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ArtifactRevisionRelationFilter {
+  """
+  A related row matches.
+  """
+  some: ArtifactRevisionFilter = null
+  """
+  Every related row matches. A row with no related row satisfies it; use `exists` to ask for one.
+  """
+  every: ArtifactRevisionFilter = null
+  """
+  No related row matches.
+  """
+  none: ArtifactRevisionFilter = null
+  """
+  `true` for a row with a related row, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the artifact search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ArtifactOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=Type ScannedAt CreatedAt UpdatedAt,excluded_with=Type ScannedAt CreatedAt UpdatedAt")
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=Name ScannedAt CreatedAt UpdatedAt,excluded_with=Name ScannedAt CreatedAt UpdatedAt")
+  scannedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type CreatedAt UpdatedAt,excluded_with=Name Type CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type ScannedAt UpdatedAt,excluded_with=Name Type ScannedAt UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type ScannedAt CreatedAt,excluded_with=Name Type ScannedAt CreatedAt")
+}
+
+"""
+Added in 27.01.0. Order of the artifact revision search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ArtifactRevisionOrderBy @oneOf {
+  version: OrderDirection @goTag(key: "validate", value: "required_without_all=SizeBytes State CreatedAt UpdatedAt,excluded_with=SizeBytes State CreatedAt UpdatedAt")
+  sizeBytes: OrderDirection @goTag(key: "validate", value: "required_without_all=Version State CreatedAt UpdatedAt,excluded_with=Version State CreatedAt UpdatedAt")
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=Version SizeBytes CreatedAt UpdatedAt,excluded_with=Version SizeBytes CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Version SizeBytes State UpdatedAt,excluded_with=Version SizeBytes State UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Version SizeBytes State CreatedAt,excluded_with=Version SizeBytes State CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for updating an artifact. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+"""
+input UpdateArtifactInput {
+  """
+  Description of the artifact.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  Whether the artifact is read only.
+  """
+  readonly: Boolean = null
+}
+
+"""
+Added in 27.01.0. One artifact of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateArtifactItemInput {
+  """
+  UUID of the artifact to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the artifact.
+  """
+  input: UpdateArtifactInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several artifacts, each answered for separately.
+"""
+input PartialBulkUpdateArtifactInput {
+  """
+  The artifacts to update. At least one and at most 100, and an artifact at most once.
+  """
+  items: [PartialBulkUpdateArtifactItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several artifacts, each answered for separately.
+"""
+input PartialBulkDeleteArtifactInput {
+  """
+  UUIDs of the artifacts to soft delete. At least one and at most 100, and an artifact at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted artifacts, each answered for separately.
+"""
+input PartialBulkRestoreArtifactInput {
+  """
+  UUIDs of the artifacts to restore. At least one and at most 100, and an artifact at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for purging several artifacts, each answered for separately.
+"""
+input PartialBulkPurgeArtifactInput {
+  """
+  UUIDs of the artifacts to purge. At least one and at most 100, and an artifact at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on artifacts. After a purge `successes` holds the artifacts as they were before the removal. An artifact that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkArtifactPayload {
+  """
+  The artifacts processed, as they stand after the request.
+  """
+  successes: [Artifact!]!
+  """
+  The artifacts not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for requesting the import of an artifact revision.
+"""
+input ImportArtifactRevisionInput {
+  """
+  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+  """
+  targetVfolderId: UUID = null
+  """
+  Path prefix to store the files under. Left out, the files go under `<name>/<version>/`.
+  """
+  storagePrefix: String = null
+  """
+  Import again a revision that is `AVAILABLE`. `false` when left out.
+  """
+  force: Boolean = null
+}
+
+"""
+Added in 27.01.0. One artifact revision of a partial bulk import with its fields.
+"""
+input PartialBulkImportArtifactRevisionItemInput {
+  """
+  UUID of the artifact revision to import.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields of the import.
+  """
+  input: ImportArtifactRevisionInput!
+}
+
+"""
+Added in 27.01.0. Input for importing several artifact revisions, each answered for separately.
+"""
+input PartialBulkImportArtifactRevisionInput {
+  """
+  The revisions to import. At least one and at most 100, and a revision at most once.
+  """
+  items: [PartialBulkImportArtifactRevisionItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for cleaning up several artifact revisions, each answered for separately.
+"""
+input PartialBulkCleanupArtifactRevisionInput {
+  """
+  UUIDs of the artifact revisions to clean up. At least one and at most 100, and a revision at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on artifact revisions. A revision that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkArtifactRevisionPayload {
+  """
+  The artifact revisions processed, as they stand after the request.
+  """
+  successes: [ArtifactRevision!]!
+  """
+  The artifact revisions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. The fields the artifact aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `type`, `state`, `registryId`.
+"""
+input ArtifactGroupBy {
+  type: EnumGroup = null
+  state: EnumGroup = null
+  registryId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the artifact aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of artifacts of a group.
+"""
+input ArtifactAggregateOrderBy @oneOf {
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=State RegistryID Count,excluded_with=State RegistryID Count")
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=Type RegistryID Count,excluded_with=Type RegistryID Count")
+  registryId: OrderDirection @goTag(key: "validate", value: "required_without_all=Type State Count,excluded_with=Type State Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=Type State RegistryID,excluded_with=Type State RegistryID")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ArtifactGroupKey {
+  type: ArtifactType
+  state: ArtifactState
+  registryId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the artifacts of the whole result.
+"""
+type ArtifactAggregateValues {
+  """
+  Number of artifacts. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the artifact aggregate: its key and the values of its artifacts.
+"""
+type ArtifactAggregateGroup {
+  key: ArtifactGroupKey!
+  """
+  Number of artifacts of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the artifact aggregate.
+"""
+type ArtifactAggregate {
+  """
+  The values of every artifact that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ArtifactAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ArtifactAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Aggregate artifacts in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready artifacts count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminArtifactAggregate(filter: AdminArtifactFilter = null, groupBy: ArtifactGroupBy = null, orderBy: [ArtifactAggregateOrderBy!] = null, limit: Int = null): ArtifactAggregate!
+
+  """
+  Added in 27.01.0. Get an artifact by its UUID. A soft deleted artifact is returned too.
+  """
+  artifact(id: UUID!): Artifact
+
+  """
+  Added in 27.01.0. Search artifacts (a superadmin or a monitor). With no `limit` the page has 10 artifacts. Without a condition on `state`, only the ready artifacts are returned.
+  """
+  adminArtifacts(filter: AdminArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactPage!
+
+  """
+  Added in 27.01.0. Get an artifact revision by its UUID. The permission is that of the artifact.
+  """
+  artifactRevision(id: UUID!): ArtifactRevision
+
+  """
+  Added in 27.01.0. Search artifact revisions (a superadmin or a monitor). With no `limit` the page has 10 revisions.
+  """
+  adminArtifactRevisions(filter: AdminArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRevisionPage!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update an artifact. Only the fields sent are changed.
+  """
+  updateArtifact(id: UUID!, input: UpdateArtifactInput!): Artifact!
+
+  """
+  Added in 27.01.0. Soft delete an artifact. The request sets `state` to `DELETED`.
+  """
+  deleteArtifact(id: UUID!): Artifact!
+
+  """
+  Added in 27.01.0. Restore a soft deleted artifact. The request sets `state` to `READY`.
+  """
+  restoreArtifact(id: UUID!): Artifact!
+
+  """
+  Added in 27.01.0. Purge a soft deleted artifact in the request. The answer is the artifact as it was before the removal. An artifact that is not `DELETED`, or has a revision that is not `SCANNED`, answers a conflict.
+  """
+  purgeArtifact(id: UUID!): Artifact!
+
+  """
+  Added in 27.01.0. Update several artifacts. Each item is answered for separately.
+  """
+  partialBulkUpdateArtifact(input: PartialBulkUpdateArtifactInput!): PartialBulkArtifactPayload!
+
+  """
+  Added in 27.01.0. Soft delete several artifacts. Each item is answered for separately.
+  """
+  partialBulkDeleteArtifact(input: PartialBulkDeleteArtifactInput!): PartialBulkArtifactPayload!
+
+  """
+  Added in 27.01.0. Restore several soft deleted artifacts. Each item is answered for separately.
+  """
+  partialBulkRestoreArtifact(input: PartialBulkRestoreArtifactInput!): PartialBulkArtifactPayload!
+
+  """
+  Added in 27.01.0. Purge several artifacts. Each item is answered for separately, and `successes` holds the artifacts as they were before the removal. An artifact that is not soft deleted, or has a revision that is not `SCANNED`, is a conflict.
+  """
+  partialBulkPurgeArtifact(input: PartialBulkPurgeArtifactInput!): PartialBulkArtifactPayload!
+
+  """
+  Added in 27.01.0. Request the import of an artifact revision. The request sets `desiredState` to `AVAILABLE` and does not wait for the worker. A revision that is `AVAILABLE` is returned as it is unless `force` is set. The permission on the vfolder is asked too where `targetVfolderId` is given.
+  """
+  importArtifactRevision(id: UUID!, input: ImportArtifactRevisionInput!): ArtifactRevision!
+
+  """
+  Added in 27.01.0. Cancel the import of an artifact revision that is `SCANNED`, `PULLING` or `VERIFYING` with `desiredState` `AVAILABLE`. Any other revision answers a conflict.
+  """
+  cancelArtifactRevisionImport(id: UUID!): ArtifactRevision!
+
+  """
+  Added in 27.01.0. Request the cleanup of the files of an artifact revision that is `NEEDS_APPROVAL`, `AVAILABLE`, `FAILED` or `REJECTED`.
+  """
+  cleanupArtifactRevision(id: UUID!): ArtifactRevision!
+
+  """
+  Added in 27.01.0. Approve an artifact revision that is `NEEDS_APPROVAL`.
+  """
+  approveArtifactRevision(id: UUID!): ArtifactRevision!
+
+  """
+  Added in 27.01.0. Reject an artifact revision that is `NEEDS_APPROVAL`.
+  """
+  rejectArtifactRevision(id: UUID!): ArtifactRevision!
+
+  """
+  Added in 27.01.0. Import several artifact revisions. Each item is answered for separately.
+  """
+  partialBulkImportArtifactRevision(input: PartialBulkImportArtifactRevisionInput!): PartialBulkArtifactRevisionPayload!
+
+  """
+  Added in 27.01.0. Request the cleanup of several artifact revisions. Each item is answered for separately.
+  """
+  partialBulkCleanupArtifactRevision(input: PartialBulkCleanupArtifactRevisionInput!): PartialBulkArtifactRevisionPayload!
+
+}

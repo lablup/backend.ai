@@ -1,0 +1,49 @@
+components:
+  schemas:
+    ContainerRegistryNamespaceScanPage:
+      type: object
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ContainerRegistryNamespaceScan'
+          type: array
+        total_count:
+          description: Number of scans of the namespace, not only those of the page.
+          type: integer
+      description: One page of container registry namespace scans.
+      required:
+      - items
+      - total_count
+paths:
+  /v2/container-registry-namespace-scans/{container_registry_namespace_scan_id}:
+    get:
+      operationId: getContainerRegistryNamespaceScan
+      summary: Get a scan of a container registry namespace. The caller needs the read permission on the namespace. A client follows the progress by calling it again.
+      tags:
+      - container-registry-namespace-scans
+      parameters:
+      - in: path
+        name: container_registry_namespace_scan_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistryNamespaceScan'
+          description: The scan.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the namespace of the scan.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such scan.

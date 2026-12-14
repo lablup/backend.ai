@@ -1,0 +1,40 @@
+"""
+Added in 27.01.0. The settings of one config, merged over the scopes. It is not a node.
+"""
+type AppConfig {
+  """
+  The name asked for.
+  """
+  name: String!
+  """
+  The merged settings. `{}` when no fragment applies.
+  """
+  settings: JSON!
+}
+
+"""
+Added in 27.01.0. The merged configs, in the order of the names asked for.
+"""
+type AppConfigList {
+  """
+  One config per name asked for.
+  """
+  items: [AppConfig!]!
+}
+
+"""
+Added in 27.01.0. Input for reading merged configs.
+"""
+input GetAppConfigsInput {
+  """
+  The names of the definitions. At least one and at most 100, and a name at most once.
+  """
+  names: [String!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the merged settings of the caller: the fragments of the public scope, of the domain of the caller and of the caller, merged by the rank of the allow list items. Objects merge key by key and arrays and single values are replaced by the later one, a stored `null` included. A name with no definition or no fragment gives `{}`. The caller needs to be logged in.
+  """
+  myAppConfigs(input: GetAppConfigsInput!): AppConfigList!
+}

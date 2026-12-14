@@ -1,0 +1,42 @@
+ImageFilter:
+  type: object
+  properties:
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    namespace_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    name:
+      $ref: '#/components/schemas/StringFilter'
+    registry_host:
+      $ref: '#/components/schemas/StringFilter'
+    project:
+      $ref: '#/components/schemas/StringFilter'
+    image:
+      $ref: '#/components/schemas/StringFilter'
+    tag:
+      $ref: '#/components/schemas/StringFilter'
+    architecture:
+      $ref: '#/components/schemas/StringFilter'
+    config_digest:
+      $ref: '#/components/schemas/StringFilter'
+    accelerators:
+      $ref: '#/components/schemas/StringFilter'
+    is_local:
+      type: boolean
+    customized:
+      type: boolean
+    creator_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    type:
+      $ref: '#/components/schemas/ImageTypeEnumFilter'
+    desired_state:
+      $ref: '#/components/schemas/ImageDesiredStateEnumFilter'
+    state:
+      $ref: '#/components/schemas/ImageStateEnumFilter'
+    last_used_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    updated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+  description: Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.

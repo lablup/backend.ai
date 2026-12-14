@@ -1,0 +1,565 @@
+"""
+Added in 27.01.0. An external registry artifacts are scanned from and imported from, such as Hugging Face or a remote Backend.AI.
+"""
+type ArtifactRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the artifact registry.
+  """
+  entityId: UUID!
+  """
+  Name of the artifact registry, unique across the system.
+  """
+  name: String!
+  """
+  Name of the entity extension: `huggingface` or `reservoir`. It does not change after the registry is created.
+  """
+  type: String!
+  """
+  URL of the registry. The endpoint of the remote Backend.AI for `reservoir`.
+  """
+  url: String!
+  """
+  The values only the entity extension reads, an object of at most 8192 bytes. `reservoir` has `api_version`.
+  """
+  settings: JSON!
+  """
+  UUID of the credential the registry uses. `null` where it has none.
+  """
+  credentialId: UUID
+  """
+  Time the artifact registry was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the artifact registry was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The credential of the registry. `null` where the registry has none or the caller may not read it.
+  """
+  credential: Credential
+  """
+  The artifacts of the registry. `filter` selects artifacts; with no `limit` the page has 10 artifacts. The permission to read an artifact is checked for each parent.
+  """
+  artifacts(filter: ArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactPage!
+  """
+  The scans requested on the registry, newest first. `filter` selects scans; with no `limit` the page has 10 scans.
+  """
+  scans(filter: ArtifactRegistryScanFilter = null, limit: Int = null, offset: Int = null): ArtifactRegistryScanPage!
+  """
+  The labels of the artifact registry. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `SUCCEEDED` (the scan is to finish).
+"""
+enum ArtifactRegistryScanDesiredState {
+  SUCCEEDED
+}
+
+"""
+Added in 27.01.0. The state of a scan: `PENDING` (requested), `RUNNING`, `SUCCEEDED` or `FAILED`.
+"""
+enum ArtifactRegistryScanState {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+"""
+Added in 27.01.0. Filter for `ArtifactRegistryScanState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ArtifactRegistryScanStateEnumFilter {
+  equals: ArtifactRegistryScanState = null
+  """
+  At least one value.
+  """
+  in: [ArtifactRegistryScanState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ArtifactRegistryScanState = null
+  """
+  At least one value.
+  """
+  notIn: [ArtifactRegistryScanState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The key a scan sorts the models of the registry by.
+"""
+enum ArtifactScanSortKey {
+  DOWNLOADS
+  LIKES
+  CREATED
+  MODIFIED
+}
+
+"""
+Added in 27.01.0. A model a scan names, by its ID in the registry and a revision.
+"""
+type ArtifactScanModel {
+  """
+  ID of the model in the registry.
+  """
+  modelId: String!
+  """
+  Revision of the model. `null` for the default revision.
+  """
+  revision: String
+}
+
+"""
+Added in 27.01.0. A model a scan names, by its ID in the registry and a revision.
+"""
+input ArtifactScanModelInput {
+  """
+  ID of the model in the registry. At least 1 character.
+  """
+  modelId: String! @goTag(key: "validate", value: "min=1")
+  """
+  Revision of the model. Left out for the default revision.
+  """
+  revision: String = null
+}
+
+"""
+Added in 27.01.0. A scan request on an artifact registry. It reads the models of the registry into artifacts and revisions.
+"""
+type ArtifactRegistryScan implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the scan.
+  """
+  fieldId: UUID!
+  """
+  UUID of the artifact registry the scan runs on.
+  """
+  artifactRegistryId: UUID!
+  """
+  The artifact type the scan reads. `null` for every type.
+  """
+  artifactType: ArtifactType
+  """
+  The number of models the scan reads. `null` where `models` is given.
+  """
+  limit: Int
+  """
+  The key the models are sorted by.
+  """
+  sortKey: ArtifactScanSortKey
+  """
+  The search text the models must match.
+  """
+  search: String
+  """
+  The models the scan names. Empty where the scan searches.
+  """
+  models: [ArtifactScanModel!]!
+  """
+  The request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: ArtifactRegistryScanDesiredState
+  """
+  The state of the scan. Read only.
+  """
+  state: ArtifactRegistryScanState!
+  """
+  Time the scan was requested.
+  """
+  createdAt: DateTime!
+  """
+  Time the scan was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a scan. The conditions that are set apply together. The order is `createdAt` descending, then the id.
+"""
+input ArtifactRegistryScanFilter {
+  state: ArtifactRegistryScanStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. One page of scans.
+"""
+type ArtifactRegistryScanPage {
+  """
+  The scans of the page.
+  """
+  items: [ArtifactRegistryScan!]!
+  """
+  Number of scans that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of artifact registries.
+"""
+type ArtifactRegistryPage {
+  """
+  The artifact registries of the page.
+  """
+  items: [ArtifactRegistry!]!
+  """
+  Number of artifact registries that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an artifact registry. The conditions that are set apply together.
+"""
+input ArtifactRegistryFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  url: StringFilter = null
+  """
+  Equality on the query keys of the settings, an object such as `{"api_version": "v2"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
+  """
+  settings: JSON = null
+  credentialId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `ArtifactRegistryFilter`, `artifacts`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminArtifactRegistryFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  url: StringFilter = null
+  """
+  Equality on the query keys of the settings, an object such as `{"api_version": "v2"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
+  """
+  settings: JSON = null
+  credentialId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The artifacts of the registry. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  artifacts: ArtifactRelationFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminArtifactRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminArtifactRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminArtifactRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the artifact registry of a row. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ArtifactRegistryRelationFilter {
+  """
+  A related row matches.
+  """
+  some: ArtifactRegistryFilter = null
+  """
+  Every related row matches. A row with no related row satisfies it; use `exists` to ask for one.
+  """
+  every: ArtifactRegistryFilter = null
+  """
+  No related row matches.
+  """
+  none: ArtifactRegistryFilter = null
+  """
+  `true` for a row with a related row, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the artifact registry search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ArtifactRegistryOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=Type CreatedAt UpdatedAt,excluded_with=Type CreatedAt UpdatedAt")
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type UpdatedAt,excluded_with=Name Type UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type CreatedAt,excluded_with=Name Type CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating an artifact registry.
+"""
+input CreateArtifactRegistryInput {
+  """
+  Name, 1 to 255 characters, unique across the system.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=255")
+  """
+  Name of the entity extension, 1 to 64 characters.
+  """
+  type: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  URL of the registry, 1 to 512 characters.
+  """
+  url: String! @goTag(key: "validate", value: "min=1,max=512")
+  """
+  The settings of the entity extension, an object. `{}` when left out. The entity extension rejects an unknown field.
+  """
+  settings: JSON = null
+  """
+  UUID of the credential. The credential type must be one the entity extension takes, and the caller needs the read permission on it.
+  """
+  credentialId: UUID = null
+}
+
+"""
+Added in 27.01.0. Input for updating an artifact registry. A field left out stays as it is. `type` cannot change.
+"""
+input UpdateArtifactRegistryInput {
+  """
+  New name, 1 to 255 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=255")
+  """
+  New URL, 1 to 512 characters.
+  """
+  url: String = null @goTag(key: "validate", value: "omitnil,min=1,max=512")
+  """
+  The settings of the entity extension. The object replaces the old one whole.
+  """
+  settings: JSON = null
+  """
+  UUID of the credential. `null` detaches it where the entity extension allows no credential to be absent only by an error.
+  """
+  credentialId: UUID = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One artifact registry of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateArtifactRegistryItemInput {
+  """
+  UUID of the artifact registry to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the artifact registry.
+  """
+  input: UpdateArtifactRegistryInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several artifact registries, each answered for separately.
+"""
+input PartialBulkUpdateArtifactRegistryInput {
+  """
+  The artifact registries to update. At least one and at most 100, and a registry at most once.
+  """
+  items: [PartialBulkUpdateArtifactRegistryItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for purging several artifact registries, each answered for separately.
+"""
+input PartialBulkPurgeArtifactRegistryInput {
+  """
+  UUIDs of the artifact registries to purge. At least one and at most 100, and a registry at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on artifact registries. After a purge `successes` holds the registries as they were before the removal. A registry that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkArtifactRegistryPayload {
+  """
+  The artifact registries processed, as they stand after the request.
+  """
+  successes: [ArtifactRegistry!]!
+  """
+  The artifact registries not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for requesting a scan of an artifact registry. Give `search` or `models`, not both.
+"""
+input ScanArtifactRegistryInput {
+  """
+  The artifact type to read. Left out for every type.
+  """
+  artifactType: ArtifactType = null
+  """
+  The number of models to read, at least 1.
+  """
+  limit: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The key to sort the models by.
+  """
+  sortKey: ArtifactScanSortKey = null
+  """
+  Search text the models must match.
+  """
+  search: String = null
+  """
+  The models to read. At least 1 and at most 100.
+  """
+  models: [ArtifactScanModelInput!] = null @goTag(key: "validate", value: "omitnil,min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. An entity extension of the artifact registry.
+"""
+type ArtifactRegistryType {
+  """
+  Name of the entity extension.
+  """
+  name: String!
+  """
+  Whether the entity extension is enabled. A disabled one is shown to a superadmin and a monitor only.
+  """
+  enabled: Boolean!
+  """
+  The JSON Schema of `settings`.
+  """
+  settingsSchema: JSON!
+  """
+  The credential types the entity extension takes.
+  """
+  credentialTypes: [String!]!
+  """
+  The keys of `settings` that a search filter may use.
+  """
+  queryKeys: [String!]!
+}
+
+"""
+Added in 27.01.0. The fields the artifact registry aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `type`.
+"""
+input ArtifactRegistryGroupBy {
+  type: StringGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the artifact registry aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of artifact registries of a group.
+"""
+input ArtifactRegistryAggregateOrderBy @oneOf {
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=Count,excluded_with=Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=Type,excluded_with=Type")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ArtifactRegistryGroupKey {
+  type: String
+}
+
+"""
+Added in 27.01.0. The values of the artifact registries of the whole result.
+"""
+type ArtifactRegistryAggregateValues {
+  """
+  Number of artifact registries. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the artifact registry aggregate: its key and the values of its artifact registries.
+"""
+type ArtifactRegistryAggregateGroup {
+  key: ArtifactRegistryGroupKey!
+  """
+  Number of artifact registries of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the artifact registry aggregate.
+"""
+type ArtifactRegistryAggregate {
+  """
+  The values of every artifact registry that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ArtifactRegistryAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ArtifactRegistryAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Aggregate artifact registries in total and by group (a superadmin or a monitor, as the search). The filter is that of the search. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminArtifactRegistryAggregate(filter: AdminArtifactRegistryFilter = null, groupBy: ArtifactRegistryGroupBy = null, orderBy: [ArtifactRegistryAggregateOrderBy!] = null, limit: Int = null): ArtifactRegistryAggregate!
+
+  """
+  Added in 27.01.0. Get an artifact registry by its UUID.
+  """
+  artifactRegistry(id: UUID!): ArtifactRegistry
+
+  """
+  Added in 27.01.0. Search artifact registries (a superadmin or a monitor). With no `limit` the page has 10 registries. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRegistryPage!
+
+  """
+  Added in 27.01.0. List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.
+  """
+  artifactRegistryTypes: [ArtifactRegistryType!]!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an artifact registry (superadmin only). The settings are checked with the schema of the entity extension, and the credential with its credential types.
+  """
+  adminCreateArtifactRegistry(input: CreateArtifactRegistryInput!): ArtifactRegistry!
+
+  """
+  Added in 27.01.0. Update an artifact registry. Only the fields sent are changed.
+  """
+  updateArtifactRegistry(id: UUID!, input: UpdateArtifactRegistryInput!): ArtifactRegistry!
+
+  """
+  Added in 27.01.0. Purge an artifact registry in the request. The answer is the registry as it was before the removal. A registry with artifacts answers a conflict. The credential stays.
+  """
+  purgeArtifactRegistry(id: UUID!): ArtifactRegistry!
+
+  """
+  Added in 27.01.0. Update several artifact registries. Each item is answered for separately.
+  """
+  partialBulkUpdateArtifactRegistry(input: PartialBulkUpdateArtifactRegistryInput!): PartialBulkArtifactRegistryPayload!
+
+  """
+  Added in 27.01.0. Purge several artifact registries. Each item is answered for separately, and `successes` holds the registries as they were before the removal. A registry with artifacts is a conflict.
+  """
+  partialBulkPurgeArtifactRegistry(input: PartialBulkPurgeArtifactRegistryInput!): PartialBulkArtifactRegistryPayload!
+
+  """
+  Added in 27.01.0. Request a scan of an artifact registry. The request does not wait for the worker: poll the scan. A disabled entity extension and a registry with a scan that has not finished answer a conflict.
+  """
+  scanArtifactRegistry(id: UUID!, input: ScanArtifactRegistryInput!): ArtifactRegistryScan!
+
+}

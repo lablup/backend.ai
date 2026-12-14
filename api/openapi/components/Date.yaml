@@ -1,0 +1,4 @@
+Date:
+  description: Date (isoformat, 2026-01-31).
+  format: date
+  type: string

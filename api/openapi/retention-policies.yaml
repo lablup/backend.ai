@@ -1,0 +1,508 @@
+components:
+  schemas:
+    AdminRetentionPolicyFilter:
+      allOf:
+      - $ref: "#/components/schemas/RetentionPolicyFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRetentionPolicyFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRetentionPolicyFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRetentionPolicyFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          labels:
+            $ref: "#/components/schemas/EntityLabelRelationFilter"
+            description: "The labels of the policy."
+        type: object
+      description: "Filter for the top-level retention policy search: the fields of RetentionPolicyFilter, labels, and AND, OR, NOT."
+    AdminSearchRetentionPoliciesInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/AdminRetentionPolicyFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/RetentionPolicyOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the retention policy search. The page arguments are those of PageInput."
+    CreateRetentionPolicyInput:
+      description: "Input for creating a retention policy."
+      properties:
+        category:
+          $ref: "#/components/schemas/RetentionCategory"
+          description: "The kind of record. A category that has a policy answers a conflict."
+        enabled:
+          description: "Whether the sweep deletes records of the category. Defaults to true."
+          type: boolean
+        retention_period_days:
+          description: "Days a record is kept, at least 1."
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "min=1"
+      required:
+      - category
+      - retention_period_days
+      type: object
+    PartialBulkPurgeRetentionPolicyInput:
+      description: "Input for the bulk purge of several retention policies, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the retention policies to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkRetentionPolicyPayload:
+      description: "Result of a partial bulk operation on retention policies. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The retention policies not processed, each with the reason."
+          items:
+            $ref: "#/components/schemas/PartialBulkFailure"
+          type: array
+        successes:
+          description: "The retention policies processed, as they stand after the request."
+          items:
+            $ref: "#/components/schemas/RetentionPolicy"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUpdateRetentionPolicyInput:
+      description: "Input for updating several retention policies, each answered for separately."
+      properties:
+        items:
+          description: "The retention policies to update. At least one and at most 100, and a row at most once."
+          items:
+            $ref: "#/components/schemas/PartialBulkUpdateRetentionPolicyItemInput"
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique=Id,dive"
+      required:
+      - items
+      type: object
+    PartialBulkUpdateRetentionPolicyItemInput:
+      description: "One retention policy of a partial bulk update with its fields."
+      properties:
+        id:
+          description: "UUID of the retention policy to update."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: "#/components/schemas/UpdateRetentionPolicyInput"
+          description: "Fields to update on the retention policy."
+          x-go-type: "*UpdateRetentionPolicyInput"
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    RetentionCategory:
+      description: "The kind of record a policy deletes after its retention period."
+      enum:
+      - logs
+      - login
+      - transition_history
+      - runtime_observations
+      - roles_invitations
+      - deployments
+      - sessions
+      - usage_records
+      - usage_buckets
+      - projects
+      type: string
+    RetentionCategoryEnumFilter:
+      description: "Filter for RetentionCategory: equals, in, notEquals and notIn. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: "#/components/schemas/RetentionCategory"
+        in:
+          description: "At least one value."
+          items:
+            $ref: "#/components/schemas/RetentionCategory"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        not_equals:
+          $ref: "#/components/schemas/RetentionCategory"
+        not_in:
+          description: "At least one value."
+          items:
+            $ref: "#/components/schemas/RetentionCategory"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+      type: object
+    RetentionPolicy:
+      description: "A policy of how long a kind of record is kept."
+      properties:
+        category:
+          $ref: "#/components/schemas/RetentionCategory"
+          description: "The kind of record the policy deletes. One policy per category. The category does not change."
+        created_at:
+          description: "Time the policy was created."
+          format: date-time
+          type: string
+        enabled:
+          description: "Whether the sweep deletes records of the category."
+          type: boolean
+        id:
+          description: "UUID of the policy."
+          format: uuid
+          type: string
+        last_swept_at:
+          description: "Time the sweep last processed the category. Read only."
+          format: date-time
+          nullable: true
+          type: string
+        retention_period_days:
+          description: "Days a record is kept, at least 1."
+          type: integer
+        updated_at:
+          description: "Time the policy was last updated."
+          format: date-time
+          type: string
+      required:
+      - id
+      - category
+      - retention_period_days
+      - enabled
+      - created_at
+      - updated_at
+      type: object
+    RetentionPolicyFilter:
+      description: "Filter on the fields of a retention policy. The conditions that are set apply together."
+      properties:
+        category:
+          $ref: "#/components/schemas/RetentionCategoryEnumFilter"
+        created_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+        enabled:
+          type: boolean
+        id:
+          $ref: "#/components/schemas/UUIDFilter"
+        last_swept_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+        updated_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+      type: object
+    RetentionPolicyOrderBy:
+      description: "Order of the retention policy search. Set exactly one field. In a list of these, the list order is the priority."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        category:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=CreatedAt,excluded_with=CreatedAt"
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Category,excluded_with=Category"
+      type: object
+    RetentionPolicyPage:
+      description: "One page of retention policies."
+      properties:
+        items:
+          description: "The retention policies of the page."
+          items:
+            $ref: "#/components/schemas/RetentionPolicy"
+          type: array
+        total_count:
+          description: "Number of retention policies that match the filter, not only those of the page."
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    UpdateRetentionPolicyInput:
+      description: "Input for updating a retention policy. A field left out stays as it is. The category does not change: purge the policy and create it again."
+      properties:
+        enabled:
+          description: "Whether the sweep deletes records of the category."
+          type: boolean
+        retention_period_days:
+          description: "Days a record is kept, at least 1."
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+      type: object
+paths:
+  /v2/retention-policies:
+    post:
+      operationId: adminCreateRetentionPolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRetentionPolicyInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPolicy"
+          description: "The new retention policy."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Create a retention policy (a superadmin, or a role with the global create permission)."
+      tags:
+      - retention-policies
+  /v2/retention-policies/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeRetentionPolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkPurgeRetentionPolicyInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkRetentionPolicyPayload"
+          description: "The retention policies processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Delete several policies. Each item is answered for separately."
+      tags:
+      - retention-policies
+  /v2/retention-policies/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateRetentionPolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkUpdateRetentionPolicyInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkRetentionPolicyPayload"
+          description: "The retention policies updated and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, the list is empty, or a row is named twice."
+      summary: "Update several retention policies. Each item is answered for separately."
+      tags:
+      - retention-policies
+  /v2/retention-policies/search:
+    post:
+      operationId: adminSearchRetentionPolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchRetentionPoliciesInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPolicyPage"
+          description: "A page of retention policies."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search retention policies (a superadmin, a monitor, or a role with the global read of the policies). With no limit the page has 10 rows."
+      tags:
+      - retention-policies
+  "/v2/retention-policies/{retention_policy_id}":
+    get:
+      operationId: getRetentionPolicy
+      parameters:
+      - in: path
+        name: retention_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPolicy"
+          description: "The retention policy."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+      summary: "Get a retention policy."
+      tags:
+      - retention-policies
+    patch:
+      operationId: updateRetentionPolicy
+      parameters:
+      - in: path
+        name: retention_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRetentionPolicyInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPolicy"
+          description: "The updated retention policy."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Update a retention policy. Only the fields sent are changed."
+      tags:
+      - retention-policies
+  "/v2/retention-policies/{retention_policy_id}/purge":
+    post:
+      operationId: purgeRetentionPolicy
+      parameters:
+      - in: path
+        name: retention_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPolicy"
+          description: "The policy as it was before the deletion."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Delete a policy. The category is not deleted any more. The request deletes the row itself and does not wait for a worker."
+      tags:
+      - retention-policies

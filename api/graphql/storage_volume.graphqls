@@ -1,0 +1,392 @@
+"""
+Added in 27.01.0. A value of the usage of a volume the service may show: `PERCENTAGE`, `USED_BYTES` or `CAPACITY_BYTES`.
+"""
+enum StorageVolumeUsageField {
+  PERCENTAGE
+  USED_BYTES
+  CAPACITY_BYTES
+}
+
+"""
+Added in 27.01.0. The state of a storage volume: `READY` (kept) or `DELETED` (soft deleted, left out of new vfolders, restorable).
+"""
+enum StorageVolumeState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `StorageVolumeState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input StorageVolumeStateEnumFilter {
+  equals: StorageVolumeState = null
+  """
+  At least one value.
+  """
+  in: [StorageVolumeState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: StorageVolumeState = null
+  """
+  At least one value.
+  """
+  notIn: [StorageVolumeState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. An action a user may take on the vfolders of a storage volume.
+"""
+enum StorageVolumePermission {
+  CREATE
+  MODIFY
+  DELETE
+  MOUNT_IN_SESSION
+  UPLOAD_FILE
+  DOWNLOAD_FILE
+  INVITE_OTHERS
+  SET_USER_PERM
+}
+
+"""
+Added in 27.01.0. A logical volume on a storage backend. A service declares it.
+"""
+type StorageVolume implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the storage volume.
+  """
+  entityId: UUID!
+  """
+  Declared name of the volume, for people to read.
+  """
+  name: String!
+  """
+  UUID of the storage backend. `null` where no service has declared the volume yet.
+  """
+  storageBackendId: UUID
+  """
+  UUID of the storage group that sets the limits and the permissions. `null` where the volume has none.
+  """
+  storageGroupId: UUID
+  """
+  Seconds after which a check result counts as old.
+  """
+  statusStaleAfterSeconds: Int!
+  """
+  The usage values the service may show.
+  """
+  usageExposure: [StorageVolumeUsageField!]!
+  """
+  The state of the volume: a soft delete and a restore change it between `READY` and `DELETED`. Read only.
+  """
+  state: StorageVolumeState!
+  """
+  Time the storage volume was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the storage volume was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the volume was soft deleted. `null` while `state` is `READY`.
+  """
+  deletedAt: DateTime
+  """
+  The storage backend of the volume. `null` where the volume has none or the caller may not read it.
+  """
+  storageBackend: StorageBackend
+  """
+  The storage group of the volume. `null` where the volume has none or the caller may not read it.
+  """
+  storageGroup: StorageGroup
+  """
+  The labels of the storage volume. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of storage volumes.
+"""
+type StorageVolumePage {
+  """
+  The storage volumes of the page.
+  """
+  items: [StorageVolume!]!
+  """
+  Number of storage volumes that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a storage volume. The conditions that are set apply together. Without a condition on `state`, only the volumes with `state` `READY` are returned.
+"""
+input StorageVolumeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  storageBackendId: UUIDFilter = null
+  storageGroupId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the volumes with `state` `READY` are returned.
+  """
+  state: StorageVolumeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `StorageVolumeFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminStorageVolumeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  storageBackendId: UUIDFilter = null
+  storageGroupId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the volumes with `state` `READY` are returned.
+  """
+  state: StorageVolumeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminStorageVolumeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminStorageVolumeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminStorageVolumeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the storage volume search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input StorageVolumeOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt DeletedAt,excluded_with=CreatedAt UpdatedAt DeletedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UpdatedAt DeletedAt,excluded_with=Name UpdatedAt DeletedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name CreatedAt DeletedAt,excluded_with=Name CreatedAt DeletedAt")
+  deletedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. Input for updating a storage volume. A field left out stays as it is. The name is declared by the service and cannot change.
+"""
+input UpdateStorageVolumeInput {
+  """
+  Seconds after which a check result counts as old, at least 1.
+  """
+  statusStaleAfterSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The usage values the service may show. The list replaces the old one whole.
+  """
+  usageExposure: [StorageVolumeUsageField!] = null
+  """
+  UUID of the storage group (superadmin only). The limits and the permissions of the users of the volume change with it. `null` takes the volume out of the group.
+  """
+  storageGroupId: UUID = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One storage volume of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateStorageVolumeItemInput {
+  """
+  UUID of the storage volume to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the storage volume.
+  """
+  input: UpdateStorageVolumeInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several storage volumes, each answered for separately.
+"""
+input PartialBulkUpdateStorageVolumeInput {
+  """
+  The storage volumes to update. At least one and at most 100, and a volume at most once.
+  """
+  items: [PartialBulkUpdateStorageVolumeItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several storage volumes, each answered for separately.
+"""
+input PartialBulkDeleteStorageVolumeInput {
+  """
+  UUIDs of the storage volumes to soft delete. At least one and at most 100, and a volume at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted storage volumes, each answered for separately.
+"""
+input PartialBulkRestoreStorageVolumeInput {
+  """
+  UUIDs of the storage volumes to restore. At least one and at most 100, and a volume at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on storage volumes. A volume that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkStorageVolumePayload {
+  """
+  The storage volumes processed, as they stand after the request.
+  """
+  successes: [StorageVolume!]!
+  """
+  The storage volumes not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. The actions the caller may take on the vfolders of one storage volume.
+"""
+type MyStorageVolumePermission {
+  """
+  UUID of the storage volume.
+  """
+  storageVolumeId: UUID!
+  """
+  Name of the storage volume.
+  """
+  name: String!
+  """
+  The permissions the storage policies of the caller, the projects of the caller and the domain of the caller allow, as one set.
+  """
+  permissions: [StorageVolumePermission!]!
+}
+
+"""
+Added in 27.01.0. The fields the storage volume aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `storageBackendId`.
+"""
+input StorageVolumeGroupBy {
+  state: EnumGroup = null
+  storageBackendId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the storage volume aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of storage volumes of a group.
+"""
+input StorageVolumeAggregateOrderBy @oneOf {
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=StorageBackendID Count,excluded_with=StorageBackendID Count")
+  storageBackendId: OrderDirection @goTag(key: "validate", value: "required_without_all=State Count,excluded_with=State Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=State StorageBackendID,excluded_with=State StorageBackendID")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type StorageVolumeGroupKey {
+  state: StorageVolumeState
+  storageBackendId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the storage volumes of the whole result.
+"""
+type StorageVolumeAggregateValues {
+  """
+  Number of storage volumes. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the storage volume aggregate: its key and the values of its storage volumes.
+"""
+type StorageVolumeAggregateGroup {
+  key: StorageVolumeGroupKey!
+  """
+  Number of storage volumes of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the storage volume aggregate.
+"""
+type StorageVolumeAggregate {
+  """
+  The values of every storage volume that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: StorageVolumeAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [StorageVolumeAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Aggregate storage volumes in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready volumes count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminStorageVolumeAggregate(filter: AdminStorageVolumeFilter = null, groupBy: StorageVolumeGroupBy = null, orderBy: [StorageVolumeAggregateOrderBy!] = null, limit: Int = null): StorageVolumeAggregate!
+
+  """
+  Added in 27.01.0. Get a storage volume by its UUID. A soft deleted volume is returned too.
+  """
+  storageVolume(id: UUID!): StorageVolume
+
+  """
+  Added in 27.01.0. Search storage volumes (a superadmin or a monitor). With no `limit` the page has 10 volumes. Without a condition on `state`, only the ready volumes are returned.
+  """
+  adminStorageVolumes(filter: AdminStorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+
+  """
+  Added in 27.01.0. List the ready storage volumes the caller may use, with the permissions on each.
+  """
+  myStorageVolumePermissions: [MyStorageVolumePermission!]!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update a storage volume. Only the fields sent are changed.
+  """
+  updateStorageVolume(id: UUID!, input: UpdateStorageVolumeInput!): StorageVolume!
+
+  """
+  Added in 27.01.0. Soft delete a storage volume. The request sets `state` to `DELETED`: the volume is left out of new vfolders, and the mounts of the vfolders that exist stay.
+  """
+  deleteStorageVolume(id: UUID!): StorageVolume!
+
+  """
+  Added in 27.01.0. Restore a soft deleted storage volume. The request sets `state` to `READY`.
+  """
+  restoreStorageVolume(id: UUID!): StorageVolume!
+
+  """
+  Added in 27.01.0. Update several storage volumes. Each item is answered for separately.
+  """
+  partialBulkUpdateStorageVolume(input: PartialBulkUpdateStorageVolumeInput!): PartialBulkStorageVolumePayload!
+
+  """
+  Added in 27.01.0. Soft delete several storage volumes. Each item is answered for separately.
+  """
+  partialBulkDeleteStorageVolume(input: PartialBulkDeleteStorageVolumeInput!): PartialBulkStorageVolumePayload!
+
+  """
+  Added in 27.01.0. Restore several soft deleted storage volumes. Each item is answered for separately.
+  """
+  partialBulkRestoreStorageVolume(input: PartialBulkRestoreStorageVolumeInput!): PartialBulkStorageVolumePayload!
+
+}

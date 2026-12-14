@@ -1,0 +1,16 @@
+KernelGroupEnvironRelationFilter:
+  description: Condition on the related environment variables of the kernel groups. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+  properties:
+    every:
+      $ref: '#/components/schemas/KernelGroupEnvironFilter'
+      description: Every item of environment variables of the kernel groups matches. An entity with no item satisfies it; use `exists` to ask for an item.
+    exists:
+      description: '`true` for an entity with an item, `false` for an entity with none.'
+      type: boolean
+    none:
+      $ref: '#/components/schemas/KernelGroupEnvironFilter'
+      description: No item of environment variables of the kernel groups matches.
+    some:
+      $ref: '#/components/schemas/KernelGroupEnvironFilter'
+      description: environment variables of the kernel groups has an item that matches.
+  type: object

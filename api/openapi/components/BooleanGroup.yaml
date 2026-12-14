@@ -1,0 +1,8 @@
+BooleanGroup:
+  description: Group an aggregate by a Boolean field. The rows with no value are the group with a null key.
+  properties:
+    include_null:
+      default: true
+      description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+      type: boolean
+  type: object

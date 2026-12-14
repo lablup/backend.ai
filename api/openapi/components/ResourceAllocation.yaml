@@ -1,0 +1,58 @@
+ResourceAllocation:
+  description: The quantity one kernel requested, reserved and used of one resource slot.
+  properties:
+    created_at:
+      description: Time the row was created.
+      format: date-time
+      type: string
+    freed_at:
+      description: Time the quantity was freed.
+      format: date-time
+      nullable: true
+      type: string
+    id:
+      description: UUID of the resource allocation.
+      format: uuid
+      type: string
+    kernel_id:
+      description: UUID of the kernel.
+      format: uuid
+      type: string
+    prereserved:
+      $ref: '#/components/schemas/Decimal'
+    prereserved_at:
+      description: Time the quantity was held.
+      format: date-time
+      nullable: true
+      type: string
+    requested:
+      $ref: '#/components/schemas/Decimal'
+    reserved:
+      $ref: '#/components/schemas/Decimal'
+    reserved_at:
+      description: Time the quantity was reserved.
+      format: date-time
+      nullable: true
+      type: string
+    slot_name:
+      description: Name of the resource slot.
+      type: string
+    used:
+      allOf:
+      - $ref: '#/components/schemas/Decimal'
+      description: Quantity in use. `null` before the kernel starts.
+      nullable: true
+    used_at:
+      description: Time the quantity was put to use.
+      format: date-time
+      nullable: true
+      type: string
+  required:
+  - id
+  - kernel_id
+  - slot_name
+  - requested
+  - prereserved
+  - reserved
+  - created_at
+  type: object

@@ -94,6 +94,17 @@ func tagExempt() map[string]string {
 	}
 }
 
+// isCrossFieldRule reports whether name is a validator rule that reads a sibling field. A single
+// value has no parent, so these are left out of the try; any other name is tried, and a misspelled
+// one panics.
+func isCrossFieldRule(name string) bool {
+	kind, rule, ok := strings.Cut(name, "_")
+	if !ok || (kind != "required" && kind != "excluded") {
+		return false
+	}
+	return slices.Contains([]string{"if", "unless", "with", "with_all", "without", "without_all"}, rule)
+}
+
 // tagSyntaxProblem returns why validator cannot use the tag value, or "". validator panics
 // on a rule name it does not know and on a parameter it cannot read, at the first request;
 // here the panic is caught. sample is a value of the Go type of the field.
@@ -103,7 +114,21 @@ func tagSyntaxProblem(tag string, sample any) (problem string) {
 			problem = fmt.Sprint(r)
 		}
 	}()
-	_ = validator.New(validator.WithRequiredStructEnabled()).Var(sample, tag)
+	// A rule that reads another field of the struct (`required_without_all=A B`) has no parent
+	// in a single value, so it is left out of the try.
+	rules := slices.DeleteFunc(strings.Split(tag, ","), func(r string) bool {
+		name, _, _ := strings.Cut(r, "=")
+		return isCrossFieldRule(name)
+	})
+	if len(rules) == 0 {
+		return ""
+	}
+	v := validator.New(validator.WithRequiredStructEnabled())
+	// The rule of the REST Decimal schema is registered by internal/api/validate.
+	if err := v.RegisterValidation(decimalRule, func(validator.FieldLevel) bool { return true }); err != nil {
+		return err.Error()
+	}
+	_ = v.Var(sample, strings.Join(rules, ","))
 	return ""
 }
 
@@ -205,17 +230,22 @@ func inputTagProblems(doc object) []string {
 		_, skip := exempt[sn]
 		if reached[sn] && fmt.Sprint(s["maxProperties"]) == "1" {
 			out = append(out, restOneOfProblems(sn, s, props)...)
+		} else if reached[sn] && isScopeInput(sn) && len(props) > 0 && len(required) == 0 {
+			out = append(out, restScopeProblems(schemas, sn, props)...)
 		}
 		for _, pn := range sortedKeys(props) {
 			p, _ := props[pn].(object)
+			out = append(out, goTypeProblems(schemas, sn+"."+pn, p)...)
 			extra, _ := p["x-oapi-codegen-extra-tags"].(object)
 			if tag, ok := extra[tagKey].(string); ok {
 				if msg := tagSyntaxProblem(tag, restSample(schemas, p)); msg != "" {
 					out = append(out, fmt.Sprintf("openapi: %s.%s: the %s tag %q is not usable: %s", sn, pn, tagKey, tag, msg))
 				}
+				out = append(out, crossFieldNameProblems("openapi", sn+"."+pn, tag, sortedKeys(props))...)
 			}
 			if !skip && reached[sn] {
 				out = append(out, propertyTagProblems(schemas, sn+"."+pn, p)...)
+				out = append(out, decimalTagProblems(sn+"."+pn, p, required[pn])...)
 				if required[pn] {
 					if msg := requiredTagProblem(schemas, sn+"."+pn, p); msg != "" {
 						out = append(out, msg)
@@ -225,6 +255,20 @@ func inputTagProblems(doc object) []string {
 		}
 	}
 	return out
+}
+
+// restScopeProblems checks a request scope schema whose properties are all optional.
+func restScopeProblems(schemas object, name string, props object) []string {
+	fields := make([]oneOfField, 0, len(props))
+	singleIDs := true
+	for _, pn := range sortedKeys(props) {
+		p, _ := props[pn].(object)
+		extra, _ := p["x-oapi-codegen-extra-tags"].(object)
+		tag, _ := extra[tagKey].(string)
+		fields = append(fields, oneOfField{name: pn, tag: tag})
+		singleIDs = singleIDs && fmt.Sprint(p["type"]) != "array"
+	}
+	return scopeProblems("openapi", name, fields, singleIDs)
 }
 
 // restOneOfProblems checks a request schema with `maxProperties: 1`: it states
@@ -265,6 +309,9 @@ func propertyTagProblems(schemas object, where string, p object) []string {
 			}
 		}
 	}
+	if omitsRequiredWithout(tag) {
+		out = append(out, fmt.Sprintf("openapi: %s: `omitnil` or `omitempty` in the validate tag skips `required_without`, so a request with none of the fields is accepted", where))
+	}
 	if typ == "array" && itemsAreObjects(schemas, p) && !t.dive {
 		out = append(out, fmt.Sprintf("openapi: %s: a list of objects needs `dive` in the %s tag, or its items are not checked", where, tagKey))
 	}
@@ -294,6 +341,18 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 				fields = append(fields, oneOfField{name: f.Name, tag: tag})
 			}
 			out = append(out, oneOfProblems("graphql", d.Name, fields)...)
+		} else if isScopeInput(d.Name) && len(d.Fields) > 0 {
+			optional, singleIDs := true, true
+			fields := make([]oneOfField, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				optional = optional && !f.Type.NonNull
+				singleIDs = singleIDs && f.Type.Elem == nil
+				tag, _ := gqlValidateTag(f)
+				fields = append(fields, oneOfField{name: f.Name, tag: tag})
+			}
+			if optional {
+				out = append(out, scopeProblems("graphql", d.Name, fields, singleIDs)...)
+			}
 		}
 		for _, f := range d.Fields {
 			if tag, ok := gqlValidateTag(f); ok {
@@ -301,8 +360,18 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 					out = append(out, fmt.Sprintf("graphql: %s.%s: the @goTag %s %q is not usable: %s", d.Name, f.Name, tagKey, tag, msg))
 				}
 			}
+			if tag, ok := gqlValidateTag(f); ok {
+				names := make([]string, len(d.Fields))
+				for i, o := range d.Fields {
+					names[i] = o.Name
+				}
+				out = append(out, crossFieldNameProblems("graphql", d.Name+"."+f.Name, tag, names)...)
+			}
 			if msg := gqlRequiredTagProblem(d, f); msg != "" {
 				out = append(out, msg)
+			}
+			if tag, _ := gqlValidateTag(f); omitsRequiredWithout(tag) {
+				out = append(out, fmt.Sprintf("graphql: %s.%s: `omitnil` or `omitempty` in @goTag(key: %q) skips `required_without`, so an input with none of the fields is accepted", d.Name, f.Name, tagKey))
 			}
 			if f.Type.Elem == nil {
 				continue
@@ -335,6 +404,17 @@ func gqlRequiredTagProblem(d *ast.Definition, f *ast.FieldDefinition) string {
 		return ""
 	}
 	return fmt.Sprintf("graphql: %s.%s: a UUID! input field needs `required` in @goTag(key: %q), or the nil UUID is accepted", d.Name, f.Name, tagKey)
+}
+
+// omitsRequiredWithout reports a validate tag that has a `required_*` rule after `omitnil` or
+// `omitempty` (before them it runs): the validator stops at the omit rule for a nil value, so the rule never runs.
+func omitsRequiredWithout(tag string) bool {
+	rules := strings.Split(tag, ",")
+	omit := slices.IndexFunc(rules, func(r string) bool { return r == "omitnil" || r == "omitempty" })
+	if omit < 0 {
+		return false
+	}
+	return slices.ContainsFunc(rules[omit+1:], func(r string) bool { return strings.HasPrefix(r, "required_") })
 }
 
 // skipsRequired reports whether a validate tag has `required` together with `omitnil` or
@@ -422,4 +502,28 @@ func requiredTagProblem(schemas object, where string, p object) string {
 		return ""
 	}
 	return fmt.Sprintf("openapi: %s: a required UUID or object property needs the validate tag required (it is the zero value when left out)", where)
+}
+
+// crossFieldNameProblems reports a name in a rule that reads other fields
+// (`required_without_all=A B`, `excluded_with=A`) that is not the Go field name of a
+// sibling: the validator finds a field by that exact name, so a wrong one never matches
+// or fails at run time. names are the schema names of the fields of the input.
+func crossFieldNameProblems(lang, where, tag string, names []string) []string {
+	goNames := make([]string, len(names))
+	for i, n := range names {
+		goNames[i] = goName(lang, n)
+	}
+	var out []string
+	for _, rule := range strings.Split(tag, ",") {
+		name, val, _ := strings.Cut(rule, "=")
+		if !strings.HasPrefix(name, "required_with") && !strings.HasPrefix(name, "excluded_with") {
+			continue
+		}
+		for _, ref := range strings.Fields(val) {
+			if !slices.Contains(goNames, ref) {
+				out = append(out, fmt.Sprintf("%s: %s: `%s` names %q, which is not the Go name of a field of the input (%s)", lang, where, name, ref, strings.Join(goNames, " ")))
+			}
+		}
+	}
+	return out
 }

@@ -1,0 +1,6 @@
+ArtifactRevisionDesiredState:
+  description: 'The request the worker handles: available (an import is requested) or scanned (a cancel or a cleanup is requested).'
+  enum:
+    - available
+    - scanned
+  type: string

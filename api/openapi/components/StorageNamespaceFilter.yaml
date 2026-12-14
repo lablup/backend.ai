@@ -1,0 +1,14 @@
+StorageNamespaceFilter:
+  description: Filter on the fields of a storage namespace. The conditions that are set apply together.
+  properties:
+    id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    artifact_storage_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    namespace:
+      '$ref': '#/components/schemas/StringFilter'
+    created_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    updated_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+  type: object

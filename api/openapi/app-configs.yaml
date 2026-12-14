@@ -1,0 +1,98 @@
+components:
+  schemas:
+    AppConfig:
+      description: "The settings of one config, merged over the scopes. It is not a node."
+      properties:
+        name:
+          description: "The name asked for."
+          type: string
+        settings:
+          $ref: "#/components/schemas/JSON"
+          description: "The merged settings. {} when no fragment applies."
+      required:
+      - name
+      - settings
+      type: object
+    AppConfigList:
+      description: "The merged configs, in the order of the names asked for."
+      properties:
+        items:
+          description: "One config per name asked for."
+          items:
+            $ref: "#/components/schemas/AppConfig"
+          type: array
+      required:
+      - items
+      type: object
+    GetAppConfigsInput:
+      description: "Input for reading merged configs."
+      properties:
+        names:
+          description: "The names of the definitions. At least one and at most 100, and a name at most once."
+          items:
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - names
+      type: object
+paths:
+  /v2/app-configs/my/get:
+    post:
+      operationId: getMyAppConfigs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetAppConfigsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigList"
+          description: "The merged configs."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller is not logged in."
+      summary: "Read the merged settings of the caller: the fragments of the public scope, of the domain of the caller and of the caller, merged by the rank of the allow list items. Objects merge key by key and arrays and single values are replaced by the later one, a stored null included. A name with no definition or no fragment gives {}. The caller needs to be logged in."
+      tags:
+      - app-configs
+  /v2/app-configs/public/get:
+    post:
+      operationId: getPublicAppConfigs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetAppConfigsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigList"
+          description: "The merged configs."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+      summary: "Read the merged settings of the public scope. The request needs no login, reads the public fragments only, and leaves no audit log."
+      tags:
+      - app-configs

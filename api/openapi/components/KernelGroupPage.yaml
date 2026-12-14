@@ -1,0 +1,15 @@
+KernelGroupPage:
+  description: One page of kernel groups.
+  properties:
+    items:
+      description: The kernel groups of the page.
+      items:
+        $ref: '#/components/schemas/KernelGroup'
+      type: array
+    total_count:
+      description: Number of kernel groups that match the filter, not only those of the page.
+      type: integer
+  required:
+  - items
+  - total_count
+  type: object

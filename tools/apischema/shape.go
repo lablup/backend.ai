@@ -32,6 +32,11 @@ type shape struct {
 	Default  string
 	Tag      string
 	Required bool
+	// Ref is set on a GraphQL field that is a to-one reference to a Node: `node` for a type
+	// that implements Node, `abstract` for the `Node` interface itself.
+	Ref string
+	// Loose skips the required comparison: the id of a reference is null where the reference is.
+	Loose bool
 }
 
 // shapeType is a named type. REST Parents are the `$ref` members of an `allOf`; Fields are
@@ -48,18 +53,29 @@ type shapeType struct {
 // from its store. Only the GraphQL layer makes it.
 const purgedID = "purgedId"
 
-// restRenames and the drop of a Node `id` are the intended differences between the two
-// schemas: the GraphQL `entityId` is the REST `id` (uuid), the GraphQL `id` of a Node
-// and the `purgedId` of an unlink payload are Relay IDs that REST has no counterpart of, and a
-// GraphQL object field with arguments (a list under a parent) has no REST property.
-func restRenames() map[string]string {
-	return map[string]string{"entityId": "id"}
-}
+// The intended differences between the two schemas:
+//   - the GraphQL `fieldId` is the REST `id` (uuid), and the GraphQL `entityId` is the REST
+//     `id` too; a type with both a `fieldId` and an `entityId`, or with an `id` of its own that is
+//     not a Relay ID (an audit log), keeps `entityId` as `entity_id`
+//   - the GraphQL `id` of a Node and the `purgedId` of an unlink payload are Relay IDs that REST
+//     has no counterpart of
+//   - a GraphQL object field with arguments (a list under a parent) has no REST property
+//   - a GraphQL field that is a to-one reference to a Node (`project: Project`) is the REST id of
+//     the target (`project_id`); where the type has the matching `projectId`, that field is the
+//     only one (see refShapes)
 
-// restName is the REST name of a GraphQL field: snake_case, and `AND`, `OR`, `NOT` as they are.
-func restName(gql string) string {
-	if to, ok := restRenames()[gql]; ok {
-		return to
+// restName is the REST name of a GraphQL field: snake_case, and `AND`, `OR`, `NOT` as they
+// are. entityIsID tells whether the `entityId` of the type is the id of the entity itself
+// (see entityIsID).
+func restName(entityIsID bool, gql string) string {
+	switch gql {
+	case "fieldId":
+		return "id"
+	case "entityId":
+		if entityIsID {
+			return "id"
+		}
+		return "entity_id"
 	}
 	if gql == strings.ToUpper(gql) {
 		return gql
@@ -77,6 +93,12 @@ func gqlTypeName(t *ast.Type) string {
 // gqlShapes reads the object, input and enum types of a document.
 func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 	out := map[string]*shapeType{}
+	nodes := map[string]bool{"Node": true}
+	for _, d := range doc.Definitions {
+		if d.Kind == ast.Object && slices.Contains(d.Interfaces, "Node") {
+			nodes[d.Name] = true
+		}
+	}
 	for _, d := range doc.Definitions {
 		t := &shapeType{}
 		switch d.Kind {
@@ -107,11 +129,23 @@ func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 				s.Default = f.DefaultValue.String()
 			}
 			s.Tag, _ = gqlValidateTag(f)
+			if d.Kind == ast.Object && f.Type.Elem == nil && nodes[f.Type.NamedType] && !refExempt(d.Name) {
+				s.Ref = "node"
+				if f.Type.NamedType == "Node" {
+					s.Ref = "abstract"
+				}
+			}
 			t.Fields = append(t.Fields, s)
 		}
 		out[d.Name] = t
 	}
 	return out
+}
+
+// refExempt reports a type whose to-one fields are not references a REST entity carries: a
+// mutation payload and a connection edge.
+func refExempt(name string) bool {
+	return strings.HasSuffix(name, "Payload") || strings.HasSuffix(name, "Edge")
 }
 
 // inlineProps returns the properties of a schema and of the inline members of its `allOf`.
@@ -151,6 +185,9 @@ func restTypeName(p object) string {
 		items, _ := p["items"].(object)
 		return "[" + restTypeName(items) + "]"
 	case "integer":
+		if p["format"] == "int64" {
+			return "BigInt"
+		}
 		return "Int"
 	case "number":
 		return "Float"
@@ -264,7 +301,7 @@ func sameRestField(w, g shape) string {
 	switch {
 	case w.Type != g.Type:
 		return fmt.Sprintf("type %s in GraphQL, %s in REST", w.Type, g.Type)
-	case w.Required != g.Required:
+	case w.Required != g.Required && !w.Loose:
 		return fmt.Sprintf("required %t in GraphQL, %t in REST", w.Required, g.Required)
 	}
 	return ""
@@ -436,12 +473,21 @@ func pairProblems(gql, rest map[string]*shapeType) []string {
 			}
 			continue
 		}
+		names := map[string]bool{}
+		for _, f := range g.Fields {
+			names[f.Name] = true
+		}
+		isID := entityIsID(gql, name)
 		var want []shape
 		for _, f := range g.Fields {
 			if g.Node && f.Name == "id" || f.Name == purgedID {
 				continue
 			}
-			f.Name = restName(f.Name)
+			if f.Ref != "" {
+				want = append(want, refShapes(f, names)...)
+				continue
+			}
+			f.Name = restName(isID, f.Name)
 			want = append(want, f)
 		}
 		got := flatFields(rest, name, map[string]bool{})
@@ -457,6 +503,72 @@ func pairProblems(gql, rest map[string]*shapeType) []string {
 		}
 	}
 	return out
+}
+
+// entityIsID reports whether the `entityId` of a type is the id of the entity itself, so REST
+// names it `id`. The entity of a filter (`AdminAgentFilter`, `AgentFilter`) is the type it
+// filters. An entity with a `fieldId`, or with an `id` of its own that is not a Relay ID (an
+// audit log), has another `entityId`: the one it points at.
+func entityIsID(types map[string]*shapeType, name string) bool {
+	base := strings.TrimSuffix(name, suffixFilter)
+	if b, ok := derivedBase(name); ok {
+		base = strings.TrimSuffix(b, suffixFilter)
+	}
+	t := types[base]
+	if t == nil {
+		t = types[name]
+	}
+	if t == nil {
+		return true
+	}
+	for _, f := range t.Fields {
+		// An `entityType` beside the `entityId` names the entity it points at.
+		if f.Name == "fieldId" || f.Name == "entityType" || f.Name == "id" && !t.Node {
+			return false
+		}
+	}
+	return true
+}
+
+// refNullableProblems reports a to-one reference to an entity that is non-null: the caller
+// may not read the target, so the reference is null then. A revision of the entity itself
+// (`Deployment.currentRevision`) has the same owner and is exempt.
+func refNullableProblems(gql map[string]*shapeType) []string {
+	var out []string
+	for _, name := range sortedKeys(gql) {
+		for _, f := range gql[name].Fields {
+			if f.Ref != "" && f.Required && !strings.HasSuffix(f.Type, "Revision") {
+				out = append(out, fmt.Sprintf("graphql: %s.%s: a to-one reference to %s is nullable, as the caller may not read the target", name, f.Name, f.Type))
+			}
+		}
+	}
+	return out
+}
+
+// refShapes returns the REST fields of a to-one reference: none where the type has the
+// matching id field (`projectId` for `project`; the type of `scope` is `scopeType` and
+// `scopeId`), else `<x>_id`, and for the `Node` interface `<x>_type` too. Whether the id may
+// be null follows the reference, so the required flag is not compared.
+func refShapes(f shape, names map[string]bool) []shape {
+	var out []shape
+	if !hasRefID(f.Name, names) {
+		out = append(out, shape{Name: strcase.ToSnake(f.Name) + "_id", Type: "UUID", Loose: true})
+	}
+	if f.Ref == "abstract" && !names[f.Name+"Type"] {
+		out = append(out, shape{Name: strcase.ToSnake(f.Name) + "_type", Type: "String", Loose: true})
+	}
+	return out
+}
+
+// hasRefID reports whether the type has an id field of the reference `x`: `xId`, `xUserId`
+// (`sharer` and `sharerUserId`) or the name of the reference without its `User` (`grantedByUser`
+// and `grantedBy`). REST has that one id, not a second one for the same reference.
+func hasRefID(x string, names map[string]bool) bool {
+	if names[x+"Id"] || names[x+"UserId"] {
+		return true
+	}
+	short := strings.TrimSuffix(x, "User")
+	return short != x && short != "" && names[short]
 }
 
 func sortedCopy(in []string) []string {
@@ -479,8 +591,14 @@ func shapeCheck(root string) ([]string, error) {
 	}
 	gql := gqlShapes(own.Doc)
 	out := filterProblems("graphql", gql)
+	out = append(out, refNullableProblems(gql)...)
 	out = append(out, nestedFilterProblems(merged.Doc, gql)...)
 	out = append(out, adminGQLProblems(own.Doc)...)
+	resolvers, err := resolverProblems(root, own.Doc)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, resolvers...)
 	if files, _ := filepath.Glob(filepath.Join(root, restNewDir, "*.yaml")); len(files) == 0 {
 		return out, nil
 	}

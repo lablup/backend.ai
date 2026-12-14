@@ -181,3 +181,27 @@ components:
 		})
 	}
 }
+
+func TestScopeInputWithOptionalFieldsRejectsAnEmptyValue(t *testing.T) {
+	list := []oneOfField{
+		{name: "domainIds", tag: "required_without_all=ProjectIds,omitnil,min=1"},
+		{name: "projectIds", tag: "required_without_all=DomainIds,omitnil,min=1"},
+	}
+	if p := scopeProblems("graphql", "S", list, false); len(p) != 0 {
+		t.Errorf("a complete scope was rejected: %v", p)
+	}
+	list[1].tag = "omitnil,min=1"
+	if p := scopeProblems("graphql", "S", list, false); len(p) != 1 {
+		t.Errorf("a field without required_without_all: %v", p)
+	}
+	single := []oneOfField{
+		{name: "a", tag: "required_without_all=B"},
+		{name: "b", tag: "required_without_all=A,excluded_with=A"},
+	}
+	if p := scopeProblems("graphql", "S", single, true); len(p) != 1 {
+		t.Errorf("a single-id scope without excluded_with: %v", p)
+	}
+	if p := scopeProblems("openapi", "S", []oneOfField{{name: "ids"}}, false); len(p) != 1 {
+		t.Errorf("an optional only field: %v", p)
+	}
+}

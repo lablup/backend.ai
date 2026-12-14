@@ -1,0 +1,7 @@
+ProjectType:
+  description: "The kind of a project: GENERAL, MODEL_STORE or PERSONAL."
+  enum:
+  - general
+  - model_store
+  - personal
+  type: string

@@ -1,0 +1,6 @@
+ContainerRegistryNamespaceState:
+  description: 'The state of a container registry namespace: ready (kept) or purging (cleanup in progress, set by the worker; it is gone when node returns nothing).'
+  enum:
+  - ready
+  - purging
+  type: string

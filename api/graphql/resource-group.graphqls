@@ -1,0 +1,1348 @@
+"""
+Added in 27.01.0. The resources of a resource group, computed on read from the agents.
+"""
+type ResourceInfo {
+  """
+  The sum of the agents that are `ALIVE` and schedulable.
+  """
+  capacity: [ResourceSlotQuantity!]!
+  """
+  The sum of the resources used on every `ALIVE` agent.
+  """
+  used: [ResourceSlotQuantity!]!
+  """
+  `capacity` minus `used`.
+  """
+  free: [ResourceSlotQuantity!]!
+  """
+  The largest amount one agent has.
+  """
+  maxPerNode: [ResourceSlotQuantity!]!
+}
+
+"""
+Added in 27.01.0. A resource group, the set of agents that sessions and deployments run on. It is a global entity.
+"""
+type ResourceGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource group.
+  """
+  entityId: UUID!
+  """
+  Name of the resource group. It cannot be changed.
+  """
+  name: String!
+  """
+  Description of the resource group.
+  """
+  description: String
+  """
+  Whether the resource group takes new sessions.
+  """
+  isActive: Boolean!
+  """
+  Whether the resource group is a public one.
+  """
+  isPublic: Boolean!
+  """
+  Whether this is the default resource group. Exactly one is.
+  """
+  isDefault: Boolean!
+  """
+  Whether a session of the group uses the network of the host.
+  """
+  useHostNetwork: Boolean!
+  """
+  UUID of the scheduling profile.
+  """
+  schedulingProfileId: UUID!
+  """
+  UUID of the session profile that is applied last to the sessions of the group. `null` is no profile.
+  """
+  sessionProfileId: UUID
+  """
+  The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`.
+  """
+  allowedSessionTypes: [SessionType!]!
+  """
+  The resources of the group, computed on read.
+  """
+  resourceInfo: ResourceInfo!
+  """
+  Time the resource group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the resource group was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The scheduling profile.
+  """
+  schedulingProfile: SchedulingProfile
+  """
+  The session profile.
+  """
+  sessionProfile: SessionProfile
+  """
+  The domains that may use the resource group. `filter` selects rows; with no `limit` the page has 10 rows.
+  """
+  domains(filter: DomainResourceGroupFilter = null, limit: Int = null, offset: Int = null): DomainResourceGroupPage!
+  """
+  The projects that may use the resource group. `filter` selects rows; with no `limit` the page has 10 rows.
+  """
+  projects(filter: ProjectResourceGroupFilter = null, limit: Int = null, offset: Int = null): ProjectResourceGroupPage!
+  """
+  The users that may use the resource group. `filter` selects rows; with no `limit` the page has 10 rows.
+  """
+  users(filter: UserResourceGroupFilter = null, limit: Int = null, offset: Int = null): UserResourceGroupPage!
+  """
+  The agents of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  agents(filter: AgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  """
+  The resource presets of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  resourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  """
+  The storage volumes the resource group may use. `filter` selects rows; with no `limit` the page has 10 rows.
+  """
+  storageVolumes(filter: ResourceGroupStorageVolumeFilter = null, limit: Int = null, offset: Int = null): ResourceGroupStorageVolumePage!
+  """
+  The sessions of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  The deployments of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  """
+  The idle checkers bound to the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  """
+  The fair shares of the domains in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  domainFairShares(filter: DomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  """
+  The fair shares of the projects in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  projectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  """
+  The fair shares of the users in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  userFairShares(filter: UserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  """
+  The usage buckets of the domains in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  domainUsageBuckets(filter: DomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  """
+  The usage buckets of the projects in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  projectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  """
+  The usage buckets of the users in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  userUsageBuckets(filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  """
+  The labels of the resource group. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of resource groups.
+"""
+type ResourceGroupPage {
+  """
+  The resource groups of the page.
+  """
+  items: [ResourceGroup!]!
+  """
+  Number of resource groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a resource group. The conditions that are set apply together.
+"""
+input ResourceGroupFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  """
+  Rows with this value of `isActive`.
+  """
+  isActive: Boolean = null
+  """
+  Rows with this value of `isPublic`.
+  """
+  isPublic: Boolean = null
+  """
+  Rows with this value of `isDefault`.
+  """
+  isDefault: Boolean = null
+  schedulingProfileId: UUIDFilter = null
+  sessionProfileId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level resource group search: the fields of `ResourceGroupFilter`, `labels`, `domains`, `projects`, `users`, `sessions`, `deployments`, and `AND`, `OR`, `NOT`.
+"""
+input AdminResourceGroupFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  """
+  Rows with this value of `isActive`.
+  """
+  isActive: Boolean = null
+  """
+  Rows with this value of `isPublic`.
+  """
+  isPublic: Boolean = null
+  """
+  Rows with this value of `isDefault`.
+  """
+  isDefault: Boolean = null
+  schedulingProfileId: UUIDFilter = null
+  sessionProfileId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The domains that may use the resource group.
+  """
+  domains: DomainResourceGroupRelationFilter = null
+  """
+  The projects that may use the resource group.
+  """
+  projects: ProjectResourceGroupRelationFilter = null
+  """
+  The users that may use the resource group.
+  """
+  users: UserResourceGroupRelationFilter = null
+  """
+  The sessions of the resource group.
+  """
+  sessions: SessionRelationFilter = null
+  """
+  The deployments of the resource group.
+  """
+  deployments: DeploymentRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped resource group search: the fields of `ResourceGroupFilter`, `labels`, `domains`, `projects`, `users`, `sessions`, `deployments`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedResourceGroupFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  """
+  Rows with this value of `isActive`.
+  """
+  isActive: Boolean = null
+  """
+  Rows with this value of `isPublic`.
+  """
+  isPublic: Boolean = null
+  """
+  Rows with this value of `isDefault`.
+  """
+  isDefault: Boolean = null
+  schedulingProfileId: UUIDFilter = null
+  sessionProfileId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The domains that may use the resource group.
+  """
+  domains: DomainResourceGroupRelationFilter = null
+  """
+  The projects that may use the resource group.
+  """
+  projects: ProjectResourceGroupRelationFilter = null
+  """
+  The users that may use the resource group.
+  """
+  users: UserResourceGroupRelationFilter = null
+  """
+  The sessions of the resource group.
+  """
+  sessions: SessionRelationFilter = null
+  """
+  The deployments of the resource group.
+  """
+  deployments: DeploymentRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the resource group search. Set exactly one field. In a list of these, the list order is the priority. The default order is `createdAt` descending.
+"""
+input ResourceGroupOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped resource group search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input ResourceGroupScope {
+  """
+  The domains whose resource groups are read.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100")
+  """
+  The projects whose resource groups are read.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100")
+  """
+  The users whose resource groups are read.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for creating a resource group. A field left out takes its default.
+"""
+input CreateResourceGroupInput {
+  """
+  Name of the resource group. 1 to 64 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Description, at most 512 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  """
+  Whether the resource group takes new sessions. The default is `true`.
+  """
+  isActive: Boolean = null
+  """
+  Whether the resource group is a public one. The default is `true`.
+  """
+  isPublic: Boolean = null
+  """
+  Whether this is the default resource group. The default is `false`; another default group answers a conflict.
+  """
+  isDefault: Boolean = null
+  """
+  Whether a session of the group uses the network of the host. The default is `false`.
+  """
+  useHostNetwork: Boolean = null
+  """
+  UUID of the scheduling profile. With none, the default scheduling profile.
+  """
+  schedulingProfileId: UUID = null
+  """
+  UUID of the session profile.
+  """
+  sessionProfileId: UUID = null
+  """
+  The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
+  """
+  allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
+}
+
+"""
+Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and `description` and `sessionProfileId` sent as `null` are cleared. `schedulingProfileId` and `sessionProfileId` need a superadmin. `name` cannot be changed.
+"""
+input UpdateResourceGroupInput {
+  """
+  Description, at most 512 characters. `null` clears it.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
+  """
+  Whether the resource group takes new sessions.
+  """
+  isActive: Boolean = null
+  """
+  Whether the resource group is a public one.
+  """
+  isPublic: Boolean = null
+  """
+  Whether this is the default resource group.
+  """
+  isDefault: Boolean = null
+  """
+  Whether a session of the group uses the network of the host.
+  """
+  useHostNetwork: Boolean = null
+  """
+  UUID of the scheduling profile (superadmin only).
+  """
+  schedulingProfileId: UUID = null
+  """
+  UUID of the session profile (superadmin only). `null` clears it.
+  """
+  sessionProfileId: UUID = null @goField(omittable: true)
+  """
+  The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
+  """
+  allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
+}
+
+"""
+Added in 27.01.0. The fields the resource group aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `isActive`, `isPublic`, `schedulingProfileId`.
+"""
+input ResourceGroupGroupBy {
+  isActive: BooleanGroup = null
+  isPublic: BooleanGroup = null
+  schedulingProfileId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the resource group aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of resource groups of a group, and the others by the value of the field.
+"""
+input ResourceGroupAggregateOrderBy @oneOf {
+  isActive: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count IsPublic SchedulingProfileID,excluded_with=Count IsPublic SchedulingProfileID")
+  isPublic: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count IsActive SchedulingProfileID,excluded_with=Count IsActive SchedulingProfileID")
+  schedulingProfileId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count IsActive IsPublic,excluded_with=Count IsActive IsPublic")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=IsActive IsPublic SchedulingProfileID,excluded_with=IsActive IsPublic SchedulingProfileID")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ResourceGroupGroupKey {
+  isActive: Boolean
+  isPublic: Boolean
+  schedulingProfileId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the resource groups of the whole result.
+"""
+type ResourceGroupAggregateValues {
+  """
+  Number of resource groups. It equals the `totalCount` of `adminResourceGroups` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the resource group aggregate: its key and the values of its resource groups.
+"""
+type ResourceGroupAggregateGroup {
+  key: ResourceGroupGroupKey!
+  """
+  Number of resource groups of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the resource group aggregate.
+"""
+type ResourceGroupAggregate {
+  """
+  The values of every resource group that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ResourceGroupAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ResourceGroupAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One resource group of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateResourceGroupItemInput {
+  """
+  UUID of the resource group to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the resource group.
+  """
+  input: UpdateResourceGroupInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several resource groups, each answered for separately.
+"""
+input PartialBulkUpdateResourceGroupInput {
+  """
+  The resource groups to update. At least one and at most 100, and a resource group at most once.
+  """
+  items: [PartialBulkUpdateResourceGroupItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on resource groups. A resource group that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all resource groups failed, so the client has to check `failed`.
+"""
+type PartialBulkResourceGroupPayload {
+  """
+  The resource groups processed, as they stand after the request.
+  """
+  successes: [ResourceGroup!]!
+  """
+  The resource groups not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several resource groups for good, each answered for separately.
+"""
+input PartialBulkPurgeResourceGroupInput {
+  """
+  UUIDs of the resource groups to purge. At least one and at most 100, and a resource group at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. A relation between one domain and one resource group. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type DomainResourceGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One page of relations between domains and resource groups.
+"""
+type DomainResourceGroupPage {
+  """
+  The relations between domains and resource groups of the page.
+  """
+  items: [DomainResourceGroup!]!
+  """
+  Number of relations between domains and resource groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedDomainResourceGroup {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one resource group, the two ends of a relation.
+"""
+input DomainResourceGroupPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DomainResourceGroupFailure {
+  """
+  UUID of the domain of the pair.
+  """
+  domainId: UUID!
+  """
+  UUID of the resource group of the pair.
+  """
+  resourceGroupId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a domain and a resource group. The conditions that are set apply together.
+"""
+input DomainResourceGroupFilter {
+  domainId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `DomainResourceGroupFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminDomainResourceGroupFilter {
+  domainId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDomainResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDomainResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDomainResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the relations to domains. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DomainResourceGroupRelationFilter {
+  """
+  the resource group has a row that matches.
+  """
+  some: DomainResourceGroupFilter = null
+  """
+  Every row of the resource group matches. The resource group with no row satisfies it; use `exists` to ask for a row.
+  """
+  every: DomainResourceGroupFilter = null
+  """
+  No row of the resource group matches.
+  """
+  none: DomainResourceGroupFilter = null
+  """
+  `true` for the resource group with a row, `false` for the resource group with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for relateing several domains and resource groups, each pair answered for separately.
+"""
+input PartialBulkLinkDomainResourceGroupInput {
+  """
+  The domain and resource group pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainResourceGroupPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkDomainResourceGroupPayload {
+  """
+  The relations this request created.
+  """
+  successes: [DomainResourceGroup!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [DomainResourceGroupFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for unrelateing several domains and resource groups, each pair answered for separately.
+"""
+input PartialBulkUnlinkDomainResourceGroupInput {
+  """
+  The domain and resource group pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainResourceGroupPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkDomainResourceGroupPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDomainResourceGroup!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [DomainResourceGroupFailure!]!
+}
+
+"""
+Added in 27.01.0. A relation between one project and one resource group. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type ProjectResourceGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One page of relations between projects and resource groups.
+"""
+type ProjectResourceGroupPage {
+  """
+  The relations between projects and resource groups of the page.
+  """
+  items: [ProjectResourceGroup!]!
+  """
+  Number of relations between projects and resource groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedProjectResourceGroup {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One project and one resource group, the two ends of a relation.
+"""
+input ProjectResourceGroupPairInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type ProjectResourceGroupFailure {
+  """
+  UUID of the project of the pair.
+  """
+  projectId: UUID!
+  """
+  UUID of the resource group of the pair.
+  """
+  resourceGroupId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a project and a resource group. The conditions that are set apply together.
+"""
+input ProjectResourceGroupFilter {
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `ProjectResourceGroupFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminProjectResourceGroupFilter {
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminProjectResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminProjectResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminProjectResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the relations to projects. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ProjectResourceGroupRelationFilter {
+  """
+  the resource group has a row that matches.
+  """
+  some: ProjectResourceGroupFilter = null
+  """
+  Every row of the resource group matches. The resource group with no row satisfies it; use `exists` to ask for a row.
+  """
+  every: ProjectResourceGroupFilter = null
+  """
+  No row of the resource group matches.
+  """
+  none: ProjectResourceGroupFilter = null
+  """
+  `true` for the resource group with a row, `false` for the resource group with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for relateing several projects and resource groups, each pair answered for separately.
+"""
+input PartialBulkLinkProjectResourceGroupInput {
+  """
+  The project and resource group pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectResourceGroupPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkProjectResourceGroupPayload {
+  """
+  The relations this request created.
+  """
+  successes: [ProjectResourceGroup!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [ProjectResourceGroupFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for unrelateing several projects and resource groups, each pair answered for separately.
+"""
+input PartialBulkUnlinkProjectResourceGroupInput {
+  """
+  The project and resource group pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectResourceGroupPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkProjectResourceGroupPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedProjectResourceGroup!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [ProjectResourceGroupFailure!]!
+}
+
+"""
+Added in 27.01.0. A relation between one user and one resource group. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type UserResourceGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One page of relations between users and resource groups.
+"""
+type UserResourceGroupPage {
+  """
+  The relations between users and resource groups of the page.
+  """
+  items: [UserResourceGroup!]!
+  """
+  Number of relations between users and resource groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedUserResourceGroup {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One user and one resource group, the two ends of a relation.
+"""
+input UserResourceGroupPairInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type UserResourceGroupFailure {
+  """
+  UUID of the user of the pair.
+  """
+  userId: UUID!
+  """
+  UUID of the resource group of the pair.
+  """
+  resourceGroupId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between an user and a resource group. The conditions that are set apply together.
+"""
+input UserResourceGroupFilter {
+  userId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `UserResourceGroupFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminUserResourceGroupFilter {
+  userId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminUserResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminUserResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminUserResourceGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the relations to users. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input UserResourceGroupRelationFilter {
+  """
+  the resource group has a row that matches.
+  """
+  some: UserResourceGroupFilter = null
+  """
+  Every row of the resource group matches. The resource group with no row satisfies it; use `exists` to ask for a row.
+  """
+  every: UserResourceGroupFilter = null
+  """
+  No row of the resource group matches.
+  """
+  none: UserResourceGroupFilter = null
+  """
+  `true` for the resource group with a row, `false` for the resource group with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for relateing several users and resource groups, each pair answered for separately.
+"""
+input PartialBulkLinkUserResourceGroupInput {
+  """
+  The user and resource group pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [UserResourceGroupPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkUserResourceGroupPayload {
+  """
+  The relations this request created.
+  """
+  successes: [UserResourceGroup!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [UserResourceGroupFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for unrelateing several users and resource groups, each pair answered for separately.
+"""
+input PartialBulkUnlinkUserResourceGroupInput {
+  """
+  The user and resource group pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [UserResourceGroupPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkUserResourceGroupPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedUserResourceGroup!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [UserResourceGroupFailure!]!
+}
+
+"""
+Added in 27.01.0. A relation between one resource group and one storage volume. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type ResourceGroupStorageVolume implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the storage volume.
+  """
+  storageVolumeId: UUID!
+  """
+  Whether the volume is the default one of the resource group. One volume of a group is.
+  """
+  isDefault: Boolean!
+  """
+  Whether the resource group may use the volume.
+  """
+  enabled: Boolean!
+}
+
+"""
+Added in 27.01.0. One page of relations between resource groups and storage volumes.
+"""
+type ResourceGroupStorageVolumePage {
+  """
+  The relations between resource groups and storage volumes of the page.
+  """
+  items: [ResourceGroupStorageVolume!]!
+  """
+  Number of relations between resource groups and storage volumes that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedResourceGroupStorageVolume {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the storage volume.
+  """
+  storageVolumeId: UUID!
+}
+
+"""
+Added in 27.01.0. One resource group and one storage volume, the two ends of a relation.
+"""
+input ResourceGroupStorageVolumePairInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the storage volume.
+  """
+  storageVolumeId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input for relating one resource group and one storage volume.
+"""
+input LinkResourceGroupStorageVolumeInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the storage volume.
+  """
+  storageVolumeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Whether the volume is the default one of the resource group. `false` when left out.
+  """
+  isDefault: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a resource group and a storage volume. The conditions that are set apply together.
+"""
+input ResourceGroupStorageVolumeFilter {
+  resourceGroupId: UUIDFilter = null
+  storageVolumeId: UUIDFilter = null
+  """
+  Whether the volume is the default one of the resource group. One volume of a group is.
+  """
+  isDefault: Boolean = null
+  """
+  Whether the resource group may use the volume.
+  """
+  enabled: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `ResourceGroupStorageVolumeFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminResourceGroupStorageVolumeFilter {
+  resourceGroupId: UUIDFilter = null
+  storageVolumeId: UUIDFilter = null
+  """
+  Whether the volume is the default one of the resource group. One volume of a group is.
+  """
+  isDefault: Boolean = null
+  """
+  Whether the resource group may use the volume.
+  """
+  enabled: Boolean = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminResourceGroupStorageVolumeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminResourceGroupStorageVolumeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminResourceGroupStorageVolumeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Input for updating the relation of a resource group and a storage volume.
+"""
+input UpdateResourceGroupStorageVolumeInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the storage volume.
+  """
+  storageVolumeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Whether the volume is the default one of the resource group.
+  """
+  isDefault: Boolean = null
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a resource group by its UUID.
+  """
+  resourceGroup(id: UUID!): ResourceGroup
+  """
+  Added in 27.01.0. Search resource groups (a superadmin or a monitor). With no `limit` the page has 10 resource groups. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminResourceGroups(filter: AdminResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  """
+  Added in 27.01.0. Search the resource groups the named domains, projects or users reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 resource groups.
+  """
+  scopedResourceGroups(scope: ResourceGroupScope!, filter: ScopedResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  """
+  Added in 27.01.0. Aggregate resource groups in total and by group (a superadmin or a monitor, as `adminResourceGroups`). The filter is that of `adminResourceGroups`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminResourceGroupAggregate(filter: AdminResourceGroupFilter = null, groupBy: ResourceGroupGroupBy = null, orderBy: [ResourceGroupAggregateOrderBy!] = null, limit: Int = null): ResourceGroupAggregate!
+  """
+  Added in 27.01.0. Search the relations between domains and resource groups (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the domain id, then the resource group id; the relation has no field to order by.
+  """
+  adminDomainResourceGroups(filter: AdminDomainResourceGroupFilter = null, limit: Int = null, offset: Int = null): DomainResourceGroupPage!
+  """
+  Added in 27.01.0. Search the relations between projects and resource groups (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the project id, then the resource group id; the relation has no field to order by.
+  """
+  adminProjectResourceGroups(filter: AdminProjectResourceGroupFilter = null, limit: Int = null, offset: Int = null): ProjectResourceGroupPage!
+  """
+  Added in 27.01.0. Search the relations between users and resource groups (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the user id, then the resource group id; the relation has no field to order by.
+  """
+  adminUserResourceGroups(filter: AdminUserResourceGroupFilter = null, limit: Int = null, offset: Int = null): UserResourceGroupPage!
+  """
+  Added in 27.01.0. Search the relations between resource groups and storage volumes (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the resource group id, then the storage volume id; the relation has no field to order by.
+  """
+  adminResourceGroupStorageVolumes(filter: AdminResourceGroupStorageVolumeFilter = null, limit: Int = null, offset: Int = null): ResourceGroupStorageVolumePage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a resource group (superadmin only).
+  """
+  adminCreateResourceGroup(input: CreateResourceGroupInput!): ResourceGroup!
+  """
+  Added in 27.01.0. Update a resource group. Only the fields sent are changed.
+  """
+  updateResourceGroup(id: UUID!, input: UpdateResourceGroupInput!): ResourceGroup!
+  """
+  Added in 27.01.0. Delete a resource group for good. The row is removed inside the request and the answer is its value just before. An agent, a session, a kernel or a deployment still refers to the resource group.
+  """
+  purgeResourceGroup(id: UUID!): ResourceGroup!
+  """
+  Added in 27.01.0. Update several resource groups. Each item is answered for separately.
+  """
+  partialBulkUpdateResourceGroup(input: PartialBulkUpdateResourceGroupInput!): PartialBulkResourceGroupPayload!
+  """
+  Added in 27.01.0. Delete several resource groups for good. Each item is answered for separately.
+  """
+  partialBulkPurgeResourceGroup(input: PartialBulkPurgeResourceGroupInput!): PartialBulkResourceGroupPayload!
+  """
+  Added in 27.01.0. Relate one domain and one resource group. The permission is asked of the domain and of the resource group. A missing end answers not found, and a pair that is related already answers a conflict.
+  """
+  linkDomainResourceGroup(input: DomainResourceGroupPairInput!): DomainResourceGroup!
+  """
+  Added in 27.01.0. Unrelate one domain and one resource group. The permission is asked of the domain and of the resource group. A pair that is not related answers not found. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkDomainResourceGroup(input: DomainResourceGroupPairInput!): UnlinkedDomainResourceGroup!
+  """
+  Added in 27.01.0. Relate several domains and resource groups. Each pair is answered for separately: the permission is asked of the domain and of the resource group. A pair that is related already and a missing end are in `failed`.
+  """
+  partialBulkLinkDomainResourceGroup(input: PartialBulkLinkDomainResourceGroupInput!): PartialBulkLinkDomainResourceGroupPayload!
+  """
+  Added in 27.01.0. Unrelate several domains and resource groups. Each pair is answered for separately, as for `partialBulkLinkDomainResourceGroup`, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkDomainResourceGroup(input: PartialBulkUnlinkDomainResourceGroupInput!): PartialBulkUnlinkDomainResourceGroupPayload!
+  """
+  Added in 27.01.0. Relate one project and one resource group. The permission is asked of the project and of the resource group. A missing end answers not found, and a pair that is related already answers a conflict.
+  """
+  linkProjectResourceGroup(input: ProjectResourceGroupPairInput!): ProjectResourceGroup!
+  """
+  Added in 27.01.0. Unrelate one project and one resource group. The permission is asked of the project and of the resource group. A pair that is not related answers not found. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkProjectResourceGroup(input: ProjectResourceGroupPairInput!): UnlinkedProjectResourceGroup!
+  """
+  Added in 27.01.0. Relate several projects and resource groups. Each pair is answered for separately: the permission is asked of the project and of the resource group. A pair that is related already and a missing end are in `failed`.
+  """
+  partialBulkLinkProjectResourceGroup(input: PartialBulkLinkProjectResourceGroupInput!): PartialBulkLinkProjectResourceGroupPayload!
+  """
+  Added in 27.01.0. Unrelate several projects and resource groups. Each pair is answered for separately, as for `partialBulkLinkProjectResourceGroup`, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkProjectResourceGroup(input: PartialBulkUnlinkProjectResourceGroupInput!): PartialBulkUnlinkProjectResourceGroupPayload!
+  """
+  Added in 27.01.0. Relate one user and one resource group. The permission is asked of the user and of the resource group. A missing end answers not found, and a pair that is related already answers a conflict.
+  """
+  linkUserResourceGroup(input: UserResourceGroupPairInput!): UserResourceGroup!
+  """
+  Added in 27.01.0. Unrelate one user and one resource group. The permission is asked of the user and of the resource group. A pair that is not related answers not found. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkUserResourceGroup(input: UserResourceGroupPairInput!): UnlinkedUserResourceGroup!
+  """
+  Added in 27.01.0. Relate several users and resource groups. Each pair is answered for separately: the permission is asked of the user and of the resource group. A pair that is related already and a missing end are in `failed`.
+  """
+  partialBulkLinkUserResourceGroup(input: PartialBulkLinkUserResourceGroupInput!): PartialBulkLinkUserResourceGroupPayload!
+  """
+  Added in 27.01.0. Unrelate several users and resource groups. Each pair is answered for separately, as for `partialBulkLinkUserResourceGroup`, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkUserResourceGroup(input: PartialBulkUnlinkUserResourceGroupInput!): PartialBulkUnlinkUserResourceGroupPayload!
+  """
+  Added in 27.01.0. Relate one resource group and one storage volume. The permission is asked of the resource group and of the storage volume. A missing end answers not found, and a pair that is related already answers a conflict.
+  """
+  linkResourceGroupStorageVolume(input: LinkResourceGroupStorageVolumeInput!): ResourceGroupStorageVolume!
+  """
+  Added in 27.01.0. Unrelate one resource group and one storage volume. The permission is asked of the resource group and of the storage volume. A pair that is not related answers not found. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkResourceGroupStorageVolume(input: ResourceGroupStorageVolumePairInput!): UnlinkedResourceGroupStorageVolume!
+  """
+  Added in 27.01.0. Update the relation of a resource group and a storage volume. The default volume of a group is one, and a second one answers a conflict.
+  """
+  updateResourceGroupStorageVolume(input: UpdateResourceGroupStorageVolumeInput!): ResourceGroupStorageVolume!
+  """
+  Added in 27.01.0. Enable the relation of a resource group and a storage volume.
+  """
+  enableResourceGroupStorageVolume(input: ResourceGroupStorageVolumePairInput!): ResourceGroupStorageVolume!
+  """
+  Added in 27.01.0. Disable the relation of a resource group and a storage volume.
+  """
+  disableResourceGroupStorageVolume(input: ResourceGroupStorageVolumePairInput!): ResourceGroupStorageVolume!
+}

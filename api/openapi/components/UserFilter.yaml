@@ -1,0 +1,51 @@
+UserFilter:
+  description: "Filter on the fields of a user. The conditions that are set apply together."
+  properties:
+    container_main_gid:
+      $ref: "#/components/schemas/IntFilter"
+    container_uid:
+      $ref: "#/components/schemas/IntFilter"
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    description:
+      $ref: "#/components/schemas/StringFilter"
+    desired_state:
+      $ref: "#/components/schemas/UserDesiredStateEnumFilter"
+    domain_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    email:
+      $ref: "#/components/schemas/StringFilter"
+    email_verified:
+      type: boolean
+    full_name:
+      $ref: "#/components/schemas/StringFilter"
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    integration_name:
+      $ref: "#/components/schemas/StringFilter"
+    is_active:
+      type: boolean
+    need_password_change:
+      type: boolean
+    resource_policy_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    role:
+      $ref: "#/components/schemas/UserRoleEnumFilter"
+    session_profile_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    state:
+      $ref: "#/components/schemas/UserStateEnumFilter"
+      description: "Without a condition on state, only the users with state READY are returned."
+    storage_policy_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    storage_profile_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    totp_activated:
+      type: boolean
+    totp_activated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    username:
+      $ref: "#/components/schemas/StringFilter"
+  type: object

@@ -1,0 +1,12 @@
+KernelGroupFilter:
+  description: Filter on the fields of a kernel group. The conditions that are set apply together.
+  properties:
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    image_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    role:
+      $ref: '#/components/schemas/StringFilter'
+  type: object

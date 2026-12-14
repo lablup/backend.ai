@@ -1,0 +1,44 @@
+AgentResource:
+  description: The capacity and the occupied quantity of one resource slot of an agent.
+  properties:
+    agent_id:
+      description: UUID of the agent.
+      format: uuid
+      type: string
+    capacity:
+      $ref: '#/components/schemas/Decimal'
+    created_at:
+      description: Time the row was created.
+      format: date-time
+      type: string
+    free:
+      $ref: '#/components/schemas/Decimal'
+    id:
+      description: UUID of the agent resource.
+      format: uuid
+      type: string
+    prereserved:
+      $ref: '#/components/schemas/Decimal'
+    reserved:
+      $ref: '#/components/schemas/Decimal'
+    slot_name:
+      description: Name of the resource slot.
+      type: string
+    updated_at:
+      description: Time the row was last updated.
+      format: date-time
+      type: string
+    used:
+      $ref: '#/components/schemas/Decimal'
+  required:
+  - id
+  - agent_id
+  - slot_name
+  - capacity
+  - prereserved
+  - reserved
+  - used
+  - free
+  - created_at
+  - updated_at
+  type: object

@@ -1,0 +1,356 @@
+"""
+Added in 27.01.0. A place notifications are sent to, a webhook or an email.
+"""
+type NotificationChannel implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the channel.
+  """
+  entityId: UUID!
+  """
+  Channel name, 1 to 256 characters.
+  """
+  name: String!
+  """
+  Description.
+  """
+  description: String
+  """
+  The extension of the channel: `webhook` or `email`.
+  """
+  type: String!
+  """
+  The settings of the extension. It has no secret value.
+  """
+  settings: JSON!
+  """
+  The names of the secret fields that have a stored value.
+  """
+  secretFields: [String!]!
+  """
+  Whether the channel sends.
+  """
+  enabled: Boolean!
+  """
+  UUID of the user who created the channel. `null` after the user is purged.
+  """
+  createdBy: UUID
+  """
+  Time the channel was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the channel was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The rules that send to the channel. `filter` selects rules; with no `limit` the page has 10 rules.
+  """
+  rules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationRulePage!
+  """
+  Added in 27.01.0. The labels of the channel. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of notification channels.
+"""
+type NotificationChannelPage {
+  """
+  The notification channels of the page.
+  """
+  items: [NotificationChannel!]!
+  """
+  Number of notification channels that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a notification channel. The conditions that are set apply together.
+"""
+input NotificationChannelFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  enabled: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level channel search: the fields of `NotificationChannelFilter`, rules, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminNotificationChannelFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  enabled: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the channel. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminNotificationChannelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminNotificationChannelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminNotificationChannelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The rules of the channel.
+  """
+  rules: NotificationRuleRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the channels of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input NotificationChannelRelationFilter {
+  """
+  The parent has channels that matches.
+  """
+  some: NotificationChannelFilter = null
+  """
+  Every channels of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: NotificationChannelFilter = null
+  """
+  No channels of the parent matches.
+  """
+  none: NotificationChannelFilter = null
+  """
+  `true` for a parent with channels, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the channel search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input NotificationChannelOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. A kind of channel the server can send with.
+"""
+type NotificationChannelType {
+  """
+  Name of the extension.
+  """
+  name: String!
+  """
+  Whether the extension is on.
+  """
+  enabled: Boolean!
+  """
+  JSON Schema of `settings`.
+  """
+  settingsSchema: JSON!
+  """
+  JSON Schema of the secret.
+  """
+  secretSchema: JSON!
+  """
+  The names of the secret fields.
+  """
+  secretFields: [String!]!
+}
+
+"""
+Added in 27.01.0. The kinds of channels.
+"""
+type NotificationChannelTypes {
+  """
+  The kinds, the ones that are off too.
+  """
+  items: [NotificationChannelType!]!
+}
+
+"""
+Added in 27.01.0. Input for creating a channel. A key the extension does not know is refused.
+"""
+input CreateNotificationChannelInput {
+  """
+  Channel name, 1 to 256 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Description.
+  """
+  description: String = null
+  """
+  The extension: `webhook` or `email`.
+  """
+  type: String! @goTag(key: "validate", value: "min=1")
+  """
+  The settings of the extension.
+  """
+  settings: JSON!
+  """
+  The secret values of the extension.
+  """
+  secret: JSON = null
+  """
+  Whether the channel sends. Defaults to `true`.
+  """
+  enabled: Boolean = true
+}
+
+"""
+Added in 27.01.0. Input for updating a channel. A field left out stays as it is. `settings` replaces all, a key of `secret` that is left out stays and one sent as `null` is removed. The type does not change.
+"""
+input UpdateNotificationChannelInput {
+  """
+  New channel name, 1 to 256 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  The new settings. Replaces all.
+  """
+  settings: JSON = null
+  """
+  The secret values to change.
+  """
+  secret: JSON = null
+  """
+  Whether the channel sends.
+  """
+  enabled: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for sending a test message through a channel.
+"""
+input TestNotificationChannelInput {
+  """
+  The message, 1 to 5000 characters.
+  """
+  message: String! @goTag(key: "validate", value: "min=1,max=5000")
+}
+
+"""
+Added in 27.01.0. The result of a test message: the channel that sent it. A failure to send is an error response.
+"""
+type TestNotificationChannelPayload {
+  """
+  UUID of the channel.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 27.01.0. One notification channel of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateNotificationChannelItemInput {
+  """
+  UUID of the notification channel to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the notification channel.
+  """
+  input: UpdateNotificationChannelInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several notification channels, each answered for separately.
+"""
+input PartialBulkUpdateNotificationChannelInput {
+  """
+  The notification channels to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateNotificationChannelItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on notification channels. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkNotificationChannelPayload {
+  """
+  The notification channels processed, as they stand after the request.
+  """
+  successes: [NotificationChannel!]!
+  """
+  The notification channels not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several notification channels, each answered for separately.
+"""
+input PartialBulkPurgeNotificationChannelInput {
+  """
+  UUIDs of the notification channels to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a notification channel by its UUID. The caller needs the read permission on the channel.
+  """
+  notificationChannel(id: UUID!): NotificationChannel
+  """
+  Added in 27.01.0. Search notification channels (a superadmin, a monitor, or a role with the global read of channels). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminNotificationChannels(filter: AdminNotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationChannelPage!
+  """
+  Added in 27.01.0. List the kinds of channels, the ones that are off too, with their `enabled`. Every logged in caller may read it.
+  """
+  notificationChannelTypes: NotificationChannelTypes!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a channel (a superadmin, or a role with the global create permission).
+  """
+  adminCreateNotificationChannel(input: CreateNotificationChannelInput!): NotificationChannel!
+  """
+  Added in 27.01.0. Update a channel. Only the fields sent are changed. The type does not change.
+  """
+  updateNotificationChannel(id: UUID!, input: UpdateNotificationChannelInput!): NotificationChannel!
+  """
+  Added in 27.01.0. Update several channels. Each item is answered for separately.
+  """
+  partialBulkUpdateNotificationChannel(input: PartialBulkUpdateNotificationChannelInput!): PartialBulkNotificationChannelPayload!
+  """
+  Added in 27.01.0. Delete a channel. A channel a rule uses answers a conflict. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeNotificationChannel(id: UUID!): NotificationChannel!
+  """
+  Added in 27.01.0. Delete several channels. Each item is answered for separately.
+  """
+  partialBulkPurgeNotificationChannel(input: PartialBulkPurgeNotificationChannelInput!): PartialBulkNotificationChannelPayload!
+  """
+  Added in 27.01.0. Send a test message through a channel, in the request, and answer the result. The caller needs the update permission on the channel. The request leaves an audit log and no delivery record.
+  """
+  testNotificationChannel(id: UUID!, input: TestNotificationChannelInput!): TestNotificationChannelPayload!
+  """
+  Added in 27.01.0. Turn a kind of channel on (a superadmin, or a role with the global update permission). A channel of a kind that is off does not send.
+  """
+  adminEnableNotificationChannelType(name: String!): NotificationChannelType!
+  """
+  Added in 27.01.0. Turn a kind of channel off (a superadmin, or a role with the global update permission). A channel of a kind that is off does not send.
+  """
+  adminDisableNotificationChannelType(name: String!): NotificationChannelType!
+}

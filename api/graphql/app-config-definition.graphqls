@@ -1,0 +1,173 @@
+"""
+Added in 27.01.0. The name of a config the settings are stored under.
+"""
+type AppConfigDefinition implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the definition.
+  """
+  entityId: UUID!
+  """
+  Name, 1 to 128 characters. The name does not change.
+  """
+  name: String!
+  """
+  Time the definition was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the definition was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The allow list items of the definition. `filter` selects items; with no `limit` the page has 10 items.
+  """
+  allowListItems(filter: AppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
+  """
+  Added in 27.01.0. The labels of the definition. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of app config definitions.
+"""
+type AppConfigDefinitionPage {
+  """
+  The app config definitions of the page.
+  """
+  items: [AppConfigDefinition!]!
+  """
+  Number of app config definitions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an app config definition. The conditions that are set apply together.
+"""
+input AppConfigDefinitionFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level definition search: the fields of `AppConfigDefinitionFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminAppConfigDefinitionFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the definition. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminAppConfigDefinitionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminAppConfigDefinitionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminAppConfigDefinitionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition on the definitions of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input AppConfigDefinitionRelationFilter {
+  """
+  The parent has definitions that matches.
+  """
+  some: AppConfigDefinitionFilter = null
+  """
+  Every definitions of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: AppConfigDefinitionFilter = null
+  """
+  No definitions of the parent matches.
+  """
+  none: AppConfigDefinitionFilter = null
+  """
+  `true` for a parent with definitions, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the definition search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input AppConfigDefinitionOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Input for creating a definition.
+"""
+input CreateAppConfigDefinitionInput {
+  """
+  Name, 1 to 128 characters. A name that is taken answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several app config definitions, each answered for separately.
+"""
+input PartialBulkPurgeAppConfigDefinitionInput {
+  """
+  UUIDs of the app config definitions to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on app config definitions. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkAppConfigDefinitionPayload {
+  """
+  The app config definitions processed, as they stand after the request.
+  """
+  successes: [AppConfigDefinition!]!
+  """
+  The app config definitions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a app config definition by its UUID. The caller needs the read permission on the definition.
+  """
+  appConfigDefinition(id: UUID!): AppConfigDefinition
+  """
+  Added in 27.01.0. Search app config definitions (a superadmin, a monitor, or a role with the global read of definitions). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminAppConfigDefinitions(filter: AdminAppConfigDefinitionFilter = null, orderBy: [AppConfigDefinitionOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigDefinitionPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a definition (a superadmin, or a role with the global create permission).
+  """
+  adminCreateAppConfigDefinition(input: CreateAppConfigDefinitionInput!): AppConfigDefinition!
+  """
+  Added in 27.01.0. Delete a definition. The fragments and the allow list items of its name and their nodes are deleted in the same transaction. The request does not wait for a worker.
+  """
+  purgeAppConfigDefinition(id: UUID!): AppConfigDefinition!
+  """
+  Added in 27.01.0. Delete several definitions. Each item is answered for separately.
+  """
+  partialBulkPurgeAppConfigDefinition(input: PartialBulkPurgeAppConfigDefinitionInput!): PartialBulkAppConfigDefinitionPayload!
+}

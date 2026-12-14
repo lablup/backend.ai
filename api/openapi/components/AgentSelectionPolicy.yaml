@@ -1,0 +1,6 @@
+AgentSelectionPolicy:
+  description: 'Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.'
+  enum:
+  - strict
+  - preferred
+  type: string

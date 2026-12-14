@@ -1,0 +1,220 @@
+"""
+Added in 27.01.0. One write of the script of a bootstrap script.
+"""
+type BootstrapScriptRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the revision.
+  """
+  fieldId: UUID!
+  """
+  UUID of the bootstrap script.
+  """
+  bootstrapScriptId: UUID!
+  """
+  Number of the revision.
+  """
+  revisionNumber: Int!
+  """
+  The script. At most 65,536 characters.
+  """
+  script: String!
+  """
+  UUID of the user who wrote the revision.
+  """
+  creatorId: UUID
+  """
+  Time the revision was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. A script of a user that runs when a session of the user starts. The default script of a user is applied when a session is created.
+"""
+type BootstrapScript implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the bootstrap script.
+  """
+  fieldId: UUID!
+  """
+  UUID of the owner.
+  """
+  userId: UUID!
+  """
+  Whether the script is the default of the user.
+  """
+  isDefault: Boolean!
+  """
+  Time the script was created.
+  """
+  createdAt: DateTime!
+  """
+  The latest revision.
+  """
+  latestRevision: BootstrapScriptRevision!
+  """
+  The revisions of the script.
+  """
+  revisions(filter: BootstrapScriptRevisionFilter = null, orderBy: [BootstrapScriptRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptRevisionPage!
+}
+
+"""
+Added in 27.01.0. One page of bootstrap scripts.
+"""
+type BootstrapScriptPage {
+  """
+  The bootstrap scripts of the page.
+  """
+  items: [BootstrapScript!]!
+  """
+  Number of bootstrap scripts that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of revisions.
+"""
+type BootstrapScriptRevisionPage {
+  """
+  The revisions of the page.
+  """
+  items: [BootstrapScriptRevision!]!
+  """
+  Number of revisions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a bootstrap script. The conditions that are set apply together.
+"""
+input BootstrapScriptFilter {
+  fieldId: UUIDFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a bootstrap script: the fields of `BootstrapScriptFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedBootstrapScriptFilter {
+  fieldId: UUIDFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedBootstrapScriptFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedBootstrapScriptFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedBootstrapScriptFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the bootstrap script search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input BootstrapScriptOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a revision. The conditions that are set apply together.
+"""
+input BootstrapScriptRevisionFilter {
+  revisionNumber: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the revision search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input BootstrapScriptRevisionOrderBy @oneOf {
+  revisionNumber: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=RevisionNumber,excluded_with=RevisionNumber")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped bootstrap script search. At least one id is needed.
+"""
+input BootstrapScriptScope {
+  """
+  UUIDs of the users. At least one and at most 100, and an user at most once.
+  """
+  userIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a bootstrap script with its first revision. The script is not the default.
+"""
+input CreateBootstrapScriptInput {
+  """
+  UUID of the owner.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The script. At most 65,536 characters. CRLF is turned into LF and the ends are trimmed.
+  """
+  script: String! @goTag(key: "validate", value: "max=65536")
+}
+
+"""
+Added in 27.01.0. Input for adding the next revision of a bootstrap script.
+"""
+input AddBootstrapScriptRevisionInput {
+  """
+  The script. At most 65,536 characters. CRLF is turned into LF and the ends are trimmed.
+  """
+  script: String! @goTag(key: "validate", value: "max=65536")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a bootstrap script by its UUID. The caller needs the update permission of the owner.
+  """
+  bootstrapScript(id: UUID!): BootstrapScript
+  """
+  Added in 27.01.0. Search bootstrap scripts of one user (the caller needs the read permission of the user). With no `limit` the page has 10 bootstrap scripts.
+  """
+  scopedBootstrapScripts(scope: BootstrapScriptScope!, filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  """
+  Added in 27.01.0. Search bootstrap scripts of the caller. With no `limit` the page has 10 bootstrap scripts.
+  """
+  myBootstrapScripts(filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a bootstrap script with its first revision. The script is not the default. Needs the update permission of the user.
+  """
+  createBootstrapScript(input: CreateBootstrapScriptInput!): BootstrapScript!
+  """
+  Added in 27.01.0. Add the next revision of a bootstrap script. Needs the update permission of the owner.
+  """
+  addBootstrapScriptRevision(id: UUID!, input: AddBootstrapScriptRevisionInput!): BootstrapScriptRevision!
+  """
+  Added in 27.01.0. Make a script the default of its user. The default row of the user is upserted. Needs the update permission of the owner.
+  """
+  switchDefaultBootstrapScript(id: UUID!): BootstrapScript!
+  """
+  Added in 27.01.0. Unset the default of a user if the script is the default. A script that is not the default answers the script. Needs the update permission of the owner.
+  """
+  unsetDefaultBootstrapScript(id: UUID!): BootstrapScript!
+  """
+  Added in 27.01.0. Delete a bootstrap script with its revisions. Needs the update permission of the owner. The default script answers a conflict.
+  """
+  purgeBootstrapScript(id: UUID!): BootstrapScript!
+}

@@ -1,0 +1,7 @@
+VFolderMountPermission:
+  description: 'How a vfolder is mounted: none (not at all), read_only or read_write.'
+  enum:
+    - none
+    - read_only
+    - read_write
+  type: string

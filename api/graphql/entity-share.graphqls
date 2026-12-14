@@ -1,0 +1,302 @@
+"""
+Added in 27.01.0. The status of an entity share: `PENDING` (offered), `ACCEPTED`, `REJECTED`, `CANCELED` (by the sharer), or `REVOKED` (by the owner after the accept).
+"""
+enum EntityShareStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+  REVOKED
+}
+
+"""
+Added in 27.01.0. Filter for `EntityShareStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input EntityShareStatusEnumFilter {
+  equals: EntityShareStatus = null
+  """
+  At least one value.
+  """
+  in: [EntityShareStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: EntityShareStatus = null
+  """
+  At least one value.
+  """
+  notIn: [EntityShareStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The side of a share the caller is on.
+"""
+enum EntityShareSide {
+  RECIPIENT
+  SHARER
+}
+
+"""
+Added in 27.01.0. An offer to share one entity with a user, a project or an email address, and its result. The shared entity owns it.
+"""
+type EntityShare implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the share.
+  """
+  entityId: UUID!
+  """
+  Entity type of the shared entity.
+  """
+  targetEntityType: String!
+  """
+  UUID of the shared entity.
+  """
+  targetEntityId: UUID!
+  """
+  UUID of the user who offered the share. `null` after the user is purged.
+  """
+  sharerUserId: UUID
+  """
+  Entity type of the recipient: `user` or `project`.
+  """
+  recipientEntityType: String
+  """
+  UUID of the recipient.
+  """
+  recipientEntityId: UUID
+  """
+  Email address of a recipient with no account.
+  """
+  recipientEmail: String
+  """
+  The operations the share allows. An empty list is every operation.
+  """
+  permissions: [PermissionBit!]!
+  """
+  The status of the share.
+  """
+  status: EntityShareStatus!
+  """
+  Time the offer expires. `null` after the accept.
+  """
+  expiresAt: DateTime
+  """
+  Time the share was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the share was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The shared entity.
+  """
+  targetEntity: Node
+  """
+  The user who offered the share.
+  """
+  sharer: User
+  """
+  The recipient.
+  """
+  recipientEntity: Node
+  """
+  Added in 27.01.0. The labels of the share. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of entity shares.
+"""
+type EntitySharePage {
+  """
+  The entity shares of the page.
+  """
+  items: [EntityShare!]!
+  """
+  Number of entity shares that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an entity share. The conditions that are set apply together.
+"""
+input EntityShareFilter {
+  entityId: UUIDFilter = null
+  targetEntityType: StringFilter = null
+  targetEntityId: UUIDFilter = null
+  sharerUserId: UUIDFilter = null
+  recipientEntityType: StringFilter = null
+  recipientEntityId: UUIDFilter = null
+  recipientEmail: StringFilter = null
+  status: EntityShareStatusEnumFilter = null
+  expiresAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped entity share search: the fields of `EntityShareFilter`, labels, and `AND`, `OR`, `NOT`.
+"""
+input ScopedEntityShareFilter {
+  entityId: UUIDFilter = null
+  targetEntityType: StringFilter = null
+  targetEntityId: UUIDFilter = null
+  sharerUserId: UUIDFilter = null
+  recipientEntityType: StringFilter = null
+  recipientEntityId: UUIDFilter = null
+  recipientEmail: StringFilter = null
+  status: EntityShareStatusEnumFilter = null
+  expiresAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedEntityShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedEntityShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedEntityShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The labels of the share.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the entity share search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input EntityShareOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. One shared entity to search the shares of.
+"""
+input EntityShareTargetInput {
+  """
+  Entity type.
+  """
+  entityType: String! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the entity.
+  """
+  entityId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped entity share search. The conditions of every list are ORed, and at least one condition is needed.
+"""
+input EntityShareScope {
+  """
+  UUIDs of the recipient users. At most 100.
+  """
+  recipientUserIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=RecipientProjectIds SharerUserIds Targets,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the recipient projects. At most 100.
+  """
+  recipientProjectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=RecipientUserIds SharerUserIds Targets,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users who offered the shares. At most 100.
+  """
+  sharerUserIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=RecipientUserIds RecipientProjectIds Targets,omitnil,min=1,max=100,unique")
+  """
+  The shared entities. At most 100.
+  """
+  targets: [EntityShareTargetInput!] = null @goTag(key: "validate", value: "required_without_all=RecipientUserIds RecipientProjectIds SharerUserIds,omitnil,min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. The recipient of a share: exactly one of a user, a project or an email address.
+"""
+input EntityShareRecipient @oneOf {
+  """
+  UUID of the recipient user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=ProjectID Email,excluded_with=ProjectID Email")
+  """
+  UUID of the recipient project. A personal project is rejected: give its user.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=UserID Email,excluded_with=UserID Email")
+  """
+  Email address of a recipient with no account, 1 to 64 characters.
+  """
+  email: String = null @goTag(key: "validate", value: "required_without_all=UserID ProjectID,excluded_with=UserID ProjectID,omitnil,min=1,max=64")
+}
+
+"""
+Added in 27.01.0. Input for offering a share. A share with the same target and recipient that is pending or accepted gets the new permissions instead of a new row.
+"""
+input CreateEntityShareInput {
+  """
+  Entity type of the entity to share.
+  """
+  targetEntityType: String! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the entity to share.
+  """
+  targetEntityId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The recipient.
+  """
+  recipient: EntityShareRecipient!
+  """
+  The operations to allow. Defaults to none, which is every operation.
+  """
+  permissions: [PermissionBit!] = []
+  """
+  Time the offer expires. Left out, it does not expire.
+  """
+  expiresAt: DateTime = null
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a entity share by its UUID. The caller needs the read permission on the shared entity.
+  """
+  entityShare(id: UUID!): EntityShare
+  """
+  Added in 27.01.0. Search the shares of recipients, sharers or shared entities. The caller needs the read permission on the shares of every scope named. With no `limit` the page has 10 rows.
+  """
+  scopedEntityShares(scope: EntityShareScope!, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null, limit: Int = null, offset: Int = null): EntitySharePage!
+  """
+  Added in 27.01.0. Search the shares the caller offered or received. `sides` selects the side; left out, both. A share to the caller's email address counts as received. With no `limit` the page has 10 shares.
+  """
+  myEntityShares(sides: [EntityShareSide!] = null, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null, limit: Int = null, offset: Int = null): EntitySharePage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Offer a share of one entity. The caller needs the create permission on shares of the entity. The recipient may not own the entity already.
+  """
+  createEntityShare(input: CreateEntityShareInput!): EntityShare!
+  """
+  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share.
+  """
+  acceptEntityShare(id: UUID!): EntityShare!
+  """
+  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected.
+  """
+  rejectEntityShare(id: UUID!): EntityShare!
+  """
+  Added in 27.01.0. Give back a share the caller or a project of the caller accepted. Only an accepted share is given back, and the entity leaves the recipient.
+  """
+  leaveEntityShare(id: UUID!): EntityShare!
+  """
+  Added in 27.01.0. Cancel a share the caller offered. Only a pending share is canceled. The caller needs the soft delete permission on the share.
+  """
+  cancelEntityShare(id: UUID!): EntityShare!
+  """
+  Added in 27.01.0. Revoke an accepted share. The entity leaves the recipient. The caller needs the soft delete permission on the share.
+  """
+  revokeEntityShare(id: UUID!): EntityShare!
+}

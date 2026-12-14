@@ -6,15 +6,15 @@ ToManyGroup:
     date_time:
       $ref: '#/components/schemas/DateTimeGroup'
       x-oapi-codegen-extra-tags:
-        validate: required_without_all=Enum String UUID,excluded_with=Enum String UUID
+        validate: required_without_all=Enum String Uuid,excluded_with=Enum String Uuid
     enum:
       $ref: '#/components/schemas/EnumGroup'
       x-oapi-codegen-extra-tags:
-        validate: required_without_all=DateTime String UUID,excluded_with=DateTime String UUID
+        validate: required_without_all=DateTime String Uuid,excluded_with=DateTime String Uuid
     string:
       $ref: '#/components/schemas/StringGroup'
       x-oapi-codegen-extra-tags:
-        validate: required_without_all=DateTime Enum UUID,excluded_with=DateTime Enum UUID
+        validate: required_without_all=DateTime Enum Uuid,excluded_with=DateTime Enum Uuid
     uuid:
       $ref: '#/components/schemas/UUIDGroup'
       x-oapi-codegen-extra-tags:

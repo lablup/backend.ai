@@ -1,0 +1,6 @@
+RoleSource:
+  description: "Where a role comes from: SYSTEM (declared by a role preset, not changed by a request) or CUSTOM."
+  enum:
+  - system
+  - custom
+  type: string

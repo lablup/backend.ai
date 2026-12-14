@@ -1,0 +1,7 @@
+SessionDesiredState:
+  description: 'The request the worker handles for a session: `RUNNING`, `STOPPED` or `TERMINATED`.'
+  enum:
+  - running
+  - stopped
+  - terminated
+  type: string

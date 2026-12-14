@@ -1,0 +1,224 @@
+"""
+Added in 27.01.0. The state of a kernel: `PENDING`, `PREPARING`, `PREPARED`, `CREATING`, `RUNNING`, `TERMINATING`, `TERMINATED` or `CANCELLED`. The worker sets it.
+"""
+enum KernelState {
+  PENDING
+  PREPARING
+  PREPARED
+  CREATING
+  RUNNING
+  TERMINATING
+  TERMINATED
+  CANCELLED
+}
+
+"""
+Added in 27.01.0. Filter for `KernelState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input KernelStateEnumFilter {
+  equals: KernelState = null
+  """
+  At least one value.
+  """
+  in: [KernelState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: KernelState = null
+  """
+  At least one value.
+  """
+  notIn: [KernelState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One kernel of a session. A rerun ends the previous kernel and makes a new row.
+"""
+type Kernel implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the kernel.
+  """
+  fieldId: UUID!
+  """
+  UUID of the session.
+  """
+  sessionId: UUID!
+  """
+  UUID of the kernel group.
+  """
+  kernelGroupId: UUID!
+  """
+  Role of the kernel group.
+  """
+  clusterRole: String!
+  """
+  Index of the kernel in its role.
+  """
+  clusterIdx: Int!
+  """
+  Index of the kernel in the session.
+  """
+  localRank: Int!
+  """
+  Host name of the kernel in the cluster.
+  """
+  clusterHostname: String!
+  """
+  Identifier the runtime gave the container.
+  """
+  containerId: String
+  """
+  State of the kernel. Read only.
+  """
+  state: KernelState!
+  """
+  Time `state` last changed.
+  """
+  stateChangedAt: DateTime!
+  """
+  How the kernel ended.
+  """
+  result: SessionResult!
+  """
+  Exit code of the kernel.
+  """
+  exitCode: Int
+  """
+  Time the kernel started running.
+  """
+  startedAt: DateTime
+  """
+  Time the kernel ended.
+  """
+  terminatedAt: DateTime
+  """
+  Time the kernel was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the kernel was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The session of the kernel.
+  """
+  session: Session
+  """
+  The kernel group of the kernel.
+  """
+  kernelGroup: KernelGroup
+  """
+  The agent the kernel runs on. `null` before it is placed and when the caller may not read the agent.
+  """
+  agent: Agent
+  """
+  The resource allocations of the kernel.
+  """
+  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+}
+
+"""
+Added in 27.01.0. One page of Kernels.
+"""
+type KernelPage {
+  """
+  The Kernels of the page.
+  """
+  items: [Kernel!]!
+  """
+  Number of Kernels that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition on the related kernels. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input KernelRelationFilter {
+  """
+  kernels has an item that matches.
+  """
+  some: KernelFilter = null
+  """
+  Every item of kernels matches. An entity with no item satisfies it; use `exists` to ask for an item.
+  """
+  every: KernelFilter = null
+  """
+  No item of kernels matches.
+  """
+  none: KernelFilter = null
+  """
+  `true` for an entity with an item, `false` for an entity with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a kernel. The conditions that are set apply together.
+"""
+input KernelFilter {
+  fieldId: UUIDFilter = null
+  sessionId: UUIDFilter = null
+  kernelGroupId: UUIDFilter = null
+  agentId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the current kernels are returned.
+  """
+  state: KernelStateEnumFilter = null
+  result: SessionResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  startedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a kernel: the fields of `KernelFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminKernelFilter {
+  fieldId: UUIDFilter = null
+  sessionId: UUIDFilter = null
+  kernelGroupId: UUIDFilter = null
+  agentId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the current kernels are returned.
+  """
+  state: KernelStateEnumFilter = null
+  result: SessionResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  startedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminKernelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminKernelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminKernelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the kernel search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input KernelOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=TerminatedAt StateChangedAt ClusterIdx,excluded_with=TerminatedAt StateChangedAt ClusterIdx")
+  terminatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt StateChangedAt ClusterIdx,excluded_with=CreatedAt StateChangedAt ClusterIdx")
+  stateChangedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt TerminatedAt ClusterIdx,excluded_with=CreatedAt TerminatedAt ClusterIdx")
+  clusterIdx: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt TerminatedAt StateChangedAt,excluded_with=CreatedAt TerminatedAt StateChangedAt")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a kernel by its UUID. The caller needs the read permission of the session of the kernel.
+  """
+  kernel(id: UUID!): Kernel
+  """
+  Added in 27.01.0. Search kernels (a superadmin, a monitor or a role with the global read of kernels). Without a condition on `state`, only the current kernels are returned. With no `limit` the page has 10 kernels.
+  """
+  adminKernels(filter: AdminKernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+}

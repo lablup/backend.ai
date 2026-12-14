@@ -1,0 +1,13 @@
+VFolderAutoMountRelationFilter:
+  description: Condition of a search on the auto mounts of a row. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+  properties:
+    some:
+      '$ref': '#/components/schemas/VFolderAutoMountFilter'
+    every:
+      '$ref': '#/components/schemas/VFolderAutoMountFilter'
+    none:
+      '$ref': '#/components/schemas/VFolderAutoMountFilter'
+    exists:
+      description: true for a row with a related row, false for a row with none.
+      type: boolean
+  type: object

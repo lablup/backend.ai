@@ -1,0 +1,8 @@
+DomainState:
+  description: 'The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the
+    domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.'
+  enum:
+  - ready
+  - deleted
+  - purging
+  type: string

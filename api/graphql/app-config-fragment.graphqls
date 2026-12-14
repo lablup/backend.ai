@@ -1,0 +1,304 @@
+"""
+Added in 27.01.0. The settings of one definition at one scope.
+"""
+type AppConfigFragment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the fragment.
+  """
+  entityId: UUID!
+  """
+  UUID of the definition.
+  """
+  definitionId: UUID!
+  """
+  The name of the definition. A user who cannot read the definition reads the name here.
+  """
+  name: String!
+  """
+  The kind of scope. It does not change.
+  """
+  scopeType: AppConfigScopeType!
+  """
+  UUID of the scope. `null` for `PUBLIC`.
+  """
+  scopeId: UUID
+  """
+  The settings, an object.
+  """
+  settings: JSON!
+  """
+  Time the fragment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the fragment was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The labels of the fragment. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of app config fragments.
+"""
+type AppConfigFragmentPage {
+  """
+  The app config fragments of the page.
+  """
+  items: [AppConfigFragment!]!
+  """
+  Number of app config fragments that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an app config fragment. The conditions that are set apply together.
+"""
+input AppConfigFragmentFilter {
+  entityId: UUIDFilter = null
+  definitionId: UUIDFilter = null
+  scopeType: AppConfigScopeTypeEnumFilter = null
+  scopeId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level fragment search: the fields of `AppConfigFragmentFilter`, definition, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminAppConfigFragmentFilter {
+  entityId: UUIDFilter = null
+  definitionId: UUIDFilter = null
+  scopeType: AppConfigScopeTypeEnumFilter = null
+  scopeId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the fragment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The definition of the fragment.
+  """
+  definition: AppConfigDefinitionRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped fragment search: the fields of `AppConfigFragmentFilter`, definition, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedAppConfigFragmentFilter {
+  entityId: UUIDFilter = null
+  definitionId: UUIDFilter = null
+  scopeType: AppConfigScopeTypeEnumFilter = null
+  scopeId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the fragment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The definition of the fragment.
+  """
+  definition: AppConfigDefinitionRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the fragment search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input AppConfigFragmentOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scope of a fragment: exactly one of a domain or a user. A user reads the own settings with the own user id.
+"""
+input AppConfigFragmentScope @oneOf {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=UserID,excluded_with=UserID")
+  """
+  UUID of the user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID,excluded_with=DomainID")
+}
+
+"""
+Added in 27.01.0. Input for creating a public fragment.
+"""
+input AdminCreateAppConfigFragmentInput {
+  """
+  UUID of the definition. Give this or `name`.
+  """
+  definitionId: UUID = null @goTag(key: "validate", value: "required_without=Name,excluded_with=Name")
+  """
+  Name of the definition. Give this or `definitionId`.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128,excluded_with=DefinitionID")
+  """
+  The settings, an object.
+  """
+  settings: JSON!
+}
+
+"""
+Added in 27.01.0. Input for creating a fragment of a domain or a user. The definition needs an allow list item of the kind of scope, and a fragment of the same definition and scope answers a conflict.
+"""
+input CreateAppConfigFragmentInput {
+  """
+  The scope of the fragment.
+  """
+  scope: AppConfigFragmentScope! @goTag(key: "validate", value: "required")
+  """
+  UUID of the definition. Give this or `name`.
+  """
+  definitionId: UUID = null @goTag(key: "validate", value: "required_without=Name,excluded_with=Name")
+  """
+  Name of the definition. Give this or `definitionId`.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128,excluded_with=DefinitionID")
+  """
+  The settings, an object.
+  """
+  settings: JSON!
+}
+
+"""
+Added in 27.01.0. Input for updating a fragment: give one of `settings` (replaces all), or `set` and `unset` (change top-level keys). The stored value is `(settings || set) - unset`, calculated in one statement, so a request that changes another key at the same time is not lost.
+"""
+input UpdateAppConfigFragmentInput {
+  """
+  The new settings, an object. Replaces all.
+  """
+  settings: JSON = null @goTag(key: "validate", value: "omitnil,excluded_with=Set Unset")
+  """
+  Top-level keys to set. A `null` value, and a key that is also in `unset`, are refused.
+  """
+  set: JSON = null @goTag(key: "validate", value: "omitnil,excluded_with=Settings")
+  """
+  Top-level keys to remove. Not with `settings`.
+  """
+  unset: [String!] = null
+}
+
+"""
+Added in 27.01.0. One app config fragment of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateAppConfigFragmentItemInput {
+  """
+  UUID of the app config fragment to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the app config fragment.
+  """
+  input: UpdateAppConfigFragmentInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several app config fragments, each answered for separately.
+"""
+input PartialBulkUpdateAppConfigFragmentInput {
+  """
+  The app config fragments to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateAppConfigFragmentItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on app config fragments. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkAppConfigFragmentPayload {
+  """
+  The app config fragments processed, as they stand after the request.
+  """
+  successes: [AppConfigFragment!]!
+  """
+  The app config fragments not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several app config fragments, each answered for separately.
+"""
+input PartialBulkPurgeAppConfigFragmentInput {
+  """
+  UUIDs of the app config fragments to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a app config fragment by its UUID. The caller needs the read permission on the fragment.
+  """
+  appConfigFragment(id: UUID!): AppConfigFragment
+  """
+  Added in 27.01.0. Search app config fragments (a superadmin, a monitor, or a role with the global read of fragments). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminAppConfigFragments(filter: AdminAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigFragmentPage!
+  """
+  Added in 27.01.0. Search the fragments of a domain or a user. The caller needs the read permission on the fragments of the scope. A user reads the own fragments with the own user id. With no `limit` the page has 10 rows.
+  """
+  scopedAppConfigFragments(scope: AppConfigFragmentScope!, filter: ScopedAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigFragmentPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a public fragment (a superadmin, or a role with the global create permission).
+  """
+  adminCreateAppConfigFragment(input: AdminCreateAppConfigFragmentInput!): AppConfigFragment!
+  """
+  Added in 27.01.0. Create a fragment of a domain or a user. The caller needs the create permission on the fragments of the scope.
+  """
+  createAppConfigFragment(input: CreateAppConfigFragmentInput!): AppConfigFragment!
+  """
+  Added in 27.01.0. Update the settings of a fragment, as a whole or by top-level keys.
+  """
+  updateAppConfigFragment(id: UUID!, input: UpdateAppConfigFragmentInput!): AppConfigFragment!
+  """
+  Added in 27.01.0. Update several fragments. Each item is answered for separately.
+  """
+  partialBulkUpdateAppConfigFragment(input: PartialBulkUpdateAppConfigFragmentInput!): PartialBulkAppConfigFragmentPayload!
+  """
+  Added in 27.01.0. Delete a fragment. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeAppConfigFragment(id: UUID!): AppConfigFragment!
+  """
+  Added in 27.01.0. Delete several fragments. Each item is answered for separately.
+  """
+  partialBulkPurgeAppConfigFragment(input: PartialBulkPurgeAppConfigFragmentInput!): PartialBulkAppConfigFragmentPayload!
+}

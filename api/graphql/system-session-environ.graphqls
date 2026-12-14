@@ -1,0 +1,374 @@
+"""
+Added in 27.01.0. The scope of a system session environ: `PUBLIC`, `DOMAIN` or `PROJECT`.
+"""
+enum SystemSessionEnvironScopeType {
+  PUBLIC
+  DOMAIN
+  PROJECT
+}
+
+"""
+Added in 27.01.0. Filter for `SystemSessionEnvironScopeType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SystemSessionEnvironScopeTypeEnumFilter {
+  equals: SystemSessionEnvironScopeType = null
+  """
+  At least one value.
+  """
+  in: [SystemSessionEnvironScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SystemSessionEnvironScopeType = null
+  """
+  At least one value.
+  """
+  notIn: [SystemSessionEnvironScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of a system session environ: `READY` or `DELETED` (soft deleted, restorable).
+"""
+enum SystemSessionEnvironState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `SystemSessionEnvironState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SystemSessionEnvironStateEnumFilter {
+  equals: SystemSessionEnvironState = null
+  """
+  At least one value.
+  """
+  in: [SystemSessionEnvironState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SystemSessionEnvironState = null
+  """
+  At least one value.
+  """
+  notIn: [SystemSessionEnvironState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The name of the environment variable a system value of a starting session is put in. A narrower scope wins.
+"""
+type SystemSessionEnviron implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the system session environ.
+  """
+  entityId: UUID!
+  """
+  Name of the environment variable.
+  """
+  key: String!
+  """
+  The system value to put in the variable, a name `systemSessionEnvironValueSources` lists.
+  """
+  valueSource: String!
+  """
+  Kind of the scope.
+  """
+  scopeType: SystemSessionEnvironScopeType!
+  """
+  UUID of the scope. `null` for `PUBLIC`.
+  """
+  scopeId: UUID
+  """
+  State of the row.
+  """
+  state: SystemSessionEnvironState!
+  """
+  Time the row was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the row was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the row was soft deleted.
+  """
+  deletedAt: DateTime
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of system session environs.
+"""
+type SystemSessionEnvironPage {
+  """
+  The system session environs of the page.
+  """
+  items: [SystemSessionEnviron!]!
+  """
+  Number of system session environs that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a system session environ. The conditions that are set apply together.
+"""
+input SystemSessionEnvironFilter {
+  entityId: UUIDFilter = null
+  key: StringFilter = null
+  valueSource: StringFilter = null
+  scopeType: SystemSessionEnvironScopeTypeEnumFilter = null
+  scopeId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: SystemSessionEnvironStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a system session environ: the fields of `SystemSessionEnvironFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminSystemSessionEnvironFilter {
+  entityId: UUIDFilter = null
+  key: StringFilter = null
+  valueSource: StringFilter = null
+  scopeType: SystemSessionEnvironScopeTypeEnumFilter = null
+  scopeId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: SystemSessionEnvironStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminSystemSessionEnvironFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminSystemSessionEnvironFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminSystemSessionEnvironFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a system session environ: the fields of `SystemSessionEnvironFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedSystemSessionEnvironFilter {
+  entityId: UUIDFilter = null
+  key: StringFilter = null
+  valueSource: StringFilter = null
+  scopeType: SystemSessionEnvironScopeTypeEnumFilter = null
+  scopeId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: SystemSessionEnvironStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedSystemSessionEnvironFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedSystemSessionEnvironFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedSystemSessionEnvironFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the system session environ search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SystemSessionEnvironOrderBy @oneOf {
+  key: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ValueSource CreatedAt UpdatedAt,excluded_with=ValueSource CreatedAt UpdatedAt")
+  valueSource: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Key CreatedAt UpdatedAt,excluded_with=Key CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Key ValueSource UpdatedAt,excluded_with=Key ValueSource UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Key ValueSource CreatedAt,excluded_with=Key ValueSource CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped system session environ search. The ids of every list are ORed, and at least one id is needed.
+"""
+input SystemSessionEnvironScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a public system session environ.
+"""
+input AdminCreateSystemSessionEnvironInput {
+  """
+  Name of the environment variable. 1 to 256 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The system value to put in the variable. 1 to 64 characters.
+  """
+  valueSource: String! @goTag(key: "validate", value: "min=1,max=64")
+}
+
+"""
+Added in 27.01.0. Input for creating a system session environ in a domain or a project.
+"""
+input CreateSystemSessionEnvironInput {
+  """
+  `DOMAIN` or `PROJECT`.
+  """
+  scopeType: SystemSessionEnvironScopeType!
+  """
+  UUID of the domain or the project. It must be `READY`.
+  """
+  scopeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the environment variable. 1 to 256 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The system value to put in the variable. 1 to 64 characters.
+  """
+  valueSource: String! @goTag(key: "validate", value: "min=1,max=64")
+}
+
+"""
+Added in 27.01.0. Input for updating a system session environ. A field left out stays as it is. A soft deleted row answers a conflict.
+"""
+input UpdateSystemSessionEnvironInput {
+  """
+  New name of the environment variable. 1 to 256 characters.
+  """
+  key: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on system session environs. A system session environ that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkSystemSessionEnvironPayload {
+  """
+  The system session environs processed, as they stand after the request.
+  """
+  successes: [SystemSessionEnviron!]!
+  """
+  The system session environs not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for soft delete several system session environs, each answered for separately.
+"""
+input PartialBulkDeleteSystemSessionEnvironInput {
+  """
+  UUIDs of the system session environs to soft delete. At least one and at most 100, and a system session environ at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restore several soft deleted system session environs, each answered for separately.
+"""
+input PartialBulkRestoreSystemSessionEnvironInput {
+  """
+  UUIDs of the system session environs to restore. At least one and at most 100, and a system session environ at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for delete several system session environs, each answered for separately.
+"""
+input PartialBulkPurgeSystemSessionEnvironInput {
+  """
+  UUIDs of the system session environs to purge. At least one and at most 100, and a system session environ at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a system session environ by its UUID. A soft deleted row is returned too.
+  """
+  systemSessionEnviron(id: UUID!): SystemSessionEnviron
+  """
+  Added in 27.01.0. Search system session environs (a superadmin, a monitor or a role with the global read of system session environs). Without a condition on `state`, only the `READY` rows are returned. With no `limit` the page has 10 system session environs.
+  """
+  adminSystemSessionEnvirons(filter: AdminSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  """
+  Added in 27.01.0. Search system session environs in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` rows are returned. With no `limit` the page has 10 system session environs.
+  """
+  scopedSystemSessionEnvirons(scope: SystemSessionEnvironScope!, filter: ScopedSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  """
+  Added in 27.01.0. Search the public system session environs (the public scope). With no `limit` the page has 10 system session environs. Without a condition on `state`, only the `READY` rows are returned.
+  """
+  publicSystemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  """
+  Added in 27.01.0. List every value source name a system session environ can carry, the values `SystemSessionEnviron.valueSource` holds. Any authenticated caller may read it.
+  """
+  systemSessionEnvironValueSources: [String!]!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a public system session environ (superadmin only).
+  """
+  adminCreateSystemSessionEnviron(input: AdminCreateSystemSessionEnvironInput!): SystemSessionEnviron!
+  """
+  Added in 27.01.0. Create a system session environ in a domain or a project. Needs the create permission of the system session environ in the scope. The key is one in a scope, a soft deleted row included: a repeated key answers a conflict.
+  """
+  createSystemSessionEnviron(input: CreateSystemSessionEnvironInput!): SystemSessionEnviron!
+  """
+  Added in 27.01.0. Update the key of a system session environ. Needs the update permission of the row.
+  """
+  updateSystemSessionEnviron(id: UUID!, input: UpdateSystemSessionEnvironInput!): SystemSessionEnviron!
+  """
+  Added in 27.01.0. Soft delete a system session environ. The request sets `state` to `DELETED`. Needs the soft delete permission of the row.
+  """
+  deleteSystemSessionEnviron(id: UUID!): SystemSessionEnviron!
+  """
+  Added in 27.01.0. Restore a soft deleted system session environ. The request sets `state` to `READY`. Needs the update permission of the row. The scope must be `READY`.
+  """
+  restoreSystemSessionEnviron(id: UUID!): SystemSessionEnviron!
+  """
+  Added in 27.01.0. Delete a system session environ, a `READY` one too. Needs the purge permission of the row.
+  """
+  purgeSystemSessionEnviron(id: UUID!): SystemSessionEnviron!
+  """
+  Added in 27.01.0. Soft delete several system session environs. Each item is answered for separately.
+  """
+  partialBulkDeleteSystemSessionEnviron(input: PartialBulkDeleteSystemSessionEnvironInput!): PartialBulkSystemSessionEnvironPayload!
+  """
+  Added in 27.01.0. Restore several soft deleted system session environs. Each item is answered for separately.
+  """
+  partialBulkRestoreSystemSessionEnviron(input: PartialBulkRestoreSystemSessionEnvironInput!): PartialBulkSystemSessionEnvironPayload!
+  """
+  Added in 27.01.0. Delete several system session environs. Each item is answered for separately.
+  """
+  partialBulkPurgeSystemSessionEnviron(input: PartialBulkPurgeSystemSessionEnvironInput!): PartialBulkSystemSessionEnvironPayload!
+}

@@ -1,0 +1,24 @@
+DeploymentRevisionPresetFilter:
+  description: Filter on the fields of a deployment revision preset. The conditions that are set apply together.
+  properties:
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    description:
+      $ref: '#/components/schemas/StringFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    image_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    name:
+      $ref: '#/components/schemas/StringFilter'
+    open_to_public:
+      type: boolean
+    replica_count:
+      $ref: '#/components/schemas/IntFilter'
+    runtime_variant_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    strategy:
+      $ref: '#/components/schemas/StringFilter'
+    updated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+  type: object

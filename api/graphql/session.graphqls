@@ -1,0 +1,1168 @@
+"""
+Added in 27.01.0. The type of a session: `INTERACTIVE`, `BATCH`, `INFERENCE` or `SYSTEM`. A request creates `INTERACTIVE` and `BATCH` sessions; the worker creates the others.
+"""
+enum SessionType {
+  INTERACTIVE
+  BATCH
+  INFERENCE
+  SYSTEM
+}
+
+"""
+Added in 27.01.0. Filter for `SessionType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionTypeEnumFilter {
+  equals: SessionType = null
+  """
+  At least one value.
+  """
+  in: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionType = null
+  """
+  At least one value.
+  """
+  notIn: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
+"""
+enum ClusterMode {
+  SINGLE_NODE
+  MULTI_NODE
+}
+
+"""
+Added in 27.01.0. Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
+"""
+enum AgentSelectionPolicy {
+  STRICT
+  PREFERRED
+}
+
+"""
+Added in 27.01.0. The network of a session: `VOLATILE` (made for the session), `PERSISTENT` (a `Network` of a project) or `HOST`.
+"""
+enum SessionNetworkType {
+  VOLATILE
+  PERSISTENT
+  HOST
+}
+
+"""
+Added in 27.01.0. Filter for `SessionNetworkType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionNetworkTypeEnumFilter {
+  equals: SessionNetworkType = null
+  """
+  At least one value.
+  """
+  in: [SessionNetworkType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionNetworkType = null
+  """
+  At least one value.
+  """
+  notIn: [SessionNetworkType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The request the worker handles for a session: `RUNNING`, `STOPPED` or `TERMINATED`.
+"""
+enum SessionDesiredState {
+  RUNNING
+  STOPPED
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `SessionDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionDesiredStateEnumFilter {
+  equals: SessionDesiredState = null
+  """
+  At least one value.
+  """
+  in: [SessionDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [SessionDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of a session: `PENDING`, `RESERVED`, `PREPARING`, `CREATING`, `RUNNING`, `STOPPING`, `STOPPED`, `TERMINATING`, `TERMINATED` or `CANCELLED`. The worker sets it.
+"""
+enum SessionState {
+  PENDING
+  RESERVED
+  PREPARING
+  CREATING
+  RUNNING
+  STOPPING
+  STOPPED
+  TERMINATING
+  TERMINATED
+  CANCELLED
+}
+
+"""
+Added in 27.01.0. Filter for `SessionState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionStateEnumFilter {
+  equals: SessionState = null
+  """
+  At least one value.
+  """
+  in: [SessionState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionState = null
+  """
+  At least one value.
+  """
+  notIn: [SessionState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. How a session or a kernel ended: `UNDEFINED` (not ended or no verdict), `SUCCESS` or `FAILURE`.
+"""
+enum SessionResult {
+  UNDEFINED
+  SUCCESS
+  FAILURE
+}
+
+"""
+Added in 27.01.0. Filter for `SessionResult`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionResultEnumFilter {
+  equals: SessionResult = null
+  """
+  At least one value.
+  """
+  in: [SessionResult!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionResult = null
+  """
+  At least one value.
+  """
+  notIn: [SessionResult!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A pair of delimiters that marks a variable in the service arguments.
+"""
+type ServiceArgumentInterpolationDelimiter {
+  """
+  Opening delimiter.
+  """
+  start: String!
+  """
+  Closing delimiter.
+  """
+  end: String!
+}
+
+"""
+Added in 27.01.0. Variable syntax of the service arguments, fixed for the session.
+"""
+type ServiceArgumentInterpolation {
+  """
+  Delimiters that mark the variables to fill in the service arguments.
+  """
+  delimiters: [ServiceArgumentInterpolationDelimiter!]!
+}
+
+"""
+Added in 27.01.0. A pair of delimiters that marks a variable in the service arguments.
+"""
+input ServiceArgumentInterpolationDelimiterInput {
+  """
+  Opening delimiter.
+  """
+  start: String! @goTag(key: "validate", value: "min=1")
+  """
+  Closing delimiter.
+  """
+  end: String! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. Variable syntax of the service arguments.
+"""
+input ServiceArgumentInterpolationInput {
+  """
+  Delimiters that mark the variables to fill in the service arguments. At least one.
+  """
+  delimiters: [ServiceArgumentInterpolationDelimiterInput!]! @goTag(key: "validate", value: "min=1,dive")
+}
+
+"""
+Added in 27.01.0. The batch settings of a `BATCH` session.
+"""
+type SessionBatch {
+  """
+  Time the session is asked to start at.
+  """
+  requestedStartsAt: DateTime
+  """
+  Seconds after the start at which the session is terminated.
+  """
+  batchTimeoutSec: Int
+}
+
+"""
+Added in 27.01.0. A request to run kernels. The api writes the row and `desiredState`; the worker creates and deletes the kernels and changes `state`.
+"""
+type Session implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the session.
+  """
+  entityId: UUID!
+  """
+  Name of the session. Unique among the unfinished sessions of a user.
+  """
+  name: String!
+  """
+  Type of the session.
+  """
+  sessionType: SessionType!
+  """
+  Tier of the session, 0 to 100.
+  """
+  tier: Int!
+  """
+  Priority compared when a session is preempted.
+  """
+  priority: Int!
+  """
+  Whether the session may be preempted.
+  """
+  isPreemptible: Boolean!
+  """
+  How the kernels are placed.
+  """
+  clusterMode: ClusterMode!
+  """
+  Number of kernels.
+  """
+  clusterSize: Int!
+  """
+  User-defined tag.
+  """
+  tag: String
+  """
+  Webhook URL.
+  """
+  callbackUrl: String
+  """
+  Whether the session allows sudo, as fixed when it was created. Read only.
+  """
+  useSudo: Boolean!
+  """
+  Whether the designated agents are a hard condition.
+  """
+  agentSelectionPolicy: AgentSelectionPolicy!
+  """
+  Variable syntax of the service arguments.
+  """
+  interpolation: ServiceArgumentInterpolation
+  """
+  Batch settings. `null` for a session that is not `BATCH`.
+  """
+  batch: SessionBatch
+  """
+  Type of the network of the session.
+  """
+  networkType: SessionNetworkType
+  """
+  The request the worker handles. Read only.
+  """
+  desiredState: SessionDesiredState!
+  """
+  State of the session. Read only.
+  """
+  state: SessionState!
+  """
+  How the session ended.
+  """
+  result: SessionResult!
+  """
+  Time the session started running.
+  """
+  startedAt: DateTime
+  """
+  Time the session ended.
+  """
+  terminatedAt: DateTime
+  """
+  Time the session was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the session was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The requested and used resource slots of the current kernels, summed by slot.
+  """
+  resourceAllocation: SessionResourceAllocation!
+  """
+  The network of the session. Only a `PERSISTENT` session has one.
+  """
+  network: Network
+  """
+  The domain of the session, read from its project.
+  """
+  domain: Domain
+  """
+  The project of the session.
+  """
+  project: Project
+  """
+  The user of the session. `null` after the user is purged.
+  """
+  user: User
+  """
+  The resource group of the session.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The session group of the session. `null` when a replica group owns the group.
+  """
+  sessionGroup: SessionGroup
+  """
+  The replica the session serves.
+  """
+  replica: Replica
+  """
+  The agents the session names.
+  """
+  designatedAgents: [Agent!]!
+  """
+  The sessions this session waits for.
+  """
+  dependencies: [Session!]!
+  """
+  The kernel group with the role `main`.
+  """
+  mainKernelGroup: KernelGroup
+  """
+  The kernel groups of the session.
+  """
+  kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupPage!
+  """
+  The kernels of the session. Without a condition on `state`, only the current kernels are returned.
+  """
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  """
+  The idle check results of the session.
+  """
+  idleChecks(limit: Int = null, offset: Int = null): SessionIdleCheckPage!
+  """
+  The resource allocations of the current kernels.
+  """
+  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of Sessions.
+"""
+type SessionPage {
+  """
+  The Sessions of the page.
+  """
+  items: [Session!]!
+  """
+  Number of Sessions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition on the related sessions. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input SessionRelationFilter {
+  """
+  sessions has an item that matches.
+  """
+  some: SessionFilter = null
+  """
+  Every item of sessions matches. An entity with no item satisfies it; use `exists` to ask for an item.
+  """
+  every: SessionFilter = null
+  """
+  No item of sessions matches.
+  """
+  none: SessionFilter = null
+  """
+  `true` for an entity with an item, `false` for an entity with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a session. The conditions that are set apply together.
+"""
+input SessionFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  sessionType: SessionTypeEnumFilter = null
+  tier: IntFilter = null
+  priority: IntFilter = null
+  isPreemptible: Boolean = null
+  clusterSize: IntFilter = null
+  tag: StringFilter = null
+  """
+  Without a condition on `state`, every state is returned.
+  """
+  state: SessionStateEnumFilter = null
+  desiredState: SessionDesiredStateEnumFilter = null
+  result: SessionResultEnumFilter = null
+  networkType: SessionNetworkTypeEnumFilter = null
+  networkId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  sessionGroupId: UUIDFilter = null
+  replicaId: UUIDFilter = null
+  batchTimeoutSec: IntFilter = null
+  requestedStartsAt: DateTimeFilter = null
+  startedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a session: the fields of `SessionFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminSessionFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  sessionType: SessionTypeEnumFilter = null
+  tier: IntFilter = null
+  priority: IntFilter = null
+  isPreemptible: Boolean = null
+  clusterSize: IntFilter = null
+  tag: StringFilter = null
+  """
+  Without a condition on `state`, every state is returned.
+  """
+  state: SessionStateEnumFilter = null
+  desiredState: SessionDesiredStateEnumFilter = null
+  result: SessionResultEnumFilter = null
+  networkType: SessionNetworkTypeEnumFilter = null
+  networkId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  sessionGroupId: UUIDFilter = null
+  replicaId: UUIDFilter = null
+  batchTimeoutSec: IntFilter = null
+  requestedStartsAt: DateTimeFilter = null
+  startedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The environment variables of the kernel groups.
+  """
+  kernelGroupEnviron: KernelGroupEnvironRelationFilter = null
+  """
+  The resource slots of the kernel groups.
+  """
+  kernelGroupResourceSlots: KernelGroupResourceSlotRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a session: the fields of `SessionFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedSessionFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  sessionType: SessionTypeEnumFilter = null
+  tier: IntFilter = null
+  priority: IntFilter = null
+  isPreemptible: Boolean = null
+  clusterSize: IntFilter = null
+  tag: StringFilter = null
+  """
+  Without a condition on `state`, every state is returned.
+  """
+  state: SessionStateEnumFilter = null
+  desiredState: SessionDesiredStateEnumFilter = null
+  result: SessionResultEnumFilter = null
+  networkType: SessionNetworkTypeEnumFilter = null
+  networkId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  sessionGroupId: UUIDFilter = null
+  replicaId: UUIDFilter = null
+  batchTimeoutSec: IntFilter = null
+  requestedStartsAt: DateTimeFilter = null
+  startedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The environment variables of the kernel groups.
+  """
+  kernelGroupEnviron: KernelGroupEnvironRelationFilter = null
+  """
+  The resource slots of the kernel groups.
+  """
+  kernelGroupResourceSlots: KernelGroupResourceSlotRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the session search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SessionOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt")
+  tier: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt")
+  priority: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt")
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier Priority CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier Priority State UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State UpdatedAt StartedAt TerminatedAt RequestedStartsAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier Priority State CreatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt StartedAt TerminatedAt RequestedStartsAt")
+  startedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier Priority State CreatedAt UpdatedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt TerminatedAt RequestedStartsAt")
+  terminatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier Priority State CreatedAt UpdatedAt StartedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt StartedAt RequestedStartsAt")
+  requestedStartsAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped session search. The ids of every list are ORed, and at least one id is needed.
+"""
+input SessionScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped session aggregate. Set exactly one field.
+"""
+input SessionAggregateScope @oneOf {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of the project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID UserID,excluded_with=DomainID UserID")
+  """
+  UUID of the user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID ProjectID,excluded_with=DomainID ProjectID")
+}
+
+"""
+Added in 27.01.0. One environment variable of a kernel group.
+"""
+input KernelGroupEnvironInput {
+  """
+  Name of the variable. 1 to 256 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Value of the variable.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One resource slot quantity of a kernel group.
+"""
+input KernelGroupResourceSlotInput {
+  """
+  Name of the resource slot. 1 to 64 characters.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Requested quantity.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 27.01.0. One virtual folder mount of a kernel group.
+"""
+input KernelGroupVFolderMountInput {
+  """
+  UUID of the virtual folder.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Path inside the folder to mount. Left out mounts the folder root.
+  """
+  subpath: String = null
+  """
+  Mount path inside the container. Left out uses the default path.
+  """
+  mountDestination: String = null
+  """
+  Mount permission.
+  """
+  mountPermission: VFolderMountPermission = null
+}
+
+"""
+Added in 27.01.0. The batch settings of a `BATCH` session.
+"""
+input SessionBatchInput {
+  """
+  Command the kernel runs.
+  """
+  startupCommand: String!
+  """
+  Time to start the session at. Left out starts it as soon as it is placed.
+  """
+  startsAt: DateTime = null
+  """
+  Seconds after the start at which the session is terminated.
+  """
+  timeoutSec: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One kernel group of a session to create.
+"""
+input CreateSessionKernelGroupInput {
+  """
+  Role of the group, unique in the session. `main` is required once. 1 to 16 characters.
+  """
+  role: String! @goTag(key: "validate", value: "min=1,max=16")
+  """
+  Number of kernels of the group. At least 1; left out is 1.
+  """
+  replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  UUID of the image.
+  """
+  imageId: UUID = null
+  """
+  Requested resource slots.
+  """
+  resources: [KernelGroupResourceSlotInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  Shared memory size.
+  """
+  shmem: BinarySizeInput = null
+  """
+  Environment variables.
+  """
+  environ: [KernelGroupEnvironInput!] = null @goTag(key: "validate", value: "omitnil,unique=Key,dive")
+  """
+  Virtual folders to mount.
+  """
+  mounts: [KernelGroupVFolderMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Ports to open before the kernel runs.
+  """
+  preopenPorts: [Int!] = null
+  """
+  Bootstrap script. At most 65,536 characters.
+  """
+  bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
+}
+
+"""
+Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+"""
+input CreateSessionInput {
+  """
+  UUID of the project. It must be `READY`.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the user to create the session for. The caller needs the create permission of the user.
+  """
+  userId: UUID = null
+  """
+  Name of the session. At most 64 characters, unique among the unfinished sessions of the user.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  `INTERACTIVE` or `BATCH`.
+  """
+  sessionType: SessionType = null @goTag(key: "validate", value: "omitnil,oneof=INTERACTIVE BATCH")
+  """
+  UUID of the image.
+  """
+  imageId: UUID = null
+  """
+  Requested resource slots.
+  """
+  resources: [KernelGroupResourceSlotInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  Shared memory size.
+  """
+  shmem: BinarySizeInput = null
+  """
+  Environment variables.
+  """
+  environ: [KernelGroupEnvironInput!] = null @goTag(key: "validate", value: "omitnil,unique=Key,dive")
+  """
+  Virtual folders to mount.
+  """
+  mounts: [KernelGroupVFolderMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Ports to open before the kernel runs.
+  """
+  preopenPorts: [Int!] = null
+  """
+  Bootstrap script. At most 65,536 characters.
+  """
+  bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
+  """
+  Number of kernels. Left out is 1.
+  """
+  clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The kernel groups, instead of the values above.
+  """
+  kernelGroups: [CreateSessionKernelGroupInput!] = null @goTag(key: "validate", value: "omitnil,min=1,unique=Role,dive")
+  """
+  How the kernels are placed.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Tier of the session, 0 to 100.
+  """
+  tier: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=100")
+  """
+  Priority compared when a session is preempted.
+  """
+  priority: Int = null
+  """
+  Whether the session may be preempted.
+  """
+  isPreemptible: Boolean = null
+  """
+  Whether the designated agents are a hard condition.
+  """
+  agentSelectionPolicy: AgentSelectionPolicy = null
+  """
+  Variable syntax of the service arguments.
+  """
+  interpolation: ServiceArgumentInterpolationInput = null
+  """
+  UUID of the resource group. Left out picks one the project, the domain and the user may use.
+  """
+  resourceGroupId: UUID = null
+  """
+  UUIDs of agents of the resource group to place the kernels on.
+  """
+  agentIds: [UUID!] = null
+  """
+  UUIDs of the sessions this session waits for.
+  """
+  dependencies: [UUID!] = null
+  """
+  UUID of a `READY` network. The session is then `PERSISTENT`. Left out follows the host network setting of the resource group.
+  """
+  networkId: UUID = null
+  """
+  UUID of a session group of the same owner and project.
+  """
+  sessionGroupId: UUID = null
+  """
+  User-defined tag. At most 64 characters.
+  """
+  tag: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  Webhook URL.
+  """
+  callbackUrl: String = null
+  """
+  Batch settings. Required for a `BATCH` session.
+  """
+  batch: SessionBatchInput = null
+  """
+  UUID of a session template to fill the left out values from. It is not stored.
+  """
+  sessionTemplateId: UUID = null
+}
+
+"""
+Added in 27.01.0. Input for updating a session. A field left out stays as it is. A finished session answers a conflict.
+"""
+input UpdateSessionInput {
+  """
+  New name. At most 64 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  User-defined tag. At most 64 characters.
+  """
+  tag: String = null @goTag(key: "validate", value: "omitnil,max=64") @goField(omittable: true)
+  """
+  New tier, 0 to 100. Only a `PENDING` session accepts it.
+  """
+  tier: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=100")
+}
+
+"""
+Added in 27.01.0. Input for creating several sessions, each answered for separately.
+"""
+input PartialBulkCreateSessionInput {
+  """
+  The sessions to create. At least one and at most 100.
+  """
+  items: [CreateSessionInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk create of sessions. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkCreateSessionPayload {
+  """
+  The sessions this request created.
+  """
+  successes: [Session!]!
+  """
+  The items not processed, each with its position and the reason.
+  """
+  failed: [PartialBulkCreateFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for terminating several sessions, each answered for separately.
+"""
+input PartialBulkTerminateSessionInput {
+  """
+  UUIDs of the sessions to terminate. At least one and at most 100, and a session at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+  """
+  Terminate without waiting for the runtime. `false` or left out waits.
+  """
+  force: Boolean = null
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on sessions. A session that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkSessionPayload {
+  """
+  The sessions processed, as they stand after the request.
+  """
+  successes: [Session!]!
+  """
+  The sessions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. The fields the session aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+"""
+input SessionGroupBy {
+  state: EnumGroup = null
+  sessionType: EnumGroup = null
+  resourceGroupId: UUIDGroup = null
+  projectId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the session aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of sessions of a group, and the others by the value of the field.
+"""
+input SessionAggregateOrderBy @oneOf {
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SessionType ResourceGroupID ProjectID Count,excluded_with=SessionType ResourceGroupID ProjectID Count")
+  sessionType: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State ResourceGroupID ProjectID Count,excluded_with=State ResourceGroupID ProjectID Count")
+  resourceGroupId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State SessionType ProjectID Count,excluded_with=State SessionType ProjectID Count")
+  projectId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State SessionType ResourceGroupID Count,excluded_with=State SessionType ResourceGroupID Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State SessionType ResourceGroupID ProjectID,excluded_with=State SessionType ResourceGroupID ProjectID")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type SessionGroupKey {
+  state: SessionState
+  sessionType: SessionType
+  resourceGroupId: UUID
+  projectId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the sessions of the whole result.
+"""
+type SessionAggregateValues {
+  """
+  Number of sessions. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the session aggregate: its key and the values of its sessions.
+"""
+type SessionAggregateGroup {
+  key: SessionGroupKey!
+  """
+  Number of sessions of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the session aggregate.
+"""
+type SessionAggregate {
+  """
+  The values of every session that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: SessionAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [SessionAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The scope an entry of a scoped aggregate answers for.
+"""
+type SessionScopeRef {
+  """
+  Kind of the scope, for example `domain`.
+  """
+  type: String!
+  """
+  UUID of the scope.
+  """
+  id: UUID!
+}
+
+"""
+Added in 27.01.0. The answer of the scoped aggregate of sessions for one scope. A scope the caller may not read is answered with `error` and no `total`.
+"""
+type ScopedSessionAggregate {
+  """
+  The scope of the entry.
+  """
+  scope: SessionScopeRef!
+  """
+  Reason the scope could not be answered. `null` when it was.
+  """
+  error: String
+  """
+  The values of every session of the scope that matches the filter.
+  """
+  total: SessionAggregateValues
+  """
+  The groups, in the order requested. Empty with no `groupBy` or with an error.
+  """
+  groups: [SessionAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The resource request of one kernel of a schedule computation.
+"""
+input ComputeScheduleKernelResourceInput {
+  """
+  UUID of the image. Left out when a default of the resource group supplies it.
+  """
+  imageId: UUID = null
+  """
+  Requested resource slots.
+  """
+  resources: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+}
+
+"""
+Added in 27.01.0. Input for computing the placement of a session on a resource group without creating it.
+"""
+input ComputeScheduleInput {
+  """
+  The kernels to place.
+  """
+  kernels: [ComputeScheduleKernelResourceInput!]! @goTag(key: "validate", value: "min=1,dive")
+  """
+  How the kernels are placed.
+  """
+  clusterMode: ClusterMode!
+  """
+  UUID of the project the session would be created in. The caller needs the create permission of the session in the project scope.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Restrict the fitting check to these agents. Left out means no restriction.
+  """
+  designatedAgentIds: [UUID!] = null
+  """
+  How the designated agents are enforced. Left out inherits the default of the resource group.
+  """
+  agentSelectionPolicy: AgentSelectionPolicy = null
+}
+
+"""
+Added in 27.01.0. What to change so a kernel that does not fit would fit.
+"""
+type UnschedulableReasonHint {
+  """
+  Slots to subtract to fit the best fitting node.
+  """
+  requiredReduction: [ResourceSlotQuantity!]
+}
+
+"""
+Added in 27.01.0. The requested and used resource slots of the current kernels of a session, summed by slot.
+"""
+type SessionResourceAllocation {
+  """
+  The requested quantity of each slot.
+  """
+  requested: [ResourceSlotQuantity!]!
+  """
+  The used quantity of each slot.
+  """
+  used: [ResourceSlotQuantity!]!
+}
+
+"""
+Added in 27.01.0. The outcome for one kernel of a schedule computation.
+"""
+type ComputeScheduleKernelResult {
+  """
+  Resource slots resolved for the kernel after the defaults.
+  """
+  requestedSlots: [ResourceSlotQuantity!]!
+  """
+  Architecture resolved for the kernel.
+  """
+  requestedArchitecture: String!
+  """
+  Whether the kernel could be placed on a node.
+  """
+  success: Boolean!
+  """
+  What to change so the kernel would fit. `null` when `success` is `true`.
+  """
+  reasonHint: UnschedulableReasonHint
+}
+
+"""
+Added in 27.01.0. Result of a schedule computation.
+"""
+type ComputeSchedulePayload {
+  """
+  The outcome of each kernel, in the order of the request.
+  """
+  results: [ComputeScheduleKernelResult!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a session by its UUID. The caller needs the read permission of the session.
+  """
+  session(id: UUID!): Session
+  """
+  Added in 27.01.0. Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is returned. With no `limit` the page has 10 sessions.
+  """
+  adminSessions(filter: AdminSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  Added in 27.01.0. Search sessions in a scope (the caller needs the read permission of the scope). Without a condition on `state`, every state is returned. With no `limit` the page has 10 sessions.
+  """
+  scopedSessions(scope: SessionScope!, filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  Added in 27.01.0. Search sessions of the caller. With no `limit` the page has 10 sessions.
+  """
+  mySessions(filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  """
+  Added in 27.01.0. Aggregate sessions in total and by group (as `adminSessions`). The filter is that of `adminSessions`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminSessionAggregate(filter: AdminSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null, limit: Int = null): SessionAggregate!
+  """
+  Added in 27.01.0. Aggregate sessions in total and by group for each scope named, answered per scope in the request order. `scope` takes at least one and at most 100 scopes. A scope the caller may not read is answered with `error` and the other scopes are still answered. The rules of `groupBy`, `orderBy` and `limit` are those of `adminSessionAggregate`.
+  """
+  scopedSessionAggregates(scope: [SessionAggregateScope!]!, filter: ScopedSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null, limit: Int = null): [ScopedSessionAggregate!]!
+  """
+  Added in 27.01.0. Compute whether a session could be placed on a resource group, without writing a row. Needs the create permission of the session in the project scope.
+  """
+  computeSchedule(input: ComputeScheduleInput!): ComputeSchedulePayload!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named.
+  """
+  createSession(input: CreateSessionInput!): Session!
+  """
+  Added in 27.01.0. Create several sessions. Each item is answered for separately.
+  """
+  partialBulkCreateSession(input: PartialBulkCreateSessionInput!): PartialBulkCreateSessionPayload!
+  """
+  Added in 27.01.0. Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
+  """
+  updateSession(id: UUID!, input: UpdateSessionInput!): Session!
+  """
+  Added in 27.01.0. Request to stop an interactive session: `desiredState` becomes `STOPPED` and the request does not wait for the worker. Needs the update permission of the session. A session that is terminating, terminated or cancelled answers a conflict; a stopped session answers the session.
+  """
+  stopSession(id: UUID!): Session!
+  """
+  Added in 27.01.0. Request to start a stopped interactive session again: `desiredState` becomes `RUNNING` and the request does not wait for the worker. Needs the update permission of the session. A session that is terminating, terminated or cancelled answers a conflict; a running session answers the session.
+  """
+  startSession(id: UUID!): Session!
+  """
+  Added in 27.01.0. Request to terminate a session: `desiredState` becomes `TERMINATED` and the request does not wait for the worker. With `force`, the time of the request is also recorded and the worker ends the session without calling the runtime. Needs the permission to purge the session. Sending it again answers the session.
+  """
+  terminateSession(id: UUID!, force: Boolean = null): Session!
+  """
+  Added in 27.01.0. Request to terminate several sessions. Each item is answered for separately, and `force` applies to every item.
+  """
+  partialBulkTerminateSession(input: PartialBulkTerminateSessionInput!): PartialBulkSessionPayload!
+}

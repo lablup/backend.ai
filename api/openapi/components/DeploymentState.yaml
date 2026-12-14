@@ -1,0 +1,10 @@
+DeploymentState:
+  description: "The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only."
+  enum:
+  - pending
+  - deploying
+  - rolling_back
+  - ready
+  - terminating
+  - terminated
+  type: string

@@ -1,0 +1,35 @@
+ProjectResourceGroupAssignment:
+  description: The resource policy and the session profile of one project in one resource group. The pair of project and resource group is the key.
+  properties:
+    created_at:
+      description: Time the project assignment was created.
+      format: date-time
+      type: string
+    project_id:
+      description: UUID of the project.
+      format: uuid
+      type: string
+    resource_group_id:
+      description: UUID of the resource group.
+      format: uuid
+      type: string
+    resource_policy_id:
+      description: UUID of the resource policy. null is no policy for the resource group.
+      format: uuid
+      nullable: true
+      type: string
+    session_profile_id:
+      description: UUID of the session profile. null is the default profile of the project.
+      format: uuid
+      nullable: true
+      type: string
+    updated_at:
+      description: Time the project assignment was last updated.
+      format: date-time
+      type: string
+  required:
+  - project_id
+  - resource_group_id
+  - created_at
+  - updated_at
+  type: object

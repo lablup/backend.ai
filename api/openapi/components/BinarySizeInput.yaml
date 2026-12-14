@@ -1,0 +1,9 @@
+BinarySizeInput:
+  description: Binary size input accepting bytes integer or human-readable string.
+  properties:
+    expr:
+      description: Size as bytes integer or human-readable format (e.g., '536870912', '512m', '1g').
+      type: string
+  required:
+    - expr
+  type: object

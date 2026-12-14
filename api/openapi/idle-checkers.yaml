@@ -1,0 +1,2395 @@
+components:
+  schemas:
+    AdminIdleCheckerFilter:
+      allOf:
+      - $ref: '#/components/schemas/IdleCheckerFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminIdleCheckerFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminIdleCheckerFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminIdleCheckerFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the top-level search of an idle checker: the properties of IdleCheckerFilter, the relations, and AND, OR, NOT.'
+    AdminSearchIdleCheckersInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminIdleCheckerFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/IdleCheckerOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of idle checkers. The page arguments are those of PageInput.
+    CreateIdleCheckerInput:
+      description: Input for creating an idle checker.
+      properties:
+        description:
+          description: Description of the idle checker.
+          type: string
+        initial_grace_period_seconds:
+          description: Seconds after the start before the checker evaluates a session. At least 0.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=0
+        metric_preset_id:
+          description: UUID of the metric preset of a `utilization` checker.
+          format: uuid
+          type: string
+        name:
+          description: Name of the idle checker. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=128
+        settings:
+          $ref: '#/components/schemas/JSON'
+        target_session_types:
+          description: The session types to evaluate. At least one.
+          items:
+            $ref: '#/components/schemas/SessionType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        type:
+          description: Kind of the checker. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - name
+      - type
+      - settings
+      - target_session_types
+      - initial_grace_period_seconds
+      type: object
+    DomainIdleCheckerFailure:
+      description: One domain and idle checker pair a partial bulk operation did not process.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+      required:
+      - domain_id
+      - idle_checker_id
+      - message
+      type: object
+    DomainIdleCheckerPairInput:
+      description: One domain and one idle checker.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - domain_id
+      - idle_checker_id
+      type: object
+    ExcludeSessionIdleChecksInput:
+      description: Input for excludeing sessions from idle checkers, each pair answered for separately.
+      properties:
+        targets:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheckTargetInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - targets
+      type: object
+    ExcludeSessionIdleChecksPayload:
+      description: 'Result of a partial bulk exclude. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheckTargetFailure'
+          type: array
+        successes:
+          description: The checks this request changed.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheck'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    IdleChecker:
+      description: The condition that makes a session idle. A superadmin defines it for the whole system and binds it to domains, projects, resource groups and users.
+      properties:
+        created_at:
+          description: Time the idle checker was created.
+          format: date-time
+          type: string
+        description:
+          description: Description of the idle checker.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        initial_grace_period_seconds:
+          description: Seconds after the start before the checker evaluates a session.
+          type: integer
+        metric_preset_id:
+          description: UUID of the metric preset.
+          format: uuid
+          nullable: true
+          type: string
+        name:
+          description: Name of the idle checker. At most 128 characters.
+          type: string
+        settings:
+          $ref: '#/components/schemas/JSON'
+        target_session_types:
+          description: The session types the checker evaluates.
+          items:
+            $ref: '#/components/schemas/SessionType'
+          type: array
+        type:
+          description: 'Kind of the checker: `session_lifetime`, `network_timeout` or `utilization`. `idleCheckerTypes` lists them.'
+          type: string
+        updated_at:
+          description: Time the idle checker was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - type
+      - settings
+      - target_session_types
+      - initial_grace_period_seconds
+      - created_at
+      - updated_at
+      type: object
+    IdleCheckerBinding:
+      description: The relation between an idle checker and a domain, a project, a resource group or a user. The row has no id of its own.
+      properties:
+        created_at:
+          description: Time the relation was created.
+          format: date-time
+          type: string
+        enabled:
+          description: Whether the checker is in effect for the scope.
+          type: boolean
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        scope_id:
+          description: UUID of the scope.
+          format: uuid
+          type: string
+        scope_type:
+          $ref: '#/components/schemas/IdleCheckerScopeType'
+        updated_at:
+          description: Time the relation was last updated.
+          format: date-time
+          type: string
+      required:
+      - scope_type
+      - scope_id
+      - enabled
+      - created_at
+      - updated_at
+      - idle_checker_id
+      type: object
+    IdleCheckerBindingFilter:
+      description: Filter on the fields of a binding. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        enabled:
+          type: boolean
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    IdleCheckerBindingOrderBy:
+      description: Order of the binding search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt,excluded_with=UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    IdleCheckerBindingPage:
+      description: One page of bindings.
+      properties:
+        items:
+          description: The bindings of the page.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+        total_count:
+          description: Number of bindings that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    IdleCheckerFilter:
+      description: Filter on the fields of an idle checker. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        type:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    IdleCheckerKind:
+      description: A kind of idle checker.
+      properties:
+        name:
+          description: Name of the kind.
+          type: string
+        settings_schema:
+          $ref: '#/components/schemas/JSON'
+          description: JSON schema of the settings.
+      required:
+      - name
+      - settings_schema
+      type: object
+    IdleCheckerOrderBy:
+      description: Order of the idle checker search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Type UpdatedAt,excluded_with=Name Type UpdatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type CreatedAt UpdatedAt,excluded_with=Type CreatedAt UpdatedAt
+        type:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Type CreatedAt,excluded_with=Name Type CreatedAt
+      type: object
+    IdleCheckerPage:
+      description: One page of idle checkers.
+      properties:
+        items:
+          description: The idle checkers of the page.
+          items:
+            $ref: '#/components/schemas/IdleChecker'
+          type: array
+        total_count:
+          description: Number of idle checkers that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    IdleCheckerScopeType:
+      description: 'The kind of scope an idle checker is bound to: `DOMAIN`, `PROJECT`, `RESOURCE_GROUP` or `USER`.'
+      enum:
+      - domain
+      - project
+      - resource_group
+      - user
+      type: string
+    IdleCheckerTargetInput:
+      description: The idle checker of a binding to change.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - idle_checker_id
+      type: object
+    IncludeSessionIdleChecksInput:
+      description: Input for including sessions in idle checkers again, each pair answered for separately.
+      properties:
+        targets:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheckTargetInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - targets
+      type: object
+    IncludeSessionIdleChecksPayload:
+      description: 'Result of a partial bulk include. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheckTargetFailure'
+          type: array
+        successes:
+          description: The checks this request changed.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheck'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    LinkIdleCheckerInput:
+      description: Input for binding an idle checker to a scope.
+      properties:
+        enabled:
+          description: Whether the checker is in effect. Left out is `true`.
+          type: boolean
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - idle_checker_id
+      type: object
+    PartialBulkDisableDomainIdleCheckerInput:
+      description: Input for disabling several domain and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkDisableDomainIdleCheckerPayload:
+      description: 'Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DomainIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkDisableProjectIdleCheckerInput:
+      description: Input for disabling several project and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ProjectIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkDisableProjectIdleCheckerPayload:
+      description: 'Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/ProjectIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkDisableResourceGroupIdleCheckerInput:
+      description: Input for disabling several resource group and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ResourceGroupIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkDisableResourceGroupIdleCheckerPayload:
+      description: 'Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/ResourceGroupIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkDisableUserIdleCheckerInput:
+      description: Input for disabling several user and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/UserIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkDisableUserIdleCheckerPayload:
+      description: 'Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/UserIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkEnableDomainIdleCheckerInput:
+      description: Input for enabling several domain and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkEnableDomainIdleCheckerPayload:
+      description: 'Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DomainIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkEnableProjectIdleCheckerInput:
+      description: Input for enabling several project and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ProjectIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkEnableProjectIdleCheckerPayload:
+      description: 'Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/ProjectIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkEnableResourceGroupIdleCheckerInput:
+      description: Input for enabling several resource group and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ResourceGroupIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkEnableResourceGroupIdleCheckerPayload:
+      description: 'Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/ResourceGroupIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkEnableUserIdleCheckerInput:
+      description: Input for enabling several user and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/UserIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkEnableUserIdleCheckerPayload:
+      description: 'Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/UserIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request changed.
+          items:
+            $ref: '#/components/schemas/IdleCheckerBinding'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkIdleCheckerPayload:
+      description: 'Result of a partial bulk operation on idle checkers. A idle checker that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The idle checkers not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The idle checkers processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/IdleChecker'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeIdleCheckerInput:
+      description: Input for delete several idle checkers, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the idle checkers to purge. At least one and at most 100, and a idle checker at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUnlinkDomainIdleCheckerInput:
+      description: Input for unlinking several domain and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkDomainIdleCheckerPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DomainIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedDomainIdleChecker'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkProjectIdleCheckerInput:
+      description: Input for unlinking several project and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ProjectIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkProjectIdleCheckerPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/ProjectIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedProjectIdleChecker'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkResourceGroupIdleCheckerInput:
+      description: Input for unlinking several resource group and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ResourceGroupIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkResourceGroupIdleCheckerPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/ResourceGroupIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedResourceGroupIdleChecker'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkUserIdleCheckerInput:
+      description: Input for unlinking several user and idle checker pairs, each answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/UserIdleCheckerPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkUserIdleCheckerPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/UserIdleCheckerFailure'
+          type: array
+        successes:
+          description: The bindings this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedUserIdleChecker'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    ProjectIdleCheckerFailure:
+      description: One project and idle checker pair a partial bulk operation did not process.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+      required:
+      - project_id
+      - idle_checker_id
+      - message
+      type: object
+    ProjectIdleCheckerPairInput:
+      description: One project and one idle checker.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - project_id
+      - idle_checker_id
+      type: object
+    ResourceGroupIdleCheckerFailure:
+      description: One resource group and idle checker pair a partial bulk operation did not process.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+      required:
+      - resource_group_id
+      - idle_checker_id
+      - message
+      type: object
+    ResourceGroupIdleCheckerPairInput:
+      description: One resource group and one idle checker.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - resource_group_id
+      - idle_checker_id
+      type: object
+    SessionIdleCheckTargetFailure:
+      description: One idle checker and session pair a partial bulk exclude or include did not process.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+        session_id:
+          description: UUID of the session.
+          format: uuid
+          type: string
+      required:
+      - idle_checker_id
+      - session_id
+      - message
+      type: object
+    SessionIdleCheckTargetInput:
+      description: One idle checker and one session of a partial bulk exclude or include.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        session_id:
+          description: UUID of the session.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - idle_checker_id
+      - session_id
+      type: object
+    UnlinkedDomainIdleChecker:
+      description: A binding an unlink removed, by the ends it had.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+      required:
+      - domain_id
+      - idle_checker_id
+      type: object
+    UnlinkedProjectIdleChecker:
+      description: A binding an unlink removed, by the ends it had.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+      required:
+      - project_id
+      - idle_checker_id
+      type: object
+    UnlinkedResourceGroupIdleChecker:
+      description: A binding an unlink removed, by the ends it had.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+      required:
+      - resource_group_id
+      - idle_checker_id
+      type: object
+    UnlinkedUserIdleChecker:
+      description: A binding an unlink removed, by the ends it had.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+      - user_id
+      - idle_checker_id
+      type: object
+    UpdateIdleCheckerInput:
+      description: Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.
+      properties:
+        description:
+          description: Description of the idle checker.
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: &id001
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        initial_grace_period_seconds:
+          description: Seconds after the start before the checker evaluates a session. At least 0.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        metric_preset_id:
+          description: UUID of the metric preset of a `utilization` checker.
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        name:
+          description: New name. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+        settings:
+          $ref: '#/components/schemas/JSON'
+        target_session_types:
+          description: The session types to evaluate. At least one.
+          items:
+            $ref: '#/components/schemas/SessionType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        type:
+          description: Kind of the checker. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+      type: object
+    UserIdleCheckerFailure:
+      description: One user and idle checker pair a partial bulk operation did not process.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+      - user_id
+      - idle_checker_id
+      - message
+      type: object
+    UserIdleCheckerPairInput:
+      description: One user and one idle checker.
+      properties:
+        idle_checker_id:
+          description: UUID of the idle checker.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - user_id
+      - idle_checker_id
+      type: object
+paths:
+  /v2/domains/idle-checkers/partial-bulk-disable:
+    post:
+      operationId: partialBulkDisableDomainIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDisableDomainIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDisableDomainIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Disable several domain and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/domains/idle-checkers/partial-bulk-enable:
+    post:
+      operationId: partialBulkEnableDomainIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkEnableDomainIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkEnableDomainIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Enable several domain and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/domains/idle-checkers/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkDomainIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkDomainIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkDomainIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Unlink several domain and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/domains/{domain_id}/idle-checkers/disable:
+    post:
+      operationId: disableDomainIdleChecker
+      parameters:
+      - in: path
+        name: domain_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Take the binding of an idle checker to a domain.
+      tags:
+      - idle-checkers
+  /v2/domains/{domain_id}/idle-checkers/enable:
+    post:
+      operationId: enableDomainIdleChecker
+      parameters:
+      - in: path
+        name: domain_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Put the binding of an idle checker to a domain.
+      tags:
+      - idle-checkers
+  /v2/domains/{domain_id}/idle-checkers/link:
+    post:
+      operationId: linkDomainIdleChecker
+      parameters:
+      - in: path
+        name: domain_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Bind an idle checker to a domain.
+      tags:
+      - idle-checkers
+  /v2/domains/{domain_id}/idle-checkers/unlink:
+    post:
+      operationId: unlinkDomainIdleChecker
+      parameters:
+      - in: path
+        name: domain_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedDomainIdleChecker'
+          description: The removed binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Remove the binding of an idle checker from a domain.
+      tags:
+      - idle-checkers
+  /v2/idle-checkers:
+    post:
+      operationId: adminCreateIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdleCheckerInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleChecker'
+          description: The new idle checker.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Create an idle checker (superadmin only).
+      tags:
+      - idle-checkers
+  /v2/idle-checkers/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkIdleCheckerPayload'
+          description: The idle checkers processed and the idle checkers that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Delete several idle checkers. Each item is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/idle-checkers/search:
+    post:
+      operationId: adminSearchIdleCheckers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchIdleCheckersInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerPage'
+          description: A page of idle checkers.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search idle checkers (a superadmin, a monitor or a role with the global read of idle checkers).
+      tags:
+      - idle-checkers
+  /v2/idle-checkers/types:
+    get:
+      operationId: listIdleCheckerTypes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/IdleCheckerKind'
+                type: array
+          description: The kinds.
+      summary: List the kinds of idle checker with the JSON schema of their settings.
+      tags:
+      - idle-checkers
+  /v2/idle-checkers/{idle_checker_id}:
+    get:
+      operationId: getIdleChecker
+      parameters:
+      - in: path
+        name: idle_checker_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleChecker'
+          description: The idle checker.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get an idle checker. The caller needs the read permission of the idle checker.
+      tags:
+      - idle-checkers
+    patch:
+      operationId: updateIdleChecker
+      parameters:
+      - in: path
+        name: idle_checker_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleChecker'
+          description: The idle checker.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Update an idle checker. Needs the update permission of the idle checker. A new `type` needs `settings` too.
+      tags:
+      - idle-checkers
+  /v2/idle-checkers/{idle_checker_id}/purge:
+    post:
+      operationId: purgeIdleChecker
+      parameters:
+      - in: path
+        name: idle_checker_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleChecker'
+          description: The idle checker.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Delete an idle checker with its bindings and the session checks. Needs the purge permission of the idle checker.
+      tags:
+      - idle-checkers
+  /v2/projects/idle-checkers/partial-bulk-disable:
+    post:
+      operationId: partialBulkDisableProjectIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDisableProjectIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDisableProjectIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Disable several project and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/projects/idle-checkers/partial-bulk-enable:
+    post:
+      operationId: partialBulkEnableProjectIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkEnableProjectIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkEnableProjectIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Enable several project and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/projects/idle-checkers/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkProjectIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkProjectIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkProjectIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Unlink several project and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/projects/{project_id}/idle-checkers/disable:
+    post:
+      operationId: disableProjectIdleChecker
+      parameters:
+      - in: path
+        name: project_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Take the binding of an idle checker to a project.
+      tags:
+      - idle-checkers
+  /v2/projects/{project_id}/idle-checkers/enable:
+    post:
+      operationId: enableProjectIdleChecker
+      parameters:
+      - in: path
+        name: project_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Put the binding of an idle checker to a project.
+      tags:
+      - idle-checkers
+  /v2/projects/{project_id}/idle-checkers/link:
+    post:
+      operationId: linkProjectIdleChecker
+      parameters:
+      - in: path
+        name: project_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Bind an idle checker to a project.
+      tags:
+      - idle-checkers
+  /v2/projects/{project_id}/idle-checkers/unlink:
+    post:
+      operationId: unlinkProjectIdleChecker
+      parameters:
+      - in: path
+        name: project_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedProjectIdleChecker'
+          description: The removed binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Remove the binding of an idle checker from a project.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/idle-checkers/partial-bulk-disable:
+    post:
+      operationId: partialBulkDisableResourceGroupIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDisableResourceGroupIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDisableResourceGroupIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Disable several resource group and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/idle-checkers/partial-bulk-enable:
+    post:
+      operationId: partialBulkEnableResourceGroupIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkEnableResourceGroupIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkEnableResourceGroupIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Enable several resource group and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/idle-checkers/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkResourceGroupIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkResourceGroupIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkResourceGroupIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Unlink several resource group and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/{resource_group_id}/idle-checkers/disable:
+    post:
+      operationId: disableResourceGroupIdleChecker
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Take the binding of an idle checker to a resource group.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/{resource_group_id}/idle-checkers/enable:
+    post:
+      operationId: enableResourceGroupIdleChecker
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Put the binding of an idle checker to a resource group.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/{resource_group_id}/idle-checkers/link:
+    post:
+      operationId: linkResourceGroupIdleChecker
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Bind an idle checker to a resource group.
+      tags:
+      - idle-checkers
+  /v2/resource-groups/{resource_group_id}/idle-checkers/unlink:
+    post:
+      operationId: unlinkResourceGroupIdleChecker
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedResourceGroupIdleChecker'
+          description: The removed binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Remove the binding of an idle checker from a resource group.
+      tags:
+      - idle-checkers
+  /v2/sessions/exclude-idle-checks:
+    post:
+      operationId: excludeSessionIdleChecks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExcludeSessionIdleChecksInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExcludeSessionIdleChecksPayload'
+          description: The checks changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Exclude the sessions from the idle checkers named. The check of each pair becomes `EXCLUDED`. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/sessions/include-idle-checks:
+    post:
+      operationId: includeSessionIdleChecks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncludeSessionIdleChecksInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncludeSessionIdleChecksPayload'
+          description: The checks changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Include the sessions in the idle checkers named again. The check of each pair goes back to `NOT_CHECKED`. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/users/idle-checkers/partial-bulk-disable:
+    post:
+      operationId: partialBulkDisableUserIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDisableUserIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDisableUserIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Disable several user and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/users/idle-checkers/partial-bulk-enable:
+    post:
+      operationId: partialBulkEnableUserIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkEnableUserIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkEnableUserIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Enable several user and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/users/idle-checkers/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkUserIdleChecker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkUserIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkUserIdleCheckerPayload'
+          description: The bindings changed and the pairs that failed. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Unlink several user and idle checker pairs. Each pair is answered for separately.
+      tags:
+      - idle-checkers
+  /v2/users/{user_id}/idle-checkers/disable:
+    post:
+      operationId: disableUserIdleChecker
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Take the binding of an idle checker to a user.
+      tags:
+      - idle-checkers
+  /v2/users/{user_id}/idle-checkers/enable:
+    post:
+      operationId: enableUserIdleChecker
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Put the binding of an idle checker to a user.
+      tags:
+      - idle-checkers
+  /v2/users/{user_id}/idle-checkers/link:
+    post:
+      operationId: linkUserIdleChecker
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkIdleCheckerInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdleCheckerBinding'
+          description: The binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Bind an idle checker to a user.
+      tags:
+      - idle-checkers
+  /v2/users/{user_id}/idle-checkers/unlink:
+    post:
+      operationId: unlinkUserIdleChecker
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdleCheckerTargetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedUserIdleChecker'
+          description: The removed binding.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Remove the binding of an idle checker from a user.
+      tags:
+      - idle-checkers

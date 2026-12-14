@@ -1,0 +1,724 @@
+components:
+  schemas:
+    AdminContainerRegistryFilter:
+      allOf:
+      - $ref: '#/components/schemas/ContainerRegistryFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminContainerRegistryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminContainerRegistryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminContainerRegistryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          namespaces:
+            $ref: '#/components/schemas/ContainerRegistryNamespaceRelationFilter'
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+        type: object
+      description: 'Filter for the top-level container registry server search: the properties of ContainerRegistryFilter, namespaces, labels, and AND, OR, NOT.'
+    AdminSearchContainerRegistriesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - type: object
+        properties:
+          filter:
+            $ref: '#/components/schemas/AdminContainerRegistryFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/ContainerRegistryOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+      description: The filter, the order and the page of the container registry server search. The page arguments are those of PageInput.
+    ContainerRegistry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID of the container registry server.
+        registry_name:
+          type: string
+          description: Name of the container registry, the host of the image names. Unique.
+        url:
+          type: string
+          description: URL of the container registry.
+        ssl_verify:
+          type: boolean
+          description: Whether the SSL certificate of the registry is verified.
+        type:
+          type: string
+          description: 'Name of the entity extension of the registry: docker, harbor, harbor2, github, gitlab, ecr, ecr-public, local or ocp.'
+        settings:
+          $ref: '#/components/schemas/JSON'
+          description: The values only the entity extension reads for the server (the GitLab api_endpoint, the ECR region), an object of at most 8192 bytes. The entity extension rejects an unknown field. It holds no secret.
+        desired_state:
+          allOf:
+          - $ref: '#/components/schemas/ContainerRegistryDesiredState'
+          description: The purge request the worker handles. null while there is none. Read only.
+          nullable: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/ContainerRegistryState'
+          description: 'The state: READY, or PURGING while the worker cleans up. Read only. Without a condition on state in a filter, only the rows with state READY are returned.'
+        created_at:
+          type: string
+          format: date-time
+          description: Time it was created.
+        updated_at:
+          type: string
+          format: date-time
+          description: Time it was last updated.
+      description: 'A container registry server: the host of the image names, its URL, type and settings.'
+      required:
+      - id
+      - registry_name
+      - url
+      - ssl_verify
+      - type
+      - settings
+      - state
+      - created_at
+      - updated_at
+    ContainerRegistryDesiredState:
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
+      enum:
+      - purged
+      type: string
+    ContainerRegistryDesiredStateEnumFilter:
+      type: object
+      properties:
+        equals:
+          $ref: '#/components/schemas/ContainerRegistryDesiredState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ContainerRegistryDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ContainerRegistryDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ContainerRegistryDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      description: 'Filter for ContainerRegistryDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+    ContainerRegistryFilter:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        registry_name:
+          $ref: '#/components/schemas/StringFilter'
+        url:
+          $ref: '#/components/schemas/StringFilter'
+        ssl_verify:
+          type: boolean
+        type:
+          $ref: '#/components/schemas/StringFilter'
+        settings:
+          $ref: '#/components/schemas/JSON'
+          description: 'Equality on the query keys of an entity extension, an object such as {"region": "ap-northeast-2"}: each key is declared by an entity extension with the type of its value (string, integer or boolean), and the keys apply together. With a condition on type the keys are those of that entity extension; without one the servers of every entity extension that declares all the keys match. An undeclared key, a value of another type and an empty object are rejected.'
+        desired_state:
+          $ref: '#/components/schemas/ContainerRegistryDesiredStateEnumFilter'
+        state:
+          $ref: '#/components/schemas/ContainerRegistryStateEnumFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      description: Filter on the fields of a container registry server. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
+    ContainerRegistryOrderBy:
+      description: Order of the ContainerRegistry search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        registry_name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Url Type CreatedAt UpdatedAt,excluded_with=Url Type CreatedAt UpdatedAt
+        url:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=RegistryName Type CreatedAt UpdatedAt,excluded_with=RegistryName Type CreatedAt UpdatedAt
+        type:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=RegistryName Url CreatedAt UpdatedAt,excluded_with=RegistryName Url CreatedAt UpdatedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=RegistryName Url Type UpdatedAt,excluded_with=RegistryName Url Type UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=RegistryName Url Type CreatedAt,excluded_with=RegistryName Url Type CreatedAt
+      type: object
+    ContainerRegistryPage:
+      type: object
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ContainerRegistry'
+          type: array
+        total_count:
+          description: Number of container registry servers that match the filter, not only those of the page.
+          type: integer
+      description: One page of container registry servers.
+      required:
+      - items
+      - total_count
+    ContainerRegistryState:
+      description: 'The state of a container registry server: ready (kept) or purging (cleanup in progress, set by the worker; it is gone when node returns nothing).'
+      enum:
+      - ready
+      - purging
+      type: string
+    ContainerRegistryStateEnumFilter:
+      type: object
+      properties:
+        equals:
+          $ref: '#/components/schemas/ContainerRegistryState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ContainerRegistryState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ContainerRegistryState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ContainerRegistryState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      description: 'Filter for ContainerRegistryState: equals, in, not_equals and not_in. The operators that are set apply together.'
+    ContainerRegistryType:
+      type: object
+      description: An entity extension of the container registry servers, with the shape of its values.
+      properties:
+        name:
+          description: Name of the entity extension.
+          type: string
+        settings_schema:
+          $ref: '#/components/schemas/JSON'
+          description: JSON Schema of the server settings, the properties in declaration order.
+        namespace_settings_schema:
+          $ref: '#/components/schemas/JSON'
+          description: JSON Schema of the namespace settings, the properties in declaration order. An empty object schema where the entity extension has none.
+        credential_types:
+          description: The credential kinds a credential of the server may have, empty for none. A server may have no credential whatever the list is.
+          items:
+            type: string
+          type: array
+        namespace_required:
+          description: Whether a namespace of the server needs a non-empty value; false for the entity extension that takes none.
+          type: boolean
+        webhook:
+          description: Whether the namespaces receive webhooks, so they may have a webhook secret.
+          type: boolean
+        query_keys:
+          description: The keys the settings filter of the server search accepts.
+          items:
+            type: string
+          type: array
+      required:
+      - name
+      - settings_schema
+      - namespace_settings_schema
+      - credential_types
+      - namespace_required
+      - webhook
+      - query_keys
+    ContainerRegistryTypes:
+      type: object
+      description: The entity extensions of the container registry servers.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ContainerRegistryType'
+          type: array
+      required:
+      - items
+    CreateContainerRegistryInput:
+      type: object
+      properties:
+        registry_name:
+          description: Name of the container registry, 1 to 255 characters. It is the host of the image names and is unique.
+          type: string
+          minLength: 1
+          maxLength: 255
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=255
+        url:
+          description: URL of the container registry. 1 to 512 characters.
+          type: string
+          minLength: 1
+          maxLength: 512
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=512
+        type:
+          description: Name of the entity extension, 1 to 64 characters. An unknown name is rejected.
+          type: string
+          minLength: 1
+          maxLength: 64
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+        settings:
+          $ref: '#/components/schemas/JSON'
+          description: The server settings of the entity extension, an object. '{}' when left out. The entity extension rejects an unknown field.
+        ssl_verify:
+          description: Whether to verify the SSL certificate. true when left out.
+          type: boolean
+      required:
+      - registry_name
+      - url
+      - type
+    PartialBulkContainerRegistryPayload:
+      type: object
+      properties:
+        failed:
+          description: The container registry servers not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The container registry servers processed, as they stand after the request. desired_state is purged and state is purging while the cleanup runs.
+          items:
+            $ref: '#/components/schemas/ContainerRegistry'
+          type: array
+      description: 'Result of a partial bulk operation on container registry servers. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all failed, so the client has to check failed.'
+      required:
+      - successes
+      - failed
+    PartialBulkPurgeContainerRegistryInput:
+      type: object
+      properties:
+        ids:
+          description: UUIDs of the container registry servers to purge. At least one and at most 100, and one at most once.
+          items:
+            format: uuid
+            type: string
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+    UpdateContainerRegistryInput:
+      type: object
+      properties:
+        registry_name:
+          description: New name. 1 to 255 characters.
+          type: string
+          minLength: 1
+          maxLength: 255
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=255
+        url:
+          description: New URL. 1 to 512 characters.
+          type: string
+          minLength: 1
+          maxLength: 512
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=512
+        settings:
+          $ref: '#/components/schemas/JSON'
+          description: The server settings of the entity extension. The object replaces the old one whole.
+        ssl_verify:
+          description: Whether to verify the SSL certificate.
+          type: boolean
+      description: A field left out stays as it is. The type cannot be changed. The settings are checked with the entity extension of the server.
+    ContainerRegistryGroupBy:
+      description: The fields the ContainerRegistry aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order type, state.
+      properties:
+        type:
+          $ref: '#/components/schemas/StringGroup'
+        state:
+          $ref: '#/components/schemas/EnumGroup'
+      type: object
+    ContainerRegistryAggregateOrderBy:
+      description: Order of the groups of the ContainerRegistry aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. type, state order by the group key (a field that is not in group_by is rejected), count by the number of container registry servers of a group, and the others by the value of the field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        type:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State Count,excluded_with=State Count
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type Count,excluded_with=Type Count
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type State,excluded_with=Type State
+      type: object
+    AdminAggregateContainerRegistriesInput:
+      description: The filter, the group fields, the order and the group limit of the ContainerRegistry aggregate.
+      type: object
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminContainerRegistryFilter'
+        group_by:
+          $ref: '#/components/schemas/ContainerRegistryGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/ContainerRegistryAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+    ContainerRegistryGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        type:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/ContainerRegistryState'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    ContainerRegistryAggregateValues:
+      description: The values of the container registry servers of the whole result.
+      properties:
+        count:
+          description: Number of container registry servers. It equals the total_count of the search with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    ContainerRegistryAggregateGroup:
+      description: A group of the ContainerRegistry aggregate, its key and the values of its container registry servers.
+      properties:
+        key:
+          $ref: '#/components/schemas/ContainerRegistryGroupKey'
+        count:
+          description: Number of container registry servers of the group.
+          type: integer
+      required:
+      - key
+      - count
+      type: object
+    ContainerRegistryAggregate:
+      description: The answer of the ContainerRegistry aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no group_by.
+          items:
+            $ref: '#/components/schemas/ContainerRegistryAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/ContainerRegistryAggregateValues'
+      required:
+      - total
+      - groups
+      type: object
+paths:
+  /v2/container-registries:
+    post:
+      operationId: adminCreateContainerRegistry
+      summary: Create a container registry server (superadmin only). A registry_name another server has answers 409.
+      tags:
+      - container-registries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContainerRegistryInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistry'
+          description: The new container registry server.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another server has the registry_name.
+  /v2/container-registries/aggregate:
+    post:
+      operationId: adminAggregateContainerRegistries
+      summary: Aggregate container registry servers in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready rows count. At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+      - container-registries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateContainerRegistriesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistryAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+  /v2/container-registries/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeContainerRegistry
+      summary: Request the permanent deletion of several container registry servers (superadmin only). Like the single purge, the request does not wait for the worker.
+      tags:
+      - container-registries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeContainerRegistryInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkContainerRegistryPayload'
+          description: The servers with desired_state purged and the servers that failed, each with the reason. The status is 202 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a server is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+  /v2/container-registries/search:
+    post:
+      operationId: adminSearchContainerRegistries
+      summary: Search container registry servers (a superadmin or a monitor). With no limit the page has 10 servers.
+      tags:
+      - container-registries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchContainerRegistriesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistryPage'
+          description: A page of container registry servers.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+  /v2/container-registries/types:
+    get:
+      operationId: listContainerRegistryTypes
+      summary: List the entity extensions of the container registry servers with the schema of their values. Every authenticated account may call it.
+      tags:
+      - container-registries
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistryTypes'
+          description: The entity extensions.
+  /v2/container-registries/{container_registry_id}:
+    get:
+      operationId: getContainerRegistry
+      summary: Get a container registry server.
+      tags:
+      - container-registries
+      parameters:
+      - in: path
+        name: container_registry_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistry'
+          description: The container registry server.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the server.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such container registry server.
+    patch:
+      operationId: updateContainerRegistry
+      summary: Update a container registry server (superadmin only). A field left out stays as it is.
+      tags:
+      - container-registries
+      parameters:
+      - in: path
+        name: container_registry_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateContainerRegistryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistry'
+          description: The updated container registry server.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such container registry server.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of the server is requested or under way, or another server has the registry_name the update gives.
+  /v2/container-registries/{container_registry_id}/purge:
+    post:
+      operationId: purgeContainerRegistry
+      summary: Request the permanent deletion of a container registry server and its namespaces (superadmin only). The request sets desired_state to purged and does not wait for the worker.
+      tags:
+      - container-registries
+      parameters:
+      - in: path
+        name: container_registry_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistry'
+          description: The server with desired_state purged; state is purging while the cleanup runs. Sending the request again returns the same server.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such container registry server.

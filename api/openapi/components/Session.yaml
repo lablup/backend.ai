@@ -1,0 +1,151 @@
+Session:
+  description: A request to run kernels. The api writes the row and `desiredState`; the worker creates and deletes the kernels and changes `state`.
+  properties:
+    agent_selection_policy:
+      $ref: '#/components/schemas/AgentSelectionPolicy'
+    batch:
+      allOf:
+      - $ref: '#/components/schemas/SessionBatch'
+      description: Batch settings. `null` for a session that is not `BATCH`.
+      nullable: true
+    callback_url:
+      description: Webhook URL.
+      nullable: true
+      type: string
+    cluster_mode:
+      $ref: '#/components/schemas/ClusterMode'
+    cluster_size:
+      description: Number of kernels.
+      type: integer
+    created_at:
+      description: Time the session was created.
+      format: date-time
+      type: string
+    dependencies:
+      description: The sessions this session waits for.
+      items:
+        $ref: '#/components/schemas/Session'
+      type: array
+    designated_agents:
+      description: The agents the session names.
+      items:
+        $ref: '#/components/schemas/Agent'
+      type: array
+    desired_state:
+      $ref: '#/components/schemas/SessionDesiredState'
+    domain_id:
+      description: UUID of the domain.
+      format: uuid
+      type: string
+    id:
+      description: UUID of the session.
+      format: uuid
+      type: string
+    interpolation:
+      allOf:
+      - $ref: '#/components/schemas/ServiceArgumentInterpolation'
+      description: Variable syntax of the service arguments.
+      nullable: true
+    is_preemptible:
+      description: Whether the session may be preempted.
+      type: boolean
+    main_kernel_group_id:
+      description: UUID of the main kernel group.
+      format: uuid
+      type: string
+    name:
+      description: Name of the session. Unique among the unfinished sessions of a user.
+      type: string
+    network_id:
+      description: UUID of the network.
+      format: uuid
+      nullable: true
+      type: string
+    network_type:
+      allOf:
+      - $ref: '#/components/schemas/SessionNetworkType'
+      description: Type of the network of the session.
+      nullable: true
+    priority:
+      description: Priority compared when a session is preempted.
+      type: integer
+    project_id:
+      description: UUID of the project.
+      format: uuid
+      type: string
+    replica_id:
+      description: UUID of the replica.
+      format: uuid
+      nullable: true
+      type: string
+    resource_allocation:
+      $ref: '#/components/schemas/SessionResourceAllocation'
+      description: The requested and used resource slots of the current kernels, summed by slot.
+    resource_group_id:
+      description: UUID of the resource group.
+      format: uuid
+      type: string
+    result:
+      $ref: '#/components/schemas/SessionResult'
+    session_group_id:
+      description: UUID of the session group.
+      format: uuid
+      nullable: true
+      type: string
+    session_type:
+      $ref: '#/components/schemas/SessionType'
+    started_at:
+      description: Time the session started running.
+      format: date-time
+      nullable: true
+      type: string
+    state:
+      $ref: '#/components/schemas/SessionState'
+    tag:
+      description: User-defined tag.
+      nullable: true
+      type: string
+    terminated_at:
+      description: Time the session ended.
+      format: date-time
+      nullable: true
+      type: string
+    tier:
+      description: Tier of the session, 0 to 100.
+      type: integer
+    updated_at:
+      description: Time the session was last updated.
+      format: date-time
+      type: string
+    use_sudo:
+      description: Whether the session allows sudo, as fixed when it was created. Read only.
+      type: boolean
+    user_id:
+      description: UUID of the user.
+      format: uuid
+      nullable: true
+      type: string
+  required:
+  - id
+  - name
+  - session_type
+  - tier
+  - priority
+  - is_preemptible
+  - cluster_mode
+  - cluster_size
+  - use_sudo
+  - agent_selection_policy
+  - desired_state
+  - state
+  - result
+  - created_at
+  - updated_at
+  - resource_allocation
+  - designated_agents
+  - dependencies
+  - domain_id
+  - project_id
+  - resource_group_id
+  - main_kernel_group_id
+  type: object

@@ -1,0 +1,1178 @@
+components:
+  schemas:
+    AdminAggregateResourcePoliciesInput:
+      description: The filter of the resource policy aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminResourcePolicyFilter'
+      type: object
+    AdminResourcePolicyFilter:
+      allOf:
+      - $ref: '#/components/schemas/ResourcePolicyFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourcePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourcePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourcePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          domains:
+            $ref: '#/components/schemas/DomainRelationFilter'
+            description: The domains the policy applies to.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+          projects:
+            $ref: '#/components/schemas/ProjectRelationFilter'
+            description: The projects the policy applies to.
+          users:
+            $ref: '#/components/schemas/UserRelationFilter'
+            description: The users the policy applies to.
+        type: object
+      description: 'Filter for the top-level resource policy search: the properties of ResourcePolicyFilter, labels, users, projects, domains, and AND, OR, NOT.'
+    AdminSearchResourcePoliciesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminResourcePolicyFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/ResourcePolicyOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the resource policy search. The page arguments are those of PageInput.
+    CreateResourcePolicyInput:
+      description: Input for creating a resource policy. A field left out is null, no limit, and defaultForUnspecified is LIMITED.
+      properties:
+        allow_sudo:
+          description: Whether a session may use sudo.
+          type: boolean
+        container_uid_max:
+          description: Highest container uid a session may ask for. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        container_uid_min:
+          description: Lowest container uid a session may ask for. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        default_for_unspecified:
+          $ref: '#/components/schemas/DefaultForUnspecified'
+          description: How a slot that is not in the lists of limits is handled.
+        max_concurrent_logins:
+          description: Maximum number of concurrent logins. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_concurrent_sessions:
+          description: Maximum number of concurrent sessions. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_concurrent_sftp_sessions:
+          description: Maximum number of concurrent SFTP sessions. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_containers_per_session:
+          description: Maximum number of containers of one session. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_customized_image_count:
+          description: Maximum number of customized images. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_network_count:
+          description: Maximum number of networks. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_pending_session_count:
+          description: Maximum number of pending sessions. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_pending_session_resource_slots:
+          description: Limit of the slots of the pending sessions.
+          items:
+            $ref: '#/components/schemas/ResourceLimitInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+        max_session_count_per_model_session:
+          description: Maximum number of sessions of one model session. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_tier:
+          description: Highest tier a session may ask for, 0 to 100.
+          maximum: 100
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=100
+        name:
+          description: Name of the policy. 1 to 256 characters, unique.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        total_resource_slots:
+          description: Limit of each slot. A quantity of null is no limit.
+          items:
+            $ref: '#/components/schemas/ResourceLimitInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: unique=SlotName,dive
+      required:
+      - name
+      - total_resource_slots
+      type: object
+    DefaultForUnspecified:
+      description: 'How a slot that is not in a list of limits is handled: limited or unlimited.'
+      enum:
+      - limited
+      - unlimited
+      type: string
+    DomainResourceGroupAssignment:
+      description: The resource policy and the session profile of one domain in one resource group. The pair of domain and resource group is the key.
+      properties:
+        created_at:
+          description: Time the domain assignment was created.
+          format: date-time
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        resource_policy_id:
+          description: UUID of the resource policy. null is no policy for the resource group.
+          format: uuid
+          nullable: true
+          type: string
+        session_profile_id:
+          description: UUID of the session profile. null is the default profile of the domain.
+          format: uuid
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the domain assignment was last updated.
+          format: date-time
+          type: string
+      required:
+      - domain_id
+      - resource_group_id
+      - created_at
+      - updated_at
+      type: object
+    PartialBulkPurgeResourcePolicyInput:
+      description: Input for deleting several resource policies for good, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the resource policies to purge. At least one and at most 100, and a resource policy at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkResourcePolicyPayload:
+      description: 'Result of a partial bulk operation on resource policies. A resource policy that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all resource policies failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The resource policies not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The resource policies processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/ResourcePolicy'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUpdateResourcePolicyInput:
+      description: Input for updating several resource policies, each answered for separately.
+      properties:
+        items:
+          description: The resource policies to update. At least one and at most 100, and a resource policy at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateResourcePolicyItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateResourcePolicyItemInput:
+      description: One resource policy of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the resource policy to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateResourcePolicyInput'
+          description: Fields to update on the resource policy.
+          x-go-type: '*UpdateResourcePolicyInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    ReplaceResourceGroupAssignmentsInput:
+      description: Input for replacing the assignments of one user, project or domain.
+      properties:
+        items:
+          description: The assignments, one for each resource group. The list replaces all of the target. At most 100, and a resource group at most once. An item with neither a resource policy nor a session profile is invalid input.
+          items:
+            $ref: '#/components/schemas/ResourceGroupAssignmentInput'
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: max=100,unique=ResourceGroupId,dive
+      required:
+      - items
+      type: object
+    ResourceGroupAssignmentInput:
+      description: The resource policy and the session profile of one resource group. At least one of the two is set.
+      properties:
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_policy_id:
+          description: UUID of the resource policy. null is no policy for the resource group.
+          format: uuid
+          type: string
+        session_profile_id:
+          description: UUID of the session profile. null is the default profile of the target.
+          format: uuid
+          type: string
+      required:
+      - resource_group_id
+      type: object
+    ResourcePolicy:
+      description: A resource policy, the limits of the resources a session may use and the range of what it may ask for. A user, a project and a domain share it.
+      properties:
+        allow_sudo:
+          description: Whether a session may use sudo. null is no restriction.
+          nullable: true
+          type: boolean
+        container_uid_max:
+          description: Highest container uid a session may ask for. null is no restriction.
+          nullable: true
+          type: integer
+        container_uid_min:
+          description: Lowest container uid a session may ask for. null is no restriction.
+          nullable: true
+          type: integer
+        created_at:
+          description: Time the resource policy was created.
+          format: date-time
+          type: string
+        default_for_unspecified:
+          $ref: '#/components/schemas/DefaultForUnspecified'
+          description: How a slot that is not in the lists of limits is handled.
+        id:
+          description: UUID of the resource policy.
+          format: uuid
+          type: string
+        max_concurrent_logins:
+          description: Maximum number of concurrent logins. It applies to a user. null is no limit.
+          nullable: true
+          type: integer
+        max_concurrent_sessions:
+          description: Maximum number of concurrent sessions. null is no limit.
+          nullable: true
+          type: integer
+        max_concurrent_sftp_sessions:
+          description: Maximum number of concurrent SFTP sessions. null is no limit.
+          nullable: true
+          type: integer
+        max_containers_per_session:
+          description: Maximum number of containers of one session. null is no limit.
+          nullable: true
+          type: integer
+        max_customized_image_count:
+          description: Maximum number of customized images. It applies to a user. null is no limit.
+          nullable: true
+          type: integer
+        max_network_count:
+          description: Maximum number of networks. It applies to a project. null is no limit.
+          nullable: true
+          type: integer
+        max_pending_session_count:
+          description: Maximum number of pending sessions. null is no limit.
+          nullable: true
+          type: integer
+        max_pending_session_resource_slots:
+          description: Limit of the slots of the pending sessions. null is no limit.
+          items:
+            $ref: '#/components/schemas/ResourceLimit'
+          nullable: true
+          type: array
+        max_session_count_per_model_session:
+          description: Maximum number of sessions of one model session. It applies to a user. null is no limit.
+          nullable: true
+          type: integer
+        max_tier:
+          description: Highest tier a session may ask for, 0 to 100. null is no limit.
+          nullable: true
+          type: integer
+        name:
+          description: Name of the policy. It cannot be changed.
+          type: string
+        total_resource_slots:
+          description: Limit of each slot. A quantity of null is no limit.
+          items:
+            $ref: '#/components/schemas/ResourceLimit'
+          type: array
+        updated_at:
+          description: Time the resource policy was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - default_for_unspecified
+      - total_resource_slots
+      - created_at
+      - updated_at
+      type: object
+    ResourcePolicyAggregate:
+      description: The answer of the resource policy aggregate.
+      properties:
+        total:
+          $ref: '#/components/schemas/ResourcePolicyAggregateValues'
+          description: The values of every resource policy that matches the filter.
+      required:
+      - total
+      type: object
+    ResourcePolicyAggregateValues:
+      description: The values of the resource policies of the whole result.
+      properties:
+        count:
+          description: Number of resource policies. It equals the totalCount of adminResourcePolicies with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    ResourcePolicyFilter:
+      description: Filter on the fields of a resource policy. The conditions that are set apply together.
+      properties:
+        allow_sudo:
+          description: Rows with this value of allowSudo.
+          type: boolean
+        container_uid_max:
+          $ref: '#/components/schemas/IntFilter'
+        container_uid_min:
+          $ref: '#/components/schemas/IntFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        max_concurrent_logins:
+          $ref: '#/components/schemas/IntFilter'
+        max_concurrent_sessions:
+          $ref: '#/components/schemas/IntFilter'
+        max_concurrent_sftp_sessions:
+          $ref: '#/components/schemas/IntFilter'
+        max_containers_per_session:
+          $ref: '#/components/schemas/IntFilter'
+        max_customized_image_count:
+          $ref: '#/components/schemas/IntFilter'
+        max_network_count:
+          $ref: '#/components/schemas/IntFilter'
+        max_pending_session_count:
+          $ref: '#/components/schemas/IntFilter'
+        max_session_count_per_model_session:
+          $ref: '#/components/schemas/IntFilter'
+        max_tier:
+          $ref: '#/components/schemas/IntFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    ResourcePolicyOrderBy:
+      description: Order of the resource policy search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name,excluded_with=Name
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    ResourcePolicyPage:
+      description: One page of resource policies.
+      properties:
+        items:
+          description: The resource policies of the page.
+          items:
+            $ref: '#/components/schemas/ResourcePolicy'
+          type: array
+        total_count:
+          description: Number of resource policies that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ResourcePolicyScope:
+      description: Scope of the scoped resource policy search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+      properties:
+        domain_ids:
+          description: The domains whose resource policies are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100
+        project_ids:
+          description: The projects whose resource policies are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100
+        user_ids:
+          description: The users whose resource policies are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100
+      type: object
+    ScopedResourcePolicyFilter:
+      allOf:
+      - $ref: '#/components/schemas/ResourcePolicyFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedResourcePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedResourcePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedResourcePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          domains:
+            $ref: '#/components/schemas/DomainRelationFilter'
+            description: The domains the policy applies to.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+          projects:
+            $ref: '#/components/schemas/ProjectRelationFilter'
+            description: The projects the policy applies to.
+          users:
+            $ref: '#/components/schemas/UserRelationFilter'
+            description: The users the policy applies to.
+        type: object
+      description: 'Filter for the scoped resource policy search: the properties of ResourcePolicyFilter, labels, users, projects, domains, and AND, OR, NOT.'
+    ScopedSearchResourcePoliciesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedResourcePolicyFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/ResourcePolicyOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/ResourcePolicyScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, the filter, the order and the page of the scoped resource policy search. The page arguments are those of PageInput.
+    UpdateResourcePolicyInput:
+      description: A field left out stays as it is, and a limit sent as null is cleared. A list of slots replaces the list of the policy.
+      properties:
+        allow_sudo:
+          description: Whether a session may use sudo. null clears the limit.
+          nullable: true
+          type: boolean
+          x-go-type: patch.Value[bool]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        container_uid_max:
+          description: Highest container uid a session may ask for. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        container_uid_min:
+          description: Lowest container uid a session may ask for. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        default_for_unspecified:
+          $ref: '#/components/schemas/DefaultForUnspecified'
+          description: How a slot that is not in the lists of limits is handled.
+        max_concurrent_logins:
+          description: Maximum number of concurrent logins. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_concurrent_sessions:
+          description: Maximum number of concurrent sessions. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_concurrent_sftp_sessions:
+          description: Maximum number of concurrent SFTP sessions. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_containers_per_session:
+          description: Maximum number of containers of one session. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_customized_image_count:
+          description: Maximum number of customized images. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_network_count:
+          description: Maximum number of networks. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_pending_session_count:
+          description: Maximum number of pending sessions. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_pending_session_resource_slots:
+          description: Limit of the slots of the pending sessions. The list replaces the limits; null clears them.
+          items:
+            $ref: '#/components/schemas/ResourceLimitInput'
+          nullable: true
+          type: array
+          x-go-type: patch.Value[[]ResourceLimitInput]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+          x-omitzero: true
+        max_session_count_per_model_session:
+          description: Maximum number of sessions of one model session. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_tier:
+          description: Highest tier a session may ask for, 0 to 100. null clears the limit.
+          maximum: 100
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=100
+          x-omitzero: true
+        total_resource_slots:
+          description: Limit of each slot. The list replaces the limits of the policy.
+          items:
+            $ref: '#/components/schemas/ResourceLimitInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+      type: object
+paths:
+  /v2/domain-resource-group-assignments/{domain_id}:
+    put:
+      operationId: replaceDomainResourceGroupAssignments
+      parameters:
+      - in: path
+        name: domain_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceResourceGroupAssignmentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DomainResourceGroupAssignment'
+                type: array
+          description: The assignments of the target after the replace.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, an item has neither a policy nor a profile, or a resource group is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The domain, a resource group, a policy or a profile does not exist.
+      summary: Replace the resource policy and the session profile of a domain in each resource group (superadmin only).
+      tags:
+      - resource-policies
+  /v2/project-resource-group-assignments/{project_id}:
+    put:
+      operationId: replaceProjectResourceGroupAssignments
+      parameters:
+      - in: path
+        name: project_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceResourceGroupAssignmentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ProjectResourceGroupAssignment'
+                type: array
+          description: The assignments of the target after the replace.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, an item has neither a policy nor a profile, or a resource group is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project, a resource group, a policy or a profile does not exist.
+      summary: Replace the resource policy and the session profile of a project in each resource group (superadmin only).
+      tags:
+      - resource-policies
+  /v2/resource-policies:
+    post:
+      operationId: adminCreateResourcePolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResourcePolicyInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicy'
+          description: The new resource policy.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A resource policy with this name exists.
+      summary: Create a resource policy (superadmin only).
+      tags:
+      - resource-policies
+  /v2/resource-policies/aggregate:
+    post:
+      operationId: adminAggregateResourcePolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateResourcePoliciesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicyAggregate'
+          description: The total.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Aggregate resource policies in total (a superadmin or a monitor, as the search).
+      tags:
+      - resource-policies
+  /v2/resource-policies/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeResourcePolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeResourcePolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkResourcePolicyPayload'
+          description: The resource policies removed, as they were just before, and the resource policies that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a resource policy is named twice.
+      summary: Delete several resource policies for good. Each item is answered for separately.
+      tags:
+      - resource-policies
+  /v2/resource-policies/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateResourcePolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateResourcePolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkResourcePolicyPayload'
+          description: The resource policies updated and the resource policies that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a resource policy is named twice.
+      summary: Update several resource policies. Each item is answered for separately.
+      tags:
+      - resource-policies
+  /v2/resource-policies/scoped/search:
+    post:
+      operationId: scopedSearchResourcePolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchResourcePoliciesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicyPage'
+          description: A page of resource policies.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the users, projects or domains named.
+      summary: Search the resource policies the named users, projects or domains reaches, combined with OR. With no limit the page has 10 resource policies.
+      tags:
+      - resource-policies
+  /v2/resource-policies/search:
+    post:
+      operationId: adminSearchResourcePolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchResourcePoliciesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicyPage'
+          description: A page of resource policies.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search resource policies (a superadmin or a monitor). With no limit the page has 10 resource policies.
+      tags:
+      - resource-policies
+  /v2/resource-policies/{resource_policy_id}:
+    get:
+      operationId: getResourcePolicy
+      parameters:
+      - in: path
+        name: resource_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicy'
+          description: The resource policy.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the resource policy.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such resource policy.
+      summary: Get a resource policy.
+      tags:
+      - resource-policies
+    patch:
+      operationId: updateResourcePolicy
+      parameters:
+      - in: path
+        name: resource_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourcePolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicy'
+          description: The updated resource policy.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the resource policy.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such resource policy.
+      summary: Update a resource policy. A field left out stays as it is.
+      tags:
+      - resource-policies
+  /v2/resource-policies/{resource_policy_id}/purge:
+    post:
+      operationId: purgeResourcePolicy
+      parameters:
+      - in: path
+        name: resource_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcePolicy'
+          description: The resource policy just before it was removed.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the resource policy.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such resource policy.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A user, a project or a domain still uses the resource policy.
+      summary: Delete a resource policy for good. The row is removed inside the request and the answer is its value just before. A user, a project or a domain still uses the resource policy.
+      tags:
+      - resource-policies
+  /v2/user-resource-group-assignments/{user_id}:
+    put:
+      operationId: replaceUserResourceGroupAssignments
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceResourceGroupAssignmentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/UserResourceGroupAssignment'
+                type: array
+          description: The assignments of the target after the replace.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, an item has neither a policy nor a profile, or a resource group is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The user, a resource group, a policy or a profile does not exist.
+      summary: Replace the resource policy and the session profile of a user in each resource group (superadmin only).
+      tags:
+      - resource-policies

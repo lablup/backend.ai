@@ -1,0 +1,1343 @@
+components:
+  schemas:
+    AdminAggregateUsersInput:
+      description: "The filter, the group fields, the order and the group limit of the user aggregate."
+      properties:
+        filter:
+          $ref: "#/components/schemas/AdminUserFilter"
+        group_by:
+          $ref: "#/components/schemas/UserGroupBy"
+        limit:
+          description: "The number of groups. With no limit there are 10 groups, and the limit is at most 100."
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=0"
+        order_by:
+          description: "Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending."
+          items:
+            $ref: "#/components/schemas/UserAggregateOrderBy"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,dive"
+      type: object
+    AdminSearchUsersCursorInput:
+      description: "The filter and the page of the cursor search of users. The order is fixed to created_at descending."
+      properties:
+        after:
+          description: "The cursor of the last row of the previous page. Leave it out for the first page."
+          type: string
+        filter:
+          $ref: "#/components/schemas/AdminUserFilter"
+        limit:
+          description: "The number of rows of the page. At least 1 and at most 100. With no limit the page has 10 rows."
+          type: integer
+      type: object
+    AdminSearchUsersInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/AdminUserFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/UserOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the user search. The page arguments are those of PageInput."
+    AdminUserFilter:
+      allOf:
+      - $ref: "#/components/schemas/UserFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          domain:
+            $ref: "#/components/schemas/DomainRelationFilter"
+            description: "The domain of the user."
+          labels:
+            $ref: "#/components/schemas/EntityLabelRelationFilter"
+            description: "The labels of the user."
+          projects:
+            $ref: "#/components/schemas/ProjectRelationFilter"
+            description: "The projects of the user."
+          roles:
+            $ref: "#/components/schemas/RoleUserRelationFilter"
+            description: "The roles granted to the user."
+        type: object
+      description: "Filter for the top-level user search: the fields of UserFilter, domain, projects, roles, labels, and AND, OR, NOT."
+    CreateUserInput:
+      description: "Input for creating a user."
+      properties:
+        allowed_client_ips:
+          description: "The client IP ranges the user may log in from. Left out, there is no limit."
+          items:
+            type: string
+          type: array
+        container_main_gid:
+          description: "Main group id of the account in the container. Only a superadmin gives it."
+          type: integer
+        container_uid:
+          description: "User id of the account in the container. Only a superadmin gives it."
+          type: integer
+        description:
+          description: "Description, at most 500 characters."
+          maxLength: 500
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=500"
+        domain_id:
+          description: "UUID of the domain the user belongs to."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        email:
+          description: "Email address, 1 to 64 characters, unique across the system."
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=64"
+        email_verified:
+          description: "Whether the email address is verified. Defaults to true."
+          type: boolean
+        full_name:
+          description: "Full name, at most 64 characters."
+          maxLength: 64
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=64"
+        integration_name:
+          description: "Name of the external account, at most 512 characters."
+          maxLength: 512
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=512"
+        is_active:
+          description: "Whether the user may log in. Defaults to true."
+          type: boolean
+        need_password_change:
+          description: "Whether the user has to change the password at the next login. Defaults to false; true with no password is rejected."
+          type: boolean
+        password:
+          description: "Initial password. Left out, the user has no password."
+          type: string
+        project_ids:
+          description: "UUIDs of the projects the user joins besides the personal project and the model-store project. Left out, none."
+          items:
+            format: uuid
+            type: string
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,unique"
+        resource_policy_id:
+          description: "UUID of the resource policy. Left out, the default policy for users. Only a superadmin gives it."
+          format: uuid
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+          description: "System role. Defaults to USER. Only a superadmin gives SUPERADMIN or MONITOR."
+        session_profile_id:
+          description: "UUID of the session profile. Only a superadmin gives it."
+          format: uuid
+          type: string
+        storage_policy_id:
+          description: "UUID of the storage policy. Left out, the default policy for users. Only a superadmin gives it."
+          format: uuid
+          type: string
+        storage_profile_id:
+          description: "UUID of the storage profile. Only a superadmin gives it."
+          format: uuid
+          type: string
+        username:
+          description: "Username, 1 to 64 characters, unique across the system."
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=64"
+      required:
+      - domain_id
+      - email
+      - username
+      type: object
+    MyClientIp:
+      description: "The client IP address the server sees for the request."
+      properties:
+        client_ip:
+          description: "The address of the client."
+          type: string
+      required:
+      - client_ip
+      type: object
+    PartialBulkCreateUserInput:
+      description: "Input for creating several users, each answered for separately."
+      properties:
+        items:
+          description: "The users to create. At least one and at most 100."
+          items:
+            $ref: "#/components/schemas/CreateUserInput"
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,dive"
+      required:
+      - items
+      type: object
+    PartialBulkCreateUserPayload:
+      description: "Result of a partial bulk create. An item that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The items not processed, each with its position and the reason."
+          items:
+            $ref: "#/components/schemas/PartialBulkCreateFailure"
+          type: array
+        successes:
+          description: "The users this request created."
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkDeleteUserInput:
+      description: "Input for the bulk delete of several users, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the users to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkPurgeUserInput:
+      description: "Input for the bulk purge of several users, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the users to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkRestoreUserInput:
+      description: "Input for the bulk restore of several users, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the users to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkUpdateUserInput:
+      description: "Input for updating several users, each answered for separately."
+      properties:
+        items:
+          description: "The users to update. At least one and at most 100, and a row at most once."
+          items:
+            $ref: "#/components/schemas/PartialBulkUpdateUserItemInput"
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique=Id,dive"
+      required:
+      - items
+      type: object
+    PartialBulkUpdateUserItemInput:
+      description: "One user of a partial bulk update with its fields."
+      properties:
+        id:
+          description: "UUID of the user to update."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: "#/components/schemas/UpdateUserInput"
+          description: "Fields to update on the user."
+          x-go-type: "*UpdateUserInput"
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    PartialBulkUserPayload:
+      description: "Result of a partial bulk operation on users. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The users not processed, each with the reason."
+          items:
+            $ref: "#/components/schemas/PartialBulkFailure"
+          type: array
+        successes:
+          description: "The users processed, as they stand after the request."
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    ScopedSearchUsersInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/ScopedUserFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/UserOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          scope:
+            $ref: "#/components/schemas/UserScope"
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: "The scope, the filter, the order and the page of the scoped user search. The page arguments are those of PageInput."
+    ScopedUserFilter:
+      allOf:
+      - $ref: "#/components/schemas/UserFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          domain:
+            $ref: "#/components/schemas/DomainRelationFilter"
+            description: "The domain of the user."
+          labels:
+            $ref: "#/components/schemas/EntityLabelRelationFilter"
+            description: "The labels of the user."
+          projects:
+            $ref: "#/components/schemas/ProjectRelationFilter"
+            description: "The projects of the user."
+          roles:
+            $ref: "#/components/schemas/RoleUserRelationFilter"
+            description: "The roles granted to the user."
+        type: object
+      description: "Filter for the scoped user search: the fields of UserFilter, domain, projects, roles, labels, and AND, OR, NOT."
+    UpdateMyUserInput:
+      description: "Input for updating the caller's own user."
+      properties:
+        allowed_client_ips:
+          description: "The client IP ranges the caller may log in from. A list without the current client IP is rejected unless force is true."
+          items:
+            type: string
+          nullable: true
+          type: array
+          x-go-type: "patch.Value[[]string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        force:
+          description: "Accept an allowedClientIps that leaves out the current client IP. Defaults to false."
+          type: boolean
+        full_name:
+          description: "Full name, at most 64 characters."
+          maxLength: 64
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=64"
+          x-omitzero: true
+      type: object
+    UpdateUserInput:
+      description: "Input for updating a user. A field left out stays as it is and a field sent as null is cleared where the field allows it."
+      properties:
+        allowed_client_ips:
+          description: "The client IP ranges the user may log in from."
+          items:
+            type: string
+          nullable: true
+          type: array
+          x-go-type: "patch.Value[[]string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        container_main_gid:
+          description: "Main group id of the account in the container (superadmin only)."
+          nullable: true
+          type: integer
+          x-go-type: "patch.Value[int]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        container_uid:
+          description: "User id of the account in the container (superadmin only)."
+          nullable: true
+          type: integer
+          x-go-type: "patch.Value[int]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        description:
+          description: "Description, at most 500 characters."
+          maxLength: 500
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=500"
+          x-omitzero: true
+        domain_id:
+          description: "UUID of the new domain (superadmin only). The request moves the personal project and the permissions with the user."
+          format: uuid
+          type: string
+        email:
+          description: "New email address, 1 to 64 characters, unique across the system."
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=64"
+        email_verified:
+          description: "Whether the email address is verified."
+          type: boolean
+        full_name:
+          description: "Full name, at most 64 characters."
+          maxLength: 64
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=64"
+          x-omitzero: true
+        integration_name:
+          description: "Name of the external account, at most 512 characters."
+          maxLength: 512
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,max=512"
+          x-omitzero: true
+        is_active:
+          description: "Whether the user may log in."
+          type: boolean
+        need_password_change:
+          description: "Whether the user has to change the password at the next login."
+          type: boolean
+        password:
+          description: "New password, set by an administrator. The request revokes every login session of the user."
+          type: string
+        resource_policy_id:
+          description: "UUID of the resource policy (superadmin only)."
+          format: uuid
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+          description: "New system role. Only a superadmin gives SUPERADMIN or MONITOR."
+        session_profile_id:
+          description: "UUID of the session profile (superadmin only)."
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        storage_policy_id:
+          description: "UUID of the storage policy (superadmin only)."
+          format: uuid
+          type: string
+        storage_profile_id:
+          description: "UUID of the storage profile (superadmin only)."
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        username:
+          description: "New username, 1 to 64 characters, unique across the system."
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=64"
+      type: object
+    UserAggregate:
+      description: "The answer of the user aggregate."
+      properties:
+        groups:
+          description: "The groups, in the order requested. Empty with no groupBy."
+          items:
+            $ref: "#/components/schemas/UserAggregateGroup"
+          type: array
+        total:
+          $ref: "#/components/schemas/UserAggregateValues"
+          description: "The values of every row that matches the filter. A limit cuts the groups and not the total."
+      required:
+      - total
+      - groups
+      type: object
+    UserAggregateGroup:
+      description: "A group of the user aggregate: its key and the values of its rows."
+      properties:
+        count:
+          description: "Number of rows of the group."
+          type: integer
+        key:
+          $ref: "#/components/schemas/UserGroupKey"
+      required:
+      - key
+      - count
+      type: object
+    UserAggregateOrderBy:
+      description: "Order of the groups of the user aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in groupBy is rejected), count by the number of rows of a group, and the others by the value of the field."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId Role State IsActive CreatedAt,excluded_with=DomainId Role State IsActive CreatedAt"
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId Role State IsActive Count,excluded_with=DomainId Role State IsActive Count"
+        domain_id:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Role State IsActive CreatedAt Count,excluded_with=Role State IsActive CreatedAt Count"
+        is_active:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId Role State CreatedAt Count,excluded_with=DomainId Role State CreatedAt Count"
+        role:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId State IsActive CreatedAt Count,excluded_with=DomainId State IsActive CreatedAt Count"
+        state:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId Role IsActive CreatedAt Count,excluded_with=DomainId Role IsActive CreatedAt Count"
+      type: object
+    UserAggregateValues:
+      description: "The values of the users of the whole result."
+      properties:
+        count:
+          description: "Number of rows. It equals the totalCount of the search with the same filter."
+          type: integer
+      required:
+      - count
+      type: object
+    UserConnection:
+      description: "One page of the users of a cursor search. The page has no total count."
+      properties:
+        edges:
+          description: "The users of the page."
+          items:
+            $ref: "#/components/schemas/UserEdge"
+          type: array
+        page_info:
+          $ref: "#/components/schemas/PageInfo"
+          description: "Position of the page."
+      required:
+      - edges
+      - page_info
+      type: object
+    UserEdge:
+      description: "A user with the cursor of its position."
+      properties:
+        cursor:
+          description: "Position of the user. Send it as after to read the users after it."
+          type: string
+        node:
+          $ref: "#/components/schemas/User"
+          description: "The user."
+      required:
+      - node
+      - cursor
+      type: object
+    UserGroupBy:
+      description: "The fields the user aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order domainId, role, state, isActive, createdAt."
+      properties:
+        created_at:
+          $ref: "#/components/schemas/DateTimeGroup"
+        domain_id:
+          $ref: "#/components/schemas/UUIDGroup"
+        is_active:
+          $ref: "#/components/schemas/BooleanGroup"
+        role:
+          $ref: "#/components/schemas/EnumGroup"
+        state:
+          $ref: "#/components/schemas/EnumGroup"
+      type: object
+    UserGroupKey:
+      description: "The key of a group: the value of each field in groupBy. A field that is not in groupBy and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone."
+      properties:
+        created_at:
+          format: date-time
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        domain_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        is_active:
+          nullable: true
+          type: boolean
+          x-go-type: "patch.Value[bool]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        role:
+          allOf:
+          - $ref: "#/components/schemas/UserRole"
+          nullable: true
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+          - $ref: "#/components/schemas/UserState"
+          nullable: true
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    UserOrderBy:
+      description: "Order of the user search. Set exactly one field. In a list of these, the list order is the priority."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Username Email UpdatedAt,excluded_with=Username Email UpdatedAt"
+        email:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Username CreatedAt UpdatedAt,excluded_with=Username CreatedAt UpdatedAt"
+        updated_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Username Email CreatedAt,excluded_with=Username Email CreatedAt"
+        username:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Email CreatedAt UpdatedAt,excluded_with=Email CreatedAt UpdatedAt"
+      type: object
+    UserPage:
+      description: "One page of users."
+      properties:
+        items:
+          description: "The users of the page."
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+        total_count:
+          description: "Number of users that match the filter, not only those of the page."
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    UserScope:
+      description: "The scopes of the scoped user search. The ids of every list are ORed, and at least one id is needed."
+      properties:
+        domain_ids:
+          description: "UUIDs of the domains. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ProjectIds RoleIds,omitnil,min=1,max=100,unique"
+        project_ids:
+          description: "UUIDs of the projects. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainIds RoleIds,omitnil,min=1,max=100,unique"
+        role_ids:
+          description: "UUIDs of the roles. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"
+      type: object
+paths:
+  /v2/users:
+    post:
+      operationId: createUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The new user."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Create a user in a domain. The request creates the personal project and the roles of the user and joins the model-store project. The caller needs the create permission on users of the domain."
+      tags:
+      - users
+  /v2/users/aggregate:
+    post:
+      operationId: adminAggregateUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAggregateUsersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAggregate"
+          description: "The total and the groups."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Aggregate users in total and by group (a superadmin, a monitor, or a role with the global read of users). The filter is that of adminUsers, so with no state condition only the ready users count."
+      tags:
+      - users
+  /v2/users/my:
+    get:
+      operationId: getMyUser
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The caller's user."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller is not logged in."
+      summary: "Get the caller's own user."
+      tags:
+      - users
+    patch:
+      operationId: updateMyUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMyUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The updated user."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller is not logged in."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list leaves out the current client IP and force is not set."
+      summary: "Update the caller's own full name and allowed client IPs."
+      tags:
+      - users
+  /v2/users/my/client-ip:
+    get:
+      operationId: getMyClientIp
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClientIp"
+          description: "The client IP."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller is not logged in."
+      summary: "Get the client IP address the server sees for the request."
+      tags:
+      - users
+  /v2/users/partial-bulk-create:
+    post:
+      operationId: partialBulkCreateUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkCreateUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkCreateUserPayload"
+          description: "The rows created and the items that failed. The status is 200 even when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty or over the limit."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Create several users. Each item is answered for separately."
+      tags:
+      - users
+  /v2/users/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkDeleteUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkUserPayload"
+          description: "The users processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Soft delete several users. Each item is answered for separately."
+      tags:
+      - users
+  /v2/users/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkPurgeUserInput"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkUserPayload"
+          description: "The users processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Request the permanent deletion of several users. Like purgeUser, the request does not wait for the worker, and a user whose state is READY is in failed with a conflict."
+      tags:
+      - users
+  /v2/users/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkRestoreUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkUserPayload"
+          description: "The users processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Restore several soft deleted users. Each item is answered for separately."
+      tags:
+      - users
+  /v2/users/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkUpdateUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkUserPayload"
+          description: "The users updated and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, the list is empty, or a row is named twice."
+      summary: "Update several users. Each item is answered for separately."
+      tags:
+      - users
+  /v2/users/scoped/search:
+    post:
+      operationId: scopedSearchUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScopedSearchUsersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+          description: "A page of users."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search the users of domains, projects or roles. The caller needs the read permission on the users of every scope named. With no limit the page has 10 rows."
+      tags:
+      - users
+  /v2/users/search:
+    post:
+      operationId: adminSearchUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchUsersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+          description: "A page of users."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search users (a superadmin, a monitor, or a role with the global read of users). With no limit the page has 10 rows."
+      tags:
+      - users
+  /v2/users/search/cursor:
+    post:
+      operationId: adminSearchUsersCursor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchUsersCursorInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserConnection"
+          description: "A page of users."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of users)."
+      tags:
+      - users
+  "/v2/users/{user_id}":
+    get:
+      operationId: getUser
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The user."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+      summary: "Get a user."
+      tags:
+      - users
+    patch:
+      operationId: updateUser
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The updated user."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Update a user. Only the fields sent are changed. A user whose purge is requested or under way answers a conflict. Only a superadmin gives the policies, the profiles and the container account, a system role of SUPERADMIN or MONITOR, and a new domain."
+      tags:
+      - users
+  "/v2/users/{user_id}/delete":
+    post:
+      operationId: deleteUser
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The user."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Soft delete a user. The request sets state to DELETED. A user whose purge is requested or under way answers a conflict."
+      tags:
+      - users
+  "/v2/users/{user_id}/purge":
+    post:
+      operationId: purgeUser
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The user with desired_state purged."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Request the permanent deletion of a soft deleted user. The request sets desiredState to PURGED and does not wait for the worker. A user whose state is not DELETED answers a conflict."
+      tags:
+      - users
+  "/v2/users/{user_id}/restore":
+    post:
+      operationId: restoreUser
+      parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: "The user."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Restore a soft deleted user. The request sets state to READY. The domain has to be ready."
+      tags:
+      - users

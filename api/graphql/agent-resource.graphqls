@@ -1,0 +1,331 @@
+"""
+Added in 27.01.0. The capacity and the occupied quantity of one resource slot of an agent.
+"""
+type AgentResource implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the agent resource.
+  """
+  fieldId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  Name of the resource slot.
+  """
+  slotName: String!
+  """
+  Quantity the agent reports.
+  """
+  capacity: Decimal!
+  """
+  Quantity held for a session that waits for a preemption.
+  """
+  prereserved: Decimal!
+  """
+  Quantity reserved for a session being placed.
+  """
+  reserved: Decimal!
+  """
+  Quantity used by running kernels.
+  """
+  used: Decimal!
+  """
+  `capacity - prereserved - reserved - used`.
+  """
+  free: Decimal!
+  """
+  Time the row was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the row was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of agent resources.
+"""
+type AgentResourcePage {
+  """
+  The agent resources of the page.
+  """
+  items: [AgentResource!]!
+  """
+  Number of agent resources that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an agent resource. The conditions that are set apply together.
+"""
+input AgentResourceFilter {
+  fieldId: UUIDFilter = null
+  slotName: StringFilter = null
+  agentId: UUIDFilter = null
+  """
+  UUID of the resource group of the agent.
+  """
+  resourceGroupId: UUIDFilter = null
+  """
+  Status of the agent.
+  """
+  status: AgentStatusEnumFilter = null
+  """
+  Whether the agent is schedulable.
+  """
+  schedulable: Boolean = null
+  capacity: DecimalFilter = null
+  prereserved: DecimalFilter = null
+  reserved: DecimalFilter = null
+  used: DecimalFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of an agent resource: the fields of `AgentResourceFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminAgentResourceFilter {
+  fieldId: UUIDFilter = null
+  slotName: StringFilter = null
+  agentId: UUIDFilter = null
+  """
+  UUID of the resource group of the agent.
+  """
+  resourceGroupId: UUIDFilter = null
+  """
+  Status of the agent.
+  """
+  status: AgentStatusEnumFilter = null
+  """
+  Whether the agent is schedulable.
+  """
+  schedulable: Boolean = null
+  capacity: DecimalFilter = null
+  prereserved: DecimalFilter = null
+  reserved: DecimalFilter = null
+  used: DecimalFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminAgentResourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminAgentResourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminAgentResourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of an agent resource: the fields of `AgentResourceFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedAgentResourceFilter {
+  fieldId: UUIDFilter = null
+  slotName: StringFilter = null
+  agentId: UUIDFilter = null
+  """
+  UUID of the resource group of the agent.
+  """
+  resourceGroupId: UUIDFilter = null
+  """
+  Status of the agent.
+  """
+  status: AgentStatusEnumFilter = null
+  """
+  Whether the agent is schedulable.
+  """
+  schedulable: Boolean = null
+  capacity: DecimalFilter = null
+  prereserved: DecimalFilter = null
+  reserved: DecimalFilter = null
+  used: DecimalFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedAgentResourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedAgentResourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedAgentResourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the agent resource search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input AgentResourceOrderBy @oneOf {
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped agent resource search. At least one id is needed.
+"""
+input AgentResourceScope {
+  """
+  UUIDs of the agents. At least one and at most 100, and an agent at most once.
+  """
+  agentIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped agent resource aggregate. Set exactly one field.
+"""
+input AgentResourceAggregateScope @oneOf {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID = null @goTag(key: "validate", value: "required_without_all=AgentID,excluded_with=AgentID")
+  """
+  UUID of the agent.
+  """
+  agentId: UUID = null @goTag(key: "validate", value: "required_without_all=ResourceGroupID,excluded_with=ResourceGroupID")
+}
+
+"""
+Added in 27.01.0. The fields the agent resource aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+"""
+input AgentResourceGroupBy {
+  slotName: StringGroup = null
+  agentId: UUIDGroup = null
+  resourceGroupId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the agent resource aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of agent resources of a group, and the others by the value of the field.
+"""
+input AgentResourceAggregateOrderBy @oneOf {
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  agentId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  resourceGroupId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  capacitySum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  capacityMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  capacityMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  prereservedSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  prereservedMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  prereservedMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  reservedSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  reservedMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMax UsedSum UsedMin UsedMax")
+  reservedMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin UsedSum UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin UsedSum UsedMin UsedMax")
+  usedSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedMin UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedMin UsedMax")
+  usedMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMax,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMax")
+  usedMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin,excluded_with=SlotName AgentID ResourceGroupID Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type AgentResourceGroupKey {
+  slotName: String
+  agentId: UUID
+  resourceGroupId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the agent resources of the whole result.
+"""
+type AgentResourceAggregateValues {
+  """
+  Number of agent resources. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+  capacity: AggregateDecimal!
+  prereserved: AggregateDecimal!
+  reserved: AggregateDecimal!
+  used: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. A group of the agent resource aggregate: its key and the values of its agent resources.
+"""
+type AgentResourceAggregateGroup {
+  key: AgentResourceGroupKey!
+  """
+  Number of agent resources of the group.
+  """
+  count: Int!
+  capacity: AggregateDecimal!
+  prereserved: AggregateDecimal!
+  reserved: AggregateDecimal!
+  used: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. The answer of the agent resource aggregate.
+"""
+type AgentResourceAggregate {
+  """
+  The values of every agent resource that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: AgentResourceAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [AgentResourceAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The scope an entry of a scoped aggregate answers for.
+"""
+type AgentResourceScopeRef {
+  """
+  Kind of the scope, for example `domain`.
+  """
+  type: String!
+  """
+  UUID of the scope.
+  """
+  id: UUID!
+}
+
+"""
+Added in 27.01.0. The answer of the scoped aggregate of agent resources for one scope. A scope the caller may not read is answered with `error` and no `total`.
+"""
+type ScopedAgentResourceAggregate {
+  """
+  The scope of the entry.
+  """
+  scope: AgentResourceScopeRef!
+  """
+  Reason the scope could not be answered. `null` when it was.
+  """
+  error: String
+  """
+  The values of every agent resource of the scope that matches the filter.
+  """
+  total: AgentResourceAggregateValues
+  """
+  The groups, in the order requested. Empty with no `groupBy` or with an error.
+  """
+  groups: [AgentResourceAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search agent resources (a superadmin, a monitor or a role with the global read of agent resources). With no `limit` the page has 10 agent resources.
+  """
+  adminAgentResources(filter: AdminAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null, limit: Int = null, offset: Int = null): AgentResourcePage!
+  """
+  Added in 27.01.0. Search agent resources of one agent (the caller needs the read permission of the agent). With no `limit` the page has 10 agent resources.
+  """
+  scopedAgentResources(scope: AgentResourceScope!, filter: ScopedAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null, limit: Int = null, offset: Int = null): AgentResourcePage!
+  """
+  Added in 27.01.0. Aggregate agent resources in total and by group (as `adminAgentResources`). The sums are per `slotName` when grouped by it. The filter is that of `adminAgentResources`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminAgentResourceAggregate(filter: AdminAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null, limit: Int = null): AgentResourceAggregate!
+  """
+  Added in 27.01.0. Aggregate agent resources in total and by group for each scope named, answered per scope in the request order. `scope` takes at least one and at most 100 scopes. A scope the caller may not read is answered with `error` and the other scopes are still answered. The rules of `groupBy`, `orderBy` and `limit` are those of `adminAgentResourceAggregate`.
+  """
+  scopedAgentResourceAggregates(scope: [AgentResourceAggregateScope!]!, filter: ScopedAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null, limit: Int = null): [ScopedAgentResourceAggregate!]!
+}

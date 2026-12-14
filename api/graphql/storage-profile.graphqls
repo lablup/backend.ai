@@ -1,0 +1,286 @@
+"""
+Added in 27.01.0. A storage profile, the values applied when a folder is created. A user, a project and a domain share it.
+"""
+type StorageProfile implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the storage profile.
+  """
+  entityId: UUID!
+  """
+  Name of the profile.
+  """
+  name: String!
+  """
+  UUID of the volume used when a folder is created with none. `null` is none.
+  """
+  defaultStorageVolumeId: UUID
+  """
+  Mount permission used when a folder is created with none. `null` is none.
+  """
+  defaultMountPermission: VFolderMountPermission
+  """
+  Time the storage profile was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the storage profile was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The default storage volume.
+  """
+  defaultStorageVolume: StorageVolume
+  """
+  The labels of the storage profile. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of storage profiles.
+"""
+type StorageProfilePage {
+  """
+  The storage profiles of the page.
+  """
+  items: [StorageProfile!]!
+  """
+  Number of storage profiles that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a storage profile. The conditions that are set apply together.
+"""
+input StorageProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level storage profile search: the fields of `StorageProfileFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminStorageProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminStorageProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminStorageProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminStorageProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped storage profile search: the fields of `StorageProfileFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedStorageProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedStorageProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedStorageProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedStorageProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the storage profile search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input StorageProfileOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped storage profile search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input StorageProfileScope {
+  """
+  The users whose storage profiles are read.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100")
+  """
+  The projects whose storage profiles are read.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100")
+  """
+  The domains whose storage profiles are read.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for creating a storage profile.
+"""
+input CreateStorageProfileInput {
+  """
+  Name of the profile. 1 to 256 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  UUID of the default storage volume.
+  """
+  defaultStorageVolumeId: UUID = null
+  """
+  Default mount permission.
+  """
+  defaultMountPermission: VFolderMountPermission = null
+}
+
+"""
+Added in 27.01.0. Input for updating a storage profile. A field left out stays as it is, and a value sent as `null` is cleared.
+"""
+input UpdateStorageProfileInput {
+  """
+  New name of the profile. 1 to 256 characters, unique.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  UUID of the default storage volume. `null` clears it.
+  """
+  defaultStorageVolumeId: UUID = null @goField(omittable: true)
+  """
+  Default mount permission. `null` clears it.
+  """
+  defaultMountPermission: VFolderMountPermission = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. The values of the storage profiles of the whole result.
+"""
+type StorageProfileAggregateValues {
+  """
+  Number of storage profiles. It equals the `totalCount` of `adminStorageProfiles` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the storage profile aggregate.
+"""
+type StorageProfileAggregate {
+  """
+  The values of every storage profile that matches the filter.
+  """
+  total: StorageProfileAggregateValues!
+}
+
+"""
+Added in 27.01.0. One storage profile of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateStorageProfileItemInput {
+  """
+  UUID of the storage profile to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the storage profile.
+  """
+  input: UpdateStorageProfileInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several storage profiles, each answered for separately.
+"""
+input PartialBulkUpdateStorageProfileInput {
+  """
+  The storage profiles to update. At least one and at most 100, and a storage profile at most once.
+  """
+  items: [PartialBulkUpdateStorageProfileItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on storage profiles. A storage profile that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all storage profiles failed, so the client has to check `failed`.
+"""
+type PartialBulkStorageProfilePayload {
+  """
+  The storage profiles processed, as they stand after the request.
+  """
+  successes: [StorageProfile!]!
+  """
+  The storage profiles not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several storage profiles for good, each answered for separately.
+"""
+input PartialBulkPurgeStorageProfileInput {
+  """
+  UUIDs of the storage profiles to purge. At least one and at most 100, and a storage profile at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a storage profile by its UUID.
+  """
+  storageProfile(id: UUID!): StorageProfile
+  """
+  Added in 27.01.0. Search storage profiles (a superadmin or a monitor). With no `limit` the page has 10 storage profiles. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminStorageProfiles(filter: AdminStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null, limit: Int = null, offset: Int = null): StorageProfilePage!
+  """
+  Added in 27.01.0. Search the storage profiles the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 storage profiles.
+  """
+  scopedStorageProfiles(scope: StorageProfileScope!, filter: ScopedStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null, limit: Int = null, offset: Int = null): StorageProfilePage!
+  """
+  Added in 27.01.0. Aggregate storage profiles in total (a superadmin or a monitor, as `adminStorageProfiles`). The filter is that of `adminStorageProfiles`. There is no group.
+  """
+  adminStorageProfileAggregate(filter: AdminStorageProfileFilter = null): StorageProfileAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a storage profile (superadmin only).
+  """
+  adminCreateStorageProfile(input: CreateStorageProfileInput!): StorageProfile!
+  """
+  Added in 27.01.0. Update a storage profile. Only the fields sent are changed.
+  """
+  updateStorageProfile(id: UUID!, input: UpdateStorageProfileInput!): StorageProfile!
+  """
+  Added in 27.01.0. Delete a storage profile for good. The row is removed inside the request and the answer is its value just before. A user, a project or a domain still uses the storage profile.
+  """
+  purgeStorageProfile(id: UUID!): StorageProfile!
+  """
+  Added in 27.01.0. Update several storage profiles. Each item is answered for separately.
+  """
+  partialBulkUpdateStorageProfile(input: PartialBulkUpdateStorageProfileInput!): PartialBulkStorageProfilePayload!
+  """
+  Added in 27.01.0. Delete several storage profiles for good. Each item is answered for separately.
+  """
+  partialBulkPurgeStorageProfile(input: PartialBulkPurgeStorageProfileInput!): PartialBulkStorageProfilePayload!
+}

@@ -1,0 +1,2346 @@
+components:
+  schemas:
+    AdminAggregateResourceGroupsInput:
+      description: The filter, the group fields, the order and the group limit of the resource group aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminResourceGroupFilter'
+        group_by:
+          $ref: '#/components/schemas/ResourceGroupGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/ResourceGroupAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminDomainResourceGroupFilter:
+      allOf:
+      - $ref: '#/components/schemas/DomainResourceGroupFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level search of the relations: the properties of DomainResourceGroupFilter, and AND, OR, NOT.'
+    AdminProjectResourceGroupFilter:
+      allOf:
+      - $ref: '#/components/schemas/ProjectResourceGroupFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminProjectResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminProjectResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminProjectResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level search of the relations: the properties of ProjectResourceGroupFilter, and AND, OR, NOT.'
+    AdminResourceGroupFilter:
+      allOf:
+      - $ref: '#/components/schemas/ResourceGroupFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          deployments:
+            $ref: '#/components/schemas/DeploymentRelationFilter'
+            description: The deployments of the resource group.
+          domains:
+            $ref: '#/components/schemas/DomainResourceGroupRelationFilter'
+            description: The domains that may use the resource group.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+          projects:
+            $ref: '#/components/schemas/ProjectResourceGroupRelationFilter'
+            description: The projects that may use the resource group.
+          sessions:
+            $ref: '#/components/schemas/SessionRelationFilter'
+            description: The sessions of the resource group.
+          users:
+            $ref: '#/components/schemas/UserResourceGroupRelationFilter'
+            description: The users that may use the resource group.
+        type: object
+      description: 'Filter for the top-level resource group search: the properties of ResourceGroupFilter, labels, domains, projects, users, sessions, deployments, and AND, OR, NOT.'
+    AdminResourceGroupStorageVolumeFilter:
+      allOf:
+      - $ref: '#/components/schemas/ResourceGroupStorageVolumeFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourceGroupStorageVolumeFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourceGroupStorageVolumeFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminResourceGroupStorageVolumeFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level search of the relations: the properties of ResourceGroupStorageVolumeFilter, and AND, OR, NOT.'
+    AdminSearchDomainResourceGroupsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminDomainResourceGroupFilter'
+        type: object
+      description: The filter and the page of the search of the relations. The page arguments are those of PageInput.
+    AdminSearchProjectResourceGroupsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminProjectResourceGroupFilter'
+        type: object
+      description: The filter and the page of the search of the relations. The page arguments are those of PageInput.
+    AdminSearchResourceGroupStorageVolumesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminResourceGroupStorageVolumeFilter'
+        type: object
+      description: The filter and the page of the search of the relations. The page arguments are those of PageInput.
+    AdminSearchResourceGroupsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminResourceGroupFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/ResourceGroupOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the resource group search. The page arguments are those of PageInput.
+    AdminSearchUserResourceGroupsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminUserResourceGroupFilter'
+        type: object
+      description: The filter and the page of the search of the relations. The page arguments are those of PageInput.
+    AdminUserResourceGroupFilter:
+      allOf:
+      - $ref: '#/components/schemas/UserResourceGroupFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminUserResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminUserResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminUserResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level search of the relations: the properties of UserResourceGroupFilter, and AND, OR, NOT.'
+    CreateResourceGroupInput:
+      description: Input for creating a resource group. A field left out takes its default.
+      properties:
+        allowed_session_types:
+          description: 'The session types the group takes: INTERACTIVE, BATCH or INFERENCE. At least one.'
+          items:
+            $ref: '#/components/schemas/SessionType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive,oneof=interactive batch inference
+        description:
+          description: Description, at most 512 characters.
+          maxLength: 512
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=512
+        is_active:
+          description: Whether the resource group takes new sessions. The default is true.
+          type: boolean
+        is_default:
+          description: Whether this is the default resource group. The default is false; another default group answers a conflict.
+          type: boolean
+        is_public:
+          description: Whether the resource group is a public one. The default is true.
+          type: boolean
+        name:
+          description: Name of the resource group. 1 to 64 characters, unique.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+        scheduling_profile_id:
+          description: UUID of the scheduling profile. With none, the default scheduling profile.
+          format: uuid
+          type: string
+        session_profile_id:
+          description: UUID of the session profile.
+          format: uuid
+          type: string
+        use_host_network:
+          description: Whether a session of the group uses the network of the host. The default is false.
+          type: boolean
+      required:
+      - name
+      type: object
+    DomainResourceGroup:
+      description: A relation between one domain and one resource group. The pair of both ends identifies it.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+      required:
+      - domain_id
+      - resource_group_id
+      type: object
+    DomainResourceGroupFailure:
+      description: One pair a partial bulk link or unlink did not process.
+      properties:
+        domain_id:
+          description: UUID of the domain of the pair.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+        resource_group_id:
+          description: UUID of the resource group of the pair.
+          format: uuid
+          type: string
+      required:
+      - domain_id
+      - resource_group_id
+      - message
+      type: object
+    DomainResourceGroupFilter:
+      description: Filter on the properties of a relation between a domain and a resource group. The conditions that are set apply together.
+      properties:
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    DomainResourceGroupPage:
+      description: One page of relations between domains and resource groups.
+      properties:
+        items:
+          description: The relations between domains and resource groups of the page.
+          items:
+            $ref: '#/components/schemas/DomainResourceGroup'
+          type: array
+        total_count:
+          description: Number of relations between domains and resource groups that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DomainResourceGroupPairInput:
+      description: One domain and one resource group, the two ends of a relation.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - domain_id
+      - resource_group_id
+      type: object
+    DomainResourceGroupRelationFilter:
+      description: Condition of a search on the relations to domains. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/DomainResourceGroupFilter'
+          description: Every row of the resource group matches. The resource group with no row satisfies it; use exists to ask for a row.
+        exists:
+          description: true for the resource group with a row, false for the resource group with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/DomainResourceGroupFilter'
+          description: No row of the resource group matches.
+        some:
+          $ref: '#/components/schemas/DomainResourceGroupFilter'
+          description: the resource group has a row that matches.
+      type: object
+    LinkResourceGroupStorageVolumeInput:
+      description: Input for relating one resource group and one storage volume.
+      properties:
+        is_default:
+          description: Whether the volume is the default one of the resource group. false when left out.
+          type: boolean
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        storage_volume_id:
+          description: UUID of the storage volume.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - resource_group_id
+      - storage_volume_id
+      type: object
+    PartialBulkLinkDomainResourceGroupInput:
+      description: Input for relateing several domains and resource groups, each pair answered for separately.
+      properties:
+        items:
+          description: The domain and resource group pairs to relate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainResourceGroupPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkLinkDomainResourceGroupPayload:
+      description: 'Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is related already is a conflict.
+          items:
+            $ref: '#/components/schemas/DomainResourceGroupFailure'
+          type: array
+        successes:
+          description: The relations this request created.
+          items:
+            $ref: '#/components/schemas/DomainResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkLinkProjectResourceGroupInput:
+      description: Input for relateing several projects and resource groups, each pair answered for separately.
+      properties:
+        items:
+          description: The project and resource group pairs to relate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ProjectResourceGroupPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkLinkProjectResourceGroupPayload:
+      description: 'Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is related already is a conflict.
+          items:
+            $ref: '#/components/schemas/ProjectResourceGroupFailure'
+          type: array
+        successes:
+          description: The relations this request created.
+          items:
+            $ref: '#/components/schemas/ProjectResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkLinkUserResourceGroupInput:
+      description: Input for relateing several users and resource groups, each pair answered for separately.
+      properties:
+        items:
+          description: The user and resource group pairs to relate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/UserResourceGroupPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkLinkUserResourceGroupPayload:
+      description: 'Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is related already is a conflict.
+          items:
+            $ref: '#/components/schemas/UserResourceGroupFailure'
+          type: array
+        successes:
+          description: The relations this request created.
+          items:
+            $ref: '#/components/schemas/UserResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeResourceGroupInput:
+      description: Input for deleting several resource groups for good, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the resource groups to purge. At least one and at most 100, and a resource group at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkResourceGroupPayload:
+      description: 'Result of a partial bulk operation on resource groups. A resource group that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all resource groups failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The resource groups not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The resource groups processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/ResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkDomainResourceGroupInput:
+      description: Input for unrelateing several domains and resource groups, each pair answered for separately.
+      properties:
+        items:
+          description: The domain and resource group pairs to unrelate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainResourceGroupPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkDomainResourceGroupPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is not related is not found.
+          items:
+            $ref: '#/components/schemas/DomainResourceGroupFailure'
+          type: array
+        successes:
+          description: The relations this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedDomainResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkProjectResourceGroupInput:
+      description: Input for unrelateing several projects and resource groups, each pair answered for separately.
+      properties:
+        items:
+          description: The project and resource group pairs to unrelate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/ProjectResourceGroupPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkProjectResourceGroupPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is not related is not found.
+          items:
+            $ref: '#/components/schemas/ProjectResourceGroupFailure'
+          type: array
+        successes:
+          description: The relations this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedProjectResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkUserResourceGroupInput:
+      description: Input for unrelateing several users and resource groups, each pair answered for separately.
+      properties:
+        items:
+          description: The user and resource group pairs to unrelate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/UserResourceGroupPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkUserResourceGroupPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is not related is not found.
+          items:
+            $ref: '#/components/schemas/UserResourceGroupFailure'
+          type: array
+        successes:
+          description: The relations this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedUserResourceGroup'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUpdateResourceGroupInput:
+      description: Input for updating several resource groups, each answered for separately.
+      properties:
+        items:
+          description: The resource groups to update. At least one and at most 100, and a resource group at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateResourceGroupItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateResourceGroupItemInput:
+      description: One resource group of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the resource group to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateResourceGroupInput'
+          description: Fields to update on the resource group.
+          x-go-type: '*UpdateResourceGroupInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    ProjectResourceGroup:
+      description: A relation between one project and one resource group. The pair of both ends identifies it.
+      properties:
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+      required:
+      - project_id
+      - resource_group_id
+      type: object
+    ProjectResourceGroupFailure:
+      description: One pair a partial bulk link or unlink did not process.
+      properties:
+        message:
+          description: Reason the pair failed.
+          type: string
+        project_id:
+          description: UUID of the project of the pair.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group of the pair.
+          format: uuid
+          type: string
+      required:
+      - project_id
+      - resource_group_id
+      - message
+      type: object
+    ProjectResourceGroupFilter:
+      description: Filter on the properties of a relation between a project and a resource group. The conditions that are set apply together.
+      properties:
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    ProjectResourceGroupPage:
+      description: One page of relations between projects and resource groups.
+      properties:
+        items:
+          description: The relations between projects and resource groups of the page.
+          items:
+            $ref: '#/components/schemas/ProjectResourceGroup'
+          type: array
+        total_count:
+          description: Number of relations between projects and resource groups that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ProjectResourceGroupPairInput:
+      description: One project and one resource group, the two ends of a relation.
+      properties:
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - project_id
+      - resource_group_id
+      type: object
+    ProjectResourceGroupRelationFilter:
+      description: Condition of a search on the relations to projects. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/ProjectResourceGroupFilter'
+          description: Every row of the resource group matches. The resource group with no row satisfies it; use exists to ask for a row.
+        exists:
+          description: true for the resource group with a row, false for the resource group with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/ProjectResourceGroupFilter'
+          description: No row of the resource group matches.
+        some:
+          $ref: '#/components/schemas/ProjectResourceGroupFilter'
+          description: the resource group has a row that matches.
+      type: object
+    ResourceGroup:
+      description: A resource group, the set of agents that sessions and deployments run on. It is a global entity.
+      properties:
+        allowed_session_types:
+          description: 'The session types the group takes: INTERACTIVE, BATCH or INFERENCE.'
+          items:
+            $ref: '#/components/schemas/SessionType'
+          type: array
+        created_at:
+          description: Time the resource group was created.
+          format: date-time
+          type: string
+        description:
+          description: Description of the resource group.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        is_active:
+          description: Whether the resource group takes new sessions.
+          type: boolean
+        is_default:
+          description: Whether this is the default resource group. Exactly one is.
+          type: boolean
+        is_public:
+          description: Whether the resource group is a public one.
+          type: boolean
+        name:
+          description: Name of the resource group. It cannot be changed.
+          type: string
+        resource_info:
+          $ref: '#/components/schemas/ResourceInfo'
+          description: The resources of the group, computed on read.
+        scheduling_profile_id:
+          description: UUID of the scheduling profile.
+          format: uuid
+          type: string
+        session_profile_id:
+          description: UUID of the session profile that is applied last to the sessions of the group. null is no profile.
+          format: uuid
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the resource group was last updated.
+          format: date-time
+          type: string
+        use_host_network:
+          description: Whether a session of the group uses the network of the host.
+          type: boolean
+      required:
+      - id
+      - name
+      - is_active
+      - is_public
+      - is_default
+      - use_host_network
+      - scheduling_profile_id
+      - allowed_session_types
+      - resource_info
+      - created_at
+      - updated_at
+      type: object
+    ResourceGroupAggregate:
+      description: The answer of the resource group aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no groupBy.
+          items:
+            $ref: '#/components/schemas/ResourceGroupAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/ResourceGroupAggregateValues'
+          description: The values of every resource group that matches the filter. A limit cuts the groups and not the total.
+      required:
+      - total
+      - groups
+      type: object
+    ResourceGroupAggregateGroup:
+      description: A group of the resource group aggregate, its key and the values of its resource groups.
+      properties:
+        count:
+          description: Number of resource groups of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/ResourceGroupGroupKey'
+      required:
+      - key
+      - count
+      type: object
+    ResourceGroupAggregateOrderBy:
+      description: Order of the groups of the resource group aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in groupBy is rejected), count by the number of resource groups of a group, and the others by the value of the field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=IsActive IsPublic SchedulingProfileId,excluded_with=IsActive IsPublic SchedulingProfileId
+        is_active:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count IsPublic SchedulingProfileId,excluded_with=Count IsPublic SchedulingProfileId
+        is_public:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count IsActive SchedulingProfileId,excluded_with=Count IsActive SchedulingProfileId
+        scheduling_profile_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count IsActive IsPublic,excluded_with=Count IsActive IsPublic
+      type: object
+    ResourceGroupAggregateValues:
+      description: The values of the resource groups of the whole result.
+      properties:
+        count:
+          description: Number of resource groups. It equals the totalCount of adminResourceGroups with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    ResourceGroupFilter:
+      description: Filter on the fields of a resource group. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        description:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        is_active:
+          description: Rows with this value of isActive.
+          type: boolean
+        is_default:
+          description: Rows with this value of isDefault.
+          type: boolean
+        is_public:
+          description: Rows with this value of isPublic.
+          type: boolean
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        scheduling_profile_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        session_profile_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    ResourceGroupGroupBy:
+      description: The fields the resource group aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order is_active, is_public, scheduling_profile_id.
+      properties:
+        is_active:
+          $ref: '#/components/schemas/BooleanGroup'
+        is_public:
+          $ref: '#/components/schemas/BooleanGroup'
+        scheduling_profile_id:
+          $ref: '#/components/schemas/UUIDGroup'
+      type: object
+    ResourceGroupGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        is_active:
+          nullable: true
+          type: boolean
+          x-go-type: patch.Value[bool]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        is_public:
+          nullable: true
+          type: boolean
+          x-go-type: patch.Value[bool]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        scheduling_profile_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    ResourceGroupOrderBy:
+      description: Order of the resource group search. Set exactly one field. In a list of these, the list order is the priority. The default order is createdAt descending.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name,excluded_with=Name
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    ResourceGroupPage:
+      description: One page of resource groups.
+      properties:
+        items:
+          description: The resource groups of the page.
+          items:
+            $ref: '#/components/schemas/ResourceGroup'
+          type: array
+        total_count:
+          description: Number of resource groups that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ResourceGroupScope:
+      description: Scope of the scoped resource group search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+      properties:
+        domain_ids:
+          description: The domains whose resource groups are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100
+        project_ids:
+          description: The projects whose resource groups are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100
+        user_ids:
+          description: The users whose resource groups are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100
+      type: object
+    ResourceGroupStorageVolume:
+      description: A relation between one resource group and one storage volume. The pair of both ends identifies it.
+      properties:
+        enabled:
+          description: Whether the resource group may use the volume.
+          type: boolean
+        is_default:
+          description: Whether the volume is the default one of the resource group. One volume of a group is.
+          type: boolean
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        storage_volume_id:
+          description: UUID of the storage volume.
+          format: uuid
+          type: string
+      required:
+      - resource_group_id
+      - storage_volume_id
+      - is_default
+      - enabled
+      type: object
+    ResourceGroupStorageVolumeFilter:
+      description: Filter on the properties of a relation between a resource group and a storage volume. The conditions that are set apply together.
+      properties:
+        enabled:
+          description: Whether the resource group may use the volume.
+          type: boolean
+        is_default:
+          description: Whether the volume is the default one of the resource group. One volume of a group is.
+          type: boolean
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        storage_volume_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    ResourceGroupStorageVolumePage:
+      description: One page of relations between resource groups and storage volumes.
+      properties:
+        items:
+          description: The relations between resource groups and storage volumes of the page.
+          items:
+            $ref: '#/components/schemas/ResourceGroupStorageVolume'
+          type: array
+        total_count:
+          description: Number of relations between resource groups and storage volumes that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ResourceGroupStorageVolumePairInput:
+      description: One resource group and one storage volume, the two ends of a relation.
+      properties:
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        storage_volume_id:
+          description: UUID of the storage volume.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - resource_group_id
+      - storage_volume_id
+      type: object
+    ResourceInfo:
+      description: The resources of a resource group, computed on read from the agents.
+      properties:
+        capacity:
+          description: The sum of the agents that are ALIVE and schedulable.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        free:
+          description: capacity minus used.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        max_per_node:
+          description: The largest amount one agent has.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        used:
+          description: The sum of the resources used on every ALIVE agent.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+      required:
+      - capacity
+      - used
+      - free
+      - max_per_node
+      type: object
+    ScopedResourceGroupFilter:
+      allOf:
+      - $ref: '#/components/schemas/ResourceGroupFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedResourceGroupFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          deployments:
+            $ref: '#/components/schemas/DeploymentRelationFilter'
+            description: The deployments of the resource group.
+          domains:
+            $ref: '#/components/schemas/DomainResourceGroupRelationFilter'
+            description: The domains that may use the resource group.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+          projects:
+            $ref: '#/components/schemas/ProjectResourceGroupRelationFilter'
+            description: The projects that may use the resource group.
+          sessions:
+            $ref: '#/components/schemas/SessionRelationFilter'
+            description: The sessions of the resource group.
+          users:
+            $ref: '#/components/schemas/UserResourceGroupRelationFilter'
+            description: The users that may use the resource group.
+        type: object
+      description: 'Filter for the scoped resource group search: the properties of ResourceGroupFilter, labels, domains, projects, users, sessions, deployments, and AND, OR, NOT.'
+    ScopedSearchResourceGroupsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedResourceGroupFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/ResourceGroupOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/ResourceGroupScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, the filter, the order and the page of the scoped resource group search. The page arguments are those of PageInput.
+    UnlinkedDomainResourceGroup:
+      description: A relation an unlink removed, by the ends it had.
+      properties:
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+      required:
+      - domain_id
+      - resource_group_id
+      type: object
+    UnlinkedProjectResourceGroup:
+      description: A relation an unlink removed, by the ends it had.
+      properties:
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+      required:
+      - project_id
+      - resource_group_id
+      type: object
+    UnlinkedResourceGroupStorageVolume:
+      description: A relation an unlink removed, by the ends it had.
+      properties:
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        storage_volume_id:
+          description: UUID of the storage volume.
+          format: uuid
+          type: string
+      required:
+      - resource_group_id
+      - storage_volume_id
+      type: object
+    UnlinkedUserResourceGroup:
+      description: A relation an unlink removed, by the ends it had.
+      properties:
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+      - user_id
+      - resource_group_id
+      type: object
+    UpdateResourceGroupInput:
+      description: A field left out stays as it is, and description and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
+      properties:
+        allowed_session_types:
+          description: 'The session types the group takes: INTERACTIVE, BATCH or INFERENCE. At least one.'
+          items:
+            $ref: '#/components/schemas/SessionType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive,oneof=interactive batch inference
+        description:
+          description: Description, at most 512 characters. null clears it.
+          maxLength: 512
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=512
+          x-omitzero: true
+        is_active:
+          description: Whether the resource group takes new sessions.
+          type: boolean
+        is_default:
+          description: Whether this is the default resource group.
+          type: boolean
+        is_public:
+          description: Whether the resource group is a public one.
+          type: boolean
+        scheduling_profile_id:
+          description: UUID of the scheduling profile (superadmin only).
+          format: uuid
+          type: string
+        session_profile_id:
+          description: UUID of the session profile (superadmin only). null clears it.
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        use_host_network:
+          description: Whether a session of the group uses the network of the host.
+          type: boolean
+      type: object
+    UpdateResourceGroupStorageVolumeInput:
+      description: Input for updating the relation of a resource group and a storage volume.
+      properties:
+        is_default:
+          description: Whether the volume is the default one of the resource group.
+          type: boolean
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        storage_volume_id:
+          description: UUID of the storage volume.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - resource_group_id
+      - storage_volume_id
+      type: object
+    UserResourceGroup:
+      description: A relation between one user and one resource group. The pair of both ends identifies it.
+      properties:
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+      - user_id
+      - resource_group_id
+      type: object
+    UserResourceGroupFailure:
+      description: One pair a partial bulk link or unlink did not process.
+      properties:
+        message:
+          description: Reason the pair failed.
+          type: string
+        resource_group_id:
+          description: UUID of the resource group of the pair.
+          format: uuid
+          type: string
+        user_id:
+          description: UUID of the user of the pair.
+          format: uuid
+          type: string
+      required:
+      - user_id
+      - resource_group_id
+      - message
+      type: object
+    UserResourceGroupFilter:
+      description: Filter on the properties of a relation between an user and a resource group. The conditions that are set apply together.
+      properties:
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        user_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    UserResourceGroupPage:
+      description: One page of relations between users and resource groups.
+      properties:
+        items:
+          description: The relations between users and resource groups of the page.
+          items:
+            $ref: '#/components/schemas/UserResourceGroup'
+          type: array
+        total_count:
+          description: Number of relations between users and resource groups that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    UserResourceGroupPairInput:
+      description: One user and one resource group, the two ends of a relation.
+      properties:
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - user_id
+      - resource_group_id
+      type: object
+    UserResourceGroupRelationFilter:
+      description: Condition of a search on the relations to users. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/UserResourceGroupFilter'
+          description: Every row of the resource group matches. The resource group with no row satisfies it; use exists to ask for a row.
+        exists:
+          description: true for the resource group with a row, false for the resource group with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/UserResourceGroupFilter'
+          description: No row of the resource group matches.
+        some:
+          $ref: '#/components/schemas/UserResourceGroupFilter'
+          description: the resource group has a row that matches.
+      type: object
+paths:
+  /v2/domain-resource-groups/link:
+    post:
+      operationId: linkDomainResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainResourceGroupPairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainResourceGroup'
+          description: The relation.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the domain or on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The domain or the resource group does not exist.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The pair is related already.
+      summary: Relate one domain and one resource group.
+      tags:
+      - resource-groups
+  /v2/domain-resource-groups/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkDomainResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkLinkDomainResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkLinkDomainResourceGroupPayload'
+          description: The relations created and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Relate several domains and resource groups. Each pair is answered for separately.
+      tags:
+      - resource-groups
+  /v2/domain-resource-groups/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkDomainResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkDomainResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkDomainResourceGroupPayload'
+          description: The relations removed and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Unrelate several domains and resource groups. Each pair is answered for separately.
+      tags:
+      - resource-groups
+  /v2/domain-resource-groups/search:
+    post:
+      operationId: adminSearchDomainResourceGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDomainResourceGroupsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainResourceGroupPage'
+          description: A page of relations.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Search the relations between domains and resource groups (a superadmin or a monitor). With no limit the page has 10 relations. The order is the domain id, then the resource group id.
+      tags:
+      - resource-groups
+  /v2/domain-resource-groups/unlink:
+    post:
+      operationId: unlinkDomainResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainResourceGroupPairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedDomainResourceGroup'
+          description: The relation removed, by the ends it had.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the domain or on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The domain, the resource group or the relation does not exist.
+      summary: Unrelate one domain and one resource group.
+      tags:
+      - resource-groups
+  /v2/project-resource-groups/link:
+    post:
+      operationId: linkProjectResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectResourceGroupPairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResourceGroup'
+          description: The relation.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the project or on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project or the resource group does not exist.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The pair is related already.
+      summary: Relate one project and one resource group.
+      tags:
+      - resource-groups
+  /v2/project-resource-groups/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkProjectResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkLinkProjectResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkLinkProjectResourceGroupPayload'
+          description: The relations created and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Relate several projects and resource groups. Each pair is answered for separately.
+      tags:
+      - resource-groups
+  /v2/project-resource-groups/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkProjectResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkProjectResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkProjectResourceGroupPayload'
+          description: The relations removed and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Unrelate several projects and resource groups. Each pair is answered for separately.
+      tags:
+      - resource-groups
+  /v2/project-resource-groups/search:
+    post:
+      operationId: adminSearchProjectResourceGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchProjectResourceGroupsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResourceGroupPage'
+          description: A page of relations.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Search the relations between projects and resource groups (a superadmin or a monitor). With no limit the page has 10 relations. The order is the project id, then the resource group id.
+      tags:
+      - resource-groups
+  /v2/project-resource-groups/unlink:
+    post:
+      operationId: unlinkProjectResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectResourceGroupPairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedProjectResourceGroup'
+          description: The relation removed, by the ends it had.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the project or on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project, the resource group or the relation does not exist.
+      summary: Unrelate one project and one resource group.
+      tags:
+      - resource-groups
+  /v2/resource-group-storage-volumes/disable:
+    post:
+      operationId: disableResourceGroupStorageVolume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkResourceGroupStorageVolumeInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupStorageVolume'
+          description: The relation.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the update permission on the relation.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such relation.
+      summary: Disable the relation of a resource group and a storage volume.
+      tags:
+      - resource-groups
+  /v2/resource-group-storage-volumes/enable:
+    post:
+      operationId: enableResourceGroupStorageVolume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceGroupStorageVolumePairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupStorageVolume'
+          description: The relation.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the update permission on the relation.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such relation.
+      summary: Enable the relation of a resource group and a storage volume.
+      tags:
+      - resource-groups
+  /v2/resource-group-storage-volumes/link:
+    post:
+      operationId: linkResourceGroupStorageVolume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceGroupStorageVolumePairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupStorageVolume'
+          description: The relation.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the resource group or on the storage volume.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The resource group or the storage volume does not exist.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The pair is related already.
+      summary: Relate one resource group and one storage volume.
+      tags:
+      - resource-groups
+  /v2/resource-group-storage-volumes/search:
+    post:
+      operationId: adminSearchResourceGroupStorageVolumes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchResourceGroupStorageVolumesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupStorageVolumePage'
+          description: A page of relations.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Search the relations between resource groups and storage volumes (a superadmin or a monitor). With no limit the page has 10 relations. The order is the resource group id, then the storage volume id.
+      tags:
+      - resource-groups
+  /v2/resource-group-storage-volumes/unlink:
+    post:
+      operationId: unlinkResourceGroupStorageVolume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceGroupStorageVolumePairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedResourceGroupStorageVolume'
+          description: The relation removed, by the ends it had.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the resource group or on the storage volume.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The resource group, the storage volume or the relation does not exist.
+      summary: Unrelate one resource group and one storage volume.
+      tags:
+      - resource-groups
+  /v2/resource-group-storage-volumes/update:
+    post:
+      operationId: updateResourceGroupStorageVolume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceGroupStorageVolumeInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupStorageVolume'
+          description: The relation.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the update permission on the relation.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such relation.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The resource group has another default volume.
+      summary: Update the relation of a resource group and a storage volume.
+      tags:
+      - resource-groups
+  /v2/resource-groups:
+    post:
+      operationId: adminCreateResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResourceGroupInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroup'
+          description: The new resource group.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A resource group with this name exists, or another default resource group exists.
+      summary: Create a resource group (superadmin only).
+      tags:
+      - resource-groups
+  /v2/resource-groups/aggregate:
+    post:
+      operationId: adminAggregateResourceGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateResourceGroupsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Aggregate resource groups in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+      - resource-groups
+  /v2/resource-groups/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkResourceGroupPayload'
+          description: The resource groups removed, as they were just before, and the resource groups that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a resource group is named twice.
+      summary: Delete several resource groups for good. Each item is answered for separately.
+      tags:
+      - resource-groups
+  /v2/resource-groups/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkResourceGroupPayload'
+          description: The resource groups updated and the resource groups that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a resource group is named twice.
+      summary: Update several resource groups. Each item is answered for separately.
+      tags:
+      - resource-groups
+  /v2/resource-groups/scoped/search:
+    post:
+      operationId: scopedSearchResourceGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchResourceGroupsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupPage'
+          description: A page of resource groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the domains, projects or users named.
+      summary: Search the resource groups the named domains, projects or users reaches, combined with OR. With no limit the page has 10 resource groups.
+      tags:
+      - resource-groups
+  /v2/resource-groups/search:
+    post:
+      operationId: adminSearchResourceGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchResourceGroupsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroupPage'
+          description: A page of resource groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search resource groups (a superadmin or a monitor). With no limit the page has 10 resource groups.
+      tags:
+      - resource-groups
+  /v2/resource-groups/{resource_group_id}:
+    get:
+      operationId: getResourceGroup
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroup'
+          description: The resource group.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such resource group.
+      summary: Get a resource group.
+      tags:
+      - resource-groups
+    patch:
+      operationId: updateResourceGroup
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroup'
+          description: The updated resource group.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such resource group.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another default resource group exists.
+      summary: Update a resource group. A field left out stays as it is.
+      tags:
+      - resource-groups
+  /v2/resource-groups/{resource_group_id}/purge:
+    post:
+      operationId: purgeResourceGroup
+      parameters:
+      - in: path
+        name: resource_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceGroup'
+          description: The resource group just before it was removed.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such resource group.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: An agent, a session, a kernel or a deployment still refers to the resource group.
+      summary: Delete a resource group for good. The row is removed inside the request and the answer is its value just before. An agent, a session, a kernel or a deployment still refers to the resource group.
+      tags:
+      - resource-groups
+  /v2/user-resource-groups/link:
+    post:
+      operationId: linkUserResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserResourceGroupPairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResourceGroup'
+          description: The relation.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the user or on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The user or the resource group does not exist.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The pair is related already.
+      summary: Relate one user and one resource group.
+      tags:
+      - resource-groups
+  /v2/user-resource-groups/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkUserResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkLinkUserResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkLinkUserResourceGroupPayload'
+          description: The relations created and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Relate several users and resource groups. Each pair is answered for separately.
+      tags:
+      - resource-groups
+  /v2/user-resource-groups/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkUserResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkUserResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkUserResourceGroupPayload'
+          description: The relations removed and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Unrelate several users and resource groups. Each pair is answered for separately.
+      tags:
+      - resource-groups
+  /v2/user-resource-groups/search:
+    post:
+      operationId: adminSearchUserResourceGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchUserResourceGroupsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResourceGroupPage'
+          description: A page of relations.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Search the relations between users and resource groups (a superadmin or a monitor). With no limit the page has 10 relations. The order is the user id, then the resource group id.
+      tags:
+      - resource-groups
+  /v2/user-resource-groups/unlink:
+    post:
+      operationId: unlinkUserResourceGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserResourceGroupPairInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedUserResourceGroup'
+          description: The relation removed, by the ends it had.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the user or on the resource group.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The user, the resource group or the relation does not exist.
+      summary: Unrelate one user and one resource group.
+      tags:
+      - resource-groups

@@ -1,0 +1,677 @@
+"""
+Added in 27.01.0. How a slot that is not in a list of limits is handled: `LIMITED` or `UNLIMITED`.
+"""
+enum DefaultForUnspecified {
+  LIMITED
+  UNLIMITED
+}
+
+"""
+Added in 27.01.0. A resource policy, the limits of the resources a session may use and the range of what it may ask for. A user, a project and a domain share it.
+"""
+type ResourcePolicy implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource policy.
+  """
+  entityId: UUID!
+  """
+  Name of the policy. It cannot be changed.
+  """
+  name: String!
+  """
+  How a slot that is not in the lists of limits is handled.
+  """
+  defaultForUnspecified: DefaultForUnspecified!
+  """
+  Limit of each slot. A `quantity` of `null` is no limit.
+  """
+  totalResourceSlots: [ResourceLimit!]!
+  """
+  Limit of the slots of the pending sessions. `null` is no limit.
+  """
+  maxPendingSessionResourceSlots: [ResourceLimit!]
+  """
+  Maximum number of concurrent sessions. `null` is no limit.
+  """
+  maxConcurrentSessions: Int
+  """
+  Maximum number of concurrent SFTP sessions. `null` is no limit.
+  """
+  maxConcurrentSftpSessions: Int
+  """
+  Maximum number of containers of one session. `null` is no limit.
+  """
+  maxContainersPerSession: Int
+  """
+  Maximum number of pending sessions. `null` is no limit.
+  """
+  maxPendingSessionCount: Int
+  """
+  Highest tier a session may ask for, 0 to 100. `null` is no limit.
+  """
+  maxTier: Int
+  """
+  Whether a session may use sudo. `null` is no restriction.
+  """
+  allowSudo: Boolean
+  """
+  Lowest container uid a session may ask for. `null` is no restriction.
+  """
+  containerUidMin: Int
+  """
+  Highest container uid a session may ask for. `null` is no restriction.
+  """
+  containerUidMax: Int
+  """
+  Maximum number of sessions of one model session. It applies to a user. `null` is no limit.
+  """
+  maxSessionCountPerModelSession: Int
+  """
+  Maximum number of customized images. It applies to a user. `null` is no limit.
+  """
+  maxCustomizedImageCount: Int
+  """
+  Maximum number of concurrent logins. It applies to a user. `null` is no limit.
+  """
+  maxConcurrentLogins: Int
+  """
+  Maximum number of networks. It applies to a project. `null` is no limit.
+  """
+  maxNetworkCount: Int
+  """
+  Time the resource policy was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the resource policy was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The labels of the resource policy. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of resource policies.
+"""
+type ResourcePolicyPage {
+  """
+  The resource policies of the page.
+  """
+  items: [ResourcePolicy!]!
+  """
+  Number of resource policies that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a resource policy. The conditions that are set apply together.
+"""
+input ResourcePolicyFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  maxConcurrentSessions: IntFilter = null
+  maxConcurrentSftpSessions: IntFilter = null
+  maxContainersPerSession: IntFilter = null
+  maxPendingSessionCount: IntFilter = null
+  maxTier: IntFilter = null
+  containerUidMin: IntFilter = null
+  containerUidMax: IntFilter = null
+  maxSessionCountPerModelSession: IntFilter = null
+  maxCustomizedImageCount: IntFilter = null
+  maxConcurrentLogins: IntFilter = null
+  maxNetworkCount: IntFilter = null
+  """
+  Rows with this value of `allowSudo`.
+  """
+  allowSudo: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level resource policy search: the fields of `ResourcePolicyFilter`, `labels`, `users`, `projects`, `domains`, and `AND`, `OR`, `NOT`.
+"""
+input AdminResourcePolicyFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  maxConcurrentSessions: IntFilter = null
+  maxConcurrentSftpSessions: IntFilter = null
+  maxContainersPerSession: IntFilter = null
+  maxPendingSessionCount: IntFilter = null
+  maxTier: IntFilter = null
+  containerUidMin: IntFilter = null
+  containerUidMax: IntFilter = null
+  maxSessionCountPerModelSession: IntFilter = null
+  maxCustomizedImageCount: IntFilter = null
+  maxConcurrentLogins: IntFilter = null
+  maxNetworkCount: IntFilter = null
+  """
+  Rows with this value of `allowSudo`.
+  """
+  allowSudo: Boolean = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The users the policy applies to.
+  """
+  users: UserRelationFilter = null
+  """
+  The projects the policy applies to.
+  """
+  projects: ProjectRelationFilter = null
+  """
+  The domains the policy applies to.
+  """
+  domains: DomainRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminResourcePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminResourcePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminResourcePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped resource policy search: the fields of `ResourcePolicyFilter`, `labels`, `users`, `projects`, `domains`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedResourcePolicyFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  maxConcurrentSessions: IntFilter = null
+  maxConcurrentSftpSessions: IntFilter = null
+  maxContainersPerSession: IntFilter = null
+  maxPendingSessionCount: IntFilter = null
+  maxTier: IntFilter = null
+  containerUidMin: IntFilter = null
+  containerUidMax: IntFilter = null
+  maxSessionCountPerModelSession: IntFilter = null
+  maxCustomizedImageCount: IntFilter = null
+  maxConcurrentLogins: IntFilter = null
+  maxNetworkCount: IntFilter = null
+  """
+  Rows with this value of `allowSudo`.
+  """
+  allowSudo: Boolean = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The users the policy applies to.
+  """
+  users: UserRelationFilter = null
+  """
+  The projects the policy applies to.
+  """
+  projects: ProjectRelationFilter = null
+  """
+  The domains the policy applies to.
+  """
+  domains: DomainRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedResourcePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedResourcePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedResourcePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the resource policy search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ResourcePolicyOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped resource policy search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input ResourcePolicyScope {
+  """
+  The users whose resource policies are read.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100")
+  """
+  The projects whose resource policies are read.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100")
+  """
+  The domains whose resource policies are read.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for creating a resource policy. A field left out is `null`, no limit, and `defaultForUnspecified` is `LIMITED`.
+"""
+input CreateResourcePolicyInput {
+  """
+  Name of the policy. 1 to 256 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  How a slot that is not in the lists of limits is handled.
+  """
+  defaultForUnspecified: DefaultForUnspecified = null
+  """
+  Limit of each slot. A `quantity` of `null` is no limit.
+  """
+  totalResourceSlots: [ResourceLimitInput!]! @goTag(key: "validate", value: "unique=SlotName,dive")
+  """
+  Limit of the slots of the pending sessions.
+  """
+  maxPendingSessionResourceSlots: [ResourceLimitInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  Maximum number of concurrent sessions. 0 or more.
+  """
+  maxConcurrentSessions: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of concurrent SFTP sessions. 0 or more.
+  """
+  maxConcurrentSftpSessions: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of containers of one session. 0 or more.
+  """
+  maxContainersPerSession: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of pending sessions. 0 or more.
+  """
+  maxPendingSessionCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Highest tier a session may ask for, 0 to 100.
+  """
+  maxTier: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=100")
+  """
+  Whether a session may use sudo.
+  """
+  allowSudo: Boolean = null
+  """
+  Lowest container uid a session may ask for. 0 or more.
+  """
+  containerUidMin: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Highest container uid a session may ask for. 0 or more.
+  """
+  containerUidMax: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of sessions of one model session. 0 or more.
+  """
+  maxSessionCountPerModelSession: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of customized images. 0 or more.
+  """
+  maxCustomizedImageCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of concurrent logins. 0 or more.
+  """
+  maxConcurrentLogins: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum number of networks. 0 or more.
+  """
+  maxNetworkCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+}
+
+"""
+Added in 27.01.0. Input for updating a resource policy. A field left out stays as it is, and a limit sent as `null` is cleared. A list of slots replaces the list of the policy.
+"""
+input UpdateResourcePolicyInput {
+  """
+  How a slot that is not in the lists of limits is handled.
+  """
+  defaultForUnspecified: DefaultForUnspecified = null
+  """
+  Limit of each slot. The list replaces the limits of the policy.
+  """
+  totalResourceSlots: [ResourceLimitInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  Limit of the slots of the pending sessions. The list replaces the limits; `null` clears them.
+  """
+  maxPendingSessionResourceSlots: [ResourceLimitInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive") @goField(omittable: true)
+  """
+  Maximum number of concurrent sessions. 0 or more. `null` clears the limit.
+  """
+  maxConcurrentSessions: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of concurrent SFTP sessions. 0 or more. `null` clears the limit.
+  """
+  maxConcurrentSftpSessions: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of containers of one session. 0 or more. `null` clears the limit.
+  """
+  maxContainersPerSession: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of pending sessions. 0 or more. `null` clears the limit.
+  """
+  maxPendingSessionCount: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Highest tier a session may ask for, 0 to 100. `null` clears the limit.
+  """
+  maxTier: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=100") @goField(omittable: true)
+  """
+  Whether a session may use sudo. `null` clears the limit.
+  """
+  allowSudo: Boolean = null @goField(omittable: true)
+  """
+  Lowest container uid a session may ask for. 0 or more. `null` clears the limit.
+  """
+  containerUidMin: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Highest container uid a session may ask for. 0 or more. `null` clears the limit.
+  """
+  containerUidMax: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of sessions of one model session. 0 or more. `null` clears the limit.
+  """
+  maxSessionCountPerModelSession: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of customized images. 0 or more. `null` clears the limit.
+  """
+  maxCustomizedImageCount: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of concurrent logins. 0 or more. `null` clears the limit.
+  """
+  maxConcurrentLogins: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum number of networks. 0 or more. `null` clears the limit.
+  """
+  maxNetworkCount: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. The values of the resource policies of the whole result.
+"""
+type ResourcePolicyAggregateValues {
+  """
+  Number of resource policies. It equals the `totalCount` of `adminResourcePolicies` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the resource policy aggregate.
+"""
+type ResourcePolicyAggregate {
+  """
+  The values of every resource policy that matches the filter.
+  """
+  total: ResourcePolicyAggregateValues!
+}
+
+"""
+Added in 27.01.0. One resource policy of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateResourcePolicyItemInput {
+  """
+  UUID of the resource policy to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the resource policy.
+  """
+  input: UpdateResourcePolicyInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several resource policies, each answered for separately.
+"""
+input PartialBulkUpdateResourcePolicyInput {
+  """
+  The resource policies to update. At least one and at most 100, and a resource policy at most once.
+  """
+  items: [PartialBulkUpdateResourcePolicyItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on resource policies. A resource policy that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all resource policies failed, so the client has to check `failed`.
+"""
+type PartialBulkResourcePolicyPayload {
+  """
+  The resource policies processed, as they stand after the request.
+  """
+  successes: [ResourcePolicy!]!
+  """
+  The resource policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several resource policies for good, each answered for separately.
+"""
+input PartialBulkPurgeResourcePolicyInput {
+  """
+  UUIDs of the resource policies to purge. At least one and at most 100, and a resource policy at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The resource policy and the session profile of one resource group. At least one of the two is set.
+"""
+input ResourceGroupAssignmentInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource policy. `null` is no policy for the resource group.
+  """
+  resourcePolicyId: UUID = null
+  """
+  UUID of the session profile. `null` is the default profile of the target.
+  """
+  sessionProfileId: UUID = null
+}
+
+"""
+Added in 27.01.0. Input for replacing the assignments of one user, project or domain.
+"""
+input ReplaceResourceGroupAssignmentsInput {
+  """
+  The assignments, one for each resource group. The list replaces all of the target. At most 100, and a resource group at most once. An item with neither a resource policy nor a session profile is invalid input.
+  """
+  items: [ResourceGroupAssignmentInput!]! @goTag(key: "validate", value: "max=100,unique=ResourceGroupID,dive")
+}
+
+"""
+Added in 27.01.0. The resource policy and the session profile of one user in one resource group. The pair of user and resource group is the key.
+"""
+type UserResourceGroupAssignment {
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the resource policy. `null` is no policy for the resource group.
+  """
+  resourcePolicyId: UUID
+  """
+  UUID of the session profile. `null` is the default profile of the user.
+  """
+  sessionProfileId: UUID
+  """
+  Time the user assignment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the user assignment was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The resource policy.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The session profile.
+  """
+  sessionProfile: SessionProfile
+}
+
+"""
+Added in 27.01.0. The resource policy and the session profile of one project in one resource group. The pair of project and resource group is the key.
+"""
+type ProjectResourceGroupAssignment {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the resource policy. `null` is no policy for the resource group.
+  """
+  resourcePolicyId: UUID
+  """
+  UUID of the session profile. `null` is the default profile of the project.
+  """
+  sessionProfileId: UUID
+  """
+  Time the project assignment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the project assignment was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The resource policy.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The session profile.
+  """
+  sessionProfile: SessionProfile
+}
+
+"""
+Added in 27.01.0. The resource policy and the session profile of one domain in one resource group. The pair of domain and resource group is the key.
+"""
+type DomainResourceGroupAssignment {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the resource policy. `null` is no policy for the resource group.
+  """
+  resourcePolicyId: UUID
+  """
+  UUID of the session profile. `null` is the default profile of the domain.
+  """
+  sessionProfileId: UUID
+  """
+  Time the domain assignment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the domain assignment was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The resource policy.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The session profile.
+  """
+  sessionProfile: SessionProfile
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a resource policy by its UUID.
+  """
+  resourcePolicy(id: UUID!): ResourcePolicy
+  """
+  Added in 27.01.0. Search resource policies (a superadmin or a monitor). With no `limit` the page has 10 resource policies. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminResourcePolicies(filter: AdminResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePolicyPage!
+  """
+  Added in 27.01.0. Search the resource policies the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 resource policies.
+  """
+  scopedResourcePolicies(scope: ResourcePolicyScope!, filter: ScopedResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePolicyPage!
+  """
+  Added in 27.01.0. Aggregate resource policies in total (a superadmin or a monitor, as `adminResourcePolicies`). The filter is that of `adminResourcePolicies`. There is no group.
+  """
+  adminResourcePolicyAggregate(filter: AdminResourcePolicyFilter = null): ResourcePolicyAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a resource policy (superadmin only).
+  """
+  adminCreateResourcePolicy(input: CreateResourcePolicyInput!): ResourcePolicy!
+  """
+  Added in 27.01.0. Update a resource policy. Only the fields sent are changed.
+  """
+  updateResourcePolicy(id: UUID!, input: UpdateResourcePolicyInput!): ResourcePolicy!
+  """
+  Added in 27.01.0. Delete a resource policy for good. The row is removed inside the request and the answer is its value just before. A user, a project or a domain still uses the resource policy.
+  """
+  purgeResourcePolicy(id: UUID!): ResourcePolicy!
+  """
+  Added in 27.01.0. Update several resource policies. Each item is answered for separately.
+  """
+  partialBulkUpdateResourcePolicy(input: PartialBulkUpdateResourcePolicyInput!): PartialBulkResourcePolicyPayload!
+  """
+  Added in 27.01.0. Delete several resource policies for good. Each item is answered for separately.
+  """
+  partialBulkPurgeResourcePolicy(input: PartialBulkPurgeResourcePolicyInput!): PartialBulkResourcePolicyPayload!
+  """
+  Added in 27.01.0. Replace the resource policy and the session profile of a user in each resource group (superadmin only). The assignments of the user are replaced as a whole in one transaction.
+  """
+  replaceUserResourceGroupAssignments(userId: UUID!, input: ReplaceResourceGroupAssignmentsInput!): [UserResourceGroupAssignment!]!
+  """
+  Added in 27.01.0. Replace the resource policy and the session profile of a project in each resource group (superadmin only). The assignments of the project are replaced as a whole in one transaction.
+  """
+  replaceProjectResourceGroupAssignments(projectId: UUID!, input: ReplaceResourceGroupAssignmentsInput!): [ProjectResourceGroupAssignment!]!
+  """
+  Added in 27.01.0. Replace the resource policy and the session profile of a domain in each resource group (superadmin only). The assignments of the domain are replaced as a whole in one transaction.
+  """
+  replaceDomainResourceGroupAssignments(domainId: UUID!, input: ReplaceResourceGroupAssignmentsInput!): [DomainResourceGroupAssignment!]!
+}

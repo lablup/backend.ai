@@ -1,0 +1,1509 @@
+components:
+  schemas:
+    AdminMetricPresetCategoryFilter:
+      allOf:
+      - $ref: '#/components/schemas/MetricPresetCategoryFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminMetricPresetCategoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminMetricPresetCategoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminMetricPresetCategoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+          presets:
+            $ref: '#/components/schemas/MetricPresetRelationFilter'
+            description: 'The presets of the category. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+        type: object
+      description: "Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`."
+    AdminMetricPresetFilter:
+      allOf:
+      - $ref: '#/components/schemas/MetricPresetFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminMetricPresetFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminMetricPresetFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminMetricPresetFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          category:
+            $ref: '#/components/schemas/MetricPresetCategoryRelationFilter'
+            description: 'The category of the preset. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+        type: object
+      description: "Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `labels`, `AND`, `OR`, `NOT`."
+    AdminSearchMetricPresetCategoriesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminMetricPresetCategoryFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/MetricPresetCategoryOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the metric preset category search. The page arguments are those of PageInput.
+    AdminSearchMetricPresetsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminMetricPresetFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/MetricPresetOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the metric preset search. The page arguments are those of PageInput.
+    CreateMetricPresetCategoryInput:
+      description: Input for creating a metric preset category.
+      properties:
+        description:
+          description: Description.
+          type: string
+        name:
+          description: Name. 1 to 128 characters, unique.
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=128
+      required:
+      - name
+      type: object
+    CreateMetricPresetInput:
+      description: Input for creating a metric preset. The template is checked before it is stored.
+      properties:
+        category_id:
+          description: UUID of the category.
+          format: uuid
+          type: string
+        description:
+          description: Description.
+          type: string
+        filter_labels:
+          description: The labels a run may filter by. Empty means no limit.
+          items:
+            type: string
+          type: array
+        group_labels:
+          description: The labels a run may group by. Empty means no limit.
+          items:
+            type: string
+          type: array
+        metric_name:
+          description: Name of the metric, at most 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        name:
+          description: Name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        query_template:
+          description: 'The PromQL template. It takes only `${{labels}}`, `${{window}}` and `${{group_by}}`.'
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        rank:
+          description: Position in the list, 0 or more. Default 0.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        target_type:
+          $ref: '#/components/schemas/MetricPresetTargetType'
+          description: What the preset reads.
+        time_window:
+          description: The default time window, at most 32 characters.
+          maxLength: 32
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32
+      required:
+      - name
+      - metric_name
+      - query_template
+      - filter_labels
+      - group_labels
+      type: object
+    ExecuteMetricPresetInput:
+      description: "Input for a run. With `timeRange` the run is a range query, and without it a query at one time. A label in `filterLabels` or `groupLabels` the preset does not allow is rejected by name, and an empty list in the preset means no limit. The time window is the one sent, the preset's, or the default of the server."
+      properties:
+        filter_labels:
+          description: Labels to filter by.
+          items:
+            $ref: '#/components/schemas/MetricPresetLabelInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        group_labels:
+          description: Label names to group by.
+          items:
+            type: string
+          type: array
+        time_range:
+          $ref: '#/components/schemas/MetricPresetTimeRangeInput'
+          description: The time range.
+        time_window:
+          description: Time window, in the Prometheus duration format.
+          maxLength: 32
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32
+      type: object
+    MetricPreset:
+      description: A PromQL template an administrator stores. A user runs it for a scope the user may read.
+      properties:
+        category_id:
+          description: UUID of the category.
+          format: uuid
+          nullable: true
+          type: string
+        created_at:
+          description: Time the preset was created.
+          format: date-time
+          type: string
+        description:
+          description: Description of the preset.
+          nullable: true
+          type: string
+        filter_labels:
+          description: The labels a run may filter by. Empty means no limit.
+          items:
+            type: string
+          type: array
+        group_labels:
+          description: The labels a run may group by. Empty means no limit.
+          items:
+            type: string
+          type: array
+        id:
+          description: UUID of the preset.
+          format: uuid
+          type: string
+        metric_name:
+          description: Name of the metric.
+          type: string
+        name:
+          description: Name of the preset. Names may repeat.
+          type: string
+        query_template:
+          description: The PromQL template.
+          type: string
+        rank:
+          description: Position in the list. A smaller value comes first.
+          type: integer
+        target_type:
+          allOf:
+          - $ref: '#/components/schemas/MetricPresetTargetType'
+          description: 'What the preset reads. `null` means the preset runs only as a whole-system query.'
+          nullable: true
+        time_window:
+          description: 'The default time window, in the Prometheus duration format, such as `5m`.'
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the preset was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - rank
+      - metric_name
+      - query_template
+      - filter_labels
+      - group_labels
+      - created_at
+      - updated_at
+      type: object
+    MetricPresetCategory:
+      description: A group of metric presets.
+      properties:
+        created_at:
+          description: Time the category was created.
+          format: date-time
+          type: string
+        description:
+          description: Description of the category.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the category.
+          format: uuid
+          type: string
+        name:
+          description: Name of the category, unique.
+          type: string
+        updated_at:
+          description: Time the category was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - created_at
+      - updated_at
+      type: object
+    MetricPresetCategoryFilter:
+      description: Filter on the fields of a metric preset category. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    MetricPresetCategoryOrderBy:
+      description: Order of the metric preset category search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name,excluded_with=Name
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    MetricPresetCategoryPage:
+      description: One page of metric preset categories.
+      properties:
+        items:
+          description: The metric preset categories of the page.
+          items:
+            $ref: '#/components/schemas/MetricPresetCategory'
+          type: array
+        total_count:
+          description: Number of metric preset categories that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    MetricPresetCategoryRelationFilter:
+      description: 'Condition of a search on the category of a preset. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.'
+      properties:
+        every:
+          $ref: '#/components/schemas/MetricPresetCategoryFilter'
+          description: 'Every category of the row matches. A row with no category satisfies it; use `exists` to ask for one.'
+        exists:
+          description: '`true` for a row with a category, `false` for a row with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/MetricPresetCategoryFilter'
+          description: No category of the row matches.
+        some:
+          $ref: '#/components/schemas/MetricPresetCategoryFilter'
+          description: The row has a category that matches.
+      type: object
+    MetricPresetFilter:
+      description: Filter on the fields of a metric preset. The conditions that are set apply together.
+      properties:
+        category_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        metric_name:
+          $ref: '#/components/schemas/StringFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    MetricPresetLabel:
+      description: A label of a series.
+      properties:
+        key:
+          description: Name of the label.
+          type: string
+        value:
+          description: Value of the label.
+          type: string
+      required:
+      - key
+      - value
+      type: object
+    MetricPresetLabelInput:
+      description: A label to filter a run by.
+      properties:
+        key:
+          description: Name of the label.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        value:
+          description: Value of the label.
+          type: string
+      required:
+      - key
+      - value
+      type: object
+    MetricPresetOrderBy:
+      description: Order of the metric preset search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Rank UpdatedAt,excluded_with=Name Rank UpdatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt
+        rank:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Rank CreatedAt,excluded_with=Name Rank CreatedAt
+      type: object
+    MetricPresetPage:
+      description: One page of metric presets.
+      properties:
+        items:
+          description: The metric presets of the page.
+          items:
+            $ref: '#/components/schemas/MetricPreset'
+          type: array
+        total_count:
+          description: Number of metric presets that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    MetricPresetRelationFilter:
+      description: 'Condition of a search on the presets of a category. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.'
+      properties:
+        every:
+          $ref: '#/components/schemas/MetricPresetFilter'
+          description: 'Every preset of the row matches. A row with no preset satisfies it; use `exists` to ask for one.'
+        exists:
+          description: '`true` for a row with a preset, `false` for a row with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/MetricPresetFilter'
+          description: No preset of the row matches.
+        some:
+          $ref: '#/components/schemas/MetricPresetFilter'
+          description: The row has a preset that matches.
+      type: object
+    MetricPresetResult:
+      description: The result of a run.
+      properties:
+        result:
+          description: The series.
+          items:
+            $ref: '#/components/schemas/MetricPresetSeries'
+          type: array
+        result_type:
+          description: Type of the result.
+          type: string
+        status:
+          description: Status of the query.
+          type: string
+      required:
+      - status
+      - result_type
+      - result
+      type: object
+    MetricPresetScope:
+      description: "The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        agent_id:
+          description: UUID of an agent.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId ProjectId DomainId ResourceGroupId,excluded_with=SessionId DeploymentId UserId ProjectId DomainId ResourceGroupId
+        deployment_id:
+          description: UUID of a deployment.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId UserId ProjectId DomainId AgentId ResourceGroupId,excluded_with=SessionId UserId ProjectId DomainId AgentId ResourceGroupId
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId ProjectId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId UserId ProjectId AgentId ResourceGroupId
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId DomainId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId UserId DomainId AgentId ResourceGroupId
+        resource_group_id:
+          description: UUID of a resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId ProjectId DomainId AgentId,excluded_with=SessionId DeploymentId UserId ProjectId DomainId AgentId
+        session_id:
+          description: "UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DeploymentId UserId ProjectId DomainId AgentId ResourceGroupId,excluded_with=DeploymentId UserId ProjectId DomainId AgentId ResourceGroupId
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId ProjectId DomainId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId ProjectId DomainId AgentId ResourceGroupId
+      type: object
+    MetricPresetSeries:
+      description: One series of a result.
+      properties:
+        metric:
+          description: The labels of the series.
+          items:
+            $ref: '#/components/schemas/MetricPresetLabel'
+          type: array
+        values:
+          description: The points of the series.
+          items:
+            $ref: '#/components/schemas/MetricPresetValue'
+          type: array
+      required:
+      - metric
+      - values
+      type: object
+    MetricPresetTargetType:
+      description: "What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query."
+      enum:
+      - session
+      - agent
+      type: string
+    MetricPresetTimeRangeInput:
+      description: The time range of a run.
+      properties:
+        end:
+          description: End of the range.
+          format: date-time
+          type: string
+        start:
+          description: Start of the range.
+          format: date-time
+          type: string
+        step:
+          description: 'Resolution of the query, in the Prometheus duration format, such as `60s`.'
+          maxLength: 32
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=32
+      required:
+      - start
+      - end
+      - step
+      type: object
+    MetricPresetValue:
+      description: One point of a series.
+      properties:
+        timestamp:
+          description: Unix time of the point.
+          type: number
+        value:
+          description: The value, as text to keep the precision.
+          type: string
+      required:
+      - timestamp
+      - value
+      type: object
+    PartialBulkMetricPresetCategoryPayload:
+      description: "Result of a partial bulk operation on metric preset categories. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The metric preset categories this request removed, as they were before the purge.
+          items:
+            $ref: '#/components/schemas/MetricPresetCategory'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkMetricPresetPayload:
+      description: "Result of a partial bulk operation on metric presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: 'The presets processed, as they stand after the request. A preset whose template fails the check is in `failed`.'
+          items:
+            $ref: '#/components/schemas/MetricPreset'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeMetricPresetCategoryInput:
+      description: Input for purge several metric preset categories, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the metric preset categories to purge. At least one and at most 100, and a metric preset category at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkPurgeMetricPresetInput:
+      description: Input for purge several metric presets, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the metric presets to purge. At least one and at most 100, and a metric preset at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUpdateMetricPresetInput:
+      description: Input for updating several metric presets, each answered for separately.
+      properties:
+        items:
+          description: The metric presets to update. At least one and at most 100, and a metric preset at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateMetricPresetItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateMetricPresetItemInput:
+      description: One metric preset of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the metric preset to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateMetricPresetInput'
+          x-go-type: '*UpdateMetricPresetInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    PreviewMetricPresetInput:
+      description: Input for running a template that is not stored. The template is checked as when a preset is created.
+      properties:
+        filter_labels:
+          description: Labels to filter by.
+          items:
+            $ref: '#/components/schemas/MetricPresetLabelInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        group_labels:
+          description: Label names to group by.
+          items:
+            type: string
+          type: array
+        query_template:
+          description: The PromQL template.
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        time_range:
+          $ref: '#/components/schemas/MetricPresetTimeRangeInput'
+          description: The time range.
+        time_window:
+          description: Time window, in the Prometheus duration format.
+          maxLength: 32
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32
+      required:
+      - query_template
+      type: object
+    PublicSearchMetricPresetCategoriesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/MetricPresetCategoryFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/MetricPresetCategoryOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the metric preset category search. The page arguments are those of PageInput.
+    PublicSearchMetricPresetsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/MetricPresetFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/MetricPresetOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the metric preset search. The page arguments are those of PageInput.
+    ScopedExecuteMetricPresetInput:
+      description: The scope and the input of a run. The properties of the input are at the top level.
+      properties:
+        filter_labels:
+          items:
+            $ref: '#/components/schemas/MetricPresetLabelInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        group_labels:
+          items:
+            type: string
+          type: array
+        scope:
+          $ref: '#/components/schemas/MetricPresetScope'
+          x-go-type: '*MetricPresetScope'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        time_range:
+          $ref: '#/components/schemas/MetricPresetTimeRangeInput'
+        time_window:
+          description: Time window, in the Prometheus duration format.
+          maxLength: 32
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32
+      required:
+      - scope
+      type: object
+    UpdateMetricPresetCategoryInput:
+      description: 'Input for updating a metric preset category. A field left out stays as it is and `description` sent as `null` is cleared.'
+      properties:
+        description:
+          description: Description.
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        name:
+          description: New name. 1 to 128 characters, unique.
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+      type: object
+    UpdateMetricPresetInput:
+      description: 'Input for updating a metric preset. A field left out stays as it is, and `description`, `categoryId` and `timeWindow` sent as `null` are cleared. `targetType` cannot change while an auto scaling rule or an idle checker uses the preset.'
+      properties:
+        category_id:
+          description: UUID of the category.
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        description:
+          description: Description.
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        filter_labels:
+          description: The labels a run may filter by.
+          items:
+            type: string
+          type: array
+        group_labels:
+          description: The labels a run may group by.
+          items:
+            type: string
+          type: array
+        metric_name:
+          description: Name of the metric, at most 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        name:
+          description: New name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        query_template:
+          description: The PromQL template.
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        rank:
+          description: Position in the list, 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        target_type:
+          $ref: '#/components/schemas/MetricPresetTargetType'
+          description: What the preset reads.
+        time_window:
+          description: The default time window, at most 32 characters.
+          maxLength: 32
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32
+          x-omitzero: true
+      type: object
+paths:
+  /v2/metric-preset-categories:
+    post:
+      operationId: adminCreateMetricPresetCategory
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateMetricPresetCategoryInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetCategory'
+          description: The new metric preset category.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule. For a preset, the template failed the check.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the global create permission of metric presets.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The name is in use.
+      summary: Create a metric preset category (the global create permission of metric presets).
+      tags:
+      - metric-presets
+  /v2/metric-preset-categories/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeMetricPresetCategory
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeMetricPresetCategoryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkMetricPresetCategoryPayload'
+          description: The metric preset categories removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge.
+      summary: Purge several metric preset categories. Each item is answered for separately.
+      tags:
+      - metric-presets
+  /v2/metric-preset-categories/public/search:
+    post:
+      operationId: publicSearchMetricPresetCategories
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PublicSearchMetricPresetCategoriesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetCategoryPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search metric preset categories (any signed-in user). With no limit the page has 10 rows.
+      tags:
+      - metric-presets
+  /v2/metric-preset-categories/search:
+    post:
+      operationId: adminSearchMetricPresetCategories
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminSearchMetricPresetCategoriesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetCategoryPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the global read of metric presets.
+      summary: Search metric preset categories (the global read of metric presets). With no limit the page has 10 rows.
+      tags:
+      - metric-presets
+  /v2/metric-preset-categories/{metric_preset_category_id}:
+    get:
+      operationId: getMetricPresetCategory
+      parameters:
+      - in: path
+        name: metric_preset_category_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetCategory'
+          description: The metric preset category.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset category.
+      summary: Get a metric preset category (any signed-in user).
+      tags:
+      - metric-presets
+    patch:
+      operationId: updateMetricPresetCategory
+      parameters:
+      - in: path
+        name: metric_preset_category_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateMetricPresetCategoryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetCategory'
+          description: The updated metric preset category.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the metric preset category.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset category.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: "A conflict: a name in use, or a target type an auto scaling rule or an idle checker still needs."
+      summary: Update a metric preset category. A field left out stays as it is.
+      tags:
+      - metric-presets
+  /v2/metric-preset-categories/{metric_preset_category_id}/purge:
+    post:
+      operationId: purgeMetricPresetCategory
+      parameters:
+      - in: path
+        name: metric_preset_category_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetCategory'
+          description: The metric preset category as it was before the purge.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the metric preset category.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset category.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: An auto scaling rule or an idle checker uses it.
+      summary: Delete a metric preset category at once.
+      tags:
+      - metric-presets
+  /v2/metric-presets:
+    post:
+      operationId: adminCreateMetricPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateMetricPresetInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPreset'
+          description: The new metric preset.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule. For a preset, the template failed the check.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the global create permission of metric presets.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Conflict.
+      summary: Create a metric preset (the global create permission of metric presets).
+      tags:
+      - metric-presets
+  /v2/metric-presets/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeMetricPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeMetricPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkMetricPresetPayload'
+          description: The metric presets removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge.
+      summary: Purge several metric presets. Each item is answered for separately.
+      tags:
+      - metric-presets
+  /v2/metric-presets/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateMetricPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateMetricPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkMetricPresetPayload'
+          description: The metric presets updated and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a MetricPreset is named twice.
+      summary: Update several metric presets. Each item is answered for separately.
+      tags:
+      - metric-presets
+  /v2/metric-presets/preview:
+    post:
+      operationId: adminPreviewMetricPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PreviewMetricPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetResult'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the template failed the check.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the global create permission of metric presets.
+        '502':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed or timed out.
+      summary: Run a template that is not stored, over the whole system.
+      tags:
+      - metric-presets
+  /v2/metric-presets/public/search:
+    post:
+      operationId: publicSearchMetricPresets
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PublicSearchMetricPresetsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search metric presets (any signed-in user). With no limit the page has 10 rows.
+      tags:
+      - metric-presets
+  /v2/metric-presets/search:
+    post:
+      operationId: adminSearchMetricPresets
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminSearchMetricPresetsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the global read of metric presets.
+      summary: Search metric presets (the global read of metric presets). With no limit the page has 10 rows.
+      tags:
+      - metric-presets
+  /v2/metric-presets/{metric_preset_id}:
+    get:
+      operationId: getMetricPreset
+      parameters:
+      - in: path
+        name: metric_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPreset'
+          description: The metric preset.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset.
+      summary: Get a metric preset (any signed-in user).
+      tags:
+      - metric-presets
+    patch:
+      operationId: updateMetricPreset
+      parameters:
+      - in: path
+        name: metric_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateMetricPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPreset'
+          description: The updated metric preset.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the metric preset.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: "A conflict: a name in use, or a target type an auto scaling rule or an idle checker still needs."
+      summary: Update a metric preset. A field left out stays as it is.
+      tags:
+      - metric-presets
+  /v2/metric-presets/{metric_preset_id}/execute:
+    post:
+      operationId: adminExecuteMetricPreset
+      parameters:
+      - in: path
+        name: metric_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ExecuteMetricPresetInput'
+        required: false
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetResult'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or a label is not allowed by the preset.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset.
+        '502':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed or timed out.
+      summary: Run a metric preset over the whole system, with no scope label (a superadmin or a monitor).
+      tags:
+      - metric-presets
+  /v2/metric-presets/{metric_preset_id}/purge:
+    post:
+      operationId: purgeMetricPreset
+      parameters:
+      - in: path
+        name: metric_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPreset'
+          description: The metric preset as it was before the purge.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the metric preset.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: An auto scaling rule or an idle checker uses it.
+      summary: Delete a metric preset at once.
+      tags:
+      - metric-presets
+  /v2/metric-presets/{metric_preset_id}/scoped/execute:
+    post:
+      operationId: scopedExecuteMetricPreset
+      parameters:
+      - in: path
+        name: metric_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ScopedExecuteMetricPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/MetricPresetResult'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a label is not allowed by the preset, the preset has no target type, or the combination of the scope and the target type is not served.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such metric preset or scope.
+        '502':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed or timed out.
+      summary: Run a metric preset for one scope. The server checks the permission and adds the label of the scope to every series condition.
+      tags:
+      - metric-presets

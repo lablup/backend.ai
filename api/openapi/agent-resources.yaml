@@ -1,0 +1,567 @@
+components:
+  schemas:
+    AdminAgentResourceFilter:
+      allOf:
+      - $ref: '#/components/schemas/AgentResourceFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminAgentResourceFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminAgentResourceFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminAgentResourceFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level search of an agent resource: the properties of AgentResourceFilter, the relations, and AND, OR, NOT.'
+    AdminAggregateAgentResourcesInput:
+      description: The filter, the group fields, the order and the group limit of the agent resource aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminAgentResourceFilter'
+        group_by:
+          $ref: '#/components/schemas/AgentResourceGroupBy'
+        limit: &id002
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by: &id003
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/AgentResourceAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminSearchAgentResourcesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminAgentResourceFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/AgentResourceOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of agent resources. The page arguments are those of PageInput.
+    AgentResourceAggregate:
+      description: The answer of the agent resource aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy`.
+          items:
+            $ref: '#/components/schemas/AgentResourceAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/AgentResourceAggregateValues'
+      required:
+      - total
+      - groups
+      type: object
+    AgentResourceAggregateGroup:
+      description: 'A group of the agent resource aggregate: its key and the values of its agent resources.'
+      properties:
+        capacity:
+          $ref: '#/components/schemas/AggregateDecimal'
+        count:
+          description: Number of agent resources of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/AgentResourceGroupKey'
+        prereserved:
+          $ref: '#/components/schemas/AggregateDecimal'
+        reserved:
+          $ref: '#/components/schemas/AggregateDecimal'
+        used:
+          $ref: '#/components/schemas/AggregateDecimal'
+      required:
+      - key
+      - count
+      - capacity
+      - prereserved
+      - reserved
+      - used
+      type: object
+    AgentResourceAggregateOrderBy:
+      description: Order of the groups of the agent resource aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        agent_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        capacity_max:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        capacity_min:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        capacity_sum:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        prereserved_max:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        prereserved_min:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        prereserved_sum:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        reserved_max:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin UsedSum UsedMin UsedMax
+        reserved_min:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMax UsedSum UsedMin UsedMax
+        reserved_sum:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        resource_group_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName AgentId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        slot_name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax
+        used_max:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin
+        used_min:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMax
+        used_sum:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedMin UsedMax,excluded_with=SlotName AgentId ResourceGroupId Count CapacitySum CapacityMin CapacityMax PrereservedSum PrereservedMin PrereservedMax ReservedSum ReservedMin ReservedMax UsedMin UsedMax
+      type: object
+    AgentResourceAggregateScope:
+      description: The scope of a scoped agent resource aggregate. Set exactly one field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ResourceGroupId,excluded_with=ResourceGroupId
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=AgentId,excluded_with=AgentId
+      type: object
+    AgentResourceAggregateValues:
+      description: The values of the agent resources of the whole result.
+      properties:
+        capacity:
+          $ref: '#/components/schemas/AggregateDecimal'
+        count:
+          description: Number of agent resources. It equals the `totalCount` of the search with the same filter.
+          type: integer
+        prereserved:
+          $ref: '#/components/schemas/AggregateDecimal'
+        reserved:
+          $ref: '#/components/schemas/AggregateDecimal'
+        used:
+          $ref: '#/components/schemas/AggregateDecimal'
+      required:
+      - count
+      - capacity
+      - prereserved
+      - reserved
+      - used
+      type: object
+    AgentResourceFilter:
+      description: Filter on the fields of an agent resource. The conditions that are set apply together.
+      properties:
+        agent_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        capacity:
+          $ref: '#/components/schemas/DecimalFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        prereserved:
+          $ref: '#/components/schemas/DecimalFilter'
+        reserved:
+          $ref: '#/components/schemas/DecimalFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        schedulable:
+          description: Whether the agent is schedulable.
+          type: boolean
+        slot_name:
+          $ref: '#/components/schemas/StringFilter'
+        status:
+          $ref: '#/components/schemas/AgentStatusEnumFilter'
+        used:
+          $ref: '#/components/schemas/DecimalFilter'
+      type: object
+    AgentResourceGroupBy:
+      description: The fields the agent resource aggregate groups by. Set a field to group by it. At most two fields.
+      properties:
+        agent_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        slot_name:
+          $ref: '#/components/schemas/StringGroup'
+      type: object
+    AgentResourceGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        agent_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: &id001
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        resource_group_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        slot_name:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    AgentResourceOrderBy:
+      description: Order of the agent resource search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        slot_name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      type: object
+    AgentResourcePage:
+      description: One page of agent resources.
+      properties:
+        items:
+          description: The agent resources of the page.
+          items:
+            $ref: '#/components/schemas/AgentResource'
+          type: array
+        total_count:
+          description: Number of agent resources that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    AgentResourceScope:
+      description: The scope of a scoped agent resource search. At least one id is needed.
+      properties:
+        agent_ids:
+          description: UUIDs of the agents. At least one and at most 100, and an agent at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - agent_ids
+      type: object
+    AgentResourceScopeRef:
+      description: The scope an entry of a scoped aggregate answers for.
+      properties:
+        id:
+          description: UUID of the scope.
+          format: uuid
+          type: string
+        type:
+          description: Kind of the scope, for example `domain`.
+          type: string
+      required:
+      - type
+      - id
+      type: object
+    ScopedAgentResourceAggregate:
+      description: The answer of the scoped aggregate of agent resources for one scope. A scope the caller may not read is answered with `error` and no `total`.
+      properties:
+        error:
+          description: Reason the scope could not be answered. `null` when it was.
+          nullable: true
+          type: string
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy` or with an error.
+          items:
+            $ref: '#/components/schemas/AgentResourceAggregateGroup'
+          type: array
+        scope:
+          $ref: '#/components/schemas/AgentResourceScopeRef'
+        total:
+          allOf:
+          - $ref: '#/components/schemas/AgentResourceAggregateValues'
+          description: The values of every agent resource of the scope that matches the filter.
+          nullable: true
+      required:
+      - scope
+      - groups
+      type: object
+    ScopedAgentResourceAggregateList:
+      description: The answers of the scoped aggregate of agent resources, one per scope, in the request order.
+      properties:
+        items:
+          description: The answers.
+          items:
+            $ref: '#/components/schemas/ScopedAgentResourceAggregate'
+          type: array
+      required:
+      - items
+      type: object
+    ScopedAgentResourceFilter:
+      allOf:
+      - $ref: '#/components/schemas/AgentResourceFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedAgentResourceFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedAgentResourceFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedAgentResourceFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the scoped search of an agent resource: the properties of AgentResourceFilter, the relations, and AND, OR, NOT.'
+    ScopedAggregateAgentResourcesInput:
+      description: The scopes, the filter, the group fields, the order and the group limit of the scoped aggregate of agent resources.
+      properties:
+        filter:
+          $ref: '#/components/schemas/ScopedAgentResourceFilter'
+        group_by:
+          $ref: '#/components/schemas/AgentResourceGroupBy'
+        limit: *id002
+        order_by: *id003
+        scope:
+          description: The scopes to answer for, at least one and at most 100.
+          items:
+            $ref: '#/components/schemas/AgentResourceAggregateScope'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,dive
+      required:
+      - scope
+      type: object
+    ScopedSearchAgentResourcesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedAgentResourceFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/AgentResourceOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/AgentResourceScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, filter, the order and the page of the search of agent resources. The page arguments are those of PageInput.
+paths:
+  /v2/agent-resources/aggregate:
+    post:
+      operationId: adminAggregateAgentResources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateAgentResourcesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentResourceAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate agent resources in total and by group (as `adminAgentResources`). The sums are per `slotName` when grouped by it.
+      tags:
+      - agent-resources
+  /v2/agent-resources/scoped/aggregate:
+    post:
+      operationId: scopedAggregateAgentResources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAggregateAgentResourcesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopedAgentResourceAggregateList'
+          description: One answer per scope.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate agent resources in total and by group for each scope named, answered per scope in the request order.
+      tags:
+      - agent-resources
+  /v2/agent-resources/scoped/search:
+    post:
+      operationId: scopedSearchAgentResources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchAgentResourcesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentResourcePage'
+          description: A page of agent resources.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search agent resources of one agent (the caller needs the read permission of the agent).
+      tags:
+      - agent-resources
+  /v2/agent-resources/search:
+    post:
+      operationId: adminSearchAgentResources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAgentResourcesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentResourcePage'
+          description: A page of agent resources.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search agent resources (a superadmin, a monitor or a role with the global read of agent resources).
+      tags:
+      - agent-resources

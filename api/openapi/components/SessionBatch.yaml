@@ -1,0 +1,13 @@
+SessionBatch:
+  description: The batch settings of a `BATCH` session.
+  properties:
+    batch_timeout_sec:
+      description: Seconds after the start at which the session is terminated.
+      nullable: true
+      type: integer
+    requested_starts_at:
+      description: Time the session is asked to start at.
+      format: date-time
+      nullable: true
+      type: string
+  type: object

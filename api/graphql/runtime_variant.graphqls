@@ -1,0 +1,667 @@
+"""
+Added in 27.01.0. Where a runtime variant preset value goes: `ENV` (an environment variable) or `ARGS` (a command line argument).
+"""
+enum PresetTarget {
+  ENV
+  ARGS
+}
+
+"""
+Added in 27.01.0. Filter for `PresetTarget`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input PresetTargetEnumFilter {
+  equals: PresetTarget = null
+  """
+  At least one value.
+  """
+  in: [PresetTarget!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: PresetTarget = null
+  """
+  At least one value.
+  """
+  notIn: [PresetTarget!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The type of the value of a runtime variant preset: `STR`, `INT`, `FLOAT`, `BOOL` or `FLAG` (an argument with no value, for `ARGS` only).
+"""
+enum PresetValueType {
+  STR
+  INT
+  FLOAT
+  BOOL
+  FLAG
+}
+
+"""
+Added in 27.01.0. Filter for `PresetValueType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input PresetValueTypeEnumFilter {
+  equals: PresetValueType = null
+  """
+  At least one value.
+  """
+  in: [PresetValueType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: PresetValueType = null
+  """
+  At least one value.
+  """
+  notIn: [PresetValueType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A serving runtime, such as vllm or sglang, that a deployment revision runs on.
+"""
+type RuntimeVariant implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the runtime variant.
+  """
+  entityId: UUID!
+  """
+  Name of the runtime variant, unique.
+  """
+  name: String!
+  """
+  Description of the runtime variant.
+  """
+  description: String
+  """
+  Whether the worker reads the model definition from the model folder. Read only.
+  """
+  readsVfolderConfigFiles: Boolean!
+  """
+  The model definition the runtime variant starts from. Read only.
+  """
+  defaultModelDefinition: JSON!
+  """
+  Time the runtime variant was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the runtime variant was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The presets of the runtime variant. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
+  """
+  presets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  """
+  The deployment revision presets of the runtime variant. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
+  """
+  deploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  """
+  The labels of the runtime variant. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of runtime variants.
+"""
+type RuntimeVariantPage {
+  """
+  The runtime variants of the page.
+  """
+  items: [RuntimeVariant!]!
+  """
+  Number of runtime variants that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition of a search on the presets of a runtime variant. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input RuntimeVariantPresetRelationFilter {
+  """
+  The row has a preset that matches.
+  """
+  some: RuntimeVariantPresetFilter = null
+  """
+  Every preset of the row matches. A row with no preset satisfies it; use `exists` to ask for one.
+  """
+  every: RuntimeVariantPresetFilter = null
+  """
+  No preset of the row matches.
+  """
+  none: RuntimeVariantPresetFilter = null
+  """
+  `true` for a row with a preset, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a runtime variant. The conditions that are set apply together.
+"""
+input RuntimeVariantFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  readsVfolderConfigFiles: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a runtime variant: the fields of `RuntimeVariantFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminRuntimeVariantFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  readsVfolderConfigFiles: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The presets of the runtime variant. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  presets: RuntimeVariantPresetRelationFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRuntimeVariantFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRuntimeVariantFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRuntimeVariantFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the runtime variant search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RuntimeVariantOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a runtime variant.
+"""
+input CreateRuntimeVariantInput {
+  """
+  Name. 1 to 128 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Description.
+  """
+  description: String = null
+}
+
+"""
+Added in 27.01.0. Input for updating a runtime variant. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+"""
+input UpdateRuntimeVariantInput {
+  """
+  New name. 1 to 128 characters, unique.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One runtime variant of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRuntimeVariantItemInput {
+  """
+  UUID of the runtime variant to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the runtime variant.
+  """
+  input: UpdateRuntimeVariantInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several runtime variants, each answered for separately.
+"""
+input PartialBulkUpdateRuntimeVariantInput {
+  """
+  The runtime variants to update. At least one and at most 100, and a runtime variant at most once.
+  """
+  items: [PartialBulkUpdateRuntimeVariantItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on runtime variants. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkRuntimeVariantPayload {
+  """
+  The runtime variants processed, as they stand after the request.
+  """
+  successes: [RuntimeVariant!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for purge several runtime variants, each answered for separately.
+"""
+input PartialBulkPurgeRuntimeVariantInput {
+  """
+  UUIDs of the runtime variants to purge. At least one and at most 100, and a runtime variant at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. A setting item of a runtime variant: one environment variable or argument a revision can set.
+"""
+type RuntimeVariantPreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the preset.
+  """
+  entityId: UUID!
+  """
+  UUID of the runtime variant the preset belongs to.
+  """
+  runtimeVariantId: UUID!
+  """
+  Name of the preset, unique within its runtime variant.
+  """
+  name: String!
+  """
+  Description of the preset.
+  """
+  description: String
+  """
+  Category the preset is shown under.
+  """
+  category: String
+  """
+  Name shown to a user.
+  """
+  displayName: String
+  """
+  Position in the list of the runtime variant. A smaller value comes first.
+  """
+  rank: Int!
+  """
+  Where the value goes.
+  """
+  presetTarget: PresetTarget!
+  """
+  Type of the value.
+  """
+  valueType: PresetValueType!
+  """
+  Default value.
+  """
+  defaultValue: String
+  """
+  Name of the environment variable or argument.
+  """
+  key: String!
+  """
+  Whether a revision has to set the preset.
+  """
+  required: Boolean!
+  """
+  First runtime version that has the preset.
+  """
+  addedVersion: String
+  """
+  First runtime version that no longer has the preset.
+  """
+  deprecatedVersion: String
+  """
+  How a screen shows the preset: `ui_type` (`slider`, `number_input`, `select`, `checkbox` or `text_input`) and the settings of that type.
+  """
+  uiOption: JSON
+  """
+  Time the preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the preset was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The runtime variant of the preset.
+  """
+  runtimeVariant: RuntimeVariant
+  """
+  The labels of the runtime variant preset. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of runtime variant presets.
+"""
+type RuntimeVariantPresetPage {
+  """
+  The runtime variant presets of the page.
+  """
+  items: [RuntimeVariantPreset!]!
+  """
+  Number of runtime variant presets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a runtime variant preset. The conditions that are set apply together.
+"""
+input RuntimeVariantPresetFilter {
+  entityId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null
+  name: StringFilter = null
+  category: StringFilter = null
+  key: StringFilter = null
+  presetTarget: PresetTargetEnumFilter = null
+  valueType: PresetValueTypeEnumFilter = null
+  required: Boolean = null
+  """
+  A runtime version. Only the presets that version can use are left: a preset with no added version and no deprecated version has no limit.
+  """
+  runtimeVersion: String = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a runtime variant preset: the fields of `RuntimeVariantPresetFilter`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminRuntimeVariantPresetFilter {
+  entityId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null
+  name: StringFilter = null
+  category: StringFilter = null
+  key: StringFilter = null
+  presetTarget: PresetTargetEnumFilter = null
+  valueType: PresetValueTypeEnumFilter = null
+  required: Boolean = null
+  """
+  A runtime version. Only the presets that version can use are left: a preset with no added version and no deprecated version has no limit.
+  """
+  runtimeVersion: String = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRuntimeVariantPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRuntimeVariantPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRuntimeVariantPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the runtime variant preset search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RuntimeVariantPresetOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank AddedVersion DeprecatedVersion CreatedAt UpdatedAt,excluded_with=Rank AddedVersion DeprecatedVersion CreatedAt UpdatedAt")
+  rank: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name AddedVersion DeprecatedVersion CreatedAt UpdatedAt,excluded_with=Name AddedVersion DeprecatedVersion CreatedAt UpdatedAt")
+  addedVersion: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Rank DeprecatedVersion CreatedAt UpdatedAt,excluded_with=Name Rank DeprecatedVersion CreatedAt UpdatedAt")
+  deprecatedVersion: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Rank AddedVersion CreatedAt UpdatedAt,excluded_with=Name Rank AddedVersion CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Rank AddedVersion DeprecatedVersion UpdatedAt,excluded_with=Name Rank AddedVersion DeprecatedVersion UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Rank AddedVersion DeprecatedVersion CreatedAt,excluded_with=Name Rank AddedVersion DeprecatedVersion CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a runtime variant preset. The rank is not an input: it is the largest rank of the runtime variant plus 100.
+"""
+input CreateRuntimeVariantPresetInput {
+  """
+  UUID of the runtime variant.
+  """
+  runtimeVariantId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name. 1 to 256 characters, unique within the runtime variant.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Description.
+  """
+  description: String = null
+  """
+  Category, at most 64 characters.
+  """
+  category: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  Name shown to a user, at most 256 characters.
+  """
+  displayName: String = null @goTag(key: "validate", value: "omitnil,max=256")
+  """
+  Where the value goes.
+  """
+  presetTarget: PresetTarget!
+  """
+  Type of the value. `FLAG` needs `ARGS`.
+  """
+  valueType: PresetValueType!
+  """
+  Default value, at most 512 characters. It has to match `valueType`.
+  """
+  defaultValue: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  """
+  Name of the environment variable or argument. 1 to 256 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Whether a revision has to set the preset. Default `false`.
+  """
+  required: Boolean = false
+  """
+  First runtime version that has the preset.
+  """
+  addedVersion: String = null
+  """
+  First runtime version that no longer has the preset.
+  """
+  deprecatedVersion: String = null
+  """
+  How a screen shows the preset.
+  """
+  uiOption: JSON = null
+}
+
+"""
+Added in 27.01.0. Input for updating a runtime variant preset. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The runtime variant cannot change.
+"""
+input UpdateRuntimeVariantPresetInput {
+  """
+  New name. 1 to 256 characters, unique within the runtime variant.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Position in the list of the runtime variant. A smaller value comes first.
+  """
+  rank: Int = null
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  Category, at most 64 characters.
+  """
+  category: String = null @goTag(key: "validate", value: "omitnil,max=64") @goField(omittable: true)
+  """
+  Name shown to a user, at most 256 characters.
+  """
+  displayName: String = null @goTag(key: "validate", value: "omitnil,max=256") @goField(omittable: true)
+  """
+  Where the value goes.
+  """
+  presetTarget: PresetTarget = null
+  """
+  Type of the value.
+  """
+  valueType: PresetValueType = null
+  """
+  Default value, at most 512 characters.
+  """
+  defaultValue: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
+  """
+  Name of the environment variable or argument. 1 to 256 characters.
+  """
+  key: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Whether a revision has to set the preset.
+  """
+  required: Boolean = null
+  """
+  First runtime version that has the preset.
+  """
+  addedVersion: String = null @goField(omittable: true)
+  """
+  First runtime version that no longer has the preset.
+  """
+  deprecatedVersion: String = null @goField(omittable: true)
+  """
+  How a screen shows the preset.
+  """
+  uiOption: JSON = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One runtime variant preset of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRuntimeVariantPresetItemInput {
+  """
+  UUID of the runtime variant preset to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the runtime variant preset.
+  """
+  input: UpdateRuntimeVariantPresetInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several runtime variant presets, each answered for separately.
+"""
+input PartialBulkUpdateRuntimeVariantPresetInput {
+  """
+  The runtime variant presets to update. At least one and at most 100, and a runtime variant preset at most once.
+  """
+  items: [PartialBulkUpdateRuntimeVariantPresetItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on runtime variant presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkRuntimeVariantPresetPayload {
+  """
+  The presets processed, as they stand after the request.
+  """
+  successes: [RuntimeVariantPreset!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for purge several runtime variant presets, each answered for separately.
+"""
+input PartialBulkPurgeRuntimeVariantPresetInput {
+  """
+  UUIDs of the runtime variant presets to purge. At least one and at most 100, and a runtime variant preset at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a runtime variant by its UUID (any signed-in user).
+  """
+  runtimeVariant(id: UUID!): RuntimeVariant
+  """
+  Added in 27.01.0. Search the runtime variants (any signed-in user). With no `limit` the page has 10 runtime variants. The default order is `createdAt` descending.
+  """
+  publicRuntimeVariants(filter: RuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPage!
+  """
+  Added in 27.01.0. Search the runtime variants (a superadmin or a monitor). With no `limit` the page has 10 runtime variants. The default order is `createdAt` descending.
+  """
+  adminRuntimeVariants(filter: AdminRuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPage!
+  """
+  Added in 27.01.0. Get a runtime variant preset by its UUID (any signed-in user).
+  """
+  runtimeVariantPreset(id: UUID!): RuntimeVariantPreset
+  """
+  Added in 27.01.0. Search the runtime variant presets (any signed-in user). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
+  """
+  publicRuntimeVariantPresets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  """
+  Added in 27.01.0. Search the runtime variant presets (a superadmin or a monitor). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
+  """
+  adminRuntimeVariantPresets(filter: AdminRuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a runtime variant (superadmin only). The model definition and whether the worker reads the model folder are set by the server. A name in use answers a conflict.
+  """
+  adminCreateRuntimeVariant(input: CreateRuntimeVariantInput!): RuntimeVariant!
+  """
+  Added in 27.01.0. Update a runtime variant. Only the fields sent are changed. A name in use answers a conflict.
+  """
+  updateRuntimeVariant(id: UUID!, input: UpdateRuntimeVariantInput!): RuntimeVariant!
+  """
+  Added in 27.01.0. Delete a runtime variant and its presets at once. A runtime variant a deployment revision uses answers a conflict.
+  """
+  purgeRuntimeVariant(id: UUID!): RuntimeVariant!
+  """
+  Added in 27.01.0. Update several runtime variants. Each item is answered for separately.
+  """
+  partialBulkUpdateRuntimeVariant(input: PartialBulkUpdateRuntimeVariantInput!): PartialBulkRuntimeVariantPayload!
+  """
+  Added in 27.01.0. Delete several runtime variants at once. Each item is answered for separately.
+  """
+  partialBulkPurgeRuntimeVariant(input: PartialBulkPurgeRuntimeVariantInput!): PartialBulkRuntimeVariantPayload!
+  """
+  Added in 27.01.0. Create a runtime variant preset (superadmin only). The rank is the largest rank of the runtime variant plus 100. A name in use in the runtime variant answers a conflict.
+  """
+  adminCreateRuntimeVariantPreset(input: CreateRuntimeVariantPresetInput!): RuntimeVariantPreset!
+  """
+  Added in 27.01.0. Update a runtime variant preset. Only the fields sent are changed, and the result has to satisfy the rules of creation.
+  """
+  updateRuntimeVariantPreset(id: UUID!, input: UpdateRuntimeVariantPresetInput!): RuntimeVariantPreset!
+  """
+  Added in 27.01.0. Delete a runtime variant preset at once.
+  """
+  purgeRuntimeVariantPreset(id: UUID!): RuntimeVariantPreset!
+  """
+  Added in 27.01.0. Update several runtime variant presets. Each item is answered for separately.
+  """
+  partialBulkUpdateRuntimeVariantPreset(input: PartialBulkUpdateRuntimeVariantPresetInput!): PartialBulkRuntimeVariantPresetPayload!
+  """
+  Added in 27.01.0. Delete several runtime variant presets at once. Each item is answered for separately.
+  """
+  partialBulkPurgeRuntimeVariantPreset(input: PartialBulkPurgeRuntimeVariantPresetInput!): PartialBulkRuntimeVariantPresetPayload!
+}

@@ -1,0 +1,80 @@
+Kernel:
+  description: One kernel of a session. A rerun ends the previous kernel and makes a new row.
+  properties:
+    agent_id:
+      description: UUID of the agent.
+      format: uuid
+      nullable: true
+      type: string
+    cluster_hostname:
+      description: Host name of the kernel in the cluster.
+      type: string
+    cluster_idx:
+      description: Index of the kernel in its role.
+      type: integer
+    cluster_role:
+      description: Role of the kernel group.
+      type: string
+    container_id:
+      description: Identifier the runtime gave the container.
+      nullable: true
+      type: string
+    created_at:
+      description: Time the kernel was created.
+      format: date-time
+      type: string
+    exit_code:
+      description: Exit code of the kernel.
+      nullable: true
+      type: integer
+    id:
+      description: UUID of the kernel.
+      format: uuid
+      type: string
+    kernel_group_id:
+      description: UUID of the kernel group.
+      format: uuid
+      type: string
+    local_rank:
+      description: Index of the kernel in the session.
+      type: integer
+    result:
+      $ref: '#/components/schemas/SessionResult'
+    session_id:
+      description: UUID of the session.
+      format: uuid
+      type: string
+    started_at:
+      description: Time the kernel started running.
+      format: date-time
+      nullable: true
+      type: string
+    state:
+      $ref: '#/components/schemas/KernelState'
+    state_changed_at:
+      description: Time `state` last changed.
+      format: date-time
+      type: string
+    terminated_at:
+      description: Time the kernel ended.
+      format: date-time
+      nullable: true
+      type: string
+    updated_at:
+      description: Time the kernel was last updated.
+      format: date-time
+      type: string
+  required:
+  - id
+  - session_id
+  - kernel_group_id
+  - cluster_role
+  - cluster_idx
+  - local_rank
+  - cluster_hostname
+  - state
+  - state_changed_at
+  - result
+  - created_at
+  - updated_at
+  type: object

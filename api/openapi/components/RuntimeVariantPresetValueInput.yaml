@@ -1,0 +1,16 @@
+RuntimeVariantPresetValueInput:
+  description: A value of a runtime variant preset.
+  properties:
+    runtime_variant_preset_id:
+      description: UUID of the runtime variant preset. It has to belong to the runtime variant of the preset.
+      format: uuid
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: required
+    value:
+      description: 'The value, as text. It has to match the `valueType` of the runtime variant preset.'
+      type: string
+  required:
+  - runtime_variant_preset_id
+  - value
+  type: object

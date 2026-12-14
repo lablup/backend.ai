@@ -1,0 +1,18 @@
+ResourceLimitInput:
+  description: A limit on one resource slot.
+  properties:
+    quantity:
+      $ref: '#/components/schemas/Decimal'
+      description: Limit of the slot, in the unit of its slot type. null is no limit.
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+    slot_name:
+      description: Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
+      maxLength: 64
+      minLength: 1
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: min=1,max=64
+  required:
+  - slot_name
+  type: object

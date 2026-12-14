@@ -1,0 +1,6 @@
+RolePresetState:
+  description: "The state of a role preset: READY or DELETED (soft deleted, restorable). A deleted preset makes no role for a new scope, and the roles made from it stay."
+  enum:
+  - ready
+  - deleted
+  type: string

@@ -1,0 +1,117 @@
+User:
+  description: "A user, owned by a domain. A user is a scope too."
+  properties:
+    allowed_client_ips:
+      description: "The client IP ranges the user may log in from. null is no limit."
+      items:
+        type: string
+      nullable: true
+      type: array
+    container:
+      $ref: "#/components/schemas/UserContainer"
+      description: "The account a personal session runs as. Only a superadmin changes it."
+    created_at:
+      description: "Time the user was created."
+      format: date-time
+      type: string
+    description:
+      description: "Description of the user."
+      nullable: true
+      type: string
+    desired_state:
+      allOf:
+      - $ref: "#/components/schemas/UserDesiredState"
+      description: "The purge request the worker handles. null while there is none. Read only."
+      nullable: true
+    domain_id:
+      description: "UUID of the domain of the user."
+      format: uuid
+      type: string
+    email:
+      description: "Email address, unique across the system."
+      type: string
+    email_verified:
+      description: "Whether the email address is verified."
+      type: boolean
+    full_name:
+      description: "Full name."
+      nullable: true
+      type: string
+    id:
+      description: "UUID of the user."
+      format: uuid
+      type: string
+    integration_name:
+      description: "Name of the external account the user is integrated with."
+      nullable: true
+      type: string
+    is_active:
+      description: "Whether the user may log in."
+      type: boolean
+    password:
+      allOf:
+      - $ref: "#/components/schemas/UserPassword"
+      description: "The password state. null for a user with no password."
+      nullable: true
+    resource_group_assignments:
+      description: "The policy and the profile of the user for each resource group."
+      items:
+        $ref: "#/components/schemas/UserResourceGroupAssignment"
+      type: array
+    resource_policy_id:
+      description: "UUID of the resource policy, the limit over all resource groups. Only a superadmin changes it."
+      format: uuid
+      type: string
+    role:
+      $ref: "#/components/schemas/UserRole"
+      description: "System role of the user."
+    session_profile_id:
+      description: "UUID of the session profile. Only a superadmin changes it."
+      format: uuid
+      nullable: true
+      type: string
+    state:
+      $ref: "#/components/schemas/UserState"
+      description: "The state of the user: a soft delete and a restore change it between READY and DELETED, and the worker sets PURGING. Read only."
+    storage_group_assignments:
+      description: "The policy and the profile of the user for each storage group."
+      items:
+        $ref: "#/components/schemas/UserStorageGroupAssignment"
+      type: array
+    storage_policy_id:
+      description: "UUID of the storage policy, the folder limit. Only a superadmin changes it."
+      format: uuid
+      type: string
+    storage_profile_id:
+      description: "UUID of the storage profile. Only a superadmin changes it."
+      format: uuid
+      nullable: true
+      type: string
+    totp:
+      $ref: "#/components/schemas/UserTotp"
+      description: "The TOTP state. Read only."
+    updated_at:
+      description: "Time the user was last updated."
+      format: date-time
+      type: string
+    username:
+      description: "Username, unique across the system."
+      type: string
+  required:
+  - id
+  - username
+  - email
+  - role
+  - domain_id
+  - resource_policy_id
+  - storage_policy_id
+  - is_active
+  - email_verified
+  - totp
+  - container
+  - state
+  - created_at
+  - updated_at
+  - resource_group_assignments
+  - storage_group_assignments
+  type: object

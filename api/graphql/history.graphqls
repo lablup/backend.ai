@@ -15,7 +15,7 @@ type TransitionHistory {
   """
   targetId: UUID!
   """
-  Which field of the entity the change is about: `DESIRED_STATE` (its `desiredState`, a request) or `STATE` (its `state`).
+  Which field of the entity the change is about: `DESIRED_STATE` (its `desiredState`, a request), `STATE` (its `state`) or `OBSERVED_STATE` (a state observed from outside).
   """
   category: TransitionHistoryCategory!
   """
@@ -27,9 +27,9 @@ type TransitionHistory {
   """
   toState: String!
   """
-  Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker.
+  Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker. `null` for an `OBSERVED_STATE` record: nobody requested it.
   """
-  actor: TransitionHistoryActor!
+  actor: TransitionHistoryActor
   """
   Processing stage of the change.
   """
@@ -61,11 +61,12 @@ type TransitionHistory {
 }
 
 """
-Added in 27.01.0. Which field of the entity a record is about: `DESIRED_STATE` (a change of its `desiredState`, a request) or `STATE` (a change of its `state`). `fromState` and `toState` hold values of that field.
+Added in 27.01.0. Which field of the entity a record is about: `DESIRED_STATE` (a change of its `desiredState`, a request), `STATE` (a change of its `state`) or `OBSERVED_STATE` (a change of a state observed from outside, with no requester). `fromState` and `toState` hold values of that field.
 """
 enum TransitionHistoryCategory {
   DESIRED_STATE
   STATE
+  OBSERVED_STATE
 }
 
 """
@@ -248,7 +249,7 @@ input ScopedTransitionHistoryFilter {
 }
 
 """
-Added in 27.01.0. The entity whose records a search reads.
+Added in 27.01.0. The entity whose records a search reads: a domain, a session, a kernel or an agent.
 """
 input TransitionHistoryTargetInput {
   """

@@ -1,0 +1,9 @@
+PresetValueType:
+  description: "The type of the value of a runtime variant preset: `STR`, `INT`, `FLOAT`, `BOOL` or `FLAG` (an argument with no value, for `ARGS` only)."
+  enum:
+  - str
+  - int
+  - float
+  - bool
+  - flag
+  type: string

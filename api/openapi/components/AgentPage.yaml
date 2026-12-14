@@ -1,0 +1,15 @@
+AgentPage:
+  description: One page of Agents.
+  properties:
+    items:
+      description: The Agents of the page.
+      items:
+        $ref: '#/components/schemas/Agent'
+      type: array
+    total_count:
+      description: Number of Agents that match the filter, not only those of the page.
+      type: integer
+  required:
+  - items
+  - total_count
+  type: object

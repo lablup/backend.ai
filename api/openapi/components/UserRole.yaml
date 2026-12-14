@@ -1,0 +1,8 @@
+UserRole:
+  description: "The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR."
+  enum:
+  - superadmin
+  - admin
+  - user
+  - monitor
+  type: string

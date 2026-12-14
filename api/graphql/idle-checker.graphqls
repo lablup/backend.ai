@@ -1,0 +1,1098 @@
+"""
+Added in 27.01.0. The kind of scope an idle checker is bound to: `DOMAIN`, `PROJECT`, `RESOURCE_GROUP` or `USER`.
+"""
+enum IdleCheckerScopeType {
+  DOMAIN
+  PROJECT
+  RESOURCE_GROUP
+  USER
+}
+
+"""
+Added in 27.01.0. The result of the last check of a session: `NOT_CHECKED`, `READY_TO_CHECK`, `ACTIVE`, `IDLE`, `IDLE_EXPIRED` or `EXCLUDED`.
+"""
+enum IdleCheckPhase {
+  NOT_CHECKED
+  READY_TO_CHECK
+  ACTIVE
+  IDLE
+  IDLE_EXPIRED
+  EXCLUDED
+}
+
+"""
+Added in 27.01.0. The condition that makes a session idle. A superadmin defines it for the whole system and binds it to domains, projects, resource groups and users.
+"""
+type IdleChecker implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the idle checker.
+  """
+  entityId: UUID!
+  """
+  Name of the idle checker. At most 128 characters.
+  """
+  name: String!
+  """
+  Description of the idle checker.
+  """
+  description: String
+  """
+  Kind of the checker: `session_lifetime`, `network_timeout` or `utilization`. `idleCheckerTypes` lists them.
+  """
+  type: String!
+  """
+  Settings of the kind.
+  """
+  settings: JSON!
+  """
+  The session types the checker evaluates.
+  """
+  targetSessionTypes: [SessionType!]!
+  """
+  Seconds after the start before the checker evaluates a session.
+  """
+  initialGracePeriodSeconds: Int!
+  """
+  Time the idle checker was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the idle checker was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The metric preset of a `utilization` checker.
+  """
+  metricPreset: MetricPreset
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. The relation between an idle checker and a domain, a project, a resource group or a user. The row has no id of its own.
+"""
+type IdleCheckerBinding {
+  """
+  Kind of the scope.
+  """
+  scopeType: IdleCheckerScopeType!
+  """
+  UUID of the scope.
+  """
+  scopeId: UUID!
+  """
+  Whether the checker is in effect for the scope.
+  """
+  enabled: Boolean!
+  """
+  Time the relation was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the relation was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The idle checker.
+  """
+  idleChecker: IdleChecker
+}
+
+"""
+Added in 27.01.0. The result of one idle checker for one session.
+"""
+type SessionIdleCheck {
+  """
+  Result of the last check.
+  """
+  lastStatus: IdleCheckPhase!
+  """
+  Message of the last check.
+  """
+  lastMessage: String
+  """
+  Time the session is idle for good.
+  """
+  expireAt: DateTime
+  """
+  Whether a user triggered the last status.
+  """
+  isManual: Boolean!
+  """
+  UUID of the user who triggered it.
+  """
+  manuallyTriggeredBy: UUID
+  """
+  Time the result was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The idle checker.
+  """
+  idleChecker: IdleChecker
+}
+
+"""
+Added in 27.01.0. One page of idle checkers.
+"""
+type IdleCheckerPage {
+  """
+  The idle checkers of the page.
+  """
+  items: [IdleChecker!]!
+  """
+  Number of idle checkers that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of bindings.
+"""
+type IdleCheckerBindingPage {
+  """
+  The bindings of the page.
+  """
+  items: [IdleCheckerBinding!]!
+  """
+  Number of bindings that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of session idle checks.
+"""
+type SessionIdleCheckPage {
+  """
+  The session idle checks of the page.
+  """
+  items: [SessionIdleCheck!]!
+  """
+  Number of session idle checks that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an idle checker. The conditions that are set apply together.
+"""
+input IdleCheckerFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of an idle checker: the fields of `IdleCheckerFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminIdleCheckerFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIdleCheckerFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIdleCheckerFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIdleCheckerFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the idle checker search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IdleCheckerOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Type CreatedAt UpdatedAt,excluded_with=Type CreatedAt UpdatedAt")
+  type: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Type UpdatedAt,excluded_with=Name Type UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Type CreatedAt,excluded_with=Name Type CreatedAt")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a binding. The conditions that are set apply together.
+"""
+input IdleCheckerBindingFilter {
+  enabled: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the binding search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IdleCheckerBindingOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating an idle checker.
+"""
+input CreateIdleCheckerInput {
+  """
+  Name of the idle checker. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Description of the idle checker.
+  """
+  description: String = null
+  """
+  Kind of the checker. 1 to 64 characters.
+  """
+  type: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Settings of the kind.
+  """
+  settings: JSON!
+  """
+  UUID of the metric preset of a `utilization` checker.
+  """
+  metricPresetId: UUID = null
+  """
+  The session types to evaluate. At least one.
+  """
+  targetSessionTypes: [SessionType!]! @goTag(key: "validate", value: "min=1")
+  """
+  Seconds after the start before the checker evaluates a session. At least 0.
+  """
+  initialGracePeriodSeconds: Int! @goTag(key: "validate", value: "min=0")
+}
+
+"""
+Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.
+"""
+input UpdateIdleCheckerInput {
+  """
+  New name. 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  Description of the idle checker.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  Kind of the checker. 1 to 64 characters.
+  """
+  type: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the kind.
+  """
+  settings: JSON = null
+  """
+  UUID of the metric preset of a `utilization` checker.
+  """
+  metricPresetId: UUID = null @goField(omittable: true)
+  """
+  The session types to evaluate. At least one.
+  """
+  targetSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Seconds after the start before the checker evaluates a session. At least 0.
+  """
+  initialGracePeriodSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on idle checkers. A idle checker that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkIdleCheckerPayload {
+  """
+  The idle checkers processed, as they stand after the request.
+  """
+  successes: [IdleChecker!]!
+  """
+  The idle checkers not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for delete several idle checkers, each answered for separately.
+"""
+input PartialBulkPurgeIdleCheckerInput {
+  """
+  UUIDs of the idle checkers to purge. At least one and at most 100, and a idle checker at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. One idle checker and one session of a partial bulk exclude or include.
+"""
+input SessionIdleCheckTargetInput {
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the session.
+  """
+  sessionId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One idle checker and session pair a partial bulk exclude or include did not process.
+"""
+type SessionIdleCheckTargetFailure {
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+  """
+  UUID of the session.
+  """
+  sessionId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for excludeing sessions from idle checkers, each pair answered for separately.
+"""
+input ExcludeSessionIdleChecksInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  targets: [SessionIdleCheckTargetInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk exclude. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type ExcludeSessionIdleChecksPayload {
+  """
+  The checks this request changed.
+  """
+  successes: [SessionIdleCheck!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [SessionIdleCheckTargetFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for including sessions in idle checkers again, each pair answered for separately.
+"""
+input IncludeSessionIdleChecksInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  targets: [SessionIdleCheckTargetInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk include. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type IncludeSessionIdleChecksPayload {
+  """
+  The checks this request changed.
+  """
+  successes: [SessionIdleCheck!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [SessionIdleCheckTargetFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for binding an idle checker to a scope.
+"""
+input LinkIdleCheckerInput {
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Whether the checker is in effect. Left out is `true`.
+  """
+  enabled: Boolean = null
+}
+
+"""
+Added in 27.01.0. The idle checker of a binding to change.
+"""
+input IdleCheckerTargetInput {
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. A binding an unlink removed, by the ends it had.
+"""
+type UnlinkedDomainIdleChecker {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one idle checker.
+"""
+input DomainIdleCheckerPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One domain and idle checker pair a partial bulk operation did not process.
+"""
+type DomainIdleCheckerFailure {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for unlinking several domain and idle checker pairs, each answered for separately.
+"""
+input PartialBulkUnlinkDomainIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkDomainIdleCheckerPayload {
+  """
+  The bindings this request removed.
+  """
+  successes: [UnlinkedDomainIdleChecker!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DomainIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for enabling several domain and idle checker pairs, each answered for separately.
+"""
+input PartialBulkEnableDomainIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkEnableDomainIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DomainIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for disabling several domain and idle checker pairs, each answered for separately.
+"""
+input PartialBulkDisableDomainIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkDisableDomainIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DomainIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. A binding an unlink removed, by the ends it had.
+"""
+type UnlinkedProjectIdleChecker {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+}
+
+"""
+Added in 27.01.0. One project and one idle checker.
+"""
+input ProjectIdleCheckerPairInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One project and idle checker pair a partial bulk operation did not process.
+"""
+type ProjectIdleCheckerFailure {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for unlinking several project and idle checker pairs, each answered for separately.
+"""
+input PartialBulkUnlinkProjectIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkProjectIdleCheckerPayload {
+  """
+  The bindings this request removed.
+  """
+  successes: [UnlinkedProjectIdleChecker!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [ProjectIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for enabling several project and idle checker pairs, each answered for separately.
+"""
+input PartialBulkEnableProjectIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkEnableProjectIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [ProjectIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for disabling several project and idle checker pairs, each answered for separately.
+"""
+input PartialBulkDisableProjectIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkDisableProjectIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [ProjectIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. A binding an unlink removed, by the ends it had.
+"""
+type UnlinkedResourceGroupIdleChecker {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+}
+
+"""
+Added in 27.01.0. One resource group and one idle checker.
+"""
+input ResourceGroupIdleCheckerPairInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One resource group and idle checker pair a partial bulk operation did not process.
+"""
+type ResourceGroupIdleCheckerFailure {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for unlinking several resource group and idle checker pairs, each answered for separately.
+"""
+input PartialBulkUnlinkResourceGroupIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [ResourceGroupIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkResourceGroupIdleCheckerPayload {
+  """
+  The bindings this request removed.
+  """
+  successes: [UnlinkedResourceGroupIdleChecker!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [ResourceGroupIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for enabling several resource group and idle checker pairs, each answered for separately.
+"""
+input PartialBulkEnableResourceGroupIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [ResourceGroupIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkEnableResourceGroupIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [ResourceGroupIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for disabling several resource group and idle checker pairs, each answered for separately.
+"""
+input PartialBulkDisableResourceGroupIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [ResourceGroupIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkDisableResourceGroupIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [ResourceGroupIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. A binding an unlink removed, by the ends it had.
+"""
+type UnlinkedUserIdleChecker {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+}
+
+"""
+Added in 27.01.0. One user and one idle checker.
+"""
+input UserIdleCheckerPairInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One user and idle checker pair a partial bulk operation did not process.
+"""
+type UserIdleCheckerFailure {
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the idle checker.
+  """
+  idleCheckerId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for unlinking several user and idle checker pairs, each answered for separately.
+"""
+input PartialBulkUnlinkUserIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [UserIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkUserIdleCheckerPayload {
+  """
+  The bindings this request removed.
+  """
+  successes: [UnlinkedUserIdleChecker!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [UserIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for enabling several user and idle checker pairs, each answered for separately.
+"""
+input PartialBulkEnableUserIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [UserIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk enable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkEnableUserIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [UserIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for disabling several user and idle checker pairs, each answered for separately.
+"""
+input PartialBulkDisableUserIdleCheckerInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [UserIdleCheckerPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk disable. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkDisableUserIdleCheckerPayload {
+  """
+  The bindings this request changed.
+  """
+  successes: [IdleCheckerBinding!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [UserIdleCheckerFailure!]!
+}
+
+"""
+Added in 27.01.0. A kind of idle checker.
+"""
+type IdleCheckerKind {
+  """
+  Name of the kind.
+  """
+  name: String!
+  """
+  JSON schema of the settings.
+  """
+  settingsSchema: JSON!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an idle checker by its UUID. The caller needs the read permission of the idle checker.
+  """
+  idleChecker(id: UUID!): IdleChecker
+  """
+  Added in 27.01.0. Search idle checkers (a superadmin, a monitor or a role with the global read of idle checkers). With no `limit` the page has 10 idle checkers.
+  """
+  adminIdleCheckers(filter: AdminIdleCheckerFilter = null, orderBy: [IdleCheckerOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerPage!
+  """
+  Added in 27.01.0. List the kinds of idle checker with the JSON schema of their settings. Any authenticated caller may read it.
+  """
+  idleCheckerTypes: [IdleCheckerKind!]!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an idle checker (superadmin only). A `utilization` checker is rejected when its preset does not declare a filter label or a group label it names, or when a metric name has a character other than a letter, a digit, `_`, `:` and `-`.
+  """
+  adminCreateIdleChecker(input: CreateIdleCheckerInput!): IdleChecker!
+  """
+  Added in 27.01.0. Update an idle checker. Needs the update permission of the idle checker. A new `type` needs `settings` too.
+  """
+  updateIdleChecker(id: UUID!, input: UpdateIdleCheckerInput!): IdleChecker!
+  """
+  Added in 27.01.0. Delete an idle checker with its bindings and the session checks. Needs the purge permission of the idle checker.
+  """
+  purgeIdleChecker(id: UUID!): IdleChecker!
+  """
+  Added in 27.01.0. Delete several idle checkers. Each item is answered for separately.
+  """
+  partialBulkPurgeIdleChecker(input: PartialBulkPurgeIdleCheckerInput!): PartialBulkIdleCheckerPayload!
+  """
+  Added in 27.01.0. Exclude the sessions from the idle checkers named. The check of each pair becomes `EXCLUDED`. Each pair is answered for separately. Needs the update permission of each session.
+  """
+  excludeSessionIdleChecks(input: ExcludeSessionIdleChecksInput!): ExcludeSessionIdleChecksPayload!
+  """
+  Added in 27.01.0. Include the sessions in the idle checkers named again. The check of each pair goes back to `NOT_CHECKED`. Each pair is answered for separately. Needs the update permission of each session.
+  """
+  includeSessionIdleChecks(input: IncludeSessionIdleChecksInput!): IncludeSessionIdleChecksPayload!
+  """
+  Added in 27.01.0. Bind an idle checker to a domain. Needs the create permission on both ends; the definition is global, so a superadmin passes. A pair that is bound already answers a conflict.
+  """
+  linkDomainIdleChecker(id: UUID!, input: LinkIdleCheckerInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Remove the binding of an idle checker from a domain. Needs the soft delete permission of the domain. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkDomainIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): UnlinkedDomainIdleChecker!
+  """
+  Added in 27.01.0. Put the binding of an idle checker to a domain in effect: `enabled` becomes `true`. Needs the soft delete permission of the domain.
+  """
+  enableDomainIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Take the binding of an idle checker to a domain out of effect: `enabled` becomes `false`. Needs the soft delete permission of the domain.
+  """
+  disableDomainIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Unlink several domain and idle checker pairs. Each pair is answered for separately; the permission is asked of the domain of each pair.
+  """
+  partialBulkUnlinkDomainIdleChecker(input: PartialBulkUnlinkDomainIdleCheckerInput!): PartialBulkUnlinkDomainIdleCheckerPayload!
+  """
+  Added in 27.01.0. Enable several domain and idle checker pairs. Each pair is answered for separately; the permission is asked of the domain of each pair.
+  """
+  partialBulkEnableDomainIdleChecker(input: PartialBulkEnableDomainIdleCheckerInput!): PartialBulkEnableDomainIdleCheckerPayload!
+  """
+  Added in 27.01.0. Disable several domain and idle checker pairs. Each pair is answered for separately; the permission is asked of the domain of each pair.
+  """
+  partialBulkDisableDomainIdleChecker(input: PartialBulkDisableDomainIdleCheckerInput!): PartialBulkDisableDomainIdleCheckerPayload!
+  """
+  Added in 27.01.0. Bind an idle checker to a project. Needs the create permission on both ends; the definition is global, so a superadmin passes. A pair that is bound already answers a conflict.
+  """
+  linkProjectIdleChecker(id: UUID!, input: LinkIdleCheckerInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Remove the binding of an idle checker from a project. Needs the soft delete permission of the project. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkProjectIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): UnlinkedProjectIdleChecker!
+  """
+  Added in 27.01.0. Put the binding of an idle checker to a project in effect: `enabled` becomes `true`. Needs the soft delete permission of the project.
+  """
+  enableProjectIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Take the binding of an idle checker to a project out of effect: `enabled` becomes `false`. Needs the soft delete permission of the project.
+  """
+  disableProjectIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Unlink several project and idle checker pairs. Each pair is answered for separately; the permission is asked of the project of each pair.
+  """
+  partialBulkUnlinkProjectIdleChecker(input: PartialBulkUnlinkProjectIdleCheckerInput!): PartialBulkUnlinkProjectIdleCheckerPayload!
+  """
+  Added in 27.01.0. Enable several project and idle checker pairs. Each pair is answered for separately; the permission is asked of the project of each pair.
+  """
+  partialBulkEnableProjectIdleChecker(input: PartialBulkEnableProjectIdleCheckerInput!): PartialBulkEnableProjectIdleCheckerPayload!
+  """
+  Added in 27.01.0. Disable several project and idle checker pairs. Each pair is answered for separately; the permission is asked of the project of each pair.
+  """
+  partialBulkDisableProjectIdleChecker(input: PartialBulkDisableProjectIdleCheckerInput!): PartialBulkDisableProjectIdleCheckerPayload!
+  """
+  Added in 27.01.0. Bind an idle checker to a resource group. Needs the create permission on both ends; the definition is global, so a superadmin passes. A pair that is bound already answers a conflict.
+  """
+  linkResourceGroupIdleChecker(id: UUID!, input: LinkIdleCheckerInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Remove the binding of an idle checker from a resource group. Needs the soft delete permission of the resource group. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkResourceGroupIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): UnlinkedResourceGroupIdleChecker!
+  """
+  Added in 27.01.0. Put the binding of an idle checker to a resource group in effect: `enabled` becomes `true`. Needs the soft delete permission of the resource group.
+  """
+  enableResourceGroupIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Take the binding of an idle checker to a resource group out of effect: `enabled` becomes `false`. Needs the soft delete permission of the resource group.
+  """
+  disableResourceGroupIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Unlink several resource group and idle checker pairs. Each pair is answered for separately; the permission is asked of the resource group of each pair.
+  """
+  partialBulkUnlinkResourceGroupIdleChecker(input: PartialBulkUnlinkResourceGroupIdleCheckerInput!): PartialBulkUnlinkResourceGroupIdleCheckerPayload!
+  """
+  Added in 27.01.0. Enable several resource group and idle checker pairs. Each pair is answered for separately; the permission is asked of the resource group of each pair.
+  """
+  partialBulkEnableResourceGroupIdleChecker(input: PartialBulkEnableResourceGroupIdleCheckerInput!): PartialBulkEnableResourceGroupIdleCheckerPayload!
+  """
+  Added in 27.01.0. Disable several resource group and idle checker pairs. Each pair is answered for separately; the permission is asked of the resource group of each pair.
+  """
+  partialBulkDisableResourceGroupIdleChecker(input: PartialBulkDisableResourceGroupIdleCheckerInput!): PartialBulkDisableResourceGroupIdleCheckerPayload!
+  """
+  Added in 27.01.0. Bind an idle checker to a user. Needs the create permission on both ends; the definition is global, so a superadmin passes. A pair that is bound already answers a conflict.
+  """
+  linkUserIdleChecker(id: UUID!, input: LinkIdleCheckerInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Remove the binding of an idle checker from a user. Needs the soft delete permission of the user. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkUserIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): UnlinkedUserIdleChecker!
+  """
+  Added in 27.01.0. Put the binding of an idle checker to a user in effect: `enabled` becomes `true`. Needs the soft delete permission of the user.
+  """
+  enableUserIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Take the binding of an idle checker to a user out of effect: `enabled` becomes `false`. Needs the soft delete permission of the user.
+  """
+  disableUserIdleChecker(id: UUID!, input: IdleCheckerTargetInput!): IdleCheckerBinding!
+  """
+  Added in 27.01.0. Unlink several user and idle checker pairs. Each pair is answered for separately; the permission is asked of the user of each pair.
+  """
+  partialBulkUnlinkUserIdleChecker(input: PartialBulkUnlinkUserIdleCheckerInput!): PartialBulkUnlinkUserIdleCheckerPayload!
+  """
+  Added in 27.01.0. Enable several user and idle checker pairs. Each pair is answered for separately; the permission is asked of the user of each pair.
+  """
+  partialBulkEnableUserIdleChecker(input: PartialBulkEnableUserIdleCheckerInput!): PartialBulkEnableUserIdleCheckerPayload!
+  """
+  Added in 27.01.0. Disable several user and idle checker pairs. Each pair is answered for separately; the permission is asked of the user of each pair.
+  """
+  partialBulkDisableUserIdleChecker(input: PartialBulkDisableUserIdleCheckerInput!): PartialBulkDisableUserIdleCheckerPayload!
+}

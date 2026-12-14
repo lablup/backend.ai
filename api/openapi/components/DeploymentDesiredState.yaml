@@ -1,0 +1,6 @@
+DeploymentDesiredState:
+  description: "The request of a deployment: `READY` (keep it running) or `TERMINATED` (termination requested). Read only."
+  enum:
+  - ready
+  - terminated
+  type: string

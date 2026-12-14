@@ -1,0 +1,18 @@
+NotificationRuleFilter:
+  description: "Filter on the fields of a notification rule. The conditions that are set apply together."
+  properties:
+    channel_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    enabled:
+      type: boolean
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    name:
+      $ref: "#/components/schemas/StringFilter"
+    rule_type:
+      $ref: "#/components/schemas/StringFilter"
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+  type: object
