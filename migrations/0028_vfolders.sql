@@ -119,7 +119,22 @@ DELETE FROM public.virtual_entities n USING pg_temp.gone_keys g WHERE n.entity_t
 
 DROP TABLE pg_temp.gone_keys;
 
-DELETE FROM public.vfolders WHERE status = 'delete-complete';
+-- +goose StatementBegin
+DO $$
+DECLARE
+    removed bigint;
+BEGIN
+    DELETE FROM public.vfolders WHERE status = 'delete-complete';
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    IF removed > 0 THEN
+        RAISE NOTICE 'deleted % vfolders that are delete-complete, with their auto mounts, mount policies, shares and roles', removed;
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+
+-- The predicate of this index reads the status that the UPDATE below changes.
+DROP INDEX public.uq_vfolders_project_name;
 
 -- The project is the personal project of the user or the group; the volume is the name after the
 -- first colon of the host (an unmanaged vfolder has a path instead). deleted_at is the time of the

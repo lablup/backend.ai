@@ -31,7 +31,8 @@ INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_
 	('0192a1b2-0500-7000-8000-000000000008', 'local:vol1', 'd1', 'q', 'making', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'creating', NULL, NULL, '2026-03-01T00:00:00Z'),
 	('0192a1b2-0500-7000-8000-000000000009', 'local:vol1', 'd1', 'q', 'busy', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'performing', NULL, NULL, '2026-03-01T00:00:00Z'),
 	('0192a1b2-0500-7000-8000-00000000000a', 'local:vol1', 'd1', 'q', 'copying', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'cloning', NULL, NULL, '2026-03-01T00:00:00Z'),
-	('` + vfError + `', 'local:vol1', 'd1', 'q', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-error', '2026-03-06T00:00:00Z', NULL, '2026-03-01T00:00:00Z');
+	('` + vfError + `', 'local:vol1', 'd1', 'q', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-error', '2026-03-06T00:00:00Z', NULL, '2026-03-01T00:00:00Z'),
+	('0192a1b2-0500-7000-8000-00000000000b', 'local:vol1', 'd1', 'q', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'ready', NULL, NULL, '2026-03-01T00:00:00Z');
 INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "user", "group", cloneable, status, unmanaged_path) VALUES
 	('` + vfUnman + `', '', 'd1', 'q', 'unmanaged', 'general', 'rw', 'user', '` + stUser2 + `', '` + stOther + `', false, 'error', '/mnt/x');
 `
@@ -81,11 +82,12 @@ func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 	exec(t, db, vfolderRows)
 	upOK(t, db)
 
-	got := column(t, db, `SELECT name || ' ' || state || ' ' || coalesce(desired_state, 'none') || ' ' || coalesce(deleted_at::text, 'none') FROM public.vfolders ORDER BY name`)
+	got := column(t, db, `SELECT name || ' ' || state || ' ' || coalesce(desired_state, 'none') || ' ' || coalesce(deleted_at::text, 'none') FROM public.vfolders ORDER BY name, state`)
 	want := []string{
 		"busy ready none none",
 		"copying ready none none",
 		"failed-delete purging purged 2026-03-06 00:00:00+00",
+		"failed-delete ready none none",
 		"making creating none none",
 		"mine ready none none",
 		"ongoing purging purged 2026-03-05 00:00:00+00",

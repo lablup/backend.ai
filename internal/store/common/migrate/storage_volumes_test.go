@@ -207,7 +207,7 @@ func TestServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
 	exec(t, db, serviceRows)
 	exec(t, db, `INSERT INTO public.storage_volumes (id, name, storage_backend_id) VALUES ('0192a1b2-0200-7000-8000-000000000022', 'vol2', '`+idBackend+`');
 		INSERT INTO public.storage_volume_service_holdings (service_catalog_id, storage_volume_id, status, status_checked_at)
-		VALUES ('0192a1b2-0600-7000-8000-000000000001', '0192a1b2-0200-7000-8000-000000000022', 'NONE', NULL)`)
+		VALUES ('0192a1b2-0600-7000-8000-000000000001', '0192a1b2-0200-7000-8000-000000000022', 'NEVER CHECKED BY THE SERVICE', NULL)`)
 	upOK(t, db)
 
 	if got := text(t, db, `SELECT checked_at::text FROM public.service_catalog_storage_backend_relations`); got != "2026-03-01 00:00:00+00" {

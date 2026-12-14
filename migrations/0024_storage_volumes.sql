@@ -240,9 +240,7 @@ ALTER TABLE public.service_catalog_storage_volume_relations RENAME COLUMN status
 ALTER TABLE public.service_catalog_storage_volume_relations RENAME COLUMN status TO anomaly;
 ALTER TABLE public.service_catalog_storage_volume_relations
     ALTER COLUMN anomaly DROP NOT NULL,
-    ALTER COLUMN anomaly TYPE character varying(16);
-UPDATE public.service_catalog_storage_volume_relations
-SET anomaly = CASE WHEN checked_at IS NULL THEN NULL ELSE lower(anomaly) END;
+    ALTER COLUMN anomaly TYPE character varying(16) USING CASE WHEN checked_at IS NOT NULL THEN lower(anomaly) END;
 ALTER TABLE public.service_catalog_storage_volume_relations
     ADD CONSTRAINT ck_service_catalog_storage_volume_relations_anomaly CHECK (anomaly IN ('none', 'detected')),
     ADD CONSTRAINT ck_service_catalog_storage_volume_relations_checked CHECK ((anomaly IS NULL) = (checked_at IS NULL));
