@@ -54,7 +54,7 @@ worker 는 전이, 트리거, 관측 세 단계를 반복합니다. 전이는 DB
 | 전이 | 엔티티가 전이 표를 선언하고 store 가 전이 하나를 한 트랜잭션에서 적용: `WHERE state = from` 과 lease `term` 조건의 묶음 update(또는 삭제)와 바뀐 row 의 history. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
 | 트리거 | 맞는 전이가 없는 상태의 동작이 커밋한 후 병렬로 요청하고 접수 여부만 확인. 실행 환경마다 동시 호출 수를 제한 |
 | 트리거 실패 | `state` 를 유지하고 다음 시도 시각에 다시 요청. 포기할 오류는 저장하고 다음 전이가 읽음 |
-| 재시도 기록 | 공통 내부 table `reconcile_retries`, 대상마다 한 row. purge 트랜잭션이 함께 삭제 |
+| 재시도 기록 | 전이 기록의 실패 row 의 `attempts`(BEP-1095). 처음 설계한 `reconcile_retries` table 은 사용하지 않는다(`internal/reconcile/KNOWLEDGE.md`) |
 | 관측 | gateway 의 보고를 api 가 관측 table 에 기록(runtime, BEP-1089) |
 | 이어서 처리 | 전이를 커밋한 worker 는 주기적 확인을 기다리지 않고 바로 다음 단계를 처리 |
 

@@ -165,5 +165,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 | purge 실패 | lifecycle, failure, `phase`, `error_code`, `message`. 같은 대상, phase, error_code 의 마지막 실패가 있으면 `attempts` 를 올림 |
 
 - worker 는 조건부 update 나 delete 와 같은 트랜잭션에서 `common/history.Writer` 를 호출합니다.
-- 재시도 횟수는 마지막 실패 행의 `attempts` 에서 읽습니다.
+- 재시도 횟수와 다음 시도 시각은 마지막 실패 row 의 `attempts` 와 `updated_at` 에서 읽습니다. 별도 재시도 table 은 없습니다.
+- worker store 는 판단하지 않습니다. 결과를 정하는 Step 은 `worker/machines/<entity>` 에 있습니다.
+- 실패 기록은 Reconciler 가 `store/worker/history` 로 별도 트랜잭션에서 남깁니다. entity store 는 성공 전이만 기록합니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.

@@ -54,7 +54,7 @@ The worker repeats three steps: transition, trigger and observation. A transitio
 | Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) on `WHERE state = from` and the lease `term`, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
 | Trigger | The action of a state with no matching transition requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
 | Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |
-| Retry record | The common internal table `reconcile_retries`, one row per target. The purge transaction deletes it too |
+| Retry record | `attempts` of the failure row of the transition record (BEP-1095). The `reconcile_retries` table of the first design is not used (`internal/reconcile/KNOWLEDGE.md`) |
 | Observation | The api records the gateway reports in the observation table (runtime, BEP-1089) |
 | Continuation | The worker that committed a transition handles the next step at once without waiting for the periodic check |
 
