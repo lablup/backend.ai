@@ -78,7 +78,7 @@ store 의 함수 하나가 엔티티 update 와 history insert 를 같은 트랜
 | row 수 | 바뀐 column 마다 하나. 생성은 첫 `state` 와, 있으면 첫 `desired_state` 를 함께 기록 |
 | 요청 | `desired_state` 의 변경과 api 가 변경한 `state`(soft delete, restore)를 요청자와 함께 기록. 값이 그대로인 요청은 기록하지 않음 |
 | purge 완료 | worker 가 purge 한 row 를 삭제할 때 같은 트랜잭션에 `state` `purging` → `purged`(worker)를 기록 |
-| 합치기 | 같은 대상과 column 의 최신 row 가 실패이고 phase, 이전과 이후 상태, 에러 코드가 같은 경우만 `attempts` 를 올림. 성공은 합치지 않음 |
+| 합치기 | 같은 대상과 column 에서 마지막 상태 변경 이후 같은 phase 의 최신 row 가 실패이고 이전과 이후 상태, 에러 코드가 같은 경우만 `attempts` 를 올림. 성공은 합치지 않음 |
 | 상태가 그대로인 row | 실패와 세부 단계의 완료. `from_state` 와 `to_state` 가 같고 단계는 `phase` 에 기록. 상태에 들어간 시각 조회에서 제외 |
 | 기록하지 않음 | 관측 값(`runtime_observations` 에 따로 쌓음)과 속성의 변경. 관측으로 전이한 경우 사유와 관측 시각을 전이 row 에 남김. replica 수, 리비전의 변경은 감사 기록에 남김. 현재 상태의 기준은 엔티티 row 이고 history 로 판정하지 않음 |
 

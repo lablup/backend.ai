@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 240" width="680" height="240" role="img" aria-label="한도의 검사 범위"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.c{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#334155}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.c{fill:#cbd5e1}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="240" rx="12"/>
+<rect class="acc" x="20" y="85" width="130" height="62" rx="10"/>
+<text class="t" x="85.0" y="120.5" text-anchor="middle">대기 세션</text>
+<rect class="box" x="190" y="20" width="300" height="56" rx="10"/>
+<text class="t" x="340.0" y="43.5" text-anchor="middle">사용자의 정책</text>
+<text class="s" x="340.0" y="61.5" text-anchor="middle">모든 그룹의 합, 그 그룹 안의 합</text>
+<path class="ac" d="M150 116 L170 116 L170 48 L190 48"/>
+<polygon class="ah" points="184,44.4 184,51.6 190,48"/>
+<path class="ac" d="M490 48 L515 48 L515 118 L540 118"/>
+<polygon class="ah" points="534,114.4 534,121.6 540,118"/>
+<rect class="box" x="190" y="90" width="300" height="56" rx="10"/>
+<text class="t" x="340.0" y="113.5" text-anchor="middle">project 의 정책</text>
+<text class="s" x="340.0" y="131.5" text-anchor="middle">모든 그룹의 합, 그 그룹 안의 합</text>
+<path class="ac" d="M150 118 L190 118"/>
+<polygon class="ah" points="184,114.4 184,121.6 190,118"/>
+<path class="ac" d="M490 118 L540 118"/>
+<polygon class="ah" points="534,114.4 534,121.6 540,118"/>
+<rect class="box" x="190" y="160" width="300" height="56" rx="10"/>
+<text class="t" x="340.0" y="183.5" text-anchor="middle">domain 의 정책</text>
+<text class="s" x="340.0" y="201.5" text-anchor="middle">모든 그룹의 합, 그 그룹 안의 합</text>
+<path class="ac" d="M150 116 L170 116 L170 188 L190 188"/>
+<polygon class="ah" points="184,184.4 184,191.6 190,188"/>
+<path class="ac" d="M490 188 L515 188 L515 118 L540 118"/>
+<polygon class="ah" points="534,114.4 534,121.6 540,118"/>
+<rect class="acc" x="540" y="85" width="120" height="62" rx="10"/>
+<text class="t" x="600.0" y="111.5" text-anchor="middle">배치</text>
+<text class="s" x="600.0" y="129.5" text-anchor="middle">모두 통과할 때</text>
+</svg>

@@ -1,5 +1,7 @@
 # keypair/사용자/프로젝트 자원 정책 재편
 
+v2 에서는 [BEP-1098](BEP-1098-v2-resource-policies.ko.md) 로 대체됩니다.
+
 ## 동기
 
 **keypair** 는 Backend.AI Manager 에 프로그래밍 방식으로 접근할 때 사용하는 인증 token 이며, 일시적이고 교체와 rotation 이 가능하도록 의도했다.

@@ -51,11 +51,11 @@ The worker repeats three steps: transition, trigger and observation. A transitio
 
 | Step | Rule |
 |---|---|
-| Candidate | Each transition is looked up and applied on its own, so the states do not wait for each other. The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per state |
-| Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) on `WHERE state = from`, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
+| Candidate | Each transition is looked up and applied on its own, so the states do not wait for each other. The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per transition. Several transitions with the same start state and requested state can be declared, told apart by `phase`. When several conditions match, one applies in this order: forced termination, user request, kernel termination, failure, timeout, normal progress. A later transition leaves the rows that match an earlier condition out of its lookup, so it does not run while an earlier one waits for its retry. The kernel, replica group and replica declare a transition by the start state and the condition alone |
+| Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) that checks `WHERE state = from` and the condition of the transition again, without the rows that match an earlier condition, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
 | Trigger | The action of a state with no matching transition requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
 | Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |
-| Retry record | `attempts` of the failure row of the transition record (BEP-1095). The `reconcile_retries` table of the first design is not used (`internal/reconcile/KNOWLEDGE.md`) |
+| Retry record | `attempts` of the failure row of the transition record (BEP-1095). The next attempt time is computed only from the failures of the same `phase` since the row entered its current state, so the retry interval grows separately for each transition. The `reconcile_retries` table of the first design is not used (`internal/reconcile/KNOWLEDGE.md`) |
 | Observation | The api records the gateway reports in the observation table (runtime, BEP-1089) |
 | Continuation | The worker that committed a transition handles the next step at once without waiting for the periodic check |
 
@@ -68,6 +68,8 @@ The worker repeats three steps: transition, trigger and observation. A transitio
 | Kubernetes deletion | `deletecollection` by label per session. A batch session deletes the Job. Remaining Pods are confirmed by observation |
 | Kubernetes creation | One object at a time. Starts with a small batch, grows it on success and defers the rest on failure |
 | Size | The batch size and the concurrent call count are `Options` values |
+
+Rejected: one transition per start state that picks the end state in code. It reads every running session each time even when nothing changes.
 
 Rejected: change sequence numbers (`intent_seq`, `reconciled_seq`) and a separate progress table. Finding the gap directly with a partial index costs less (PostgreSQL 16.3, 0.3ms or less on 1 million rows), and the condition is decided again every time, so no sequence number is needed. An update without a transition condition is also rejected: it cannot reject a late report or the write of a second worker taking precedence over the latest state.
 

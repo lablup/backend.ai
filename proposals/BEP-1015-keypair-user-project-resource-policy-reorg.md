@@ -1,6 +1,7 @@
 ---
 Author: Joongi Kim (joongi@lablup.com)
-Status: Draft
+Status: Superseded
+Superseded-By: BEP-1098
 Created: 2025-11-25
 Created-Version:
 Target-Version:
@@ -8,6 +9,8 @@ Implemented-Version:
 ---
 
 # KeyPair/User/Project Resource Policy Reorganization
+
+Superseded by [BEP-1098](BEP-1098-v2-resource-policies.md) in v2.
 
 ## Motivation
 

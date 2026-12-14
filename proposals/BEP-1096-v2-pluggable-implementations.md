@@ -93,7 +93,7 @@ A value used to filter, sort, group, keep unique or reference is a normal column
 | notification channel, idle checker | webhook, email. session lifetime, network, utilization |
 | deployment strategy | rolling, blue green |
 | authentication provider, authentication hook | local password, OIDC, SAML, LDAP, webhook. A hook has the call point and the order as common columns |
-| resource group | scheduler, agent selector |
+| scheduling profile | scheduler, agent selector (BEP-1098) |
 
 Rejected: a 1:1 table per entity extension (the artifact registry of main). Each new entity extension adds a table and a join, and a plugin entity extension cannot create a table.
 

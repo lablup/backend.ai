@@ -87,7 +87,7 @@ One store function does the entity update and the history insert in the same tra
 | Row count | One per changed column. A creation records the first `state` together with the first `desired_state` when there is one |
 | Request | A change of `desired_state` and a `state` the api changed (soft delete, restore) are recorded with the requester. A request that keeps the value is not recorded |
 | Purge completion | When the worker deletes a purged row, it records `state` `purging` → `purged` (worker) in the same transaction |
-| Merge | `attempts` is raised only when the latest row of the same target and column is a failure with the same phase, previous and next state and error code. A success is not merged |
+| Merge | `attempts` is raised only when the latest row with the same phase since the last state change of the same target and column is a failure with the same previous and next state and error code. A success is not merged |
 | Row whose state stays | A failure or the completion of a detailed stage. `from_state` equals `to_state` and the stage is in `phase`. Left out of the query for the time a state was entered |
 | Not recorded | Observed values (accumulated separately in `runtime_observations`) and attribute changes. A transition caused by an observation keeps the reason and the observation time in the transition row. Changes of the replica count and the revision go to the audit log. The current state is the entity row and is not decided by history |
 

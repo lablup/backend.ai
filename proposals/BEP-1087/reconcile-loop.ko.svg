@@ -34,7 +34,7 @@
 <rect class="box" x="350" y="240" width="300" height="74" rx="10"/>
 <text class="t" x="500.0" y="264" text-anchor="middle">후보</text>
 <text class="s" x="500.0" y="282" text-anchor="middle">요청, 상태, 관측의 차이</text>
-<text class="s" x="500.0" y="300" text-anchor="middle">시간이 지난 row, 상태별 최대 100개</text>
+<text class="s" x="500.0" y="300" text-anchor="middle">시간이 지난 row, 전이별 최대 100개</text>
 <rect class="ext" x="30" y="340" width="620" height="74" rx="10"/>
 <text class="t" x="340.0" y="364" text-anchor="middle">예: 종료 요청</text>
 <text class="s" x="340.0" y="382" text-anchor="middle">api: desired_state = terminated, worker: running → terminating 커밋 → 커널 삭제 요청</text>
