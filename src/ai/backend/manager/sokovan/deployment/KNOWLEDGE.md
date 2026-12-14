@@ -1,13 +1,15 @@
 ---
-name: sokovan-deployment-rollback
+name: sokovan-deployment
 type: design-rationale
-description: deployment rollout rollback under the sokovan deployment coordinator - why a rolled-back initial deploy is kept while replicas serve and destroyed when none does, why the desired replica count stays, what the deployment history records of the decision
+description: deployment lifecycle under the sokovan coordinator - why a rolled-back initial deploy is kept while replicas serve and destroyed when none does, why the desired replica count stays, what counts as a serving replica, what the deployment history records of the decision
 scope: src/ai/backend/manager/sokovan/deployment
 keywords: [rollback, initial deploy, DeployingRollingBackHandler, serving replica, check_serving_replicas, for_ended_rollout, search_serving_views, DESTROYING]
 sources:
   - src/ai/backend/manager/sokovan/deployment/handlers/deploying_rolling_back.py
   - src/ai/backend/manager/sokovan/deployment/group/scaling/handlers/reconcile.py
+  - src/ai/backend/manager/sokovan/deployment/route/executor.py
   - src/ai/backend/manager/sokovan/deployment/route/handlers/warming_up.py
+  - src/ai/backend/manager/repositories/ops/v2/replica_group/query.py
 generated:
   by: claude-code/fable-5
   at: 2026-12-14
@@ -21,9 +23,10 @@ status: draft
 
 Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 
-This package holds the deployment side of the sokovan coordinator: the handlers and the
-reconcilers that advance a deployment and its replicas in ticks. This document covers what a
-rollback does with an initial deploy.
+This package carries a deployment through its lifecycle under the sokovan coordinator: the
+controller that takes requests, and the handlers and reconcilers that advance a deployment,
+its replica groups and its replicas in ticks. This document covers what a rollback does with
+an initial deploy.
 
 ## A rolled-back initial deploy is kept while replicas of it serve
 
@@ -33,11 +36,15 @@ rollback does with an initial deploy.
 - With at least one replica of the deploying revision serving it ends the rollout on that
   revision and goes READY, because destroying it would terminate replicas that take traffic.
 - The desired replica count stays as requested, so a replica still coming up counts toward it
-  and the scaling reconcile replaces it only after its session ends.
+  until its session ends or its warming-up times out, and is replaced only then.
 
-## A replica is serving once its first health probe passes
+## Serving means RUNNING with traffic ACTIVE
 
-- A route turns RUNNING with traffic ACTIVE only when the warming-up probe succeeds.
+- A replica reaches it when its warming-up probe passes, or at once when its revision has no
+  health check.
+- Later health results change only the health status, so an unhealthy replica stays in the
+  count until it is evicted.
+- Turning a replica's traffic off takes it out of the count while it keeps running.
 - The rollback counts with the query the scaling reconcile counts with, so both mean the same
   replicas by serving.
 

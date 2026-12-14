@@ -52,7 +52,7 @@ log = StructuredLogger(logging.getLogger(__name__))
 class DeployingRollingBackHandler(DeploymentHandler):
     """DEPLOYING / ROLLING_BACK: abandon the failed rollout, restore the current revision and go
     READY. An initial deploy has none to restore: it keeps the target revision while replicas of it
-    are serving, and goes to DESTROYING when none is (`sokovan/deployment/KNOWLEDGE.md`)."""
+    are serving, and goes to DESTROYING when none is (`manager/sokovan/deployment/KNOWLEDGE.md`)."""
 
     def __init__(
         self,
@@ -165,7 +165,7 @@ class DeployingRollingBackHandler(DeploymentHandler):
                         continue
                 # Replicas of the initial deploy are serving: end the rollout on its revision as a
                 # completed one would. The desired count stays, and a replica still coming up
-                # counts toward it, so it is replaced only after its session ends.
+                # counts toward it until its session ends or its warming-up times out.
                 group_updaters.append(
                     ReplicaGroupLifecycleUpdater.for_ended_rollout(
                         target.group_id,

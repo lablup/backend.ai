@@ -696,6 +696,7 @@ class TestReplicaGroupRepository:
         converged_group_id = ReplicaGroupID(uuid.uuid4())
         rolling_revision_id = DeploymentRevisionID(uuid.uuid4())
         converged_revision_id = DeploymentRevisionID(uuid.uuid4())
+        unheld_revision_id = DeploymentRevisionID(uuid.uuid4())
         created_at = datetime.now(UTC)
         async with db_with_cleanup.begin_session() as db_sess:
             endpoint_row = (
@@ -728,6 +729,8 @@ class TestReplicaGroupRepository:
                 (rolling_group_id, rolling_revision_id),
                 (converged_group_id, converged_revision_id),
                 (converged_group_id, converged_revision_id),
+                (rolling_group_id, unheld_revision_id),
+                (converged_group_id, unheld_revision_id),
             ):
                 db_sess.add(
                     _running_route(
