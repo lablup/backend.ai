@@ -446,3 +446,43 @@ class TestModifyEndpointModelDefinitionRefresh:
         assert len(rows) == 1
         assert rows[0].model_definition is not None
         assert rows[0].model_definition.model_dump(exclude_none=True) == OLD_MODEL_DEF
+
+    @pytest.fixture()
+    async def auto_scaled_endpoint_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        endpoint_and_revision: tuple[uuid.UUID, uuid.UUID],
+    ) -> uuid.UUID:
+        """An endpoint whose auto-scaling decision differs from the manual replica count."""
+        endpoint_id, _ = endpoint_and_revision
+        async with db_with_cleanup.begin_session() as sess:
+            await sess.execute(
+                sa.update(EndpointRow)
+                .where(EndpointRow.id == endpoint_id)
+                .values(replicas=1, desired_replicas=3)
+            )
+        return endpoint_id
+
+    async def test_update_endpoint_replicas_overrides_desired_replicas(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        repository: ModelServingRepository,
+        auto_scaled_endpoint_id: uuid.UUID,
+    ) -> None:
+        assert await repository.update_endpoint_replicas(auto_scaled_endpoint_id, 5)
+
+        async with db_with_cleanup.begin_readonly_session() as sess:
+            row = await sess.get_one(EndpointRow, auto_scaled_endpoint_id)
+            assert (row.replicas, row.desired_replicas) == (5, 5)
+
+    async def test_decrease_endpoint_replicas_counts_down_from_scaling_target(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        repository: ModelServingRepository,
+        auto_scaled_endpoint_id: uuid.UUID,
+    ) -> None:
+        assert await repository.decrease_endpoint_replicas(auto_scaled_endpoint_id)
+
+        async with db_with_cleanup.begin_readonly_session() as sess:
+            row = await sess.get_one(EndpointRow, auto_scaled_endpoint_id)
+            assert (row.replicas, row.desired_replicas) == (2, 2)
