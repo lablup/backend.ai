@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // A type with a text form (MarshalText) has a JSON form the schema cannot describe, as one
@@ -68,13 +69,35 @@ func TestPointerEnumAcceptsNullInTheSchemaAndInTheValidation(t *testing.T) {
 	}
 }
 
-// jsonb rejects an unpaired surrogate and \u0000; both are invalid input with the field path
-// before the write reaches the database.
-func TestUnstorableEscapesAreInvalidInputWithThePath(t *testing.T) {
-	t.Parallel()
+func sampleRegistry(t *testing.T) *entityext.Registry[struct{}] {
+	t.Helper()
 	sh, err := entityext.NewShape[schemaSample](nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	r := entityext.NewRegistry[struct{}]("item")
+	if err := r.Register(entityext.Extension[struct{}]{Name: "ext", Settings: sh}); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// jsonb rejects an unpaired surrogate and \u0000; both are invalid input with the path of
+// the field before the write reaches the database.
+func TestUnstorableEscapesAreInvalidInputWithThePath(t *testing.T) {
+	t.Parallel()
+	r := sampleRegistry(t)
+	pathsOf := func(err error) []string {
+		var fe entityext.FieldErrors
+		if !errors.As(err, &fe) {
+			return nil
+		}
+		var paths []string
+		for _, f := range fe {
+			paths = append(paths, f.Path+":"+f.Rule)
+		}
+		slices.Sort(paths)
+		return paths
 	}
 	for name, esc := range map[string]string{
 		"high surrogate alone":        `\ud800`,
@@ -83,46 +106,38 @@ func TestUnstorableEscapesAreInvalidInputWithThePath(t *testing.T) {
 		"low then high":               `\udc00\ud800`,
 		"NUL":                         `\u0000`,
 		"high surrogate at the end":   `ab\uDBFF`,
-		"high surrogate then non-low": `\ud800A`,
+		"high surrogate then non-low": `\ud800\u0041`,
 	} {
 		in := `{"name":"` + esc + `"}`
-		err := sh.Validate(json.RawMessage(in))
-		var fe entityext.FieldErrors
-		if !errors.As(err, &fe) || len(fe) != 1 || fe[0].Path != "name" || fe[0].Rule != "invalid" {
-			t.Errorf("%s: Validate = %v", name, err)
+		_, err := r.Validate(errcode.Create, "ext", json.RawMessage(in), nil)
+		if got := pathsOf(err); !slices.Equal(got, []string{"settings.name:invalid"}) {
+			t.Errorf("%s: Validate = %v (%v)", name, err, got)
 		}
 		if _, err := entityext.NewSettings([]byte(in)); err == nil {
 			t.Errorf("%s: NewSettings accepts it", name)
 		}
 	}
+	// Each of these inputs holds the escapes themselves: a surrogate pair, an escaped quote and
+	// backslash, characters of the basic plane, and a backslash before the text `ud800`.
 	for name, esc := range map[string]string{
-		"a pair":         `😀`,
+		"a pair":         `\ud83d\ude00`,
 		"escaped quote":  `\"\\`,
-		"BMP escape":     `é&`,
-		"plain emoji":    "😀",
+		"BMP escape":     `\u00e9\u0026`,
+		"plain emoji":    "\U0001F600",
 		"backslash then": `\\ud800`,
 	} {
 		in := `{"name":"` + esc + `"}`
-		if err := sh.Validate(json.RawMessage(in)); err != nil {
+		if _, err := r.Validate(errcode.Create, "ext", json.RawMessage(in), nil); err != nil {
 			t.Errorf("%s: Validate = %v", name, err)
 		}
 		if _, err := entityext.NewSettings([]byte(in)); err != nil {
 			t.Errorf("%s: NewSettings = %v", name, err)
 		}
 	}
-	// The field path of a nested value.
-	err = sh.Validate(json.RawMessage(`{"name":"n","mirror":{"host":"\ud800"},"tags":["a","\udc00"]}`))
-	var fe entityext.FieldErrors
-	if !errors.As(err, &fe) {
-		t.Fatalf("err = %v", err)
-	}
-	var paths []string
-	for _, f := range fe {
-		paths = append(paths, f.Path)
-	}
-	slices.Sort(paths)
-	if !slices.Equal(paths, []string{"mirror.host", "tags[1]"}) {
-		t.Fatalf("paths = %v", paths)
+	// The path of a nested value.
+	_, err := r.Validate(errcode.Create, "ext", json.RawMessage(`{"name":"n","mirror":{"host":"\ud800"},"tags":["a","\udc00"]}`), nil)
+	if got := pathsOf(err); !slices.Equal(got, []string{"settings.mirror.host:invalid", "settings.tags[1]:invalid"}) {
+		t.Fatalf("paths = %v (%v)", got, err)
 	}
 	if strings.Contains(err.Error(), "ud800") {
 		t.Errorf("the error echoes the input: %v", err)

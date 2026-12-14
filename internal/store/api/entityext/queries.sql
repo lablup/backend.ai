@@ -16,6 +16,3 @@ ON CONFLICT (kind, name) DO UPDATE
 SET enabled = false, updated_at = now()
 WHERE entity_extensions.enabled
 RETURNING enabled;
-
--- name: Notify :exec
-SELECT pg_notify(@channel::text, @payload::text);

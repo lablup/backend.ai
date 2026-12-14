@@ -56,7 +56,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
 - `row`, `graph`, `history` 는 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다. `wakeup` 은 커밋 후 primary pool 의 자기 연결로 보냅니다.
-- API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다. 기동 때 singleton 읽기, 쓰기 위치 읽기와 커밋 후 기록, 깨우기 전송, entity extension 상태 읽기(`entityextstore.Store.Reload`, 기동 때와 listener 반복에서)와 그 전송(채널 `entity_extensions` 의 `wakeup.Notifier`)은 pool 에서 sqlc 쿼리를 실행하는 예외입니다.
+- API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다. 기동 때 singleton 읽기, 쓰기 위치 읽기와 커밋 후 기록, 깨우기 전송, entity extension 상태 읽기(`entityextstore.Store.Reload`, 기동 때와 listener 반복에서, 매번 시간 제한을 둠)와 그 전송(채널 `entity_extensions` 의 `wakeup.Notifier`)은 pool 에서 sqlc 쿼리를 실행하는 예외입니다.
 - common 안에서 `graph` 를 호출하는 패키지는 `row` 뿐입니다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다

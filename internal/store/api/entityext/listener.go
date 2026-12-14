@@ -15,6 +15,7 @@ import (
 const (
 	defaultRetryInterval  = time.Second
 	defaultReloadInterval = 30 * time.Second
+	defaultReloadTimeout  = 10 * time.Second
 )
 
 // ListenerOptions is the input of NewListener.
@@ -25,6 +26,9 @@ type ListenerOptions struct {
 	// ReloadInterval is the period of the reload that does not wait for a notification: a
 	// change whose notification was lost is applied within this time. Zero means 30s.
 	ReloadInterval time.Duration
+	// ReloadTimeout bounds one reload, so a query that does not return cannot stop the loop.
+	// A reload that runs out of time is a failed reload. Zero means 10s.
+	ReloadTimeout time.Duration
 }
 
 // Listener reloads the states into the registries when another API server changes one. Build
@@ -34,6 +38,8 @@ type Listener struct {
 	cfg    db.Config
 	retry  time.Duration
 	reload time.Duration
+	// timeout bounds one reload.
+	timeout time.Duration
 	// failing is true after a failed reload until the next success, so a failure is logged once.
 	failing bool
 }
@@ -56,7 +62,13 @@ func NewListener(store *Store, cfg db.Config, o ListenerOptions) (*Listener, err
 	if o.ReloadInterval == 0 {
 		o.ReloadInterval = defaultReloadInterval
 	}
-	return &Listener{store: store, cfg: cfg, retry: o.RetryInterval, reload: o.ReloadInterval}, nil
+	if o.ReloadTimeout < 0 {
+		return nil, fmt.Errorf("entity extension listener: reload timeout must not be negative: %s", o.ReloadTimeout)
+	}
+	if o.ReloadTimeout == 0 {
+		o.ReloadTimeout = defaultReloadTimeout
+	}
+	return &Listener{store: store, cfg: cfg, retry: o.RetryInterval, reload: o.ReloadInterval, timeout: o.ReloadTimeout}, nil
 }
 
 // Run reloads the states until ctx ends, then returns nil. One loop reloads after it listens
@@ -122,9 +134,16 @@ func waitUntil(ctx context.Context, conn *pgx.Conn, deadline time.Time) (bool, e
 	return false, err
 }
 
+// reloadWithin runs one reload with the time limit of the listener.
+func (l *Listener) reloadWithin(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
+	defer cancel()
+	return l.store.Reload(ctx)
+}
+
 // reloadStates reloads and logs a failure once until the next success. It never stops the loop.
 func (l *Listener) reloadStates(ctx context.Context) {
-	err := l.store.Reload(ctx)
+	err := l.reloadWithin(ctx)
 	switch {
 	case err != nil && ctx.Err() == nil && !l.failing:
 		slog.WarnContext(ctx, "entity extension reload failed; the next tick retries", "error", err)

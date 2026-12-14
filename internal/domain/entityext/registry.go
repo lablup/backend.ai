@@ -187,12 +187,15 @@ func (r *Registry[S]) Validate(op errcode.Operation, name Name, settings, secret
 	if !ok {
 		return Settings{}, invalid(op, fmt.Sprintf("unknown %s entity extension %q", r.kind, name))
 	}
+	// The shape runs first, so an unstorable character reports the path of its field.
+	if json.Valid(settings) {
+		if err := e.Settings.Validate(settings); err != nil {
+			return Settings{}, fieldError(op, "settings", err)
+		}
+	}
 	s, err := newSettings(op, settings)
 	if err != nil {
 		return Settings{}, err
-	}
-	if err := e.Settings.Validate(s.JSON()); err != nil {
-		return Settings{}, fieldError(op, "settings", err)
 	}
 	if secret == nil {
 		return s, nil

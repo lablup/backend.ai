@@ -115,6 +115,9 @@ func (s *Store) Disable(ctx context.Context, kind entityext.Kind, name entityext
 }
 
 func (s *Store) set(ctx context.Context, kind entityext.Kind, name entityext.Name, enabled bool) (entityext.State, error) {
+	if _, err := entityext.ParseName(string(name)); err != nil {
+		return entityext.State{}, err
+	}
 	op := entityext.DisableOperation()
 	if enabled {
 		op = entityext.EnableOperation()
@@ -153,10 +156,19 @@ func (w switchWrite) Requirement() rbac.Requirement { return rbac.GlobalRequirem
 // maxDetail bounds the name of a request in the audit description: the name is input.
 const maxDetail = 140
 
+// dropNUL removes a NUL character, which a text column rejects. strings.Map also turns a
+// byte of invalid UTF-8 into U+FFFD, so the detail is valid text.
+func dropNUL(r rune) rune {
+	if r == 0 {
+		return -1
+	}
+	return r
+}
+
 // AuditDetail names the kind and the name in the description of the audit entries, as the
 // pair is not an entity id (pipeline.AuditDetailer).
 func (w switchWrite) AuditDetail() string {
-	d := string(w.kind) + "/" + string(w.name)
+	d := strings.Map(dropNUL, string(w.kind)+"/"+string(w.name))
 	if len(d) > maxDetail {
 		d = strings.ToValidUTF8(d[:maxDetail], "")
 	}

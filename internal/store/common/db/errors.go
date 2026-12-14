@@ -49,7 +49,9 @@ func Optional[T any](v T, err error) (T, bool, error) {
 // error that wraps err. It maps nil to nil, pgx.ErrNoRows to NotFound, unique
 // violation to Conflict, foreign key violation to Conflict for SoftDelete and Purge
 // (the row is still referenced) and to InvalidInput for the other operations, and
-// check and not-null violation and a NUL character in a text or jsonb value to InvalidInput. Any other error is returned unchanged.
+// check and not-null violation, a NUL character in a text or jsonb value and an invalid text
+// representation (SQLSTATE 22P02: an invalid enum value or uuid text, an unpaired surrogate in a
+// jsonb value) to InvalidInput. The last applies to every entity. Any other error is returned unchanged.
 func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 	if err == nil {
 		return nil

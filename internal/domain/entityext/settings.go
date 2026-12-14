@@ -115,6 +115,10 @@ const (
 	escapeLen       = escapePrefixLen + escapeHexDigits
 	// escapeKindAt is the offset of the letter after the backslash.
 	escapeKindAt = len(`\`)
+	// escapeAdvance and pairAdvance move the scan to the last byte of one escape and of a
+	// surrogate pair; the loop adds the byte after it.
+	escapeAdvance = escapeLen - 1
+	pairAdvance   = 2*escapeLen - 1
 )
 
 // unstorableEscape reports whether a string of the JSON text has a `\u` escape that jsonb
@@ -150,9 +154,9 @@ func unstorableEscape(raw []byte) bool {
 				if !ok || utf16.DecodeRune(r, lo) == unicode.ReplacementChar {
 					return true
 				}
-				i += 2*escapeLen - 1
+				i += pairAdvance
 			default:
-				i += escapeLen - 1
+				i += escapeAdvance
 			}
 		}
 	}

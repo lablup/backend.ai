@@ -3,11 +3,14 @@ package entityextstore_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -164,8 +167,14 @@ func (r *replica) runListener(t *testing.T) {
 // runListenerEvery runs the listener of r with a reload tick of every.
 func (r *replica) runListenerEvery(t *testing.T, every time.Duration) {
 	t.Helper()
-	l, err := entityextstore.NewListener(r.store, r.cfg, entityextstore.ListenerOptions{
-		RetryInterval: 10 * time.Millisecond, ReloadInterval: every})
+	r.runListenerOptions(t, entityextstore.ListenerOptions{ReloadInterval: every})
+}
+
+// runListenerOptions runs the listener of r with o and a short retry interval.
+func (r *replica) runListenerOptions(t *testing.T, o entityextstore.ListenerOptions) {
+	t.Helper()
+	o.RetryInterval = 10 * time.Millisecond
+	l, err := entityextstore.NewListener(r.store, r.cfg, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,6 +561,9 @@ func TestNewRejectsMissingDeps(t *testing.T) {
 	if _, err := entityextstore.NewListener(r.store, r.cfg, entityextstore.ListenerOptions{ReloadInterval: -1}); err == nil {
 		t.Error("a negative reload interval is accepted")
 	}
+	if _, err := entityextstore.NewListener(r.store, r.cfg, entityextstore.ListenerOptions{ReloadTimeout: -1}); err == nil {
+		t.Error("a negative reload timeout is accepted")
+	}
 	two := entityextstore.Deps{
 		Pools:      db.NewPools(e.pool, nil, nil, ""),
 		Gate:       &rbacstore.Gate{},
@@ -580,9 +592,45 @@ func TestAChangeWithoutANotificationIsAppliedOnTheNextTick(t *testing.T) {
 	eventually(t, "b sees harbor disabled", func() bool { return !b.reg.Enabled("harbor") })
 }
 
-// A reload that fails is retried on the next tick: the table is out of reach for the first
-// reloads, among them the one after the notification, and the state is applied once it is back.
-func TestAFailingReloadIsRetriedOnTheNextTick(t *testing.T) {
+// logs records the messages of the default logger.
+type logs struct {
+	mu   sync.Mutex
+	msgs []string
+}
+
+func (l *logs) Enabled(context.Context, slog.Level) bool { return true }
+
+func (l *logs) Handle(_ context.Context, r slog.Record) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.msgs = append(l.msgs, r.Message)
+	return nil
+}
+
+func (l *logs) WithAttrs([]slog.Attr) slog.Handler { return l }
+
+func (l *logs) WithGroup(string) slog.Handler { return l }
+
+func (l *logs) has(msg string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.ContainsFunc(l.msgs, func(m string) bool { return strings.HasPrefix(m, msg) })
+}
+
+// recordLogs makes the default logger record its messages until the test ends. The tests of
+// this package do not run in parallel.
+func recordLogs(t *testing.T) *logs {
+	t.Helper()
+	l := &logs{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(l))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return l
+}
+
+// A reload that does not return in time fails, and the next tick retries it: the table is
+// locked, so the reload waits, and the state is applied after the lock is gone.
+func TestAReloadThatHangsTimesOutAndIsRetriedOnTheNextTick(t *testing.T) {
 	e := newEnv(t)
 	a := e.newReplica(t)
 	b := e.newReplica(t)
@@ -590,16 +638,62 @@ func TestAFailingReloadIsRetriedOnTheNextTick(t *testing.T) {
 	if _, err := a.store.Disable(e.admin, kind, "harbor"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE entity_extensions RENAME TO entity_extensions_away`); err != nil {
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
-	b.runListenerEvery(t, 50*time.Millisecond)
-	eventually(t, "the listener of b listens", func() bool { return listeners(t, e) == 1 })
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := tx.Exec(t.Context(), `LOCK TABLE entity_extensions IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	logged := recordLogs(t)
+	b.runListenerOptions(t, entityextstore.ListenerOptions{ReloadInterval: 50 * time.Millisecond, ReloadTimeout: 50 * time.Millisecond})
+	eventually(t, "a reload fails", func() bool { return logged.has("entity extension reload failed") })
 	if !b.reg.Enabled("harbor") {
 		t.Fatal("b applied a state it could not read")
 	}
-	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE entity_extensions_away RENAME TO entity_extensions`); err != nil {
+	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "b sees harbor disabled", func() bool { return !b.reg.Enabled("harbor") })
+	eventually(t, "the reload recovers", func() bool { return logged.has("entity extension reload recovered") })
+}
+
+// A name that is not a name is InvalidInput before the write, and leaves no audit row and no
+// state row.
+func TestAnInvalidNameIsInvalidInputBeforeTheWrite(t *testing.T) {
+	e := newEnv(t)
+	r := e.newReplica(t)
+	for _, name := range []entityext.Name{"a\x00b", "\xff\xfe", "UPPER", "", entityext.Name(strings.Repeat("a", 65))} {
+		_, err := r.store.Disable(e.admin, kind, name)
+		wantKind(t, err, errcode.InvalidInput)
+		_, err = r.store.Enable(e.user, kind, name)
+		wantKind(t, err, errcode.InvalidInput)
+	}
+	if n := e.stateRows(t); n != 0 {
+		t.Fatalf("%d state rows", n)
+	}
+	if got := e.audits(t); len(got) != 0 {
+		t.Fatalf("audit rows = %+v", got)
+	}
+}
+
+// The audit detail is valid text without a NUL character and within its limit, whatever the
+// name is.
+func TestAuditDetailIsAlwaysStorableText(t *testing.T) {
+	for name, in := range map[string]entityext.Name{
+		"NUL":                  "a\x00b",
+		"invalid UTF-8":        "\xff\xfe",
+		"cut inside a rune":    entityext.Name(strings.Repeat("\u00e9", 200)),
+		"long and valid":       entityext.Name(strings.Repeat("a", 500)),
+		"invalid and too long": entityext.Name(strings.Repeat("\xff", 300)),
+	} {
+		got := entityextstore.AuditDetail(kind, in)
+		if !utf8.ValidString(got) || strings.ContainsRune(got, 0) || len(got) > 140 {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := entityextstore.AuditDetail(kind, "harbor"); got != "container_registry/harbor" {
+		t.Errorf("detail = %q", got)
+	}
 }
