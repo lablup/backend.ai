@@ -31,7 +31,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | It writes the conditional update or delete and the transition record in one transaction | tests |
 | It does not decide. A Step of `worker/machines/<entity>` decides the result (`Done`, `Stale`, `Retry`) and the failure content, and the store returns a fact. The precondition check and the effect are in the same transaction | review, tests |
 | Only `store/worker/history` (`reconcile.FailureStore`) records a failure. An entity store records only a successful transition | review |
-| A write transaction checks the term with `lease.CheckTerm`. Only `store/worker/lease` reads and writes the `leases` table | review, tests |
+| A write does not check the lease term. The lock of the row with `state = From` applies a transition once. Only `store/worker/lease` reads and writes the `leases` table | review, tests |
 
 ### Worker store packages
 
@@ -39,9 +39,9 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 
 | Package | Implements | Table |
 |---|---|---|
-| `worker/lease` | `reconcile.LeaseStore`, and the fencing check `CheckTerm(tx, Lease)`, which locks the lease row `FOR SHARE` until the commit | `leases` |
+| `worker/lease` | `reconcile.LeaseStore` | `leases` |
 | `worker/listen` | `reconcile.Listener` | none (a LISTEN connection) |
-| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure with the lease term as the condition. A repeated failure raises `attempts` of the last failure row instead of adding a row | `transition_history` |
+| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure only while the target is still in the failed state. A repeated failure raises `attempts` of the last failure row instead of adding a row | `transition_history` |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 
 ## common

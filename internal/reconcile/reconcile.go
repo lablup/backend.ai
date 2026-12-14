@@ -14,15 +14,15 @@ type ResultKind string
 const (
 	// Done means the work is finished.
 	Done ResultKind = "done"
-	// Stale means the store operation found no row in the state the transition leaves, or
-	// the lease term changed. The loop handles it as a success.
+	// Stale means the store operation found no row in the state the transition leaves. The
+	// loop handles it as a success.
 	Stale ResultKind = "stale"
 	// Retry means the transition cannot run yet. The loop records Result.Failure through
 	// FailureStore and tries again after the backoff.
 	Retry ResultKind = "retry"
 )
 
-// Result is what a Step or an Action returns. Failure is set only for Retry.
+// Result is what a Step returns. Failure is set only for Retry.
 type Result struct {
 	Kind    ResultKind
 	Failure worker.Failure
@@ -45,18 +45,7 @@ type Machine[S, D ~string] interface {
 // from the fact the operation returns.
 type Step[S, D ~string] interface {
 	Transition() worker.Transition[S, D]
-	Apply(ctx context.Context, l worker.Lease, row worker.Row[S, D]) (Result, error)
-}
-
-// Action starts the external work of a state. It does not wait for the work to finish.
-type Action[S, D ~string] interface {
-	Start(ctx context.Context, l worker.Lease, row worker.Row[S, D]) (Result, error)
-}
-
-// StateAction is the Action of one state.
-type StateAction[S, D ~string] struct {
-	State  S
-	Action Action[S, D]
+	Apply(ctx context.Context, row worker.Row[S, D]) (Result, error)
 }
 
 // LeaseStore keeps the leases.
@@ -80,9 +69,10 @@ type Listener interface {
 // FailureStore records the failures of the targets.
 type FailureStore interface {
 	// RecordFailure writes the failure row of the target in its own transaction, on the
-	// condition of the lease term. A repeated failure raises attempts of the last failure
-	// row instead of adding a row. False means the term changed and nothing was written.
-	RecordFailure(ctx context.Context, l worker.Lease, r worker.FailureRecord) (bool, error)
+	// condition that the target is still in r.Failure.State. A repeated failure raises
+	// attempts of the last failure row instead of adding a row. False means the target left
+	// that state and nothing was written.
+	RecordFailure(ctx context.Context, r worker.FailureRecord) (bool, error)
 }
 
 // Backoff is the interval before the next attempt after a failure: Base doubled for each
@@ -98,6 +88,8 @@ type Options struct {
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration
+	// ScanGap is the least time between the end of a scan and the start of the next one.
+	ScanGap time.Duration
 }
 
 // Deps are the shared dependencies of the worker.
@@ -112,4 +104,6 @@ type Deps struct {
 type Config struct {
 	Holder   string
 	LeaseTTL time.Duration
+	// ListenRetry is the wait before Listen runs again after it failed or its channel closed.
+	ListenRetry time.Duration
 }

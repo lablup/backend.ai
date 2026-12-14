@@ -314,18 +314,36 @@ linters:
             - pkg: github.com/lablup/backend.ai/internal/store/worker
               desc: store/common is used by both servers and imports neither server store
         reconcile:
+          list-mode: lax
           files:
             - ${base-path}/internal/reconcile/**
             - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain/entity$
+            - github.com/lablup/backend.ai/internal/domain/worker$
+            - github.com/lablup/backend.ai/internal/routine$
           deny:
-            - pkg: github.com/lablup/backend.ai/internal/store
-              desc: reconcile defines the Store interface and does not import a store implementation
-            - pkg: github.com/lablup/backend.ai/internal/runtime
-              desc: reconcile defines the Runtime interface and does not import a runtime implementation
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: reconcile imports only domain/entity, domain/worker and routine; it defines the interfaces of the triggers, the Machine and the failure record
             - pkg: github.com/jackc/pgx
               desc: reconcile does not import the DB driver
             - pkg: database/sql
               desc: reconcile does not import the SQL packages
+        worker-machines:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/worker/machines/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/reconcile$
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: a machine imports only reconcile and domain; it calls its store through an interface it defines
+            - pkg: github.com/jackc/pgx
+              desc: a machine does not import the DB driver
+            - pkg: database/sql
+              desc: a machine does not import the SQL packages
         contract:
           list-mode: lax
           files:

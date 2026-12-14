@@ -1,9 +1,9 @@
 ---
 name: reconcile-contract
 type: reference
-description: "The structure and contract of the worker's reconcile layer: the Reconciler, its triggers (lease, listen), the Machine and Step of an entity, the store of a Machine, failure records, the four steps of Reconcile, how an entity attaches"
+description: "The structure and contract of the worker's reconcile layer: the Reconciler, its triggers (lease, listen), the Machine and Step of an entity, the store of a Machine, failure records, one Step per handling, how an entity attaches"
 scope: internal/reconcile
-keywords: [reconcile, Reconciler, Machine, Step, Action, Transition, lease, term, CheckTerm, FailureStore, Listener, Stale, Retry, worker/machines]
+keywords: [reconcile, Reconciler, Machine, Step, Transition, lease, FailureStore, Listener, Stale, Retry, scan, worker/machines]
 sources:
   - internal/reconcile/doc.go
   - internal/reconcile/reconcile.go
@@ -26,67 +26,70 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 
 | Part | Does | Package |
 |---|---|---|
-| Reconciler | While it holds the lease, wakes up on a notification or a period and runs the registered Machines. Decides the next attempt from the result | `reconcile` |
+| Reconciler | Runs the registered Machines only on the server that holds the lease. On a notification or a period it finds the candidates and applies one Step to each target, and decides the next attempt from the result | `reconcile` |
 | trigger | `LeaseStore`: decides which worker runs. `Listener`: tells when to wake up | Contract in `reconcile`, implementations in `store/worker/lease` and `store/worker/listen` |
 | Machine | Groups the candidate query, the current state read and the list of transitions (`Step`) of one entity | `worker/machines/<entity>` |
 | Step | Takes one transition of the transition table (`Transition()`). Runs a store operation and decides `Done`, `Stale` or `Retry` and the failure content from the returned fact | One file per Step in `worker/machines/<entity>` |
-| Store of a Machine | The candidate query, the current state read and one operation per transition of the entity. An operation runs the term check, the row lock, the precondition, the effect and the transition record in one transaction, and returns a fact without deciding | `store/worker/<entity>` |
-| Failure record | Records `Retry` and an error of `Reconcile` as a failure row of the transition record | Contract `FailureStore` in `reconcile`, implementation in `store/worker/history` (package `workerhistory`) |
+| Store of a Machine | The candidate query, the current state read and one operation per transition of the entity. An operation runs the row lock, the precondition, the effect and the transition record in one transaction, and returns a fact without deciding | `store/worker/<entity>` |
+| Failure record | Records `Retry` and an error or a panic of a Step as a failure row of the transition record | Contract `FailureStore` in `reconcile`, implementation in `store/worker/history` (package `workerhistory`) |
 
 - The assembly (`worker/app`) puts the trigger and `FailureStore` implementations into the Reconciler, builds a Machine with its store for each entity and registers it with `reconcile.Register`.
-- A Machine and its Steps do not know the triggers. A Step only passes the `Lease` (name, term) it receives to the store operation.
+- A Machine and its Steps do not know the triggers or the lease.
 - The fact types a store operation returns are in `domain` (`domain/lifecycle` for the deletion lifecycle), so a store does not import a Machine package.
-- `reconcile` imports only `domain/entity`, `domain/worker`, the standard library and `routine`. `depguard` rejects a store, a runtime implementation, the DB driver and `database/sql`.
+- `reconcile` imports only `domain/entity`, `domain/worker`, the standard library and `routine`. `depguard` rejects the other `internal` packages, the DB driver and `database/sql`.
 - `worker/machines/<entity>` (package name `<entity>machine`) imports only `reconcile` and `domain`. It defines the store operations it needs as an interface of its own package, and `store/worker/<entity>` implements it.
 - `worker/machines/<entity>` packages do not import each other, nor do `store/worker/<entity>` packages (`siblingimport`). `lease`, `listen` and `history` in `store/worker` are shared packages, not entities, and an entity store may import `lease` and `history`.
 
 | Value | Package |
 |---|---|
-| Values the Reconciler and the stores exchange: `Lease` (name, term), `Notification`, `Failure` | `domain/worker`. A store does not import `reconcile` |
+| Values the Reconciler and the stores exchange: `Lease` (name, holder, term), `Notification`, `Failure`, `FailureRecord` | `domain/worker`. A store does not import `reconcile` |
 | Facts a store operation returns: changed / changed first by another writer / children remain, and so on | `domain/lifecycle`, `domain/<entity>` |
 | Values an entity declares: `Row`, `Transition` | `domain/worker`. `domain/lifecycle` declares the transition table with these types. `RetryRecord` is removed |
 
 ## A Step returns Done, Stale or Retry
 
 - `Done` means one transition finished.
-- `Stale` means the store operation could not lock the row with `state = From` or the lease term check failed. Another writer changed it first or the lease was lost, and the Reconciler treats it as a success. When the lease was lost, the Reconciler stops the Machines of that lease at the next `Renew`.
+- `Stale` means the store operation could not lock the row with `state = From`. Another writer changed it first, and the Reconciler treats it as a success.
 - `Retry` means the transition cannot run yet. The Step returns the failure content (phase, code, message) with it.
-- An `error` returned by `Reconcile` is an unexpected failure.
-- The Reconciler records `Retry` and an error through `FailureStore` in a separate transaction and tries again. It records the failure also when it starts an `Action` after `Retry`. The record does not change the state, and its condition is the lease term. The failure row keeps the state at that time (`from_state`).
+- An `error`, a panic or an unknown result of a Step is an unexpected failure. The Reconciler handles it as a `Retry` with no code.
+- The Reconciler puts the state at that time into the failure content of `Retry`, records it through `FailureStore` in a separate transaction and tries again. The record does not change the state and is written only while the target is still in that state. When the state changed in between, nothing is written. The failure row keeps that state (`from_state`).
+- An error or a panic of `Candidates` or `Current` of a Machine is not recorded as a failure row; it is only logged. The next scan tries again.
 - A repeated failure raises `attempts` of the last failure row and updates its `updated_at`. There is no separate retry table.
 - The interval of the next attempt is set by `Options.Backoff` of the Reconciler (`Base`, `Max`). The Reconciler passes them to `Candidates`, and the store leaves out a target whose time computed from `updated_at` and `attempts` has not come, only when `from_state` of the last failure row equals the current state. An old failure row from before a state change is not used for the interval.
 - `Candidates` returns at most limit of the remaining targets.
 
-## The lease and the wake-up are tied by the lease term
+## The lease decides the server that runs, and conditional writes keep the writes correct
 
 | Item | Rule |
 |---|---|
 | lease | A Machine that uses only the DB runs under the lease `global`. A Machine that calls an execution environment runs under the lease of that environment (BEP-1087). Leases per environment are added with the runtime Machines |
-| `Release` | Does not delete the row; expires it with `expires_at = now()` only when the holder and the term match. Rows of `leases` are never deleted, so the term only grows |
-| `Renew` | Extends only while the term is unchanged. `false` means the lease was lost, and the Reconciler stops the Machines of that lease |
-| Fencing | The store of a Machine and `FailureStore` call `lease.CheckTerm(tx, Lease)` first in the write transaction. It locks the `leases` row with the same name and term `FOR SHARE` until the commit, so no other worker can take the lease in between. Without the row it is false, and the operation writes nothing and returns the fact that corresponds to `Stale`. Only `store/worker/lease` reads and writes the `leases` table |
-| `Listen` | Receives notifications on a direct connection separate from the pool, and sends a `Reconnected` notification after reconnecting. That notification has an empty `Type`, and the Reconciler checks all candidates |
+| Run | Every server checks the lease: once at the start, then a third of the TTL after each check ends. It runs `TryAcquire` when it does not hold the lease and `Renew` when it does. Only the server that holds the lease runs the Machines, and the Machines do not receive the lease |
+| `TryAcquire` | `false` means another server holds it; the next check tries again. Its deadline is a third of the TTL |
+| `Renew` | Extends only while the term is unchanged. `false` means the lease was lost, and the Machines stop. An error keeps the lease until it expires. It expires the TTL after the last successful `TryAcquire` or `Renew` was sent. `Renew` is sent with that time as its deadline, and an expired lease is dropped without a `Renew` |
+| `Release` | Does not delete the row; expires it with `expires_at = now()` only when the holder and the term match. Rows of `leases` are never deleted, so the term only grows. It is called when the server stops, after the Machines stop, with a third of the TTL as its deadline. A lost lease is not released |
+| Correctness | The lease keeps servers from doing the same work at the same time. It does not keep the writes correct: a write of a server that lost the lease can commit late. A store operation locks the row with `state = From` and checks the conditions, so it applies a transition once, and `FailureStore` writes only while the target is still in that state. There is no term check (fencing). Only `store/worker/lease` reads and writes the `leases` table |
+| Restart | When a routine of the Machines returns or panics, the next check starts it again under the same lease. A panic in a check is logged and the next check follows. It does not end before the server stops |
+| `Listen` | Receives notifications on a direct connection separate from the pool, and sends a `Reconnected` notification after reconnecting. That notification has an empty `Type`, and the Reconciler wakes the scan of every Machine. When `Listen` fails or its channel closes, it listens again after `Config.ListenRetry` and then wakes the scan of every Machine |
 
-## The Reconciler handles a target in four steps
+## The Reconciler applies one Step to a target at a time
 
-1. Read `Current`. When there is no row or `Desired` is empty, the result is `Done`.
-2. When a Step matches (the state is `From` and the desired state is `Desired`), run its `Apply`. On `Done`, start again from 1, at most as many times as there are transitions. Return `Stale`. On `Retry`, go to 3 when the current state has an `Action`, otherwise return `Retry`.
-3. When the current state has an `Action`, return the result of `Start`.
-4. Otherwise the result is `Done`.
+1. Read `Current`. When there is no row or `Desired` is empty, the handling ends.
+2. When a Step matches (the state is `From` and the desired state is `Desired`), run its `Apply` once. Otherwise the handling ends.
+3. On `Done` or `Stale`, wake the scan so the next Step runs without waiting for the poll. On `Retry`, record the failure and try again after the Backoff.
+
+- Each Machine has one scan routine and `Options.Workers` work routines. The scan finds the candidates at the start, on a notification of its type, on a `Reconnected` notification and every `Options.PollInterval`. Two scans are at least `Options.ScanGap` apart, and wake-ups that arrive while it waits merge into one.
+- Two work routines never handle one target at the same time. When the scan finds a target while it is handled, the scan is woken again after the handling.
 
 | Role | Owner |
 |---|---|
 | Declare the transition table | The entity (for example `domain/lifecycle.Transitions`) |
-| Choose the Step, repeat, record failures | Reconciler |
+| Choose the Step, record failures | Reconciler |
 | Decide the result and the failure content | Step (`worker/machines/<entity>`) |
-| Term check, lock of the row with `state = From`, precondition (such as checking child rows), effect (update or delete), record of a successful transition | Store of the Machine (`store/worker/<entity>`), in one transaction |
-| Start external work | `Action`. It only starts the work and does not wait for it to finish |
+| Lock of the row with `state = From`, precondition (such as checking child rows), effect (update or delete), record of a successful transition | Store of the Machine (`store/worker/<entity>`), in one transaction |
 
 - The precondition check and the effect are in the same transaction. A separate read followed by another transaction lets a child row appear in between.
-- A transition that leaves a state with an `Action` checks in its transaction whether the work of that `Action` finished. When it has not, the result is `Retry`.
-- `Start` runs again on every check, so the external work must be idempotent.
 - A transition with `Transition.Removes` deletes the row, and `to_state` of its transition record is `Desired`. `To` is not used then.
-- `Register` returns an error when two Steps have the same `(From, Desired)`, when two `Action`s have the same state, or when the same entity type is registered twice.
+- `Register` returns an error after `Run` started, when the `Options` are out of range, when two Steps have the same `(From, Desired)`, or when the same entity type is registered twice.
 - `lifecycle.Transitions` declares `begin_purge` (`deleted`, `purged` → `purging`) and `purge` (`purging`, `purged` → the row is deleted).
 
 ## Attached entities

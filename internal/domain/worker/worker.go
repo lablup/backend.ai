@@ -10,8 +10,7 @@ import (
 )
 
 // Lease is the right of one holder to run the reconcilers of a lease name. Term grows
-// each time another holder acquires the lease, and a write of the reconcile layer carries
-// the Term it was made under.
+// each time a holder acquires the lease; Renew and Release are conditioned on it.
 type Lease struct {
 	Name   string
 	Holder string
