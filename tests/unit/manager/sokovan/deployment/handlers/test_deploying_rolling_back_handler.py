@@ -13,7 +13,6 @@ from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.manager.data.deployment.types import (
-    DeploymentHandlerOptions,
     DeploymentInfo,
     DeploymentLifecycleSubStep,
     DeploymentMetadata,
@@ -25,7 +24,6 @@ from ai.backend.manager.data.deployment.types import (
     ReplicaGroupLifecycle,
     ReplicaGroupScalingStatus,
 )
-from ai.backend.manager.repositories.replica_group.types import ScalingReconcileFetch
 from ai.backend.manager.sokovan.deployment.handlers.deploying_rolling_back import (
     DeployingRollingBackHandler,
 )
@@ -34,7 +32,7 @@ from ai.backend.manager.sokovan.deployment.types import (
     DeploymentExecutionResult,
     DeploymentWithHistory,
 )
-from ai.backend.manager.views.replica_group import ReplicaGroupScalingReconcileView
+from ai.backend.manager.views.replica_group import ReplicaGroupServingView
 
 
 def _build_deployment(
@@ -102,32 +100,20 @@ def _target_group(
     serving: int,
     converged: bool = False,
     has_revision: bool = True,
-) -> ReplicaGroupScalingReconcileView:
+) -> ReplicaGroupServingView:
     """The target group of an initial deploy. Its rollout holds the revision as the target one
     until it converges, and as the current one after (``converged``)."""
     info = deployment.deployment_info
     assert info.deploying_revision is not None
     revision_id = info.deploying_revision.id if has_revision else None
-    desired = info.replica.target_replica_count
-    return ReplicaGroupScalingReconcileView(
+    return ReplicaGroupServingView(
         group_id=group_id,
         deployment_id=info.id,
         current_revision_id=revision_id if converged else None,
         target_revision_id=None if converged else revision_id,
-        scaling_status=ReplicaGroupScalingStatus.SCALING,
-        desired_current_replica_count=desired if converged else 0,
-        desired_target_replica_count=0 if converged else desired,
-        current_live_replica_count=desired if converged else 0,
         current_serving_replica_count=serving if converged else 0,
-        target_live_replica_count=0 if converged else desired,
         target_serving_replica_count=0 if converged else serving,
-        last_history=None,
-        handler_options=DeploymentHandlerOptions(),
     )
-
-
-def _fetch_of(*views: ReplicaGroupScalingReconcileView) -> ScalingReconcileFetch:
-    return ScalingReconcileFetch(views=list(views), now=datetime.now(tzutc()))
 
 
 def _group_writes(repo: AsyncMock) -> dict[ReplicaGroupID, dict[str, Any]]:
@@ -164,7 +150,7 @@ def mock_deployment_repo() -> AsyncMock:
 @pytest.fixture
 def mock_replica_group_repo() -> AsyncMock:
     repo = AsyncMock()
-    repo.fetch_scaling_reconcile_views = AsyncMock(return_value=_fetch_of())
+    repo.search_serving_views = AsyncMock(return_value=[])
     return repo
 
 
@@ -199,7 +185,7 @@ class TestDeployingRollingBackHandler:
         mock_deployment_repo.clear_deploying_revision.assert_awaited_once_with({
             deployment.deployment_info.id
         })
-        mock_replica_group_repo.fetch_scaling_reconcile_views.assert_not_awaited()
+        mock_replica_group_repo.search_serving_views.assert_not_awaited()
 
     async def test_without_current_revision_is_failure(
         self,
@@ -265,9 +251,9 @@ class TestInitialDeployRollback:
             target_replica_group_id=group_id,
             replica_count=3,
         )
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=group_id, serving=0)
-        )
+        ]
 
         result = await _execute(handler, [deployment])
 
@@ -302,9 +288,9 @@ class TestInitialDeployRollback:
             primary_replica_group_id=group_id,
             target_replica_group_id=group_id,
         )
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=group_id, serving=1, has_revision=False)
-        )
+        ]
 
         result = await _execute(handler, [deployment])
 
@@ -327,9 +313,9 @@ class TestInitialDeployRollback:
         )
         info = deployment.deployment_info
         assert info.deploying_revision is not None
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=group_id, serving=2)
-        )
+        ]
 
         result = await _execute(handler, [deployment])
 
@@ -366,9 +352,9 @@ class TestInitialDeployRollback:
         )
         info = deployment.deployment_info
         assert info.deploying_revision is not None
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=target_id, serving=1)
-        )
+        ]
 
         result = await _execute(handler, [deployment])
 
@@ -409,10 +395,10 @@ class TestInitialDeployRollback:
             target_replica_group_id=idle_group,
         )
         rolled_back = _build_deployment(has_current_revision=True)
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(serving, group_id=serving_group, serving=1),
             _target_group(idle, group_id=idle_group, serving=0),
-        )
+        ]
 
         result = await _execute(handler, [serving, idle, rolled_back])
 
@@ -439,9 +425,9 @@ class TestInitialDeployRollback:
         )
         info = deployment.deployment_info
         assert info.deploying_revision is not None
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=target_id, serving=2, converged=True)
-        )
+        ]
 
         result = await _execute(handler, [deployment])
 
@@ -473,9 +459,9 @@ class TestInitialDeployRollback:
             target_replica_group_id=target_id,
             has_primary_group=False,
         )
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=target_id, serving=1)
-        )
+        ]
 
         result = await _execute(handler, [deployment])
 
@@ -500,9 +486,9 @@ class TestInitialDeployRollback:
             target_replica_group_id=group_id,
             replica_count=3,
         )
-        mock_replica_group_repo.fetch_scaling_reconcile_views.return_value = _fetch_of(
+        mock_replica_group_repo.search_serving_views.return_value = [
             _target_group(deployment, group_id=group_id, serving=2)
-        )
+        ]
 
         with DeploymentRecorderContext.scope(
             handler.name(), entity_ids=[deployment.deployment_info.id]

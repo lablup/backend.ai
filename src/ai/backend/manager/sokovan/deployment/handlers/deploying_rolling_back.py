@@ -16,7 +16,6 @@ from ai.backend.manager.data.deployment.types import (
     DeploymentStatusTransitions,
     DeploymentTargetStatuses,
     ReplicaGroupData,
-    ReplicaGroupHandlerCategory,
     ReplicaGroupLifecycle,
     ReplicaGroupScalingStatus,
 )
@@ -44,7 +43,7 @@ from ai.backend.manager.sokovan.deployment.types import (
     DeploymentWithHistory,
 )
 from ai.backend.manager.types import OptionalState, TriState
-from ai.backend.manager.views.replica_group import ReplicaGroupScalingReconcileView
+from ai.backend.manager.views.replica_group import ReplicaGroupServingView
 
 from .base import DeploymentHandler
 
@@ -118,17 +117,14 @@ class DeployingRollingBackHandler(DeploymentHandler):
         initial_deployment_ids = [
             d.deployment_info.id for d in deployments if d.deployment_info.current_revision is None
         ]
-        groups_by_id: dict[ReplicaGroupID, ReplicaGroupScalingReconcileView] = {}
+        groups_by_id: dict[ReplicaGroupID, ReplicaGroupServingView] = {}
         if initial_deployment_ids:
-            fetch = await self._replica_group_repository.fetch_scaling_reconcile_views(
-                [
-                    ReplicaGroupSearchableFields.own.deployment_id.filter.in_(
-                        UUIDInMatchSpec(values=initial_deployment_ids, negated=False)
-                    )
-                ],
-                ReplicaGroupHandlerCategory.SCALING,
-            )
-            groups_by_id = {view.group_id: view for view in fetch.views}
+            views = await self._replica_group_repository.search_serving_views([
+                ReplicaGroupSearchableFields.own.deployment_id.filter.in_(
+                    UUIDInMatchSpec(values=initial_deployment_ids, negated=False)
+                )
+            ])
+            groups_by_id = {view.group_id: view for view in views}
 
         for deployment in deployments:
             info = deployment.deployment_info

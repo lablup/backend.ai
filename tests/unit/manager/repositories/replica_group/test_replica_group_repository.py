@@ -96,7 +96,10 @@ from ai.backend.manager.repositories.replica_group.types import (
     ReplicaGroupScalingReconcileApply,
 )
 from ai.backend.manager.types import OptionalState
-from ai.backend.manager.views.replica_group import ReplicaGroupAutoscaleReconcileView
+from ai.backend.manager.views.replica_group import (
+    ReplicaGroupAutoscaleReconcileView,
+    ReplicaGroupServingView,
+)
 from ai.backend.testutils.db import with_tables
 
 
@@ -608,6 +611,79 @@ class TestReplicaGroupRepository:
         # excluded, and so are routes of revisions other than the group's current one.
         assert view.current_live_replica_count == 3
         assert view.current_serving_replica_count == 2
+
+    async def test_search_serving_views_counts_the_serving_routes_of_each_revision(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+    ) -> None:
+        group_id = ReplicaGroupID(uuid.uuid4())
+        current_revision_id = DeploymentRevisionID(uuid.uuid4())
+        target_revision_id = DeploymentRevisionID(uuid.uuid4())
+        created_at = datetime.now(UTC)
+        async with db_with_cleanup.begin_session() as db_sess:
+            endpoint_row = (
+                await db_sess.execute(
+                    sa.select(EndpointRow).where(EndpointRow.id == test_endpoint_id)
+                )
+            ).scalar_one()
+            db_sess.add(
+                ReplicaGroupRow(
+                    session_group_id=await _create_session_group(db_sess, test_endpoint_id),
+                    id=group_id,
+                    deployment_id=test_endpoint_id,
+                    current_revision_id=current_revision_id,
+                    target_revision_id=target_revision_id,
+                    desired_current_replica_count=1,
+                    desired_target_replica_count=3,
+                    lifecycle=ReplicaGroupLifecycle.ROLLING,
+                    scaling_status=ReplicaGroupScalingStatus.SCALING,
+                    rollout=ReplicaGroupRolloutSpec(
+                        max_surge=IntOrPercent(count=1),
+                        max_unavailable=IntOrPercent(count=0),
+                    ),
+                )
+            )
+            for revision_id in (current_revision_id, target_revision_id, target_revision_id):
+                db_sess.add(
+                    _running_route(
+                        endpoint_row,
+                        group_id,
+                        revision_id,
+                        route_id=uuid.uuid4(),
+                        health_status=RouteHealthStatus.HEALTHY,
+                        created_at=created_at,
+                    )
+                )
+            db_sess.add(
+                _provisioning_route(
+                    endpoint_row,
+                    group_id,
+                    target_revision_id,
+                    route_id=uuid.uuid4(),
+                    created_at=created_at,
+                )
+            )
+            await db_sess.commit()
+
+        views = await replica_group_repository.search_serving_views([
+            ReplicaGroupSearchableFields.own.field_id.filter.in_(
+                UUIDInMatchSpec(values=[group_id], negated=False)
+            )
+        ])
+
+        assert views == [
+            ReplicaGroupServingView(
+                group_id=group_id,
+                deployment_id=test_endpoint_id,
+                current_revision_id=current_revision_id,
+                target_revision_id=target_revision_id,
+                current_serving_replica_count=1,
+                # The route still provisioning is live, not serving.
+                target_serving_replica_count=2,
+            )
+        ]
 
     async def test_apply_writes_applies_per_id_scaling_values(
         self,
