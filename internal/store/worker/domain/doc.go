@@ -7,7 +7,7 @@
 //     phase of the transition (the last row of the phase after the last state change of the
 //     domain, with from_state and to_state the current state) is within the backoff. A
 //     failure of another phase does not count. PurgeCandidates also leaves out a domain
-//     that a project, a user, a vfolder or a network still names.
+//     that a project, a user or a vfolder still names (a network belongs to a project).
 //   - BeginPurge moves the deleted domains whose purge is requested to purging with one
 //     conditional UPDATE and returns the moved ids.
 //   - Purge locks the purging domains of the batch, then reads which of them still have
@@ -21,7 +21,7 @@
 //   - The exponent of the backoff is capped at 30, so a target that failed many times
 //     does not overflow the computation.
 //   - A project and a user refer to the domain by a foreign key, so the lock holds back
-//     their creation until the purge commits. A vfolder and a network have no foreign key,
+//     their creation until the purge commits. A vfolder has no foreign key,
 //     so one created after the read of the children is left with the name of a purged
 //     domain.
 package workerdomain

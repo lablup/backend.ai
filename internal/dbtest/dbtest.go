@@ -18,7 +18,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
@@ -197,7 +196,7 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string) error {
 	cfg = cfg.Copy()
 	cfg.Database = database
-	db := stdlib.OpenDB(*cfg)
+	db := migrate.Open(cfg)
 	defer func() { _ = db.Close() }()
 	if err := migrate.Up(ctx, db); err != nil {
 		return fmt.Errorf("migrate the template: %w", err)

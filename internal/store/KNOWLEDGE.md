@@ -182,3 +182,5 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - Only when a Step did not commit (an error, a panic) or returned a wrong result does the Reconciler record the failures of the batch through `store/worker/history` at once, in a separate transaction. It passes `domain/worker.FailureRecord` (the target and the failure), and the record has no condition.
 - A write of a worker store does not check the lease term. The term of `domain/worker.Lease` is only the condition of `Renew` and `Release`.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.
+- A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
+- `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.

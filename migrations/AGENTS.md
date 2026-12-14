@@ -25,6 +25,17 @@
 - It also renames the tables several areas refer to: `groups` to `projects`, `scaling_groups` to `resource_groups`, `endpoints` to `deployments`, `routings` to `replicas`, `prometheus_query_presets` to `metric_presets`. The constraints and indexes of the renamed table follow its new name (`pk_groups` to `pk_projects`, `fk_endpoints_domain_domains` to `fk_deployments_domain_domains`). The part of a foreign key name that is the referenced table keeps the old name (`fk_agents_resource_group_id_scaling_groups` stays). The columns of other tables (`group_id`, `scaling_group`, `endpoint`) keep their names until the migration of their entity.
 - `0014_runtime_objects.sql` creates `runtime_objects` and `runtime_observations` (BEP-1087, "Observation table").
 
+## Sessions, kernels and their settings
+
+- `*_unfinished_sessions.sql` stops the upgrade while a session or a kernel is not `TERMINATED`, `ERROR` or `CANCELLED`, and names the sessions. The later files of this area assume that every session is finished.
+- The files of this area convert data in `DO` blocks and set the structure with plain statements, because `tools/dbschema` reads only the statements. Write a failure of a conversion with `RAISE EXCEPTION` naming the row. Write a row that is left out with `RAISE NOTICE` and its count.
+- `sessions` and `kernels` are each rewritten by one `UPDATE` and one `ALTER TABLE`. Add a change to the table to that statement, not to a new one.
+- main writes the graph nodes of `networks` and `session_templates`, so the migration adds nodes and edges with `ON CONFLICT DO NOTHING`. A new entity (`idle_checkers`) gets its node, the self edges, the edges of the scope its `created_in` names (`global`) and the relation edges of its bindings.
+- A migration that writes a row sets `NOTICE` for a value it leaves out. `migrate.Open` logs the notices.
+- A partial unique index that tests a status value is dropped before the `UPDATE` that changes the value.
+- The `keypair_resource_policies`, `keypairs` and `allowed_vfolder_hosts` are read and kept: another area deletes them.
+- A table with `state` and `desired_state` and no Machine goes in `withoutMachineYet` of `internal/worker/app/reconcile_test.go`.
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:
