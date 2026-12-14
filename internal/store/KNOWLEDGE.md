@@ -48,7 +48,8 @@ The store is split by the server that uses it. A package only the Manager api us
 |---|---|---|---|
 | `row` | Create and purge statements. Writes the row, the graph node and the preset roles at once | Create, relation link, unlink | Purge |
 | `graph` | Writes the nodes and relations of the permission graph (`Provision`, `Teardown`, `Govern`, `Share`) | Relation changes | Teardown of a purge |
-| `history` | Writes transition records. A repeated failure raises `attempts` | Desired state request, soft delete, restore | Transition success, failure |
+| `history` | Writes transition records. A repeated failure raises `attempts` of the last failure row of its phase after the last state change of the target | Desired state request, soft delete, restore | Transition success, failure |
+| `runtimeobject` | Registers an external object of a target, records a report (latest values only when `observed_at` is newer, a history row only when the state changes), reads by target, deletes on purge | Records a report, registers the first report of an object | Registers, records a report (the comparison of missed reports), reads, purges |
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
@@ -56,7 +57,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
-- `row`, `graph` and `history` run in the transaction of the caller. They do not open a transaction. `wakeup` sends after the commit, on its own connection of the primary pool.
+- `row`, `graph`, `history` and `runtimeobject` run in the transaction of the caller. They do not open a transaction. `wakeup` sends after the commit, on its own connection of the primary pool.
 - The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query. The singleton load at startup, the write position read and the record after a commit, the wakeup sender, and the load of the entity extension states (`entityextstore.Store.Reload`, at startup and on the listener loop, each bounded by a timeout) with its sender (a `wakeup.Notifier` of the channel `entity_extensions`) are exceptions that run sqlc queries on the pool.
 - Inside common, only `row` calls `graph`.
 - The column constants of `schema` and the id types of sqlc come from the migrations. The primary key of an entity table is the UUID `id` (except the three policy tables), and a foreign key column that refers to that id has the same entity type (`sqlc.yaml`).
@@ -171,10 +172,10 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 | Worker operation | Record |
 |---|---|
 | Purge succeeds | lifecycle, success, actor worker |
-| Purge fails | lifecycle, failure, `phase`, `error_code`, `message`. When the last failure has the same target, phase and error_code, `attempts` is raised |
+| Purge fails | lifecycle, failure, `phase`, `error_code`, `message`. When the last row of the same target and phase after the last state change is a failure with the same state and error_code, `attempts` is raised. A failure of an attempt has `from_state` equal to `to_state`; a transition that moved with a failure result is a state row with the result failure |
 
 - The worker calls `common/history.Writer.Record` once in the same transaction as its conditional update or delete, and writes the successes and the failures of the batch together. Whatever the number of targets, the successes are one statement and the failures three (the lock of the latest rows, the raise of `attempts`, the new rows). A target appears once in one call.
-- The retry count and the time of the next attempt are read from `attempts` and `updated_at` of the last failure row. There is no separate retry table.
+- The retry count and the time of the next attempt are read from `attempts` and `updated_at` of the last failure row of the phase after the last state change. There is no separate retry table.
 - A worker store does not decide. The Steps that decide the result are in `worker/machines/<entity>`.
 - A transition that removes the row locks the rows of the batch, reads the children again in the next statement and deletes each remaining row with `common/row.Purge`. A child committed while it waited for the lock is visible in the new snapshot of the next statement; read in the same statement it would not be, and a cascade could delete it with the row.
 - The Step decides the failure content of each fact and passes it to the store operation, and the store writes it for the rows it could not move. `from_state` of a failure row is the state when the transition was tried and `to_state` the state it tried to reach. For a row that waits, such as for its children, it writes nothing, since the wait is not a failure (the Step result `Wait`).

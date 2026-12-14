@@ -44,3 +44,20 @@ func TestTransitionsDeclareThePurge(t *testing.T) {
 		t.Fatalf("purge = %+v", purge)
 	}
 }
+
+func TestOwnedTransitionsStartThePurgeOfAReadyChild(t *testing.T) {
+	got := lifecycle.OwnedTransitions()
+	if len(got) != 3 {
+		t.Fatalf("transitions = %d, want 3", len(got))
+	}
+	owned := got[0]
+	if owned.Phase != "begin_purge" || owned.From != lifecycle.StateReady || owned.Desired != lifecycle.DesiredPurged ||
+		owned.To != lifecycle.StatePurging || owned.Removes {
+		t.Fatalf("begin_purge_owned = %+v", owned)
+	}
+	for i, want := range lifecycle.Transitions() {
+		if got[i+1] != want {
+			t.Errorf("transition %d = %+v, want %+v", i+1, got[i+1], want)
+		}
+	}
+}

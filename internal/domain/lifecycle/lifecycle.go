@@ -37,6 +37,22 @@ func Transitions() []worker.Transition[State, DesiredState] {
 	}
 }
 
+// OwnedTransitions returns Transitions and the transition of an entity that has an owner: the
+// purge of the owner writes desired_state purged to the child, and the child goes from ready
+// to purging with no soft delete first. Its phase is begin_purge, as the transition from
+// deleted, since the two have another From. The API accepts a purge request only on a deleted
+// entity, so a ready row with desired_state purged is a child of a purged owner. An entity
+// whose child can also be in another state (a vfolder in failed) adds the transition of that
+// state.
+func OwnedTransitions() []worker.Transition[State, DesiredState] {
+	return append(
+		[]worker.Transition[State, DesiredState]{
+			{Phase: "begin_purge", From: StateReady, Desired: DesiredPurged, To: StatePurging},
+		},
+		Transitions()...,
+	)
+}
+
 // Conflicts builds the conflicts a request answers on an entity whose purge is requested
 // or whose state does not accept it.
 type Conflicts struct {

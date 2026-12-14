@@ -32,8 +32,7 @@ func (s *Store) RecordFailures(ctx context.Context, rs []worker.FailureRecord) e
 	for _, r := range rs {
 		fs = append(fs, history.Failure{
 			Target:    r.Target,
-			From:      lifecycle.State(r.Failure.State),
-			To:        lifecycle.State(r.Failure.To),
+			State:     lifecycle.State(r.Failure.State),
 			Phase:     r.Failure.Phase,
 			ErrorCode: r.Failure.Code,
 			Message:   r.Failure.Message,

@@ -4,19 +4,22 @@ FROM domains d
 WHERE d.id = ANY(@ids::uuid[]);
 
 -- name: BeginPurgeCandidates :many
+-- The backoff reads the last row of the phase after the last state change of the domain
+-- (a row whose from_state and to_state differ), the rule every Machine follows.
 SELECT d.id
 FROM domains d
 WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = 'deleted'
     AND NOT EXISTS (
         SELECT 1
         FROM (
-            SELECT h.from_state, h.result, h.attempts, h.updated_at
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = d.id AND h.target_type = 'domain' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_purge')
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
-        WHERE l.result = 'failure' AND l.from_state = d.state
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
             AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
     )
 ORDER BY d.id
@@ -29,13 +32,14 @@ WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = '
     AND NOT EXISTS (
         SELECT 1
         FROM (
-            SELECT h.from_state, h.result, h.attempts, h.updated_at
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = d.id AND h.target_type = 'domain' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'purge')
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
-        WHERE l.result = 'failure' AND l.from_state = d.state
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
             AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
     )
     AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)

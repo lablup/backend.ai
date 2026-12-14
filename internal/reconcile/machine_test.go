@@ -230,9 +230,9 @@ func TestStepThatDidNotCommitFailsEveryRowInTheCurrentState(t *testing.T) {
 			}
 			for i, r := range res.failures {
 				f := r.Failure
-				if r.Target != thingID(byte(i+1)) || f.State != "s" || f.To != "t" || f.Phase != "go" || f.Code != "" ||
+				if r.Target != thingID(byte(i+1)) || f.State != "s" || f.Phase != "go" || f.Code != "" ||
 					!strings.Contains(f.Message, tc.message) {
-					t.Fatalf("failure %d = %+v, want s to t, phase go, no code, message with %q", i, r, tc.message)
+					t.Fatalf("failure %d = %+v, want state s, phase go, no code, message with %q", i, r, tc.message)
 				}
 			}
 		})
@@ -272,8 +272,8 @@ func TestFailureOfARemovingStepGoesToDesired(t *testing.T) {
 		steps: []Step[string, string]{fakeStep{t: worker.Transition[string, string]{Phase: "remove", From: "s", Desired: "gone", Removes: true}, fail: true, calls: &calls}},
 	}
 	res, err := stepOf(t, m)
-	if err != nil || len(res.failures) != 1 || res.failures[0].Failure.State != "s" || res.failures[0].Failure.To != "gone" {
-		t.Fatalf("failures = %+v, err %v; want s to gone", res.failures, err)
+	if err != nil || len(res.failures) != 1 || res.failures[0].Failure.State != "s" {
+		t.Fatalf("failures = %+v, err %v; want the state s", res.failures, err)
 	}
 }
 
@@ -297,7 +297,7 @@ func TestMachineReadAndStepScanFailuresAreErrors(t *testing.T) {
 			if _, err := r.step(t.Context(), ids); err == nil || len(*calls) != 0 {
 				t.Fatalf("step error = %v, calls %v; want an error without a call", err, *calls)
 			}
-			if _, err := r.candidates(t.Context(), 1); err == nil {
+			if _, err := r.candidates(t.Context(), nil, 1); err == nil {
 				t.Fatal("candidates error = nil, want an error")
 			}
 		})

@@ -242,3 +242,9 @@ sql:
       go:
         <<: *go
         out: internal/store/worker/domain/internal/sqlgen
+  - <<: *store
+    queries: internal/store/common/runtimeobject/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/runtimeobject/internal/sqlgen

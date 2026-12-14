@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/worker"
@@ -27,6 +28,9 @@ type stepSession struct {
 	mu       sync.Mutex
 	inflight map[entity.RuntimeID]struct{}
 	dirty    map[entity.RuntimeID]struct{}
+	// requested is when an Action asked for a target (Done or Applied), until which the
+	// Action's Candidates leaves it out. It is memory of the run.
+	requested map[entity.RuntimeID]time.Time
 }
 
 func newStepSession(r runner, peers *typeSessions, deps Deps) *stepSession {
@@ -50,6 +54,7 @@ func (t *stepSession) begin() {
 	t.jobs = make(chan []entity.RuntimeID)
 	t.inflight = make(map[entity.RuntimeID]struct{})
 	t.dirty = make(map[entity.RuntimeID]struct{})
+	t.requested = make(map[entity.RuntimeID]time.Time)
 }
 
 // name names the Step: its entity type and phase.
@@ -102,8 +107,38 @@ func (t *stepSession) waitScan(ctx context.Context) bool {
 	return true
 }
 
+// skipped returns the targets an Action asked for within Options.PollInterval and forgets
+// the ones whose time has passed. A Step has none.
+func (t *stepSession) skipped() []entity.RuntimeID {
+	if !t.run.isAction() {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.clock.Now()
+	ids := make([]entity.RuntimeID, 0, len(t.requested))
+	for id, until := range t.requested {
+		if !now.Before(until) {
+			delete(t.requested, id)
+			continue
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// remember keeps ids as asked for until Options.PollInterval has passed.
+func (t *stepSession) remember(ids []entity.RuntimeID) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	until := t.clock.Now().Add(t.opts.PollInterval)
+	for _, id := range ids {
+		t.requested[id] = until
+	}
+}
+
 func (t *stepSession) scan(ctx context.Context) {
-	ids, err := t.run.candidates(ctx, t.opts.Batch)
+	ids, err := t.run.candidates(ctx, t.skipped(), t.opts.Batch)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "scan candidates failed", "type", t.run.entityType(), "phase", t.run.phase(), "error", err)
@@ -181,10 +216,11 @@ func (w workLoop) Run(ctx context.Context) error {
 }
 
 // handle applies the Step to ids. When a row moved (Done) it wakes every Step of the type,
-// so the next Step runs without waiting for the poll. When a scan found one of ids during
-// the handling it wakes this Step.
+// so the next Step runs without waiting for the poll. When an Action asked for targets it
+// wakes its own scan, which finds the targets beyond the limit of the last one. When a scan
+// found one of ids during the handling it wakes this Step.
 func (t *stepSession) handle(ctx context.Context, ids []entity.RuntimeID) {
-	moved := t.once(ctx, ids)
+	moved, requested := t.once(ctx, ids)
 	woken := false
 	for _, id := range ids {
 		if t.finish(id) {
@@ -194,26 +230,27 @@ func (t *stepSession) handle(ctx context.Context, ids []entity.RuntimeID) {
 	switch {
 	case moved:
 		t.peers.wakeUp()
-	case woken:
+	case requested, woken:
 		t.wakeUp()
 	}
 }
 
 // once applies the Step to ids, records the failures of the Steps that did not
-// commit and reports whether a row moved.
-func (t *stepSession) once(ctx context.Context, ids []entity.RuntimeID) bool {
+// commit and reports whether a row moved and whether an Action asked for a target.
+func (t *stepSession) once(ctx context.Context, ids []entity.RuntimeID) (moved, requested bool) {
 	res, err := t.run.step(ctx, ids)
 	if ctx.Err() != nil {
-		return false
+		return false, false
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "reconcile failed", "type", t.run.entityType(), "phase", t.run.phase(), "targets", len(ids), "error", err)
-		return false
+		return false, false
 	}
+	t.remember(res.requested)
 	if len(res.failures) > 0 {
 		t.record(ctx, res.failures)
 	}
-	return len(res.moved) > 0
+	return len(res.moved) > 0, len(res.requested) > 0
 }
 
 func (t *stepSession) record(ctx context.Context, rs []worker.FailureRecord) {
