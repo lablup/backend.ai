@@ -371,7 +371,7 @@ class ModelServingRepository:
 
             # The scaling goal is COALESCE(desired_replicas, replicas): count down from it.
             target = endpoint.desired_replicas
-            remaining = (endpoint.replicas if target is None else target) - 1
+            remaining = max(0, (endpoint.replicas if target is None else target) - 1)
             query = (
                 sa.update(EndpointRow)
                 .where(EndpointRow.id == service_id)

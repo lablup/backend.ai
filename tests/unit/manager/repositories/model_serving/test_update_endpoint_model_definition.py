@@ -486,3 +486,22 @@ class TestModifyEndpointModelDefinitionRefresh:
         async with db_with_cleanup.begin_readonly_session() as sess:
             row = await sess.get_one(EndpointRow, auto_scaled_endpoint_id)
             assert (row.replicas, row.desired_replicas) == (2, 2)
+
+    async def test_decrease_endpoint_replicas_stops_at_zero(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        repository: ModelServingRepository,
+        auto_scaled_endpoint_id: uuid.UUID,
+    ) -> None:
+        async with db_with_cleanup.begin_session() as sess:
+            await sess.execute(
+                sa.update(EndpointRow)
+                .where(EndpointRow.id == auto_scaled_endpoint_id)
+                .values(desired_replicas=0)
+            )
+
+        assert await repository.decrease_endpoint_replicas(auto_scaled_endpoint_id)
+
+        async with db_with_cleanup.begin_readonly_session() as sess:
+            row = await sess.get_one(EndpointRow, auto_scaled_endpoint_id)
+            assert (row.replicas, row.desired_replicas) == (0, 0)
