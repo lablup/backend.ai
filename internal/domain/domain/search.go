@@ -50,7 +50,7 @@ const (
 	OrderName
 )
 
-// SearchInput is the input of the admin search.
+// SearchInput is the input of the global search.
 type SearchInput struct {
 	Filter Filter
 	// Order is the list of order keys, the first key first. Nil is the default order,
@@ -60,3 +60,6 @@ type SearchInput struct {
 	// Skip leaves out the parts of the answer the caller does not read. The zero value reads all.
 	Skip query.Skip
 }
+
+// OffsetPage returns Page.
+func (in SearchInput) OffsetPage() query.Page { return in.Page }

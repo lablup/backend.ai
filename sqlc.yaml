@@ -2,17 +2,17 @@ version: "2"
 # One entry per store: its queries.sql and its generated package (internal/sqlgen).
 # The first entry holds the shared settings as anchors (&store, &go); a new entry
 # merges them and sets its own queries and out.
-# `go test ./internal/store/postgres/sql` fails when a queries.sql has no entry. The Seq Scan
+# `go test ./internal/store/common/sql` fails when a queries.sql has no entry. The Seq Scan
 # check is `TestVetQueriesNoSeqScan` there: a CEL rule reads only a fixed depth of the plan.
 sql:
   - &store
     engine: postgresql
     schema: migrations
-    queries: internal/store/postgres/graph/queries.sql
+    queries: internal/store/common/graph/queries.sql
     gen:
       go: &go
         package: sqlgen
-        out: internal/store/postgres/graph/internal/sqlgen
+        out: internal/store/common/graph/internal/sqlgen
         sql_package: pgx/v5
         emit_methods_with_db_argument: true
         emit_empty_slices: true
@@ -26,7 +26,7 @@ sql:
           # Typed ids and names (internal/AGENTS.md, "Typed ids and names"): the id of a domain
           # and a user and the columns that refer to them by a foreign key, and the domain
           # name and the columns that refer to it. A nullable column is a pointer.
-          # `go generate` types the same columns in store/postgres/schema/tables.go.
+          # `go generate` types the same columns in store/common/schema/tables.go.
           # `go test ./tools/dbschema` fails when a foreign key to one of them is missing.
           - {column: association_container_registries_groups.registry_id, go_type: &container_registry_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ContainerRegistryID}}
           - {column: association_groups_users.user_id, go_type: &user_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
@@ -78,38 +78,44 @@ sql:
     rules:
       - sqlc/db-prepare
   - <<: *store
-    queries: internal/store/postgres/rbac/queries.sql
+    queries: internal/store/api/rbac/queries.sql
     gen:
       go:
         <<: *go
-        out: internal/store/postgres/rbac/internal/sqlgen
+        out: internal/store/api/rbac/internal/sqlgen
   - <<: *store
-    queries: internal/store/postgres/audit/queries.sql
+    queries: internal/store/api/pipeline/queries.sql
     gen:
       go:
         <<: *go
-        out: internal/store/postgres/audit/internal/sqlgen
+        out: internal/store/api/pipeline/internal/sqlgen
   - <<: *store
-    queries: internal/store/postgres/history/queries.sql
+    queries: internal/store/api/audit/queries.sql
     gen:
       go:
         <<: *go
-        out: internal/store/postgres/history/internal/sqlgen
+        out: internal/store/api/audit/internal/sqlgen
   - <<: *store
-    queries: internal/store/postgres/writepos/queries.sql
+    queries: internal/store/common/history/queries.sql
     gen:
       go:
         <<: *go
-        out: internal/store/postgres/writepos/internal/sqlgen
+        out: internal/store/common/history/internal/sqlgen
   - <<: *store
-    queries: internal/store/postgres/service/domain/queries.sql
+    queries: internal/store/api/writepos/queries.sql
     gen:
       go:
         <<: *go
-        out: internal/store/postgres/service/domain/internal/sqlgen
+        out: internal/store/api/writepos/internal/sqlgen
   - <<: *store
-    queries: internal/store/postgres/wakeup/queries.sql
+    queries: internal/store/api/domain/queries.sql
     gen:
       go:
         <<: *go
-        out: internal/store/postgres/wakeup/internal/sqlgen
+        out: internal/store/api/domain/internal/sqlgen
+  - <<: *store
+    queries: internal/store/common/wakeup/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/wakeup/internal/sqlgen

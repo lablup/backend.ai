@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/historyapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -69,7 +70,7 @@ func historyActor(r history.Record) gen.TransitionHistoryActor {
 	return gen.TransitionHistoryWorkerActor{Type: gen.TransitionHistoryActorTypeWorker}
 }
 
-func adminHistoryFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
+func globalHistoryFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseHistoryFilter(gen.TransitionHistoryFilter{
 		TargetType: f.TargetType, TargetID: f.TargetID, Category: f.Category, FromState: f.FromState,
 		ToState: f.ToState, ActorType: f.ActorType, ActorID: f.ActorID, Result: f.Result, CreatedAt: f.CreatedAt,
@@ -77,13 +78,13 @@ func adminHistoryFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, err
 	if err != nil {
 		return history.Filter{}, err
 	}
-	if out.And, err = nestedHistoryFilters(f.And, adminHistoryFilter); err != nil {
+	if out.And, err = nestedHistoryFilters(f.And, globalHistoryFilter); err != nil {
 		return history.Filter{}, err
 	}
-	if out.Or, err = nestedHistoryFilters(f.Or, adminHistoryFilter); err != nil {
+	if out.Or, err = nestedHistoryFilters(f.Or, globalHistoryFilter); err != nil {
 		return history.Filter{}, err
 	}
-	if out.Not, err = nestedHistoryFilters(f.Not, adminHistoryFilter); err != nil {
+	if out.Not, err = nestedHistoryFilters(f.Not, globalHistoryFilter); err != nil {
 		return history.Filter{}, err
 	}
 	return out, nil
@@ -204,4 +205,9 @@ func historyStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
 		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
 	}, nil
+}
+
+// historyTargets returns the target of the request as the one scope of the store search.
+func historyTargets(t gen.TransitionHistoryTargetInput) []history.Target {
+	return []history.Target{{Type: entity.Type(t.Type), ID: t.ID}}
 }

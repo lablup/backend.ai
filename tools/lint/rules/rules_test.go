@@ -225,10 +225,10 @@ func TestSiblingImport(t *testing.T) {
 	}
 	hit := func(path string) []want { return []want{{3, "import of the sibling entity package " + mod + path}} }
 	runCases(t, SiblingImport, []testCase{
-		{name: "service store sibling", file: "internal/store/postgres/service/domain/d.go", src: imp("internal/store/postgres/service/project"),
-			stubs: stub("internal/store/postgres/service/project"), want: hit("internal/store/postgres/service/project")},
-		{name: "reconcile store sibling in a test file", file: "internal/store/postgres/reconcile/agent/a_test.go", src: imp("internal/store/postgres/reconcile/kernel/sub"),
-			stubs: stub("internal/store/postgres/reconcile/kernel/sub"), want: hit("internal/store/postgres/reconcile/kernel/sub")},
+		{name: "service store sibling", file: "internal/store/api/domain/d.go", src: imp("internal/store/api/project"),
+			stubs: stub("internal/store/api/project"), want: hit("internal/store/api/project")},
+		{name: "reconcile store sibling in a test file", file: "internal/store/worker/agent/a_test.go", src: imp("internal/store/worker/kernel/sub"),
+			stubs: stub("internal/store/worker/kernel/sub"), want: hit("internal/store/worker/kernel/sub")},
 		{name: "domain sibling", file: "internal/domain/user/u.go", src: imp("internal/domain/project"),
 			stubs: stub("internal/domain/project"), want: hit("internal/domain/project")},
 		{name: "reconcile entity sibling", file: "internal/reconcile/agent/a.go", src: imp("internal/reconcile/session"),
@@ -237,16 +237,16 @@ func TestSiblingImport(t *testing.T) {
 			stubs: stub("internal/reconcile")},
 		{name: "shared domain package", file: "internal/domain/user/u.go", src: imp("internal/domain/errcode"), stubs: stub("internal/domain/errcode")},
 		{name: "shared worker package", file: "internal/domain/user/u.go", src: imp("internal/domain/worker"), stubs: stub("internal/domain/worker")},
-		{name: "shared service package", file: "internal/store/postgres/service/domain/d.go", src: imp("internal/store/postgres/service/operate"),
-			stubs: stub("internal/store/postgres/service/operate")},
-		{name: "shared service package imports an entity package", file: "internal/store/postgres/service/operate/o.go", src: imp("internal/store/postgres/service/domain"),
-			stubs: stub("internal/store/postgres/service/domain")},
-		{name: "own subpackage", file: "internal/store/postgres/service/domain/d.go", src: imp("internal/store/postgres/service/domain/internal/x"),
-			stubs: stub("internal/store/postgres/service/domain/internal/x")},
-		{name: "other group", file: "internal/store/postgres/service/domain/d.go", src: imp("internal/store/postgres/reconcile/agent"),
-			stubs: stub("internal/store/postgres/reconcile/agent")},
-		{name: "outside a group", file: "internal/store/postgres/graph/g.go", src: imp("internal/store/postgres/service/domain"),
-			stubs: stub("internal/store/postgres/service/domain")},
+		{name: "shared api store package", file: "internal/store/api/domain/d.go", src: imp("internal/store/api/pipeline"),
+			stubs: stub("internal/store/api/pipeline")},
+		{name: "shared api store package imports an entity package", file: "internal/store/api/pipeline/o.go", src: imp("internal/store/api/domain"),
+			stubs: stub("internal/store/api/domain")},
+		{name: "own subpackage", file: "internal/store/api/domain/d.go", src: imp("internal/store/api/domain/internal/x"),
+			stubs: stub("internal/store/api/domain/internal/x")},
+		{name: "other group", file: "internal/store/api/domain/d.go", src: imp("internal/store/worker/agent"),
+			stubs: stub("internal/store/worker/agent")},
+		{name: "outside a group", file: "internal/store/common/graph/g.go", src: imp("internal/store/api/domain"),
+			stubs: stub("internal/store/api/domain")},
 	})
 }
 
@@ -308,7 +308,7 @@ func TestNameConversion(t *testing.T) {
 }
 
 func TestAnyUse(t *testing.T) {
-	const file = "internal/store/postgres/graph/x.go"
+	const file = "internal/store/common/graph/x.go"
 	const msg = " outside a generic constraint and the any boundaries"
 	hit := func(kind string, line int) []want { return []want{{line, kind + msg}} }
 	runCases(t, AnyUse, []testCase{
@@ -328,11 +328,11 @@ func TestAnyUse(t *testing.T) {
 		{name: "interface{} parameter", file: file, src: "package x\n\nfunc f(v interface{}) {}\n", want: hit("interface{}", 3)},
 		{name: "function literal", file: file, src: "package x\n\nfunc f() { _ = func(v any) {} }\n", want: hit("any", 3)},
 		{name: "cmd", file: "cmd/x/main.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
-		{name: "subdirectory of a boundary", file: "internal/store/postgres/search/searchtest/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
+		{name: "subdirectory of a boundary", file: "internal/store/api/search/searchtest/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
 		{name: "domain", file: "internal/domain/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
 		{name: "domain entity", file: "internal/domain/entity/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
-		{name: "service store", file: "internal/store/postgres/service/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
-		{name: "reconcile store", file: "internal/store/postgres/reconcile/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
+		{name: "service store", file: "internal/store/api/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
+		{name: "reconcile store", file: "internal/store/worker/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
 		{name: "entity rest api", file: "internal/api/rest/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
 		{name: "entity graphql api", file: "internal/api/graphql/user/x.go", src: "package x\n\nfunc f(v any) {}\n", want: hit("any", 3)},
 		{name: "generic constraint", file: file, src: "package x\n\nfunc F[T any](v T) {}\n\ntype C[K comparable, V any] struct{}\n\nfunc (C[K, V]) M() {}\n"},
@@ -346,9 +346,9 @@ func TestAnyUse(t *testing.T) {
 		{name: "parameter named any", file: file, src: "package x\n\nfunc f(any int) int { return any }\n"},
 		{name: "field named any", file: file, src: "package x\n\ntype T struct{ any int }\n\nfunc f(t T) T { _ = t.any; return T{any: 1} }\n"},
 		{name: "type named any", file: file, src: "package x\n\ntype any int\n\nfunc f(v any) {}\n"},
-		{name: "search boundary", file: "internal/store/postgres/search/x.go", src: "package x\n\nfunc f(v any, w interface{}) {}\n"},
+		{name: "search boundary", file: "internal/store/api/search/x.go", src: "package x\n\nfunc f(v any, w interface{}) {}\n"},
 		{name: "resolver boundary", file: "internal/api/graphql/resolver/x.go", src: "package x\n\nfunc f(v any) map[string]any { return nil }\n"},
-		{name: "test file", file: "internal/store/postgres/graph/x_test.go", src: "package x\n\nfunc f(v any, w interface{}) {}\n"},
+		{name: "test file", file: "internal/store/common/graph/x_test.go", src: "package x\n\nfunc f(v any, w interface{}) {}\n"},
 		{name: "tools", file: "tools/x/x.go", src: "package x\n\nfunc f(v any) {}\n"},
 		{name: "generated file", file: file, src: "// Code generated by tool. DO NOT EDIT.\n\npackage x\n\nfunc f(v any) {}\n"},
 	})

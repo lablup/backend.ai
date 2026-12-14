@@ -11,21 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/routine"
-	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 const defaultShutdownTimeout = 30 * time.Second
 
 // Options is the input of the worker. Complete fills the defaults and checks it.
 type Options struct {
-	Postgres postgres.Options
+	Postgres db.Options
 	// ShutdownTimeout is how long Main waits in Stop. Zero means 30s.
 	ShutdownTimeout time.Duration
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
 type Completed struct {
-	postgres        postgres.Config
+	postgres        db.Config
 	shutdownTimeout time.Duration
 }
 
@@ -70,7 +70,7 @@ type running struct {
 
 // New opens the connection pool and builds the reconcilers and the runtimes.
 func New(ctx context.Context, c Completed) (*Worker, error) {
-	pool, err := postgres.Open(ctx, c.postgres)
+	pool, err := db.Open(ctx, c.postgres)
 	if err != nil {
 		return nil, err
 	}

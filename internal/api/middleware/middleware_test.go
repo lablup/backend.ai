@@ -128,25 +128,31 @@ func TestRecoverPassesAbort(t *testing.T) {
 	do(h, nil)
 }
 
-type authFunc func(*http.Request) (rbac.Principal, error)
+type authFunc func(*http.Request) (requestctx.ActorUser, error)
 
-func (f authFunc) Authenticate(r *http.Request) (rbac.Principal, error) { return f(r) }
+func (f authFunc) Authenticate(r *http.Request) (requestctx.ActorUser, error) { return f(r) }
 
 func TestAuthenticate(t *testing.T) {
-	want := rbac.Principal{UserID: entity.NewID[entity.UserKind](uuid.MustParse("0192a1b2-0000-7000-8000-000000000004"))}
-	var got rbac.Principal
+	want := requestctx.ActorUser{
+		ID:       entity.NewID[entity.UserKind](uuid.MustParse("0192a1b2-0000-7000-8000-000000000004")),
+		Role:     rbac.User,
+		DomainID: entity.NewID[entity.DomainKind](uuid.MustParse("0192a1b2-0000-7000-8000-000000000006")),
+	}
+	var got requestctx.Actor
 	var ok bool
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, ok = rbac.PrincipalFrom(r.Context())
+		got, ok = requestctx.ActorFrom(r.Context())
 	})
 
-	rec := do(middleware.Authenticate(authFunc(func(*http.Request) (rbac.Principal, error) { return want, nil }))(next), nil)
-	if rec.Code != http.StatusOK || !ok || got != want {
-		t.Fatalf("status %d, principal %v %v", rec.Code, got, ok)
+	rec := do(middleware.Authenticate(authFunc(func(*http.Request) (requestctx.ActorUser, error) { return want, nil }))(next), nil)
+	if wantActor := requestctx.UserActor(want, want); rec.Code != http.StatusOK || !ok || got != wantActor {
+		t.Fatalf("status %d, actor %+v %v, want the user as the requester and the user it runs as", rec.Code, got, ok)
 	}
 
 	ok = false
-	rec = do(middleware.Authenticate(authFunc(func(*http.Request) (rbac.Principal, error) { return rbac.Principal{}, errors.New("no token") }))(next), nil)
+	rec = do(middleware.Authenticate(authFunc(func(*http.Request) (requestctx.ActorUser, error) {
+		return requestctx.ActorUser{}, errors.New("no token")
+	}))(next), nil)
 	if rec.Code != http.StatusUnauthorized || ok {
 		t.Fatalf("a failed authentication: status %d, next called %v", rec.Code, ok)
 	}
@@ -173,7 +179,7 @@ func TestWritePositions(t *testing.T) {
 	})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-	req = req.WithContext(rbac.WithPrincipal(req.Context(), rbac.Principal{UserID: user, Role: rbac.User}))
+	req = req.WithContext(withUser(req.Context(), requestctx.ActorUser{ID: user, Role: rbac.User}))
 	middleware.WritePositions(read)(next).ServeHTTP(httptest.NewRecorder(), req)
 	if !ok || got != want || asked != user {
 		t.Errorf("positions %+v %v for user %v, want %+v for %v", got, ok, asked, want, user)
@@ -192,7 +198,7 @@ func TestWritePositions(t *testing.T) {
 	ok = false
 	middleware.WritePositions(read)(next).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
 	if ok {
-		t.Errorf("a request without a principal got positions")
+		t.Errorf("a request without an acting user got positions")
 	}
 }
 
@@ -252,4 +258,9 @@ func TestClientIP(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withUser returns a context with a user actor that requested and runs as u.
+func withUser(ctx context.Context, u requestctx.ActorUser) context.Context {
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }

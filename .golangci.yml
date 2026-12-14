@@ -49,15 +49,26 @@ linters:
       - linters:
           - forbidigo
         text: error boundaries
-        # internal/store/postgres: TranslateError turns driver errors into errcode errors.
-        # internal/store/postgres/service/operate: tells a refusal from another error of the decision and a miss from another error of a lookup.
+        # internal/store/common/db: TranslateError turns driver errors into errcode errors.
+        # internal/store/api/pipeline: tells a refusal from another error of the decision.
         # internal/api/rest/problem, internal/api/graphql/resolver, internal/api/middleware: map an
         # errcode error to a response (Authenticate answers 401 for an error without a kind).
         # internal/domain/errcode: defines the error type and its Is, As helpers.
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
-        path: ^internal/(store/postgres|store/postgres/service/operate|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
+        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
+      # The API server (internal/api, internal/manager, internal/store/api) reaches the database
+      # only through store/api/pipeline. Code outside the API server, test files and the test
+      # support packages (a directory ending in `test`) are out of the rule.
+      - linters:
+          - forbidigo
+        text: only through store/api/pipeline
+        path-except: ^internal/(api|manager|store/api)/
+      - linters:
+          - forbidigo
+        text: only through store/api/pipeline
+        path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
       # A switch of tools/ handles some members of an enum of an external library.
       - linters:
           - exhaustive
@@ -69,7 +80,7 @@ linters:
         - switch
         - mapliteral
       # schema.Table is a name of a table, not a closed set; rbac.Permission is a bit set.
-      ignore-types: ^github\.com/lablup/backend\.ai/internal/(store/postgres/schema\.Table|domain/rbac\.Permission)$
+      ignore-types: ^github\.com/lablup/backend\.ai/internal/(store/common/schema\.Table|domain/rbac\.Permission)$
     nolintlint:
       # A `//nolint` needs a linter name and an explanation. These issues are not hidden by `//nolint`.
       require-specific: true
@@ -97,6 +108,12 @@ linters:
         - pattern: ^errcode\.KindOf$
           pkg: ^github.com/lablup/backend.ai/internal/domain/errcode$
           msg: errcode.KindOf only in the error boundaries; wrap and return the error
+        - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$
+          pkg: ^github.com/jackc/pgx/v5$
+          msg: the API server reaches the database only through store/api/pipeline
+        - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom)$
+          pkg: ^github.com/jackc/pgx/v5/pgxpool$
+          msg: the API server reaches the database only through store/api/pipeline
     depguard:
       # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.
       # `lax`: an import is rejected when it matches `deny` and no longer `allow` entry.
@@ -145,16 +162,16 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal/worker
               desc: the manager app does not import the worker app
-            - pkg: github.com/lablup/backend.ai/internal/store/postgres/reconcile
-              desc: the manager assembly uses only the service store
+            - pkg: github.com/lablup/backend.ai/internal/store/worker
+              desc: the manager assembly uses only the api store
         worker-app:
           files:
             - ${base-path}/internal/worker/app/**
           deny:
             - pkg: github.com/lablup/backend.ai/internal/manager
               desc: the worker app does not import the manager app
-            - pkg: github.com/lablup/backend.ai/internal/store/postgres/service
-              desc: the worker assembly uses only the reconcile store
+            - pkg: github.com/lablup/backend.ai/internal/store/api
+              desc: the worker assembly uses only the worker store
         assembly:
           list-mode: lax
           files:
@@ -163,10 +180,10 @@ linters:
           allow:
             - github.com/lablup/backend.ai/internal/domain
             - github.com/lablup/backend.ai/internal/api
-            - github.com/lablup/backend.ai/internal/store/postgres
+            - github.com/lablup/backend.ai/internal/store
           deny:
             - pkg: github.com/lablup/backend.ai/internal
-              desc: assembly imports only domain, api and store/postgres
+              desc: assembly imports only domain, api and store
         domain:
           list-mode: original
           files:
@@ -187,6 +204,7 @@ linters:
             - ${base-path}/internal/domain/**
             - "!${base-path}/internal/domain/entity/**"
             - "!${base-path}/internal/domain/query/**"
+            - "!${base-path}/internal/domain/capability/**"
             - "!${base-path}/internal/domain/patch/**"
             - "!${base-path}/internal/domain/errcode/**"
             - "!${base-path}/internal/domain/rbac/**"
@@ -236,22 +254,56 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: store imports only domain and store
-        store-service:
+        store-api:
           files:
-            - ${base-path}/internal/store/postgres/service/**
+            - ${base-path}/internal/store/api/**
             - "!$test"
           deny:
-            - pkg: github.com/lablup/backend.ai/internal/store/postgres/reconcile
-              desc: the service store and the reconcile store do not import each other
-        store-reconcile:
+            - pkg: github.com/lablup/backend.ai/internal/store/worker
+              desc: the api store and the worker store do not import each other
+        store-worker:
           files:
-            - ${base-path}/internal/store/postgres/reconcile/**
+            - ${base-path}/internal/store/worker/**
             - "!$test"
           deny:
-            - pkg: github.com/lablup/backend.ai/internal/store/postgres/search
-              desc: the reconcile store writes static SQL and does not use the search frame
-            - pkg: github.com/lablup/backend.ai/internal/store/postgres/service
-              desc: the service store and the reconcile store do not import each other
+            - pkg: github.com/lablup/backend.ai/internal/store/api
+              desc: the api store and the worker store do not import each other; the worker writes static SQL
+        store-shared:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/store/common/**
+            - ${base-path}/internal/store/api/pipeline/**
+            - ${base-path}/internal/store/api/search/**
+            - ${base-path}/internal/store/api/standard/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain/entity$
+            - github.com/lablup/backend.ai/internal/domain/query$
+            - github.com/lablup/backend.ai/internal/domain/errcode$
+            - github.com/lablup/backend.ai/internal/domain/rbac$
+            - github.com/lablup/backend.ai/internal/domain/lifecycle$
+            - github.com/lablup/backend.ai/internal/domain/requestctx$
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/domain
+              desc: entity code lives only in store/api/<entity> and store/worker/<entity>
+        store-common-graph:
+          files:
+            - ${base-path}/internal/store/common/**
+            - "!${base-path}/internal/store/common/row/**"
+            - "!${base-path}/internal/store/common/graph/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store/common/graph
+              desc: inside store/common only row writes the graph
+        store-common:
+          files:
+            - ${base-path}/internal/store/common/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store/api
+              desc: store/common is used by both servers and imports neither server store
+            - pkg: github.com/lablup/backend.ai/internal/store/worker
+              desc: store/common is used by both servers and imports neither server store
         reconcile:
           files:
             - ${base-path}/internal/reconcile/**

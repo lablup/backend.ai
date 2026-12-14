@@ -12,10 +12,10 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/routine"
-	"github.com/lablup/backend.ai/internal/store/postgres"
-	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
-	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
-	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 type Options struct {
 	// ListenAddr is the address of the HTTP server. Empty means 127.0.0.1:8091.
 	ListenAddr string
-	Postgres   postgres.Options
+	Postgres   db.Options
 	// ShutdownTimeout is how long Main waits in Stop. Zero means 30s.
 	ShutdownTimeout time.Duration
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
@@ -48,7 +48,7 @@ type Options struct {
 // Completed is the validated form of Options. Build it with Options.Complete.
 type Completed struct {
 	listenAddr        string
-	postgres          postgres.Config
+	postgres          db.Config
 	shutdownTimeout   time.Duration
 	readHeaderTimeout time.Duration
 	nodeWait          time.Duration
@@ -105,7 +105,7 @@ func (o Options) Complete() (Completed, error) {
 
 // Server is the manager: the connection pools and an HTTP server.
 type Server struct {
-	pools     *postgres.Pools
+	pools     *db.Pools
 	positions *writepos.Recorder
 	// wakeupInterval is the collecting interval of the wake-up notification.
 	wakeupInterval time.Duration
@@ -134,7 +134,7 @@ type Server struct {
 // New opens the connection pools. It reads nothing from the database and builds no
 // handler: Start builds the gate, the stores, the handlers and the router, in this order.
 func New(ctx context.Context, c Completed) (*Server, error) {
-	pools, err := postgres.OpenPools(ctx, c.postgres)
+	pools, err := db.OpenPools(ctx, c.postgres)
 	if err != nil {
 		return nil, err
 	}
@@ -179,11 +179,11 @@ func (s *Server) Start(ctx context.Context) error {
 	if s.started || s.stopped {
 		return errors.New("manager server is already started or stopped")
 	}
-	globalID, err := rbacstore.LoadGlobalID(ctx, s.pools.Primary())
+	singletons, err := rbacstore.LoadSingletons(ctx, s.pools.Primary())
 	if err != nil {
-		return fmt.Errorf("load the global entity: %w", err)
+		return fmt.Errorf("load the global singletons: %w", err)
 	}
-	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID)
+	s.gate = rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	s.wakeup, err = wakeup.New(s.pools.Primary(), wakeup.Options{Interval: s.wakeupInterval})
 	if err != nil {
 		return fmt.Errorf("build the wake-up notifier: %w", err)

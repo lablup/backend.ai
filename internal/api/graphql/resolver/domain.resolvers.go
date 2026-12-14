@@ -121,7 +121,7 @@ func (r *mutationResolver) PartialBulkPurgeDomain(ctx context.Context, input gen
 
 // LinkDomainContainerRegistry is the resolver for the linkDomainContainerRegistry field.
 func (r *mutationResolver) LinkDomainContainerRegistry(ctx context.Context, input gen.DomainContainerRegistryPairInput) (*gen.DomainContainerRegistry, error) {
-	rel, err := r.Domains.LinkRegistry(ctx, domainRelations([]*gen.DomainContainerRegistryPairInput{&input})[0])
+	rel, err := r.DomainRegistries.Link(ctx, domainRelations([]*gen.DomainContainerRegistryPairInput{&input})[0])
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (r *mutationResolver) LinkDomainContainerRegistry(ctx context.Context, inpu
 
 // UnlinkDomainContainerRegistry is the resolver for the unlinkDomainContainerRegistry field.
 func (r *mutationResolver) UnlinkDomainContainerRegistry(ctx context.Context, input gen.DomainContainerRegistryPairInput) (*gen.UnlinkedDomainContainerRegistry, error) {
-	rel, err := r.Domains.UnlinkRegistry(ctx, domainRelations([]*gen.DomainContainerRegistryPairInput{&input})[0])
+	rel, err := r.DomainRegistries.Unlink(ctx, domainRelations([]*gen.DomainContainerRegistryPairInput{&input})[0])
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (r *mutationResolver) UnlinkDomainContainerRegistry(ctx context.Context, in
 
 // PartialBulkLinkDomainContainerRegistry is the resolver for the partialBulkLinkDomainContainerRegistry field.
 func (r *mutationResolver) PartialBulkLinkDomainContainerRegistry(ctx context.Context, input gen.PartialBulkLinkDomainContainerRegistryInput) (*gen.PartialBulkLinkDomainContainerRegistryPayload, error) {
-	res, err := r.Domains.PartialBulkLinkRegistries(ctx, domainRelations(input.Items))
+	res, err := r.DomainRegistries.PartialBulkLink(ctx, domainRelations(input.Items))
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (r *mutationResolver) PartialBulkLinkDomainContainerRegistry(ctx context.Co
 
 // PartialBulkUnlinkDomainContainerRegistry is the resolver for the partialBulkUnlinkDomainContainerRegistry field.
 func (r *mutationResolver) PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, input gen.PartialBulkUnlinkDomainContainerRegistryInput) (*gen.PartialBulkUnlinkDomainContainerRegistryPayload, error) {
-	res, err := r.Domains.PartialBulkUnlinkRegistries(ctx, domainRelations(input.Items))
+	res, err := r.DomainRegistries.PartialBulkUnlink(ctx, domainRelations(input.Items))
 	if err != nil {
 		return nil, err
 	}
@@ -186,14 +186,14 @@ func (r *queryResolver) AdminDomains(ctx context.Context, filter *gen.AdminDomai
 	}
 	in := domain.SearchInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
-		if in.Filter, err = adminDomainFilter(*filter); err != nil {
+		if in.Filter, err = globalDomainFilter(*filter); err != nil {
 			return nil, err
 		}
 	}
 	if orderBy != nil {
 		in.Order = domainOrders(orderBy)
 	}
-	res, err := r.Domains.AdminSearch(ctx, in)
+	res, err := r.Domains.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +209,7 @@ func (r *queryResolver) AdminDomainAggregate(ctx context.Context, filter *gen.Ad
 	in := domain.AggregateInput{Limit: limit}
 	var err error
 	if filter != nil {
-		if in.Filter, err = adminDomainFilter(*filter); err != nil {
+		if in.Filter, err = globalDomainFilter(*filter); err != nil {
 			return nil, err
 		}
 	}
@@ -219,7 +219,7 @@ func (r *queryResolver) AdminDomainAggregate(ctx context.Context, filter *gen.Ad
 	if orderBy != nil {
 		in.Order = domainAggregateOrders(orderBy)
 	}
-	res, err := r.Domains.AdminAggregate(ctx, in)
+	res, err := r.Domains.GlobalAggregate(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -234,9 +234,9 @@ func (r *queryResolver) AdminDomainContainerRegistries(ctx context.Context, filt
 	}
 	in := domain.RegistrySearchInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
-		in.Filter = adminRegistryFilter(*filter)
+		in.Filter = globalRegistryFilter(*filter)
 	}
-	res, err := r.Domains.AdminSearchRegistries(ctx, in)
+	res, err := r.DomainRegistries.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

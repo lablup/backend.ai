@@ -106,7 +106,7 @@ func domainDirection(d gen.OrderDirection) query.Direction {
 	return query.Asc
 }
 
-func adminDomainFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
+func globalDomainFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
 	out, err := baseDomainFilter(gen.DomainFilter{
 		Name: f.Name, Description: f.Description, EntityID: f.EntityID, DesiredState: f.DesiredState,
 		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
@@ -134,7 +134,7 @@ func nestedDomainFilters(list []*gen.AdminDomainFilter) ([]domain.Filter, error)
 	}
 	out := make([]domain.Filter, len(list))
 	for i, f := range list {
-		c, err := adminDomainFilter(*f)
+		c, err := globalDomainFilter(*f)
 		if err != nil {
 			return nil, err
 		}
@@ -263,7 +263,7 @@ func (r *Resolver) domainRegistryNodes(ctx context.Context, keys []nodeKey) ([]g
 	if len(want) == 0 {
 		return out, nil
 	}
-	res, err := r.Domains.BulkGetRegistries(ctx, want)
+	res, err := r.DomainRegistries.BulkGet(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}

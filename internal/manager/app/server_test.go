@@ -16,23 +16,24 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/graph"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // bearerAuth authenticates a request that carries a bearer token: "admin" is a superadmin,
 // "user" a user with no permission, anything else is refused.
 type bearerAuth struct{ admin, user entity.UserID }
 
-func (a bearerAuth) Authenticate(r *http.Request) (rbac.Principal, error) {
+func (a bearerAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 	switch r.Header.Get("Authorization") {
 	case "Bearer admin":
-		return rbac.Principal{UserID: a.admin, Role: rbac.Superadmin}, nil
+		return requestctx.ActorUser{ID: a.admin, Role: rbac.Superadmin}, nil
 	case "Bearer user":
-		return rbac.Principal{UserID: a.user, Role: rbac.User}, nil
+		return requestctx.ActorUser{ID: a.user, Role: rbac.User}, nil
 	}
-	return rbac.Principal{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
+	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
 }
 
 // startedServer runs the production assembly on a test database with a standby that no
@@ -48,7 +49,7 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres: postgres.Options{
+		Postgres: db.Options{
 			URL:                    dbtest.URL(t, pool),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",

@@ -18,10 +18,10 @@ func (h *Handler) AdminSearchDomainContainerRegistries(ctx context.Context, req 
 		}
 		in.Page = page
 		if b.Filter != nil {
-			in.Filter = adminRegistryFilter(*b.Filter)
+			in.Filter = globalRegistryFilter(*b.Filter)
 		}
 	}
-	res, err := h.ops.AdminSearchRegistries(ctx, in)
+	res, err := h.registries.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func registryFilter(f gen.DomainContainerRegistryFilter) domain.RegistryFilter {
 	return domain.RegistryFilter{DomainID: uuidFilter(f.DomainId), RegistryID: uuidFilter(f.ContainerRegistryId)}
 }
 
-func adminRegistryFilter(f gen.AdminDomainContainerRegistryFilter) domain.RegistryFilter {
+func globalRegistryFilter(f gen.AdminDomainContainerRegistryFilter) domain.RegistryFilter {
 	out := registryFilter(gen.DomainContainerRegistryFilter{DomainId: f.DomainId, ContainerRegistryId: f.ContainerRegistryId})
 	out.And, out.Or, out.Not = nestedRegistryFilters(f.AND), nestedRegistryFilters(f.OR), nestedRegistryFilters(f.NOT)
 	return out
@@ -50,7 +50,7 @@ func nestedRegistryFilters(list *[]gen.AdminDomainContainerRegistryFilter) []dom
 	}
 	out := make([]domain.RegistryFilter, len(*list))
 	for i, f := range *list {
-		out[i] = adminRegistryFilter(f)
+		out[i] = globalRegistryFilter(f)
 	}
 	return out
 }

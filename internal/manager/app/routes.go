@@ -6,6 +6,7 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 
+	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
@@ -14,7 +15,7 @@ import (
 	historyrest "github.com/lablup/backend.ai/internal/api/rest/transitionhistory"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 const (
@@ -32,7 +33,7 @@ type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 func restMounts(st stores) []restMount {
 	return []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			domainsrest.Mount(mux, baseURL, st.domain, v)
+			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, v)
 		},
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			historyrest.Mount(mux, baseURL, st.history, v)
@@ -55,7 +56,7 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 	if err := st.check(); err != nil {
 		return nil, err
 	}
-	root, err := resolver.New(st.domain, st.history)
+	root, err := resolver.New(domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, st.history)
 	if err != nil {
 		return nil, err
 	}
@@ -90,8 +91,8 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 // noAuthenticator rejects every request: the manager has no Authenticator configured.
 type noAuthenticator struct{}
 
-func (noAuthenticator) Authenticate(*http.Request) (rbac.Principal, error) {
-	return rbac.Principal{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("no authenticator is configured")
+func (noAuthenticator) Authenticate(*http.Request) (requestctx.ActorUser, error) {
+	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("no authenticator is configured")
 }
 
 // apiParts is what apiHandler builds the handler of /api from.
@@ -103,7 +104,7 @@ type apiParts struct {
 	// resolver is the root resolver of schema, whose node loaders every GraphQL request gets;
 	// nil gives the request none.
 	resolver *resolver.Resolver
-	// positions reads the write positions of the principal; nil puts none in the context,
+	// positions reads the write positions of the acting user; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
 }

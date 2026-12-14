@@ -18,36 +18,38 @@ type Fake struct {
 	Page history.CursorPage
 	Err  error
 
-	Admin  *history.CursorSearchInput
-	Scoped *history.ScopedCursorSearchInput
+	Global *history.CursorSearchInput
+	Scoped *history.CursorSearchInput
+	// Targets are the targets of the last scoped search.
+	Targets []history.Target
 
-	// Offset is the answer of the offset searches, and OffsetAdmin and OffsetScoped their input.
+	// Offset is the answer of the offset searches, and OffsetGlobal and OffsetScoped their input.
 	Offset       query.Result[history.Record]
-	OffsetAdmin  *history.SearchInput
-	OffsetScoped *history.ScopedSearchInput
+	OffsetGlobal *history.SearchInput
+	OffsetScoped *history.SearchInput
 }
 
-// AdminSearch records the input.
-func (f *Fake) AdminSearch(_ context.Context, in history.SearchInput) (query.Result[history.Record], error) {
-	f.OffsetAdmin = &in
+// GlobalSearch records the input.
+func (f *Fake) GlobalSearch(_ context.Context, in history.SearchInput) (query.Result[history.Record], error) {
+	f.OffsetGlobal = &in
 	return f.Offset, f.Err
 }
 
-// ScopedSearch records the input.
-func (f *Fake) ScopedSearch(_ context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error) {
-	f.OffsetScoped = &in
+// ScopedSearch records the targets and the input.
+func (f *Fake) ScopedSearch(_ context.Context, targets []history.Target, in history.SearchInput) (query.Result[history.Record], error) {
+	f.Targets, f.OffsetScoped = targets, &in
 	return f.Offset, f.Err
 }
 
-// AdminCursorSearch records the input.
-func (f *Fake) AdminCursorSearch(_ context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
-	f.Admin = &in
+// GlobalCursorSearch records the input.
+func (f *Fake) GlobalCursorSearch(_ context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
+	f.Global = &in
 	return f.Page, f.Err
 }
 
-// ScopedCursorSearch records the input.
-func (f *Fake) ScopedCursorSearch(_ context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error) {
-	f.Scoped = &in
+// ScopedCursorSearch records the targets and the input.
+func (f *Fake) ScopedCursorSearch(_ context.Context, targets []history.Target, in history.CursorSearchInput) (history.CursorPage, error) {
+	f.Targets, f.Scoped = targets, &in
 	return f.Page, f.Err
 }
 

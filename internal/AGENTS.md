@@ -6,9 +6,9 @@ The manager and the worker are built from the layers below. A request flows from
 
 | Layer | Packages (under `internal/`) | Does | Does not | Defines |
 |---|---|---|---|---|
-| HTTP | `manager/app` (`routes.go` registers the REST tags and the GraphQL endpoint under `/api`), `api/middleware` | listen, request id, client address, log, panic recovery, authentication that puts `rbac.Principal` in the context, then the write positions of the principal (`WritePositions`) | decide an operation | none |
+| HTTP | `manager/app` (`routes.go` registers the REST tags and the GraphQL endpoint under `/api`), `api/middleware` | listen, request id, client address, log, panic recovery, authentication that puts `requestctx.Actor` in the context, then the write positions of the acting user (`WritePositions`) | decide an operation | none |
 | api | `api/rest/<tag>`, `api/graphql/resolver`, `api/compat`, `api/pageinput`, `api/rest/problem`, `api/validate` | convert generated types and `domain` types, convert page arguments, check the `validate` tags of the input, map `errcode` to a response | check permission, write SQL, hold a business rule | the interface of the operations it calls (the store implements it) |
-| store | `store/postgres`, `store/postgres/service/<entity>`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation. The store of the API server (`service/<entity>`) also decides the permission and writes the permission graph, the audit record and the desired state history in that transaction (`store/postgres/service/AGENTS.md`) | hold a business rule | none |
+| store | `store/common/db`, `store/api/<entity>`, `standard`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation. The store of the API server (`store/api/<entity>`) also decides the permission and writes the permission graph, the audit record and the desired state history in that transaction (`store/api/AGENTS.md`) | hold a business rule | none |
 | domain | `domain/entity`, `domain/<entity>`, `domain/rbac`, `domain/requestctx`, `domain/lifecycle`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules (read in the store, compute in a domain function, write in the store). `domain/lifecycle` holds the state (ready, deleted, purging), the desired state (purged) and the conflict errors that every entity with a soft delete shares | open a transaction, run SQL, call outside | none |
 | reconcile | `reconcile`, `reconcile/<entity>` | The worker's loop contract: `Reconciler`, `Machine`, `Action`, `LeaseStore`, `Listener`, `RetryStore`, `Options` (`reconcile/doc.go`, `reconcile/AGENTS.md`) | import a store, a runtime implementation, the DB driver or `database/sql` | the interfaces the store and the runtime implement |
 
@@ -17,9 +17,9 @@ The manager and the worker are built from the layers below. A request flows from
 - Only the `app` packages and the reconcile and runtime base packages import `internal/routine`; `depguard` denies it in the other layers.
 - A service layer exists only for a synchronous call to an outside system. There is none now; add `service/<entity>` with its own `depguard` rule when the first one appears.
 - The package name of an entity subpackage carries the layer suffix (`domainstore`, `domainsrest`, `domainasm`), so it does not collide with the `domain` type package.
-- `api/rest/<tag>/gen`, `api/graphql/gen`, `store/postgres/**/internal/sqlgen` and `store/postgres/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/postgres/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
+- `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
-- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/postgres/AGENTS.md`.
+- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
 
 ## Package guides
 
@@ -27,7 +27,7 @@ Read the `AGENTS.md` of a package before you work in it.
 
 | Package | Content |
 |---|---|
-| `store/postgres/AGENTS.md` | Store generation, query rules, typed columns, SQL checks, and the index of the store package guides |
+| `store/AGENTS.md` | Store layout guardrails and the index of the store package guides (store generation and query rules: `store/common/sql/AGENTS.md`) |
 | `reconcile/AGENTS.md` | How to attach an entity to the reconcile layer and how to change its contract |
 | `domain/rbac/AGENTS.md` | `rbac.Operation.ActionName` |
 | `domain/requestctx/AGENTS.md` | The request id and the client address in the context |
@@ -38,7 +38,7 @@ Read the `AGENTS.md` of a package before you work in it.
 |---|---|---|
 | `cmd/<binary>` | `main` only. Calls `app.Main` | `internal/<binary>/app` |
 | `internal/<binary>/app` | Options → Complete → New, Start, Stop, Main | implementations, `assembly`, the generated GraphQL executor |
-| `internal/assembly/<entity>` | builds store → REST handler of an entity | `domain`, `api`, `store/postgres` |
+| `internal/assembly/<entity>` | builds store → REST handler of an entity | `domain`, `api`, `store` |
 | `internal/routine` | `Group`: starts every goroutine with a context, joins them, turns a panic into an error (wraps `golang.org/x/sync/errgroup`) | standard library, `golang.org/x/sync/errgroup` |
 
 - Read every setting into `Options`, check it in `Options.Complete`, and pass the completed value down as an argument. A layer package takes only its own `Options` or `Config`.
@@ -57,4 +57,4 @@ An id or a name that finds or refers to another row has its own Go type per enti
 | Name | A string type with `KeyName` per entity (`entity.DomainName`) | Make it from a string only with `entity.Parse<Name>`, which checks the format (`ParseDomainName`: 1 to 64 characters, valid UTF-8, no NUL, the size of `domains.name`). A constant (a string literal or a `const`) converts directly. A value read from the database is not checked again. An API input takes it as a `string` and its conversion code calls `Parse<Name>` (`api/AGENTS.md`, Input validation). the `bai` analyzer `nameconversion` rejects any other conversion |
 | Mixed kinds (permission graph, `rbacstore.Gate`, the scope list of `search`) | `entity.RuntimeID` | Convert with `entity.As[K]` where one kind is expected |
 
-The `sqlc.yaml` overrides that type the columns are in `store/postgres/AGENTS.md`.
+The `sqlc.yaml` overrides that type the columns are in `store/common/sql/AGENTS.md`.

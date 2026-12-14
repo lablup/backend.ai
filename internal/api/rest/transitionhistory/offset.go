@@ -5,7 +5,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/transitionhistory/gen"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -20,14 +19,14 @@ func (h *Handler) AdminSearchTransitionHistories(ctx context.Context, req gen.Ad
 		}
 		in.Page = page
 		if b.Filter != nil {
-			f, err := adminFilter(*b.Filter)
+			f, err := globalFilter(*b.Filter)
 			if err != nil {
 				return nil, err
 			}
 			in.Filter = f
 		}
 	}
-	res, err := h.ops.AdminSearch(ctx, in)
+	res, err := h.ops.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -45,8 +44,7 @@ func (h *Handler) ScopedSearchTransitionHistories(ctx context.Context, req gen.S
 	if err != nil {
 		return nil, err
 	}
-	in := history.ScopedSearchInput{Target: history.Target{Type: entity.Type(b.Target.Type), ID: b.Target.Id}}
-	in.Page = page
+	in := history.SearchInput{Page: page}
 	if b.Filter != nil {
 		f, err := scopedFilter(*b.Filter)
 		if err != nil {
@@ -54,7 +52,7 @@ func (h *Handler) ScopedSearchTransitionHistories(ctx context.Context, req gen.S
 		}
 		in.Filter = f
 	}
-	res, err := h.ops.ScopedSearch(ctx, in)
+	res, err := h.ops.ScopedSearch(ctx, targets(b.Target), in)
 	if err != nil {
 		return nil, err
 	}

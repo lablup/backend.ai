@@ -24,12 +24,12 @@ func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_domains", errcode.Read)}
 }
 
-// SearchOperation is the admin search.
+// SearchOperation is the global search.
 func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_domains", errcode.Search)}
 }
 
-// AggregateOperation is the admin aggregate. Its gate is that of the search: the total of an
+// AggregateOperation is the global aggregate. Its gate is that of the search: the total of an
 // aggregate is the total of the search with the same filter.
 func AggregateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_domains", errcode.Search)}

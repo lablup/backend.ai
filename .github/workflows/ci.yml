@@ -136,7 +136,7 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/test.yml
 
-  # The sqlc checks (`internal/store/postgres/sql`: sqlc vet and the Seq Scan check of every plan
+  # The sqlc checks (`internal/store/common/sql`: sqlc vet and the Seq Scan check of every plan
   # step) on a pull request. On a push the `test` job runs them. The cache is the one `generate`
   # saves: it holds the compiled sqlc tool, which the other jobs do not build.
   sql-check:
@@ -166,7 +166,7 @@ jobs:
         with:
           cache-prefix: generate
       - name: Test
-        run: go test -v -count=1 ./internal/store/postgres/sql/
+        run: go test -v -count=1 ./internal/store/common/sql/
 
   # Not in `ci-gate`: it reports without blocking.
   vuln:

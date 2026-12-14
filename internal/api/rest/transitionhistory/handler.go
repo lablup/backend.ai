@@ -40,14 +40,14 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 	if b := req.Body; b != nil {
 		in.After, in.Limit = b.After, b.Limit
 		if b.Filter != nil {
-			f, err := adminFilter(*b.Filter)
+			f, err := globalFilter(*b.Filter)
 			if err != nil {
 				return nil, err
 			}
 			in.Filter = f
 		}
 	}
-	page, err := h.ops.AdminCursorSearch(ctx, in)
+	page, err := h.ops.GlobalCursorSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +61,7 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 // ScopedSearchTransitionHistoryCursor reads one page of the records of one target.
 func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req gen.ScopedSearchTransitionHistoryCursorRequestObject) (gen.ScopedSearchTransitionHistoryCursorResponseObject, error) {
 	b := req.Body
-	in := history.ScopedCursorSearchInput{Target: history.Target{Type: entity.Type(b.Target.Type), ID: b.Target.Id}}
-	in.After, in.Limit = b.After, b.Limit
+	in := history.CursorSearchInput{After: b.After, Limit: b.Limit}
 	if b.Filter != nil {
 		f, err := scopedFilter(*b.Filter)
 		if err != nil {
@@ -70,7 +69,7 @@ func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req g
 		}
 		in.Filter = f
 	}
-	page, err := h.ops.ScopedCursorSearch(ctx, in)
+	page, err := h.ops.ScopedCursorSearch(ctx, targets(b.Target), in)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +130,7 @@ func setActor(dst *gen.TransitionHistoryActor, r history.Record) error {
 	return dst.FromTransitionHistoryWorkerActor(gen.TransitionHistoryWorkerActor{Type: gen.Worker})
 }
 
-func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
+func globalFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseFilter(gen.TransitionHistoryFilter{
 		ActorId: f.ActorId, ActorType: f.ActorType, Category: f.Category, CreatedAt: f.CreatedAt, FromState: f.FromState,
 		Result: f.Result, TargetId: f.TargetId, TargetType: f.TargetType, ToState: f.ToState,
@@ -139,13 +138,13 @@ func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	if err != nil {
 		return history.Filter{}, err
 	}
-	if out.And, err = nested(f.AND, adminFilter); err != nil {
+	if out.And, err = nested(f.AND, globalFilter); err != nil {
 		return history.Filter{}, err
 	}
-	if out.Or, err = nested(f.OR, adminFilter); err != nil {
+	if out.Or, err = nested(f.OR, globalFilter); err != nil {
 		return history.Filter{}, err
 	}
-	if out.Not, err = nested(f.NOT, adminFilter); err != nil {
+	if out.Not, err = nested(f.NOT, globalFilter); err != nil {
 		return history.Filter{}, err
 	}
 	return out, nil
@@ -274,4 +273,9 @@ func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
 		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
 	}, nil
+}
+
+// targets returns the target of the request as the one scope of the store search.
+func targets(t gen.TransitionHistoryTargetInput) []history.Target {
+	return []history.Target{{Type: entity.Type(t.Type), ID: t.Id}}
 }

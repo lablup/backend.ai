@@ -142,11 +142,11 @@ func TestGeneratedColumnsHaveNoAny(t *testing.T) {
 	if strings.Contains(string(src), "Col[any]") {
 		t.Error("the generation has a Col[any] column")
 	}
-	committed, err := os.ReadFile("../../internal/store/postgres/schema/tables.go")
+	committed, err := os.ReadFile("../../internal/store/common/schema/tables.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(committed), "Col[any]") {
-		t.Error("schema/tables.go has a Col[any] column: run go generate ./internal/store/postgres/schema")
+		t.Error("schema/tables.go has a Col[any] column: run go generate ./internal/store/common/schema")
 	}
 }

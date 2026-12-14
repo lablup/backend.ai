@@ -1,0 +1,169 @@
+---
+name: store-layout
+type: design-rationale
+description: The store layout (api, worker, common), the pipeline steps, the capability bundles, the row interfaces of standard, common/row and where implementations live
+scope: internal/store
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+sources:
+  - internal/store
+  - internal/domain
+  - proposals/BEP-1084-v2-architecture.md
+  - proposals/BEP-1086
+generated:
+  by: claude-code/opus-5.5
+  at: 2026-12-13
+status: draft
+---
+
+# store layout
+
+The store is split by the server that uses it. A package only the Manager api uses is under `store/api`, one only the Manager worker uses is under `store/worker`, and one both servers use is under `store/common`.
+
+## The three parts do not import each other
+
+![store packages](docs/layers.svg)
+
+| Path | Package | Used by |
+|---|---|---|
+| `store/api/<entity>` | Entity store, one package per entity | `manager/app` |
+| `store/api/standard` | Common implementation of the BEP-1086 standard operations | `store/api/<entity>` |
+| `store/api/pipeline` | Read and write middleware | `standard`, `store/api/<entity>` |
+| `store/api/search` | Search by condition, aggregate | `standard`, `store/api/<entity>` |
+| `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
+| `store/worker/<entity>` | Worker store | `worker/app` |
+| `store/common/row` | Create and purge statements (with the graph) | Both servers |
+| `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
+| `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
+
+- depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
+- `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).
+- A worker store uses its own sqlc queries. It calls `store/common` for the create, purge, graph and transition records both servers must write the same way.
+
+## common holds the writes both servers make the same way and the DB base
+
+| Package | Does | api | worker |
+|---|---|---|---|
+| `row` | Create and purge statements. Writes the row, the graph node and the preset roles at once | Create, relation link, unlink | Purge |
+| `graph` | Writes the nodes and relations of the permission graph (`Provision`, `Teardown`, `Govern`, `Share`) | Relation changes | Teardown of a purge |
+| `history` | Writes transition records. A repeated failure raises `attempts` | Desired state request, soft delete, restore | Transition success, failure |
+| `wakeup` | NOTIFY of the entity type after a write | Sends (in the transaction) | Receives on the LISTEN connection |
+| `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
+| `schema` | Generated tables, column types | All | All |
+| `migrate` | Apply migrations and their status. Only `dbtest` calls it now | None | None |
+| `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
+| `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
+
+- `row`, `graph`, `history` and `wakeup` run in the transaction of the caller. They do not open a transaction.
+- The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query.
+- `row` calls `graph`. The other common packages import only `db` and `schema`.
+
+## pipeline runs steps before and after the body
+
+![pipeline](docs/pipeline.svg)
+
+| Step | write | read |
+|---|---|---|
+| caller | Actor, request id, client IP, action id | Actor |
+| guard | Rejects an empty or repeated input before the transaction | Same |
+| position | Records the write position after the commit, and the permission position when the permission graph changed | None |
+| tx | Primary, READ COMMITTED | Pool chosen by the write positions, REPEATABLE READ READ ONLY |
+| audit | Sets the change mark, runs the inner steps in a savepoint and records the result as an audit row | None |
+| gate | Decides the `rbac.Requirement` | Same |
+
+- The step list is fixed inside pipeline.
+- A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
+- In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
+
+```go
+func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
+func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
+func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
+func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
+func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
+
+type Writer[T any] interface {
+	Requirement() rbac.Requirement
+	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
+}
+```
+
+| `rbac.Requirement` | Decides |
+|---|---|
+| `SingleRequirement` | One id |
+| `GlobalRequirement` | Global |
+| `ScopeRequirement` | Every scope. One rejected scope rejects all |
+| `RelationRequirement` | Both ends of a relation |
+| `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
+| `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
+| `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
+| `NestedRequirement` | Each parent, each end |
+
+- `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
+
+## The API calls a store through capability bundles
+
+![interfaces and implementations](docs/implementations.svg)
+
+`domain/capability` groups the operations provided together into one interface. An operation that names its target by id has its single form and its Partial form in the same bundle. The operations on every row (Global) and the operations within scopes (Scoped) are separate bundles.
+
+| Bundle | Methods |
+|---|---|
+| `Getter` | `Get`, `BulkGet` |
+| `Creator` | `Create` |
+| `Updater` | `Update`, `PartialBulkUpdate` |
+| `SoftDeleter` | `SoftDelete`, `Restore`, `PartialBulkSoftDelete`, `PartialBulkRestore` |
+| `Purger` | `Purge`, `PartialBulkPurge` |
+| `Linker` | `Link`, `Unlink`, `BulkGet`, `PartialBulkLink`, `PartialBulkUnlink` |
+| `GlobalOffsetSearcher` | `GlobalSearch` |
+| `ScopedOffsetSearcher` | `ScopedSearch` |
+| `GlobalCursorSearcher` | `GlobalCursorSearch` |
+| `ScopedCursorSearcher` | `ScopedCursorSearch` |
+| `GlobalAggregator` | `GlobalAggregate` |
+| `ScopedAggregator` | `ScopedAggregate` |
+
+```go
+type GlobalOffsetSearcher[In query.OffsetInput, T any] interface {
+	GlobalSearch(ctx context.Context, in In) (query.Result[T], error)
+}
+
+type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface {
+	ScopedSearch(ctx context.Context, scopes []S, in In) (query.Result[T], error)
+}
+```
+
+- A scoped operation takes the list of scopes as its own argument, and a global operation takes none. The global and the scoped operations take the same input struct.
+- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`), and the scope type by `query.Scope` (`Runtime()`). standard builds the `ScopeRequirement` from the list of scopes, and `pipeline` rejects an empty list.
+- A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
+- The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
+- Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
+
+## An entity implements one set of row interfaces
+
+| Package | Interfaces | Called by |
+|---|---|---|
+| `store/api/standard` | `Rows` (read by id), `Lifetime` (soft delete, restore, purge request), `Edit` (update), `Searchable` (search spec, input → condition) | The common operations of standard |
+| `store/api/search` | `Scanner` (row → value), `ParentKey` (the parent of a row of a partitioned search) | `Searcher`, `Partitioned` |
+| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | entity store (api, Create), worker store |
+
+```go
+func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
+	return standard.SoftDelete(ctx, s.std, s.rows, id)
+}
+```
+
+- A public method of an entity store is one line that calls standard. Create and the aggregate still call `pipeline` and `row` from the entity store.
+- `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
+- standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
+- Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
+- A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
+
+## The worker records transitions too
+
+| Worker operation | Record |
+|---|---|
+| Purge succeeds | lifecycle, success, actor worker |
+| Purge fails | lifecycle, failure, `phase`, `error_code`, `message`. When the last failure has the same target, phase and error_code, `attempts` is raised |
+
+- The worker calls `common/history.Writer` in the same transaction as its conditional update or delete.
+- The retry count is read from `attempts` of the last failure row.
+- The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.

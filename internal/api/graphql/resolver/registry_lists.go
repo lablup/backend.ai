@@ -81,7 +81,7 @@ func (r *Resolver) registryLists(ctx context.Context, l *registryListLoader, key
 		for _, i := range idx {
 			in.Domains = append(in.Domains, domainID(keys[i].Domain))
 		}
-		res, err := r.Domains.ListRegistries(ctx, in)
+		res, err := r.DomainRegistries.List(ctx, in)
 		if err != nil {
 			for _, i := range idx {
 				errs[i] = err
@@ -151,8 +151,8 @@ func registryFilter(f gen.DomainContainerRegistryFilter) domain.RegistryFilter {
 	return domain.RegistryFilter{DomainID: uuidFilter(f.DomainID), RegistryID: uuidFilter(f.ContainerRegistryID)}
 }
 
-// adminRegistryFilter converts the filter of the search of every relation.
-func adminRegistryFilter(f gen.AdminDomainContainerRegistryFilter) domain.RegistryFilter {
+// globalRegistryFilter converts the filter of the search of every relation.
+func globalRegistryFilter(f gen.AdminDomainContainerRegistryFilter) domain.RegistryFilter {
 	out := registryFilter(gen.DomainContainerRegistryFilter{DomainID: f.DomainID, ContainerRegistryID: f.ContainerRegistryID})
 	out.And, out.Or, out.Not = nestedRegistryFilters(f.And), nestedRegistryFilters(f.Or), nestedRegistryFilters(f.Not)
 	return out
@@ -165,7 +165,7 @@ func nestedRegistryFilters(list []*gen.AdminDomainContainerRegistryFilter) []dom
 	}
 	out := make([]domain.RegistryFilter, len(list))
 	for i, f := range list {
-		out[i] = adminRegistryFilter(*f)
+		out[i] = globalRegistryFilter(*f)
 	}
 	return out
 }

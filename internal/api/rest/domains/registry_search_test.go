@@ -7,7 +7,7 @@ import (
 
 const registrySearch = "/v2/domain-container-registries/search"
 
-func TestAdminSearchDomainContainerRegistries(t *testing.T) {
+func TestGlobalSearchDomainContainerRegistries(t *testing.T) {
 	a := newAPI(t)
 	d1, d2 := a.env.Create(t, "d1"), a.env.Create(t, "d2")
 	r1, r2 := a.env.Registry(t, "r1").UUID().String(), a.env.Registry(t, "r2").UUID().String()

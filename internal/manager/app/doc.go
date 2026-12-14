@@ -22,7 +22,7 @@
 //
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no
 // registration covers answers 404. The write positions middleware reads the positions of
-// the principal on the primary pool, and only when a standby is configured.
+// the acting user on the primary pool, and only when a standby is configured.
 //
 // It may import the implementation packages, internal/assembly and the generated
 // GraphQL executor. It does not import internal/worker or a reconcile store.

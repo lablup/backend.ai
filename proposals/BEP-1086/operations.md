@@ -51,7 +51,7 @@ cursor search is provided as an operation separate from offset search only for t
 | Response | `<X>Page { items, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. No total count field. In GQL, selecting only `pageInfo` reads only the order columns of limit+1 rows |
 | `pageInfo` | None | The four fields of the Relay Cursor Connections spec: `hasNextPage`, `hasPreviousPage`, `startCursor`, `endCursor` |
 | Order and cursor | The requested `orderBy` | Fixed to `created_at DESC, id DESC`, and `orderBy`, `last` and `before` are not accepted. A `(created_at, id)` index is needed. The cursor is base64url JSON `{v, t, id}` (version, order time of the last row, id). The filter and the scope must not change between pages, and the server may reject a cursor of a different condition. No filter hash is put in |
-| Operation interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
+| Operation interface, store | `GlobalSearch`, `ScopedSearch` | `GlobalCursorSearch`, `ScopedCursorSearch` |
 
 ### Deletion lifecycle request and response
 

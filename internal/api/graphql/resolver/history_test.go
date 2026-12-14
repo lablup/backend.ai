@@ -49,7 +49,7 @@ func post(t *testing.T, ops *historyapitest.Fake, query string, variables map[st
 	return out
 }
 
-func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
+func TestGlobalConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	ops := &historyapitest.Fake{Page: history.CursorPage{Items: historyapitest.Items(2), HasNext: true}}
 	res := post(t, ops, `query($filter: AdminTransitionHistoryFilter, $first: Int, $after: String) {
 		adminTransitionHistoryConnection(filter: $filter, first: $first, after: $after) {
@@ -73,7 +73,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 		t.Fatalf("errors = %+v", res.Errors)
 	}
 
-	in := ops.Admin
+	in := ops.Global
 	if in == nil || in.After == nil || *in.After != "c0" || *in.Limit != 2 {
 		t.Fatalf("input = %+v", in)
 	}
@@ -140,7 +140,7 @@ func TestAnEmptyActorTypeFilterIsRejected(t *testing.T) {
 	if len(res.Errors) == 0 || res.Errors[0].Extensions["code"] != "request_validate_bad-request" {
 		t.Errorf("errors = %+v", res.Errors)
 	}
-	if ops.Admin != nil {
+	if ops.Global != nil {
 		t.Error("the operation ran for a bad request")
 	}
 }
@@ -168,7 +168,7 @@ func TestScopedConnectionConvertsTheTarget(t *testing.T) {
 		t.Fatalf("errors = %+v", res.Errors)
 	}
 	in := ops.Scoped
-	if in == nil || in.Target.Type != entity.Type("domain") || in.Target.ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
+	if in == nil || len(ops.Targets) != 1 || ops.Targets[0].Type != entity.Type("domain") || ops.Targets[0].ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
 		t.Fatalf("input = %+v", in)
 	}
 	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryDesiredState {
@@ -206,7 +206,7 @@ func TestArgumentRulesAreCheckedBeforeTheResolver(t *testing.T) {
 			if code := res.Errors[0].Extensions["code"]; c.code != "" && code != c.code {
 				t.Errorf("code = %v, want %s", code, c.code)
 			}
-			if ops.Admin != nil || ops.Scoped != nil {
+			if ops.Global != nil || ops.Scoped != nil {
 				t.Error("the operation ran for a bad request")
 			}
 		})

@@ -1,0 +1,69 @@
+# store: Guardrails
+
+The layout and the design background are in `KNOWLEDGE.md`. This document lists only the rules to keep and the tool that checks each one.
+
+## Layout
+
+| Rule | Check |
+|---|---|
+| `store/api` and `store/worker` do not import each other | depguard |
+| `store/common` does not import `store/api` or `store/worker` | depguard |
+| Entity code lives only in `store/api/<entity>` and `store/worker/<entity>`. `common`, `standard`, `pipeline` and `search` do not import `domain/<entity>` | depguard |
+| `store/api/<entity>` packages do not import each other, nor do `store/worker/<entity>` packages | `siblingimport` |
+| Inside `store/common` only `row` imports `graph`. The other common packages import only `db` and `schema` | depguard |
+
+## API server store
+
+| Rule | Check |
+|---|---|
+| The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query. Test files and test support packages are out of the rule | forbidigo |
+| A public method of a BEP-1086 standard operation is one line that calls a function of `standard`. Only a non-standard operation calls `pipeline` directly | review |
+| Public methods are provided in `domain/capability` bundles. An operation that names its target by id has its single and Partial forms together | the bundle embedding of `api/<entity>api` and the assignment in `manager/app` (compile) |
+| A scoped operation takes the scopes as its own argument (`query.Scope`) and runs with a `ScopeRequirement`, and the scopes of its search condition come only from `Granted.Scopes`. A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | the signature of `search.Scoped`, which takes `Granted` (compile) |
+| `standard` writes the transition record and the wakeup from `Updated[T].Change`. An entity store does not call `history.Writer` or `wakeup`, except the first record of Create until Create moves to `standard` | review |
+| A read writes no audit row and no write position | the read step list of `pipeline`, tests |
+
+## Worker store
+
+| Rule | Check |
+|---|---|
+| It reads and writes with its own sqlc queries. It calls `common/row` for a create or a purge and `common/history` for a transition record | review, tests |
+| It writes the conditional update or delete and the transition record in one transaction | tests |
+| A repeated failure raises `attempts` instead of adding a row, and the retry count is read from it | tests |
+
+### Worker store packages
+
+The worker's store packages are under `store/worker/` and implement the interfaces of `internal/reconcile`.
+
+| Package | Implements | Table |
+|---|---|---|
+| `worker/lease` | `reconcile.LeaseStore` | `leases` |
+| `worker/retry` | `reconcile.RetryStore` | `reconcile_retries` |
+| `store/worker/<entity>` | the `reconcile.Machine` of an entity (`Apply` runs one transition in one transaction) | the entity tables |
+
+- `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the transaction of the `Removes` transition of the target deletes its row.
+- `RecordFailure`, `Clear` and `Apply` write with the lease term in the condition.
+
+## common
+
+| Rule | Check |
+|---|---|
+| `row`, `graph`, `history` and `wakeup` run in the transaction of the caller and do not open one | forbidigo |
+| The actor of a transition record is an input. It is not taken from the context | tests |
+
+## All packages
+
+- A read transaction is `REPEATABLE READ READ ONLY`; a write transaction is `READ COMMITTED` with row locks. The tx step of `pipeline` sets them, and no other code sets an isolation level.
+- A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
+
+## Package guides
+
+| Package | Content |
+|---|---|
+| `api/AGENTS.md` | The API server store: the steps of one operation, and `rbac`, `audit`, `graph`, `history` that only this store calls |
+| `common/db/AGENTS.md` | Pools, transactions and the read targets (BEP-1094) |
+| `common/sql/AGENTS.md` | Store generation, query rules, typed columns and SQL checks |
+| `common/row/AGENTS.md` | The spec families an entity declares and the write functions that run them (create, update, purge, relation) |
+| `api/search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
+| `api/writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
+| `common/wakeup/AGENTS.md` | The wake-up `NOTIFY` that tells a reconciler of the worker, after a commit, that an entity type has work |

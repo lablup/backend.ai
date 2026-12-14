@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
@@ -21,7 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/store/postgres/service/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 const domainFields = `id entityId name description isDefault desiredState state createdAt updatedAt`
@@ -34,7 +35,7 @@ type api struct {
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	env := domainstoretest.New(t, dbtest.New(t))
-	res, err := resolver.New(env.Store, &historyapitest.Fake{})
+	res, err := resolver.New(domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries()}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,10 +276,14 @@ func TestUpdateDescriptionOverTheLimit(t *testing.T) {
 
 func TestResolverNeedsEveryOps(t *testing.T) {
 	a := newAPI(t)
-	if _, err := resolver.New(nil, &historyapitest.Fake{}); err == nil {
+	stores := domainapi.Stores{Domains: a.env.Store, Registries: a.env.Store.Registries()}
+	if _, err := resolver.New(domainapi.Stores{Registries: stores.Registries}, &historyapitest.Fake{}); err == nil {
 		t.Error("New without the domain Ops returned no error")
 	}
-	if _, err := resolver.New(a.env.Store, nil); err == nil {
+	if _, err := resolver.New(domainapi.Stores{Domains: stores.Domains}, &historyapitest.Fake{}); err == nil {
+		t.Error("New without the domain registry Ops returned no error")
+	}
+	if _, err := resolver.New(stores, nil); err == nil {
 		t.Error("New without the history Ops returned no error")
 	}
 }

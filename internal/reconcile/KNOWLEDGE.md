@@ -24,10 +24,10 @@ The worker's loop calls only the interfaces of this package and knows neither th
 
 | Interface | Implemented in |
 |---|---|
-| `LeaseStore`, `RetryStore` | `store/postgres/reconcile/lease`, `store/postgres/reconcile/retry` |
-| `Listener` | The direct LISTEN connection in `store/postgres/reconcile` |
+| `LeaseStore`, `RetryStore` | `store/worker/lease`, `store/worker/retry` |
+| `Listener` | The direct LISTEN connection in `store/worker` |
 | The loop (`NewWorker`), the `Reconciler` of a `Machine` (`New`) | `reconcile` |
-| `Machine` | `store/postgres/reconcile/<entity>` |
+| `Machine` | `store/worker/<entity>` |
 
 - `internal/reconcile` holds interfaces and types only: no loop, no store, no `New` and no `NewWorker`.
 - `reconcile` imports only `domain` and the standard library. `depguard` rejects a store, a runtime implementation, the DB driver and `database/sql`.

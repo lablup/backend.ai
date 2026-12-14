@@ -1,9 +1,7 @@
-// Package rbac holds the principal of a request, the permission bits and the operation shapes.
+// Package rbac holds the system roles, the permission bits and the operation shapes.
 package rbac
 
 import (
-	"context"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -19,26 +17,6 @@ const (
 	Monitor
 	User
 )
-
-// Principal is the authenticated caller of a request.
-type Principal struct {
-	UserID   entity.UserID
-	Role     SystemRole
-	DomainID entity.DomainID
-}
-
-type principalKey struct{}
-
-// WithPrincipal returns a context carrying p.
-func WithPrincipal(ctx context.Context, p Principal) context.Context {
-	return context.WithValue(ctx, principalKey{}, p)
-}
-
-// PrincipalFrom returns the principal in ctx. The bool is false when there is none.
-func PrincipalFrom(ctx context.Context) (Principal, bool) {
-	p, ok := ctx.Value(principalKey{}).(Principal)
-	return p, ok
-}
 
 // Permission is a bitmask of operations. The bit values are those of
 // ai.backend.common.data.permission.types.Permission.
@@ -85,14 +63,12 @@ type (
 	ScopeOp struct{ Operation }
 	// RelationOp is an operation that relates entities: every entity it touches needs the bit.
 	RelationOp struct{ Operation }
-	// MembershipOp is an operation that moves one entity into scopes or out of them: the
-	// entity and every scope need the bit.
+	// MembershipOp is an operation on the members of a project: the bit for the user entity
+	// type in the project.
 	MembershipOp struct{ Operation }
-	// PublicOp is an operation open to every authenticated user.
-	PublicOp struct{ Operation }
 )
 
-// BulkDecision splits the entities of a bulk operation into those the principal may
+// BulkDecision splits the entities of a bulk operation into those the acting user may
 // run it on and those it may not.
 type BulkDecision struct {
 	Allowed, Denied []entity.RuntimeID

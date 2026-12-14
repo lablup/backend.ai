@@ -18,8 +18,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 func TestStartAssemblesTheDomainStore(t *testing.T) {
@@ -42,7 +42,9 @@ func TestStartAssemblesTheDomainStore(t *testing.T) {
 
 	ctx := requestctx.WithRequestID(t.Context(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	ctx = rbac.WithPrincipal(ctx, rbac.Principal{UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	u := requestctx.ActorUser{ID: user, Role: rbac.Superadmin}
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 	d, err := store.Create(ctx, domain.CreateInput{Name: "assembled"})
 	if err != nil {
 		t.Fatal(err)
@@ -62,8 +64,8 @@ func TestStartAssemblesTheDomainStore(t *testing.T) {
 // positionsAuth authenticates every request as one user.
 type positionsAuth struct{ user entity.UserID }
 
-func (a positionsAuth) Authenticate(*http.Request) (rbac.Principal, error) {
-	return rbac.Principal{UserID: a.user, Role: rbac.User}, nil
+func (a positionsAuth) Authenticate(*http.Request) (requestctx.ActorUser, error) {
+	return requestctx.ActorUser{ID: a.user, Role: rbac.User}, nil
 }
 
 type positionsFromPool struct {
@@ -75,7 +77,7 @@ func (p positionsFromPool) ReadPositions(ctx context.Context, user entity.UserID
 	return p.rec.Read(ctx, p.pool, user)
 }
 
-func TestAPIPutsTheWritePositionsOfThePrincipalInTheContext(t *testing.T) {
+func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	var domainID uuid.UUID
@@ -139,7 +141,7 @@ func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
 
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres: postgres.Options{
+		Postgres: db.Options{
 			URL:                    dbtest.URL(t, pool),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",

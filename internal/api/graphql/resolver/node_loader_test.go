@@ -17,13 +17,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/store/postgres/service/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 // countingOps counts the bulk reads the node loaders make.
 type countingOps struct {
 	domainapi.Ops
-	domains, relations atomic.Int64
+	domains atomic.Int64
+}
+
+// countingRegistries counts the bulk reads of the relations the node loaders make.
+type countingRegistries struct {
+	domainapi.RegistryOps
+	relations atomic.Int64
 }
 
 func (c *countingOps) BulkGet(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
@@ -31,16 +37,17 @@ func (c *countingOps) BulkGet(ctx context.Context, ids []entity.DomainID) (query
 	return c.Ops.BulkGet(ctx, ids)
 }
 
-func (c *countingOps) BulkGetRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error) {
+func (c *countingRegistries) BulkGet(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error) {
 	c.relations.Add(1)
-	return c.Ops.BulkGetRegistries(ctx, items)
+	return c.RegistryOps.BulkGet(ctx, items)
 }
 
 // Every `node` and `nodes` field of one request reads each type once.
 func TestNodesOfOneRequestAreOneBulkReadPerType(t *testing.T) {
 	env := domainstoretest.New(t, dbtest.New(t))
 	ops := &countingOps{Ops: env.Store}
-	res, err := resolver.New(ops, &historyapitest.Fake{})
+	regs := &countingRegistries{RegistryOps: env.Store.Registries()}
+	res, err := resolver.New(domainapi.Stores{Domains: ops, Registries: regs}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +74,7 @@ func TestNodesOfOneRequestAreOneBulkReadPerType(t *testing.T) {
 	if got := ops.domains.Load(); got != 1 {
 		t.Errorf("domain bulk reads = %d, want 1", got)
 	}
-	if got := ops.relations.Load(); got != 1 {
+	if got := regs.relations.Load(); got != 1 {
 		t.Errorf("relation bulk reads = %d, want 1", got)
 	}
 	if n := node(t, r, "a"); n["id"] != relayID(one) {

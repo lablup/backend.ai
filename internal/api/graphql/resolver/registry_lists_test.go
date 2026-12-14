@@ -19,22 +19,22 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/store/postgres/service/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 // listOps keeps the input of every list and search of the relations, and can turn the list of
 // a domain into a failure.
 type listOps struct {
-	domainapi.Ops
+	domainapi.RegistryOps
 	mu       sync.Mutex
 	lists    []domain.RegistryListInput
 	searches []domain.RegistrySearchInput
 	forbid   map[entity.DomainID]bool
 }
 
-func (l *listOps) ListRegistries(ctx context.Context, in domain.RegistryListInput) (query.Partial[entity.DomainID, domain.RegistryList], error) {
+func (l *listOps) List(ctx context.Context, in domain.RegistryListInput) (query.Partial[entity.DomainID, domain.RegistryList], error) {
 	l.recordList(in)
-	res, err := l.Ops.ListRegistries(ctx, in)
+	res, err := l.RegistryOps.List(ctx, in)
 	if err != nil {
 		return res, err
 	}
@@ -50,9 +50,9 @@ func (l *listOps) ListRegistries(ctx context.Context, in domain.RegistryListInpu
 	return res, nil
 }
 
-func (l *listOps) AdminSearchRegistries(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
+func (l *listOps) GlobalSearch(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
 	l.recordSearch(in)
-	return l.Ops.AdminSearchRegistries(ctx, in)
+	return l.RegistryOps.GlobalSearch(ctx, in)
 }
 
 func (l *listOps) recordList(in domain.RegistryListInput) {
@@ -86,8 +86,8 @@ type listFixture struct {
 func newListFixture(t *testing.T) *listFixture {
 	t.Helper()
 	env := domainstoretest.New(t, dbtest.New(t))
-	ops := &listOps{Ops: env.Store, forbid: map[entity.DomainID]bool{}}
-	res, err := resolver.New(ops, &historyapitest.Fake{})
+	ops := &listOps{RegistryOps: env.Store.Registries(), forbid: map[entity.DomainID]bool{}}
+	res, err := resolver.New(domainapi.Stores{Domains: env.Store, Registries: ops}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestDomainContainerRegistriesFailPerParent(t *testing.T) {
 	}
 }
 
-func TestAdminDomainContainerRegistries(t *testing.T) {
+func TestGlobalDomainContainerRegistries(t *testing.T) {
 	f := newListFixture(t)
 	search := func(args string) registryPage {
 		t.Helper()
@@ -369,7 +369,7 @@ func TestAdminDomainContainerRegistries(t *testing.T) {
 	})
 }
 
-func TestAdminDomainsFilterByTheRelations(t *testing.T) {
+func TestGlobalDomainsFilterByTheRelations(t *testing.T) {
 	f := newListFixture(t)
 	names := func(filter string) []string {
 		t.Helper()

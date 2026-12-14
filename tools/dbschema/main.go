@@ -1,5 +1,5 @@
 // Command dbschema generates the table and column name constants of
-// internal/store/postgres/schema from the migration files.
+// internal/store/common/schema from the migration files.
 //
 // Usage, from the directory of the package that holds the go:generate line:
 //

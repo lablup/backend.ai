@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/store/postgres/service/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 // searchOps keeps the input of every domain search.
@@ -24,15 +24,15 @@ type searchOps struct {
 	inputs []domain.SearchInput
 }
 
-func (s *searchOps) AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
+func (s *searchOps) GlobalSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
 	s.inputs = append(s.inputs, in)
-	return s.Ops.AdminSearch(ctx, in)
+	return s.Ops.GlobalSearch(ctx, in)
 }
 
 func TestDomainSearchReadsOnlyTheSelectedParts(t *testing.T) {
 	env := domainstoretest.New(t, dbtest.New(t))
 	ops := &searchOps{Ops: env.Store}
-	res, err := resolver.New(ops, &historyapitest.Fake{})
+	res, err := resolver.New(domainapi.Stores{Domains: ops, Registries: env.Store.Registries()}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +94,8 @@ func TestHistorySearchReadsOnlyTheSelectedParts(t *testing.T) {
 			if len(res.Errors) > 0 {
 				t.Fatalf("errors = %+v", res.Errors)
 			}
-			if ops.Admin == nil || ops.Admin.Skip != c.skip {
-				t.Fatalf("input = %+v, want skip %+v", ops.Admin, c.skip)
+			if ops.Global == nil || ops.Global.Skip != c.skip {
+				t.Fatalf("input = %+v, want skip %+v", ops.Global, c.skip)
 			}
 			if got := string(res.Data["adminTransitionHistoryConnection"]); got != c.want {
 				t.Errorf("data = %s, want %s", got, c.want)

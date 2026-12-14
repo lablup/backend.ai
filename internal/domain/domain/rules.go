@@ -72,6 +72,12 @@ type UpdateItem struct {
 	Input UpdateInput
 }
 
+// ItemID returns ID.
+func (it UpdateItem) ItemID() entity.DomainID { return it.ID }
+
+// ItemInput returns Input.
+func (it UpdateItem) ItemInput() UpdateInput { return it.Input }
+
 func checkDescription(op errcode.Operation, d *string) error {
 	if d == nil {
 		return nil
