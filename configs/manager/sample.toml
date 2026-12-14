@@ -919,6 +919,11 @@
   # `session.redis.db`.
   # Added in 26.4.21
   login-session-db = 0
+  # Allow user self-registration through the signup API. When disabled, the
+  # signup API rejects every request and only administrators can create users.
+  # Enable it together with the web server's `service.enable-signup`.
+  # Added in 26.4.22
+  enable-signup = false
 
 # JWT (JSON Web Token) authentication configuration. Controls JWT token signing
 # and verification settings used for stateless authentication between

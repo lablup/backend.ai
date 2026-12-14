@@ -26,6 +26,7 @@ from ai.backend.manager.api.rest.auth.registry import register_auth_routes
 from ai.backend.manager.api.rest.middleware import auth as _auth_api
 from ai.backend.manager.api.rest.routing import RouteRegistry
 from ai.backend.manager.api.rest.types import RouteDeps
+from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.models.group import association_groups_users
@@ -49,6 +50,20 @@ class AuthUserFixtureData:
     password: str
     email: str
     domain_name: str
+
+
+@pytest.fixture()
+def config_provider(config_provider: ManagerConfigProvider) -> ManagerConfigProvider:
+    """Turn signup on: the auth tests call the signup API."""
+    auth = config_provider.config.auth
+    config_provider.config.auth = auth.model_copy(update={"enable_signup": True})
+    return config_provider
+
+
+@pytest.fixture()
+def signup_disabled(config_provider: ManagerConfigProvider) -> None:
+    auth = config_provider.config.auth
+    config_provider.config.auth = auth.model_copy(update={"enable_signup": False})
 
 
 @pytest.fixture()

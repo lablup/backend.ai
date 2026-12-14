@@ -8,7 +8,11 @@ from uuid import UUID
 import pytest
 
 from ai.backend.common.plugin.hook import HookResult, HookResults
-from ai.backend.manager.errors.auth import EmailAlreadyExistsError, UserCreationError
+from ai.backend.manager.errors.auth import (
+    EmailAlreadyExistsError,
+    SignupDisabled,
+    UserCreationError,
+)
 from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.models.user import UserRole, UserStatus
 from ai.backend.manager.repositories.auth.repository import AuthRepository
@@ -28,6 +32,21 @@ def generate_fake_keypair() -> tuple[str, str]:
 @pytest.fixture
 def mock_auth_repository() -> AsyncMock:
     return AsyncMock(spec=AuthRepository)
+
+
+@pytest.fixture
+def mock_config_provider(mock_config_provider: MagicMock) -> MagicMock:
+    mock_config_provider.config.auth = mock_config_provider.config.auth.model_copy(
+        update={"enable_signup": True}
+    )
+    return mock_config_provider
+
+
+@pytest.fixture
+def signup_disabled(mock_config_provider: MagicMock) -> None:
+    mock_config_provider.config.auth = mock_config_provider.config.auth.model_copy(
+        update={"enable_signup": False}
+    )
 
 
 @pytest.fixture
@@ -333,3 +352,28 @@ async def test_signup_post_hook_notification(
     )
 
     assert result.user_id == mock_user.uuid
+
+
+@pytest.mark.usefixtures("signup_disabled")
+async def test_signup_rejected_when_disabled(
+    auth_service: AuthService,
+    mock_auth_repository: AsyncMock,
+    mock_hook_plugin_ctx: AsyncMock,
+) -> None:
+    action = SignupAction(
+        domain_name="default",
+        email="newuser@example.com",
+        password="secure_password123",
+        username=None,
+        full_name=None,
+        description=None,
+        request=MagicMock(),
+    )
+
+    with pytest.raises(SignupDisabled) as exc_info:
+        await auth_service.signup(action)
+
+    assert exc_info.value.status_code == 403
+    mock_hook_plugin_ctx.dispatch.assert_not_called()
+    mock_auth_repository.check_email_exists.assert_not_called()
+    mock_auth_repository.create_user_with_keypair.assert_not_called()

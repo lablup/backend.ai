@@ -267,6 +267,8 @@ def bootstrap_config_path(
 ) -> Path:
     """Write the bootstrap config to a temp TOML file for ManagerDependencyComposer."""
     data = json.loads(bootstrap_config.model_dump_json(by_alias=True))
+    # The signup scenarios need the manager's signup API on.
+    data["auth"] = {"enable-signup": True}
     config_dir = tmp_path_factory.mktemp("config")
     config_path = config_dir / "manager.toml"
     with open(config_path, "wb") as f:
