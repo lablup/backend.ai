@@ -368,45 +368,70 @@ class TestInitialDeployRollback:
         }
         mock_deployment_repo.clear_deploying_revision.assert_awaited_once_with({info.id})
 
-    async def test_blue_green_with_replicas_serving_makes_the_target_primary(
+    async def test_rolling_whose_group_converged_meanwhile_stays_on_its_revision(
         self,
         handler: DeployingRollingBackHandler,
-        mock_deployment_repo: AsyncMock,
         mock_replica_group_repo: AsyncMock,
     ) -> None:
-        primary_id = ReplicaGroupID(uuid4())
-        target_id = ReplicaGroupID(uuid4())
+        # The last replica came up after the deployment was read: the group already holds the
+        # revision as its current one.
+        group_id = ReplicaGroupID(uuid4())
         deployment = _build_deployment(
             has_current_revision=False,
-            primary_replica_group_id=primary_id,
-            target_replica_group_id=target_id,
-            replica_count=3,
+            primary_replica_group_id=group_id,
+            target_replica_group_id=group_id,
+            replica_count=2,
         )
         info = deployment.deployment_info
         assert info.deploying_revision is not None
         mock_replica_group_repo.search_serving_views.return_value = [
-            _target_group(deployment, group_id=target_id, serving=1)
+            _target_group(deployment, group_id=group_id, serving=2, converged=True)
         ]
 
         result = await _execute(handler, [deployment])
 
         assert result.successes == [deployment]
         assert _group_writes(mock_replica_group_repo) == {
-            target_id: {
+            group_id: {
                 "lifecycle": ReplicaGroupLifecycle.STABLE,
-                "desired_current_replica_count": 3,
+                "desired_current_replica_count": 2,
                 "desired_target_replica_count": 0,
                 "scaling_status": ReplicaGroupScalingStatus.SCALING,
                 "current_revision_id": info.deploying_revision.id,
                 "target_revision_id": None,
-                "traffic_weight": 100,
-            },
-            primary_id: {"lifecycle": ReplicaGroupLifecycle.DRAINING, "traffic_weight": 0},
+            }
         }
         assert _endpoint_writes(mock_replica_group_repo) == {
-            info.id: {"primary_replica_group_id": target_id, "target_replica_group_id": None}
+            info.id: {"target_replica_group_id": None}
         }
-        mock_deployment_repo.clear_deploying_revision.assert_awaited_once_with({info.id})
+
+    async def test_blue_green_with_replicas_serving_is_a_failure(
+        self,
+        handler: DeployingRollingBackHandler,
+        mock_deployment_repo: AsyncMock,
+        mock_replica_group_repo: AsyncMock,
+    ) -> None:
+        # Only a rolling initial deploy is kept: a blue-green or canary one brings its replicas
+        # up in a group other than the primary, so it goes to DESTROYING as before.
+        target_id = ReplicaGroupID(uuid4())
+        deployment = _build_deployment(
+            has_current_revision=False,
+            primary_replica_group_id=ReplicaGroupID(uuid4()),
+            target_replica_group_id=target_id,
+            replica_count=3,
+        )
+        mock_replica_group_repo.search_serving_views.return_value = [
+            _target_group(deployment, group_id=target_id, serving=3)
+        ]
+
+        result = await _execute(handler, [deployment])
+
+        assert result.successes == []
+        assert [(e.deployment_info, e.reason) for e in result.failures] == [
+            (deployment, "No current revision to roll back to")
+        ]
+        mock_replica_group_repo.apply_writes.assert_not_awaited()
+        mock_deployment_repo.clear_deploying_revision.assert_not_awaited()
 
     async def test_a_batch_keeps_only_the_initial_deploys_that_serve(
         self,
@@ -441,105 +466,6 @@ class TestInitialDeployRollback:
             serving.deployment_info.id,
             rolled_back.deployment_info.id,
         })
-
-    async def test_blue_green_whose_target_group_converged_makes_it_primary(
-        self,
-        handler: DeployingRollingBackHandler,
-        mock_replica_group_repo: AsyncMock,
-    ) -> None:
-        primary_id = ReplicaGroupID(uuid4())
-        target_id = ReplicaGroupID(uuid4())
-        deployment = _build_deployment(
-            has_current_revision=False,
-            primary_replica_group_id=primary_id,
-            target_replica_group_id=target_id,
-            replica_count=2,
-        )
-        info = deployment.deployment_info
-        assert info.deploying_revision is not None
-        mock_replica_group_repo.search_serving_views.return_value = [
-            _target_group(deployment, group_id=target_id, serving=2, converged=True)
-        ]
-
-        result = await _execute(handler, [deployment])
-
-        assert result.successes == [deployment]
-        assert _group_writes(mock_replica_group_repo) == {
-            target_id: {
-                "lifecycle": ReplicaGroupLifecycle.STABLE,
-                "desired_current_replica_count": 2,
-                "desired_target_replica_count": 0,
-                "scaling_status": ReplicaGroupScalingStatus.SCALING,
-                "current_revision_id": info.deploying_revision.id,
-                "target_revision_id": None,
-                "traffic_weight": 100,
-            },
-            primary_id: {"lifecycle": ReplicaGroupLifecycle.DRAINING, "traffic_weight": 0},
-        }
-        assert _endpoint_writes(mock_replica_group_repo) == {
-            info.id: {"primary_replica_group_id": target_id, "target_replica_group_id": None}
-        }
-
-    async def test_blue_green_with_no_primary_group_writes_only_the_target(
-        self,
-        handler: DeployingRollingBackHandler,
-        mock_replica_group_repo: AsyncMock,
-    ) -> None:
-        target_id = ReplicaGroupID(uuid4())
-        deployment = _build_deployment(
-            has_current_revision=False,
-            target_replica_group_id=target_id,
-            has_primary_group=False,
-        )
-        mock_replica_group_repo.search_serving_views.return_value = [
-            _target_group(deployment, group_id=target_id, serving=1)
-        ]
-
-        result = await _execute(handler, [deployment])
-
-        assert result.successes == [deployment]
-        assert set(_group_writes(mock_replica_group_repo)) == {target_id}
-        assert _endpoint_writes(mock_replica_group_repo) == {
-            deployment.deployment_info.id: {
-                "primary_replica_group_id": target_id,
-                "target_replica_group_id": None,
-            }
-        }
-
-    async def test_rolling_whose_group_converged_meanwhile_stays_on_its_revision(
-        self,
-        handler: DeployingRollingBackHandler,
-        mock_replica_group_repo: AsyncMock,
-    ) -> None:
-        group_id = ReplicaGroupID(uuid4())
-        deployment = _build_deployment(
-            has_current_revision=False,
-            primary_replica_group_id=group_id,
-            target_replica_group_id=group_id,
-            replica_count=2,
-        )
-        info = deployment.deployment_info
-        assert info.deploying_revision is not None
-        mock_replica_group_repo.search_serving_views.return_value = [
-            _target_group(deployment, group_id=group_id, serving=2, converged=True)
-        ]
-
-        result = await _execute(handler, [deployment])
-
-        assert result.successes == [deployment]
-        assert _group_writes(mock_replica_group_repo) == {
-            group_id: {
-                "lifecycle": ReplicaGroupLifecycle.STABLE,
-                "desired_current_replica_count": 2,
-                "desired_target_replica_count": 0,
-                "scaling_status": ReplicaGroupScalingStatus.SCALING,
-                "current_revision_id": info.deploying_revision.id,
-                "target_revision_id": None,
-            }
-        }
-        assert _endpoint_writes(mock_replica_group_repo) == {
-            info.id: {"target_replica_group_id": None}
-        }
 
     @pytest.mark.parametrize(
         ("serving", "expected_detail"),

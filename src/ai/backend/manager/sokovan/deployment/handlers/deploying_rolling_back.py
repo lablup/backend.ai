@@ -51,8 +51,8 @@ log = StructuredLogger(logging.getLogger(__name__))
 
 class DeployingRollingBackHandler(DeploymentHandler):
     """DEPLOYING / ROLLING_BACK: abandon the failed rollout, restore the current revision and go
-    READY. An initial deploy has none to restore: it keeps the target revision while replicas of it
-    are serving, and goes to DESTROYING when none is."""
+    READY. An initial deploy has none to restore: a rolling one keeps the deploying revision while
+    replicas of it are serving, and any other goes to DESTROYING."""
 
     def __init__(
         self,
@@ -130,14 +130,27 @@ class DeployingRollingBackHandler(DeploymentHandler):
             target_group_id = info.target_replica_group_id
             if info.current_revision is None:
                 target = groups_by_id.get(target_group_id) if target_group_id is not None else None
-                # The group holds the revision as its target until its rollout converges, and
-                # as its current one after.
-                revision_id: DeploymentRevisionID | None = None
-                serving_replica_count = 0
-                if target is not None and target.target_revision_id is not None:
+                if target is None or target.group_id != info.primary_replica_group_id:
+                    # Only a rolling deploy brings its replicas up in the primary group; a
+                    # blue-green or canary initial deploy has no serving group to keep.
+                    failures.append(
+                        DeploymentExecutionError(
+                            deployment_info=deployment,
+                            reason="No current revision to roll back to",
+                            error_detail=(
+                                "Initial deployment failed; current_revision is None. "
+                                "Transitioning to DESTROYING."
+                            ),
+                        )
+                    )
+                    continue
+                # The group holds the revision as its target until its rollout converges, and as
+                # its current one after, which can happen between the deployment's read and here.
+                revision_id: DeploymentRevisionID | None
+                if target.target_revision_id is not None:
                     revision_id = target.target_revision_id
                     serving_replica_count = target.target_serving_replica_count
-                elif target is not None:
+                else:
                     revision_id = target.current_revision_id
                     serving_replica_count = target.current_serving_replica_count
                 recorder = DeploymentRecorderContext.current_pool().recorder(info.id)
@@ -151,7 +164,7 @@ class DeployingRollingBackHandler(DeploymentHandler):
                         ),
                     ),
                 ):
-                    if target is None or revision_id is None or serving_replica_count == 0:
+                    if revision_id is None or serving_replica_count == 0:
                         failures.append(
                             DeploymentExecutionError(
                                 deployment_info=deployment,
@@ -173,37 +186,11 @@ class DeployingRollingBackHandler(DeploymentHandler):
                         current_revision_id=revision_id,
                     )
                 )
-                primary_group_id = info.primary_replica_group_id
-                if primary_group_id == target.group_id:
-                    endpoint_updaters.append(
-                        EndpointReplicaGroupUpdater(
-                            deployment_id=info.id, target_replica_group_id=TriState.nullify()
-                        )
+                endpoint_updaters.append(
+                    EndpointReplicaGroupUpdater(
+                        deployment_id=info.id, target_replica_group_id=TriState.nullify()
                     )
-                else:
-                    # Blue-green/canary: the target takes all traffic and becomes the primary;
-                    # the primary it replaces holds no revision and drains.
-                    group_updaters.append(
-                        ReplicaGroupDeployUpdater(
-                            replica_group_id=target.group_id,
-                            traffic_weight=OptionalState.update(100),
-                        )
-                    )
-                    if primary_group_id is not None:
-                        group_updaters.append(
-                            ReplicaGroupDeployUpdater(
-                                replica_group_id=primary_group_id,
-                                lifecycle=OptionalState.update(ReplicaGroupLifecycle.DRAINING),
-                                traffic_weight=OptionalState.update(0),
-                            )
-                        )
-                    endpoint_updaters.append(
-                        EndpointReplicaGroupUpdater(
-                            deployment_id=info.id,
-                            primary_replica_group_id=OptionalState.update(target.group_id),
-                            target_replica_group_id=TriState.nullify(),
-                        )
-                    )
+                )
                 successes.append(deployment)
                 continue
             if target_group_id is not None:
