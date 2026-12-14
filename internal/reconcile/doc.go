@@ -11,10 +11,11 @@
 //
 // Contract:
 //
-//   - A Machine handles one entity type. Candidates returns at most limit targets with a
-//     request to handle and leaves out a target whose last failure, in its current state,
-//     is within the Backoff. Current reads the rows of a batch. Steps are the transitions of the
-//     entity, one Step per transition. A Machine and its Steps do not see the lease.
+//   - A Machine handles one entity type. Current reads the rows of a batch. Steps are the
+//     transitions of the entity, one Step per transition. A Machine and its Steps do not see
+//     the lease.
+//   - Candidates of a Step returns at most limit targets in its From with its Desired and
+//     leaves out a target whose last failure, in From, is within the Backoff.
 //   - A Step runs one store operation for the rows of its transition and returns one Result
 //     per row, in order, from the facts the operation returns. It passes the failure
 //     content of each fact that stops a row to the operation. The store operation runs the
@@ -25,7 +26,11 @@
 //     the transition leaves; the loop treats it as a success. Retry: the transition cannot
 //     run yet, and the store operation wrote the failure row; the target is tried again
 //     after the Backoff, with no give-up. A repeated failure raises attempts of the last
-//     failure row. There is no retry table.
+//     failure row. There is no retry table. Wait: the transition waits for other work, such
+//     as the children of the target, and the store operation wrote nothing; the target is
+//     tried again on the next wake-up or poll, with no Backoff. Candidates of a Step that
+//     can return Wait leaves out a target whose wait condition still holds, so waiting
+//     targets do not fill the limit; Wait is for a condition that changed after the lookup.
 //   - An error or a panic of a Step means the operation did not commit. The loop splits a
 //     batch of two or more rows in halves that apply again, so one row that keeps failing
 //     does not hold back the others; a single row that still fails is recorded through
@@ -36,53 +41,58 @@
 //   - The State of a failure the loop records is the state the Step was tried in and its To
 //     the to_state of the transition (Desired when it removes the row). An error or a panic
 //     of Candidates or Current is logged, not recorded.
-//   - The lease decides which server runs the Machines; it does not fence the writes. The
+//   - The lease of a type decides which server runs its Machine; it does not fence the writes. The
 //     Machines of a server that lost the lease can run until they stop after the expiry. A
 //     store operation applies a transition once by the lock of the row in the From state.
 //     A late failure row does not delay a target, since the Backoff uses only a last
 //     failure row whose from_state is the current state.
 //   - Release keeps the row and sets `expires_at = now()` on the condition of the holder
 //     and the term; a row of `leases` is never deleted, so the term only grows.
-//   - Machines that use only the DB run under the lease `global`. A Machine that calls a
+//   - A Machine that uses only the DB runs under the lease named by its entity type, so the
+//     types spread over the servers. A server waits Config.AcquireDelay for each lease it
+//     holds or is acquiring before TryAcquire, so of servers that try at the same time the
+//     one that holds fewer tends to acquire first; a held lease moves only when it expires
+//     or is released. A Machine that calls a
 //     runtime environment runs under the lease of that environment (BEP-1087); it is added
 //     with the runtime Machines.
 //   - Deps.Notifications carries the wake-up notifications. The listener that sends them is
 //     a routine of the worker app, apart from the Worker; it sends a Connected
 //     notification each time it starts to listen, and the dispatcher wakes every scan then.
+//     A notification of a type wakes the scans of every Step of the type.
 //
-// The scan splits the candidates it finds into at most Options.Workers batches whose sizes
-// differ by at most one, and a work routine applies the Steps to the batch it receives:
+// Each Step has its own scan, so the states do not wait for each other. The scan of a Step
+// splits the candidates it finds into at most Options.Workers batches whose sizes differ by
+// at most one, and a work routine of the Step applies it to the batch it receives:
 //
-//  1. Current reads the rows of the batch. A target with no row or an empty Desired is left
-//     out.
-//  2. The rows are grouped by their matching Step (State is From and Desired is Desired),
-//     and each Step applies once to its rows. A row no Step matches is logged with a
-//     warning and left out.
-//  3. When a row is Done, the scan is woken so the next Step runs without waiting for the
-//     poll. On Stale it is not, since the writer that moved the row notifies.
+//  1. Current reads the rows of the batch. A target with no row, or one that moved or whose
+//     request changed since the scan, is left out; the scan of its Step finds it.
+//  2. The Step applies once to the rows in its From with its Desired.
+//  3. When a row is Done, the scans of every Step of the type are woken so the next Step
+//     runs without waiting for the poll. On Stale they are not, since the writer that moved
+//     the row notifies.
 //
 // The loop: `NewWorker(cfg, deps)` returns a Worker, `Register(w, m, opts)` adds a Machine
 // before Run, and the Worker is a routine.Routine that every server runs.
 //
-//   - Every server checks the lease `global` at once and a third of the TTL after each
-//     check: TryAcquire when it does not hold it, Renew when it does. The Machines run
-//     only on the server that holds it.
+//   - Every server checks the lease of each type at once and a third of the TTL after each
+//     check: TryAcquire when it does not hold it, Renew when it does. The Machine of a type
+//     runs only on the server that holds its lease.
 //   - TryAcquire false: another server holds it; the next check tries again. Renew false:
-//     the lease is lost; the Machines stop and the lease is not released. A Renew error
+//     the lease is lost; the Machine stops and the lease is not released. A Renew error
 //     keeps the lease until it expires, the TTL after the last successful TryAcquire or
 //     Renew was sent; Renew runs with that time as its deadline. TryAcquire and Release
 //     wait at most a third of the TTL.
 //   - A panic of the code of a Machine and of RecordFailures is recovered where it is called.
-//     When a routine of the Machines returns or panics otherwise, the next check starts the
-//     Machines again under the same lease. A panic in a check is logged and the next check runs.
-//     The Worker returns only when its context ends; then the Machines stop and the lease
-//     is released.
-//   - Each Machine has a scan routine and Options.Workers work routines. The scan finds the
+//     When a routine of a Machine returns or panics otherwise, the next check starts the
+//     Machine again under the same lease. A panic in a check is logged and the next check
+//     runs. The Worker returns only when its context ends; then the Machines stop and the
+//     leases are released.
+//   - Each Step has a scan routine and Options.Workers work routines. The scan finds the
 //     candidates at once, then after a wake-up (a notification of its type, a Connected
 //     notification or a handling) or Options.PollInterval, and a
 //     further Options.ScanGap; wake-ups that arrive while it waits merge. A target is never handled
-//     by two routines at once; a target the scan finds while it is handled wakes the scan
-//     again after the handling.
+//     by two routines of a Step at once; a target the scan finds while it is handled wakes
+//     the scan again after the handling.
 //   - When the notification channel closes, the dispatcher stops and the scans run on the
 //     poll.
 //   - The next attempt time after a failure is `updated_at + Base * 2^(attempts-1)`, at most
@@ -91,6 +101,6 @@
 //     started, when the Options are out of range,
 //     when the entity type is already registered or when two Steps have the same (From,
 //     Desired). NewWorker returns an error for an empty holder, a lease TTL that is not
-//     positive, or a missing Deps field.
+//     positive, a negative acquire delay or a missing Deps field.
 //   - Time comes from Deps.Clock (SystemClock in production).
 package reconcile

@@ -20,6 +20,10 @@ const (
 	// Retry means the transition cannot run yet and the store operation wrote its failure
 	// row with the transition. The target is tried again after the backoff.
 	Retry ResultKind = "retry"
+	// Wait means the transition waits for other work, such as the children of the target,
+	// and the store operation wrote nothing. The target is tried again on a wake-up or the
+	// poll, with no backoff.
+	Wait ResultKind = "wait"
 )
 
 // Result is what a Step returns for one row.
@@ -31,10 +35,6 @@ type Result struct {
 // assembly registers it with Register.
 type Machine[S, D ~string] interface {
 	Type() entity.Type
-	// Candidates returns at most limit targets with a request to handle. It leaves out a
-	// target whose last failure row has the current state as from_state and whose next
-	// attempt time, computed from updated_at and attempts with b, has not come.
-	Candidates(ctx context.Context, b Backoff, limit int) ([]entity.RuntimeID, error)
 	// Current reads the rows of ids at once. An id with no row is left out.
 	Current(ctx context.Context, ids []entity.RuntimeID) ([]worker.Row[S, D], error)
 	Steps() []Step[S, D]
@@ -46,6 +46,11 @@ type Machine[S, D ~string] interface {
 // of each fact that stops a row.
 type Step[S, D ~string] interface {
 	Transition() worker.Transition[S, D]
+	// Candidates returns at most limit targets in From with Desired. It leaves out a target
+	// whose last failure row has From as from_state and whose next attempt time, computed
+	// from updated_at and attempts with b, has not come. A Step that can return Wait leaves
+	// out a target whose wait condition still holds.
+	Candidates(ctx context.Context, b Backoff, limit int) ([]entity.RuntimeID, error)
 	// Apply applies the transition to rows, which are in From with Desired, and returns one
 	// Result for each row in the same order. An error means the operation did not commit.
 	Apply(ctx context.Context, rows []worker.Row[S, D]) ([]Result, error)
@@ -78,11 +83,13 @@ type Backoff struct {
 	Max  time.Duration
 }
 
-// Options tunes the Machine of one entity type.
+// Options tunes the Machine of one entity type. Each Step has its own scan and work
+// routines with these values.
 type Options struct {
+	// Workers is the number of work routines of each Step.
 	Workers int
-	// Batch is the most candidates one scan finds. The scan splits them among the work
-	// routines, and each part is one Apply of each matching Step.
+	// Batch is the most candidates one scan of a Step finds. The scan splits them among the
+	// work routines of the Step, and each part is one Apply.
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration
@@ -104,4 +111,8 @@ type Deps struct {
 type Config struct {
 	Holder   string
 	LeaseTTL time.Duration
+	// AcquireDelay is the wait before acquiring a lease for each lease this server holds or
+	// is acquiring, so of servers that try at the same time the one that holds fewer leases
+	// tends to acquire first. Zero does not wait.
+	AcquireDelay time.Duration
 }

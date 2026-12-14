@@ -3,19 +3,19 @@ package reconcile
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
-// runner is a registered Machine as the loop calls it. It returns a panic of the Machine as
-// an error, and a panic or an error of a Step as the failures of its rows.
+// runner is one Step of a registered Machine as the loop calls it. It returns a panic of
+// the Machine as an error, and a panic or an error of the Step as the failures of its rows.
 type runner interface {
 	entityType() entity.Type
+	phase() string
 	options() Options
 	candidates(ctx context.Context, limit int) ([]entity.RuntimeID, error)
-	// step applies the matching Step to each row of ids once.
+	// step applies the Step to the rows of ids that are in its From with its Desired.
 	step(ctx context.Context, ids []entity.RuntimeID) (stepResult, error)
 }
 
@@ -26,21 +26,23 @@ type stepResult struct {
 	failures []worker.FailureRecord
 }
 
-// machineRunner is the runner of a Machine.
-type machineRunner[S, D ~string] struct {
+// stepRunner is the runner of one Step of a Machine.
+type stepRunner[S, D ~string] struct {
 	machine Machine[S, D]
+	s       Step[S, D]
 	opts    Options
-	steps   []Step[S, D]
 }
 
-// newMachineRunner returns an error when two Steps of m have the same (From, Desired).
-func newMachineRunner[S, D ~string](m Machine[S, D], opts Options) (*machineRunner[S, D], error) {
+// newStepRunners returns the runners of the Steps of m. It returns an error when two Steps
+// have the same (From, Desired).
+func newStepRunners[S, D ~string](m Machine[S, D], opts Options) ([]runner, error) {
 	steps := m.Steps()
 	type key struct {
 		from    S
 		desired D
 	}
 	seen := make(map[key]struct{}, len(steps))
+	runners := make([]runner, 0, len(steps))
 	for _, s := range steps {
 		t := s.Transition()
 		k := key{from: t.From, desired: t.Desired}
@@ -48,44 +50,47 @@ func newMachineRunner[S, D ~string](m Machine[S, D], opts Options) (*machineRunn
 			return nil, fmt.Errorf("duplicate step (%q, %q) of %s", t.From, t.Desired, m.Type())
 		}
 		seen[k] = struct{}{}
+		runners = append(runners, &stepRunner[S, D]{machine: m, s: s, opts: opts})
 	}
-	return &machineRunner[S, D]{machine: m, opts: opts, steps: steps}, nil
+	return runners, nil
 }
 
-func (r *machineRunner[S, D]) entityType() entity.Type { return r.machine.Type() }
+func (r *stepRunner[S, D]) entityType() entity.Type { return r.machine.Type() }
 
-func (r *machineRunner[S, D]) options() Options { return r.opts }
+func (r *stepRunner[S, D]) phase() string { return r.s.Transition().Phase }
 
-func (r *machineRunner[S, D]) candidates(ctx context.Context, limit int) (ids []entity.RuntimeID, err error) {
+func (r *stepRunner[S, D]) options() Options { return r.opts }
+
+func (r *stepRunner[S, D]) candidates(ctx context.Context, limit int) (ids []entity.RuntimeID, err error) {
 	defer func() {
 		if v := recover(); v != nil {
-			err = fmt.Errorf("candidates of %s panicked: %v", r.entityType(), v)
+			err = fmt.Errorf("candidates %s of %s panicked: %v", r.phase(), r.entityType(), v)
 		}
 	}()
-	ids, err = r.machine.Candidates(ctx, r.opts.Backoff, limit)
+	ids, err = r.s.Candidates(ctx, r.opts.Backoff, limit)
 	if err != nil {
-		return nil, fmt.Errorf("candidates of %s: %w", r.entityType(), err)
+		return nil, fmt.Errorf("candidates %s of %s: %w", r.phase(), r.entityType(), err)
 	}
 	return ids, nil
 }
 
-func (r *machineRunner[S, D]) step(ctx context.Context, ids []entity.RuntimeID) (res stepResult, err error) {
+func (r *stepRunner[S, D]) step(ctx context.Context, ids []entity.RuntimeID) (res stepResult, err error) {
 	defer func() {
 		if v := recover(); v != nil {
-			res, err = stepResult{}, fmt.Errorf("step of %s panicked: %v", r.entityType(), v)
+			res, err = stepResult{}, fmt.Errorf("step %s of %s panicked: %v", r.phase(), r.entityType(), v)
 		}
 	}()
 	rows, err := r.current(ctx, ids)
 	if err != nil {
 		return stepResult{}, err
 	}
-	for _, g := range r.group(ctx, rows) {
+	if g := r.matching(rows); len(g.rows) > 0 {
 		r.apply(ctx, g, &res)
 	}
 	return res, nil
 }
 
-func (r *machineRunner[S, D]) current(ctx context.Context, ids []entity.RuntimeID) (rows []worker.Row[S, D], err error) {
+func (r *stepRunner[S, D]) current(ctx context.Context, ids []entity.RuntimeID) (rows []worker.Row[S, D], err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("current of %s panicked: %v", r.entityType(), v)
@@ -104,28 +109,17 @@ type stepRows[S, D ~string] struct {
 	rows []worker.Row[S, D]
 }
 
-// group groups rows by their matching Step, in the order of the Steps. A row with no
-// request is left out; a row no Step matches is logged and left out.
-func (r *machineRunner[S, D]) group(ctx context.Context, rows []worker.Row[S, D]) []stepRows[S, D] {
-	byStep := make([][]worker.Row[S, D], len(r.steps))
+// matching returns the rows in the From of the Step with its Desired. A row that moved or
+// whose request changed since the scan is left out; the scan of its Step finds it.
+func (r *stepRunner[S, D]) matching(rows []worker.Row[S, D]) stepRows[S, D] {
+	t := r.s.Transition()
+	g := stepRows[S, D]{step: r.s}
 	for _, row := range rows {
-		if row.Desired == "" {
-			continue
-		}
-		i, found := r.match(row)
-		if !found {
-			slog.WarnContext(ctx, "no step matches the row", "type", row.ID.Type, "id", row.ID.UUID, "state", row.State, "desired", row.Desired)
-			continue
-		}
-		byStep[i] = append(byStep[i], row)
-	}
-	var out []stepRows[S, D]
-	for i, rs := range byStep {
-		if len(rs) > 0 {
-			out = append(out, stepRows[S, D]{step: r.steps[i], rows: rs})
+		if row.State == t.From && row.Desired == t.Desired {
+			g.rows = append(g.rows, row)
 		}
 	}
-	return out
+	return g
 }
 
 // apply runs the Step of g and adds its results to res.
@@ -136,7 +130,7 @@ func (r *machineRunner[S, D]) group(ctx context.Context, rows []worker.Row[S, D]
 //
 // A result count other than the rows or an unknown result kind is a bug of the Step after
 // the operation may have committed. Every row of g becomes a failure with no code.
-func (r *machineRunner[S, D]) apply(ctx context.Context, g stepRows[S, D], res *stepResult) {
+func (r *stepRunner[S, D]) apply(ctx context.Context, g stepRows[S, D], res *stepResult) {
 	t := g.step.Transition()
 	results, err := r.call(ctx, g)
 	if err != nil {
@@ -161,13 +155,13 @@ func (r *machineRunner[S, D]) apply(ctx context.Context, g stepRows[S, D], res *
 }
 
 // check rejects a result count other than the rows and an unknown result kind.
-func (r *machineRunner[S, D]) check(t worker.Transition[S, D], rows []worker.Row[S, D], results []Result) error {
+func (r *stepRunner[S, D]) check(t worker.Transition[S, D], rows []worker.Row[S, D], results []Result) error {
 	if len(results) != len(rows) {
 		return fmt.Errorf("apply %s of %s: %d results for %d rows", t.Phase, r.entityType(), len(results), len(rows))
 	}
 	for _, res := range results {
 		switch res.Kind {
-		case Done, Stale, Retry:
+		case Done, Stale, Retry, Wait:
 		default:
 			return fmt.Errorf("apply %s of %s: unknown result kind %q", t.Phase, r.entityType(), res.Kind)
 		}
@@ -176,7 +170,7 @@ func (r *machineRunner[S, D]) check(t worker.Transition[S, D], rows []worker.Row
 }
 
 // fail adds a failure of g with no code for each of its rows to res.
-func (r *machineRunner[S, D]) fail(g stepRows[S, D], err error, res *stepResult) {
+func (r *stepRunner[S, D]) fail(g stepRows[S, D], err error, res *stepResult) {
 	t := g.step.Transition()
 	for _, row := range g.rows {
 		res.failures = append(res.failures, worker.FailureRecord{
@@ -187,7 +181,7 @@ func (r *machineRunner[S, D]) fail(g stepRows[S, D], err error, res *stepResult)
 }
 
 // call runs the Step of g and returns a panic as an error.
-func (r *machineRunner[S, D]) call(ctx context.Context, g stepRows[S, D]) (results []Result, err error) {
+func (r *stepRunner[S, D]) call(ctx context.Context, g stepRows[S, D]) (results []Result, err error) {
 	t := g.step.Transition()
 	defer func() {
 		if v := recover(); v != nil {
@@ -201,17 +195,6 @@ func (r *machineRunner[S, D]) call(ctx context.Context, g stepRows[S, D]) (resul
 	return results, nil
 }
 
-// match returns the index of the Step whose From is the state and Desired is the desired
-// state of row.
-func (r *machineRunner[S, D]) match(row worker.Row[S, D]) (int, bool) {
-	for i, s := range r.steps {
-		if t := s.Transition(); t.From == row.State && t.Desired == row.Desired {
-			return i, true
-		}
-	}
-	return 0, false
-}
-
 // target is the to_state of t: To, or Desired when t removes the row.
 func target[S, D ~string](t worker.Transition[S, D]) string {
 	if t.Removes {
@@ -221,8 +204,8 @@ func target[S, D ~string](t worker.Transition[S, D]) string {
 }
 
 // Register adds the Machine m with its Options to w. Call it before Run, not at the same
-// time. It returns an error when Run has started, when the Options are out of range, when the entity type is already registered
-// or when two Steps have the same (From, Desired).
+// time. It returns an error when Run has started, when the Options are out of range, when
+// the entity type is already registered or when two Steps have the same (From, Desired).
 func Register[S, D ~string](w *Worker, m Machine[S, D], opts Options) error {
 	t := m.Type()
 	if w.started.Load() {
@@ -231,16 +214,16 @@ func Register[S, D ~string](w *Worker, m Machine[S, D], opts Options) error {
 	if err := opts.validate(); err != nil {
 		return fmt.Errorf("options of %s: %w", t, err)
 	}
-	for _, r := range w.job.all {
-		if r.entityType() == t {
+	for _, r := range w.types {
+		if r.t == t {
 			return fmt.Errorf("duplicate machine of %s", t)
 		}
 	}
-	r, err := newMachineRunner(m, opts)
+	runners, err := newStepRunners(m, opts)
 	if err != nil {
 		return err
 	}
-	w.job.all = append(w.job.all, r)
+	w.types = append(w.types, typeRunners{t: t, runners: runners})
 	return nil
 }
 

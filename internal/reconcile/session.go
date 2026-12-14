@@ -9,11 +9,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
-// typeSession runs one Machine while the lease is held. Its scan routine finds the
-// candidates and hands them in parts to its work routines; a target is never handled by two
-// work routines at once.
-type typeSession struct {
+// stepSession runs one Step of a Machine while the lease of its type is held. Its scan
+// routine finds the candidates of the Step and hands them in parts to its work routines; a
+// target is never handled by two work routines of the Step at once. The wake-up outlives a
+// run; begin gives each run of the lease job new parts and claims, so a claim a stopped run
+// left does not hold a target back.
+type stepSession struct {
 	run      runner
+	peers    *typeSessions
 	opts     Options
 	failures FailureStore
 	clock    Clock
@@ -26,35 +29,48 @@ type typeSession struct {
 	dirty    map[entity.RuntimeID]struct{}
 }
 
-func newTypeSession(r runner, deps Deps) *typeSession {
-	return &typeSession{
+func newStepSession(r runner, peers *typeSessions, deps Deps) *stepSession {
+	s := &stepSession{
 		run:      r,
+		peers:    peers,
 		opts:     r.options(),
 		failures: deps.Failures,
 		clock:    deps.Clock,
 		wake:     make(chan struct{}, 1),
-		jobs:     make(chan []entity.RuntimeID),
-		inflight: make(map[entity.RuntimeID]struct{}),
-		dirty:    make(map[entity.RuntimeID]struct{}),
 	}
+	s.begin()
+	return s
 }
+
+// begin starts a run of the Step: new parts and no claim. Call it before the routines of the
+// run start.
+func (t *stepSession) begin() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.jobs = make(chan []entity.RuntimeID)
+	t.inflight = make(map[entity.RuntimeID]struct{})
+	t.dirty = make(map[entity.RuntimeID]struct{})
+}
+
+// name names the Step: its entity type and phase.
+func (t *stepSession) name() string { return string(t.run.entityType()) + " " + t.run.phase() }
 
 // wakeUp asks the scan routine to scan now. Wake-ups that arrive while one is pending
 // merge into it.
-func (t *typeSession) wakeUp() {
+func (t *stepSession) wakeUp() {
 	select {
 	case t.wake <- struct{}{}:
 	default:
 	}
 }
 
-// scanLoop is the scan routine of a typeSession. It scans at once, then after a wake-up or
+// scanLoop is the scan routine of a stepSession. It scans at once, then after a wake-up or
 // Options.PollInterval and a further Options.ScanGap.
 type scanLoop struct {
-	t *typeSession
+	t *stepSession
 }
 
-func (s scanLoop) Name() string { return "scan " + string(s.t.run.entityType()) }
+func (s scanLoop) Name() string { return "scan " + s.t.name() }
 
 func (s scanLoop) Run(ctx context.Context) error {
 	for {
@@ -66,7 +82,7 @@ func (s scanLoop) Run(ctx context.Context) error {
 }
 
 // waitScan waits for the next scan and reports false when ctx ended.
-func (t *typeSession) waitScan(ctx context.Context) bool {
+func (t *stepSession) waitScan(ctx context.Context) bool {
 	select {
 	case <-ctx.Done():
 		return false
@@ -86,11 +102,11 @@ func (t *typeSession) waitScan(ctx context.Context) bool {
 	return true
 }
 
-func (t *typeSession) scan(ctx context.Context) {
+func (t *stepSession) scan(ctx context.Context) {
 	ids, err := t.run.candidates(ctx, t.opts.Batch)
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.WarnContext(ctx, "scan candidates failed", "type", t.run.entityType(), "error", err)
+			slog.WarnContext(ctx, "scan candidates failed", "type", t.run.entityType(), "phase", t.run.phase(), "error", err)
 		}
 		return
 	}
@@ -127,7 +143,7 @@ func split(ids []entity.RuntimeID, n int) [][]entity.RuntimeID {
 
 // claim marks id as being handled. When it already is, claim marks it dirty and returns
 // false.
-func (t *typeSession) claim(id entity.RuntimeID) bool {
+func (t *stepSession) claim(id entity.RuntimeID) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if _, busy := t.inflight[id]; busy {
@@ -139,7 +155,7 @@ func (t *typeSession) claim(id entity.RuntimeID) bool {
 }
 
 // finish ends the handling of id and reports whether a scan found it during the handling.
-func (t *typeSession) finish(id entity.RuntimeID) bool {
+func (t *stepSession) finish(id entity.RuntimeID) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	_, woken := t.dirty[id]
@@ -148,10 +164,10 @@ func (t *typeSession) finish(id entity.RuntimeID) bool {
 	return woken
 }
 
-// workLoop is a work routine of a typeSession.
-type workLoop struct{ t *typeSession }
+// workLoop is a work routine of a stepSession.
+type workLoop struct{ t *stepSession }
 
-func (w workLoop) Name() string { return "work " + string(w.t.run.entityType()) }
+func (w workLoop) Name() string { return "work " + w.t.name() }
 
 func (w workLoop) Run(ctx context.Context) error {
 	for {
@@ -164,10 +180,10 @@ func (w workLoop) Run(ctx context.Context) error {
 	}
 }
 
-// handle applies one Step to each of ids. It wakes the scan when a Step finished (Done), so
-// the next Step runs without waiting for the poll, or when a scan found one of ids during
-// the handling.
-func (t *typeSession) handle(ctx context.Context, ids []entity.RuntimeID) {
+// handle applies the Step to ids. When a row moved (Done) it wakes every Step of the type,
+// so the next Step runs without waiting for the poll. When a scan found one of ids during
+// the handling it wakes this Step.
+func (t *stepSession) handle(ctx context.Context, ids []entity.RuntimeID) {
 	moved := t.once(ctx, ids)
 	woken := false
 	for _, id := range ids {
@@ -175,20 +191,23 @@ func (t *typeSession) handle(ctx context.Context, ids []entity.RuntimeID) {
 			woken = true
 		}
 	}
-	if moved || woken {
+	switch {
+	case moved:
+		t.peers.wakeUp()
+	case woken:
 		t.wakeUp()
 	}
 }
 
-// once applies one Step to each of ids, records the failures of the Steps that did not
+// once applies the Step to ids, records the failures of the Steps that did not
 // commit and reports whether a row moved.
-func (t *typeSession) once(ctx context.Context, ids []entity.RuntimeID) bool {
+func (t *stepSession) once(ctx context.Context, ids []entity.RuntimeID) bool {
 	res, err := t.run.step(ctx, ids)
 	if ctx.Err() != nil {
 		return false
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "reconcile failed", "type", t.run.entityType(), "targets", len(ids), "error", err)
+		slog.WarnContext(ctx, "reconcile failed", "type", t.run.entityType(), "phase", t.run.phase(), "targets", len(ids), "error", err)
 		return false
 	}
 	if len(res.failures) > 0 {
@@ -197,13 +216,24 @@ func (t *typeSession) once(ctx context.Context, ids []entity.RuntimeID) bool {
 	return len(res.moved) > 0
 }
 
-func (t *typeSession) record(ctx context.Context, rs []worker.FailureRecord) {
+func (t *stepSession) record(ctx context.Context, rs []worker.FailureRecord) {
 	defer func() {
 		if v := recover(); v != nil {
-			slog.ErrorContext(ctx, "record failures panicked", "type", t.run.entityType(), "targets", len(rs), "panic", v)
+			slog.ErrorContext(ctx, "record failures panicked", "type", t.run.entityType(), "phase", t.run.phase(), "targets", len(rs), "panic", v)
 		}
 	}()
 	if err := t.failures.RecordFailures(ctx, rs); err != nil && ctx.Err() == nil {
-		slog.WarnContext(ctx, "record failures failed", "type", t.run.entityType(), "targets", len(rs), "error", err)
+		slog.WarnContext(ctx, "record failures failed", "type", t.run.entityType(), "phase", t.run.phase(), "targets", len(rs), "error", err)
+	}
+}
+
+// typeSessions are the Step sessions of one entity type. A wake-up of the type wakes each.
+type typeSessions struct {
+	all []*stepSession
+}
+
+func (t *typeSessions) wakeUp() {
+	for _, s := range t.all {
+		s.wakeUp()
 	}
 }

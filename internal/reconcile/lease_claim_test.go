@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,7 +87,7 @@ func (s *scriptedLeases) Release(ctx context.Context, l worker.Lease) error {
 const leaseTTL = 30 * time.Second
 
 func newClaim(s *scriptedLeases, c *fakeClock) *leaseClaim {
-	return &leaseClaim{name: "global", holder: "worker-1", ttl: leaseTTL, leases: s, clock: c}
+	return &leaseClaim{name: "thing", holder: "worker-1", ttl: leaseTTL, leases: s, clock: c, slots: &atomic.Int64{}}
 }
 
 func TestLeaseClaimAcquiresAndRenews(t *testing.T) {
@@ -130,6 +131,9 @@ func TestLeaseClaimDropsTheLostLease(t *testing.T) {
 	if claim.hold(t.Context()) {
 		t.Fatal("hold = true, want false after Renew false")
 	}
+	if n := claim.slots.Load(); n != 0 {
+		t.Fatalf("slots = %d after the lease was lost, want 0", n)
+	}
 	claim.release(t.Context())
 	if len(s.released) != 0 {
 		t.Fatal("released a lost lease")
@@ -154,6 +158,9 @@ func TestLeaseClaimKeepsTheLeaseOnRenewErrorUntilItExpires(t *testing.T) {
 	if len(s.renews) != renews {
 		t.Fatal("renewed an expired lease")
 	}
+	if n := claim.slots.Load(); n != 0 {
+		t.Fatalf("slots = %d after the lease expired, want 0", n)
+	}
 }
 
 func TestLeaseClaimReleasesAndAcquiresTheNextTerm(t *testing.T) {
@@ -166,11 +173,97 @@ func TestLeaseClaimReleasesAndAcquiresTheNextTerm(t *testing.T) {
 
 	claim.hold(t.Context())
 	claim.release(t.Context())
-	if l := recv(t, s.released); l.Term != 1 || l.Name != "global" || l.Holder != "worker-1" {
-		t.Fatalf("released %+v, want term 1 of global by worker-1", l)
+	if l := recv(t, s.released); l.Term != 1 || l.Name != "thing" || l.Holder != "worker-1" {
+		t.Fatalf("released %+v, want term 1 of thing by worker-1", l)
 	}
 	claim.hold(t.Context())
 	if claim.held == nil || claim.held.Term != 2 {
 		t.Fatalf("held = %+v, want term 2", claim.held)
 	}
+}
+
+func TestLeaseClaimWaitsADelayForEachSlotOfTheServer(t *testing.T) {
+	s, c := newScriptedLeases(), newFakeClock()
+	slots := &atomic.Int64{}
+	first := &leaseClaim{name: "a", holder: "worker-1", ttl: leaseTTL, leases: s, clock: c, slots: slots, delay: time.Second}
+	second := &leaseClaim{name: "b", holder: "worker-1", ttl: leaseTTL, leases: s, clock: c, slots: slots, delay: time.Second}
+
+	if !first.hold(t.Context()) {
+		t.Fatal("first hold = false, want the lease acquired without a wait")
+	}
+	done := make(chan bool, 1)
+	go func() { done <- second.hold(t.Context()) }()
+	// The server holds one lease: the second acquire waits one delay before it tries.
+	c.awaitTimer(t)
+	if at := c.nextTimer(); !at.Equal(c.Now().Add(time.Second)) || len(s.tries) != 1 {
+		t.Fatalf("the second acquire waits until %v with %d tries, want one delay and no try yet", at, len(s.tries))
+	}
+	c.Advance(time.Second)
+	if !recv(t, done) {
+		t.Fatal("second hold = false, want the lease acquired after the delay")
+	}
+	if n := slots.Load(); n != 2 {
+		t.Fatalf("slots = %d, want 2 held leases", n)
+	}
+	first.release(t.Context())
+	s.set(false, true, false)
+	third := &leaseClaim{name: "c", holder: "worker-1", ttl: leaseTTL, leases: s, clock: c, slots: slots, delay: time.Second}
+	go func() { done <- third.hold(t.Context()) }()
+	c.awaitTimer(t)
+	c.Advance(time.Second)
+	if recv(t, done) {
+		t.Fatal("third hold = true, want another holder")
+	}
+	if n := slots.Load(); n != 1 {
+		t.Fatalf("slots = %d, want 1 after a release and a failed acquire", n)
+	}
+}
+
+func TestLeaseClaimFreesTheSlotOfAnAcquireThatEndsWithoutTheLease(t *testing.T) {
+	cases := map[string]func(t *testing.T, s *scriptedLeases, c *fakeClock, claim *leaseClaim){
+		"panic": func(t *testing.T, s *scriptedLeases, _ *fakeClock, claim *leaseClaim) {
+			s.panicAcquire = true
+			func() {
+				defer func() { _ = recover() }()
+				claim.hold(t.Context())
+			}()
+		},
+		"context ends in the delay": func(t *testing.T, _ *scriptedLeases, c *fakeClock, claim *leaseClaim) {
+			claim.slots.Add(1)
+			defer claim.slots.Add(-1)
+			h := holdRoutine{claim: claim, held: make(chan bool, 1)}
+			run := startRun(t, h)
+			c.awaitTimer(t)
+			if err := run.Stop(); err != nil {
+				t.Fatalf("hold = %v, want nil", err)
+			}
+			if recv(t, h.held) {
+				t.Fatal("hold = true after the context ended in the delay")
+			}
+		},
+	}
+	for name, run := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, c := newScriptedLeases(), newFakeClock()
+			claim := newClaim(s, c)
+			claim.delay = time.Second
+			run(t, s, c, claim)
+			if n := claim.slots.Load(); n != 0 {
+				t.Fatalf("slots = %d, want 0", n)
+			}
+		})
+	}
+}
+
+// holdRoutine runs one hold of claim and sends its result on held.
+type holdRoutine struct {
+	claim *leaseClaim
+	held  chan bool
+}
+
+func (h holdRoutine) Name() string { return "hold" }
+
+func (h holdRoutine) Run(ctx context.Context) error {
+	h.held <- h.claim.hold(ctx)
+	return nil
 }

@@ -8,8 +8,8 @@ In this order:
 
 1. The transition table: `lifecycle.Transitions` for the deletion lifecycle, or a table the entity declares with `worker.Transition`.
 2. The store of the Machine, `store/worker/<entity>`: the candidate query, the batch read of the current state and one operation per transition. An operation runs the lock of the rows of a batch, the precondition, the effect and the records of the successes and of the failures it was given (one `history.Writer.Record`) in one transaction, and returns the facts. It does not decide.
-3. The Machine, `worker/machines/<entity>`: defines the store operations it needs as its own interface and provides `Candidates`, `Current` and `Steps`.
-4. A Step, `worker/machines/<entity>/<step>.go` (package `<entity>machine`): one file per transition. It declares the transition, passes the failure content of each fact to the store operation and decides the result of each row (`Done`, `Stale`, `Retry`) from the facts it returns.
+3. The Machine, `worker/machines/<entity>`: defines the store operations it needs as its own interface and provides `Current` and `Steps`.
+4. A Step, `worker/machines/<entity>/<step>.go` (package `<entity>machine`): one file per transition. It declares the transition, looks up its candidates (`Candidates`), passes the failure content of each fact to the store operation and decides the result of each row (`Done`, `Stale`, `Retry`, `Wait`) from the facts it returns.
 5. The registration with `reconcile.Register` in `worker/app`.
 
 ## Change the contract

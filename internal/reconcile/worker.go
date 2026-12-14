@@ -12,76 +12,99 @@ import (
 	"github.com/lablup/backend.ai/internal/routine"
 )
 
-// GlobalLease is the name of the lease the Machines that use only the DB run under.
-const GlobalLease = "global"
-
-// Worker runs the registered Machines on the one server that holds the lease `global`.
-// It is a routine.Routine that every server runs.
+// Worker runs the registered Machines. Each entity type runs under the lease named by the
+// type, on the one server that holds it, so the types spread over the servers. It is a
+// routine.Routine that every server runs.
 type Worker struct {
-	job     *machines
-	lease   *leasedRoutine
+	cfg     Config
+	deps    Deps
+	types   []typeRunners
+	slots   atomic.Int64
 	started atomic.Bool
 }
 
+// typeRunners are the runners of the Steps of the Machine of one entity type.
+type typeRunners struct {
+	t       entity.Type
+	runners []runner
+}
+
 // NewWorker returns the Worker with no Machine; Register adds them. It returns an error for
-// an empty holder, a lease TTL that is not positive, or a missing Deps field.
+// an empty holder, a lease TTL that is not positive, a negative acquire delay or a missing
+// Deps field.
 func NewWorker(cfg Config, deps Deps) (*Worker, error) {
 	switch {
 	case cfg.Holder == "":
 		return nil, errors.New("holder must not be empty")
 	case cfg.LeaseTTL <= 0:
 		return nil, fmt.Errorf("lease ttl must be positive: %s", cfg.LeaseTTL)
+	case cfg.AcquireDelay < 0:
+		return nil, fmt.Errorf("acquire delay must not be negative: %s", cfg.AcquireDelay)
 	case deps.Leases == nil || deps.Notifications == nil || deps.Failures == nil || deps.Clock == nil:
 		return nil, errors.New("leases, notifications, failures and clock must be set")
 	}
-	job := &machines{deps: deps}
-	claim := &leaseClaim{name: GlobalLease, holder: cfg.Holder, ttl: cfg.LeaseTTL, leases: deps.Leases, clock: deps.Clock}
-	return &Worker{job: job, lease: &leasedRoutine{claim: claim, job: job}}, nil
+	return &Worker{cfg: cfg, deps: deps}, nil
 }
 
 // Name names the routine of the Worker.
 func (w *Worker) Name() string { return "reconcile" }
 
-// Run runs the Machines while this server holds the lease, until ctx ends. It returns nil.
+// Run runs, for each entity type, the Steps of its Machine while this server holds the lease
+// of the type, and the dispatcher of the wake-ups, until ctx ends. It returns nil.
 func (w *Worker) Run(ctx context.Context) error {
 	w.started.Store(true)
-	return w.lease.Run(ctx)
-}
-
-// machines runs the registered Machines: a scan routine and Options.Workers work routines
-// for each, and one dispatcher. It is the job of the lease.
-type machines struct {
-	deps Deps
-	all  []runner
-}
-
-func (m *machines) Name() string { return "machines" }
-
-func (m *machines) Run(ctx context.Context) error {
 	g, _ := routine.NewGroup(ctx)
-	sessions := make(map[entity.Type]*typeSession, len(m.all))
-	for _, r := range m.all {
-		ts := newTypeSession(r, m.deps)
-		sessions[r.entityType()] = ts
-		g.Go(scanLoop{t: ts})
-		for range r.options().Workers {
-			g.Go(workLoop{t: ts})
+	sessions := make(map[entity.Type]*typeSessions, len(w.types))
+	for _, tr := range w.types {
+		ts := &typeSessions{}
+		for _, r := range tr.runners {
+			ts.all = append(ts.all, newStepSession(r, ts, w.deps))
 		}
+		sessions[tr.t] = ts
+		claim := &leaseClaim{
+			name: string(tr.t), holder: w.cfg.Holder, ttl: w.cfg.LeaseTTL,
+			leases: w.deps.Leases, clock: w.deps.Clock, slots: &w.slots, delay: w.cfg.AcquireDelay,
+		}
+		g.Go(&leasedRoutine{claim: claim, job: typeJob{t: tr.t, sessions: ts}})
 	}
-	g.Go(dispatcher{notes: m.deps.Notifications, sessions: sessions})
+	g.Go(dispatcher{notes: w.deps.Notifications, sessions: sessions})
 	return g.Wait()
 }
 
-// dispatcher turns the notifications into wake-ups of the type sessions. A Connected
-// notification wakes every type session.
+// typeJob runs the Steps of one entity type: a scan routine and Options.Workers work
+// routines for each. It is the job of the lease of the type.
+type typeJob struct {
+	t        entity.Type
+	sessions *typeSessions
+}
+
+func (j typeJob) Name() string { return "machine " + string(j.t) }
+
+func (j typeJob) Run(ctx context.Context) error {
+	for _, s := range j.sessions.all {
+		s.begin()
+	}
+	g, _ := routine.NewGroup(ctx)
+	for _, s := range j.sessions.all {
+		g.Go(scanLoop{t: s})
+		for range s.opts.Workers {
+			g.Go(workLoop{t: s})
+		}
+	}
+	return g.Wait()
+}
+
+// dispatcher turns the notifications into wake-ups of the Steps of a type. A Connected
+// notification wakes every Step. It runs whether or not the leases are held; a wake-up of
+// a Step that does not run waits for its next run.
 type dispatcher struct {
 	notes    <-chan worker.Notification
-	sessions map[entity.Type]*typeSession
+	sessions map[entity.Type]*typeSessions
 }
 
 func (d dispatcher) Name() string { return "dispatch" }
 
-// Run wakes the type sessions until ctx ends. When the channel closes it stops waking them,
+// Run wakes the Steps until ctx ends. When the channel closes it stops waking them,
 // and the scans run on the poll.
 func (d dispatcher) Run(ctx context.Context) error {
 	for {
