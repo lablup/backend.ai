@@ -19,12 +19,22 @@ func RunWithLogger(ctx context.Context, args []string, stderr io.Writer, log *sl
 	return run(ctx, args, process{getenv: func(string) string { return "" }, stderr: stderr, log: log})
 }
 
+// funcLoop is a loop of a name and a function for the tests.
+type funcLoop struct {
+	name string
+	run  func(ctx context.Context) error
+}
+
+func (f funcLoop) Name() string { return f.name }
+
+func (f funcLoop) Run(ctx context.Context) error { return f.run(ctx) }
+
 // AddReconciler adds a loop to the reconcilers before Start.
 func (w *Worker) AddReconciler(f func(ctx context.Context) error) {
-	w.reconcilers = append(w.reconcilers, loop{name: "reconciler", run: f})
+	w.reconcilers = append(w.reconcilers, funcLoop{name: "reconciler", run: f})
 }
 
 // AddRuntime adds a loop to the runtimes before Start.
 func (w *Worker) AddRuntime(f func(ctx context.Context) error) {
-	w.runtimes = append(w.runtimes, loop{name: "runtime", run: f})
+	w.runtimes = append(w.runtimes, funcLoop{name: "runtime", run: f})
 }

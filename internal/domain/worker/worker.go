@@ -1,19 +1,16 @@
 // Package worker holds the types the worker shares between the reconcile layer and the
-// stores: the lease, the wake-up notification, the failure and the retry record, and the
-// row and the transition a state machine declares.
+// stores: the lease, the wake-up notification, the failure and its record, and the row and
+// the transition a state machine declares.
 //
 // It imports only entity and the standard library.
 package worker
 
 import (
-	"time"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // Lease is the right of one holder to run the reconcilers of a lease name. Term grows
-// each time another holder acquires the lease, and a write of the reconcile layer carries
-// the Term it was made under.
+// each time a holder acquires the lease; Renew and Release are conditioned on it.
 type Lease struct {
 	Name   string
 	Holder string
@@ -27,20 +24,21 @@ type Notification struct {
 	Reconnected bool
 }
 
-// Failure is the failure a history row records: from_state equal to to_state, phase,
-// error_code and message.
+// Failure is the failure of one tried transition as a history row records it: State is
+// from_state (the state when the transition was tried), To is to_state (the state it tried
+// to reach), then phase, error_code and message.
 type Failure struct {
 	State   string
+	To      string
 	Phase   string
 	Code    string
 	Message string
 }
 
-// RetryRecord is the retry state of one target.
-type RetryRecord struct {
-	Target        entity.RuntimeID
-	Failure       Failure
-	NextAttemptAt time.Time
+// FailureRecord is the failure of one target to record.
+type FailureRecord struct {
+	Target  entity.RuntimeID
+	Failure Failure
 }
 
 // Row is the state and the desired state of one target. An empty Desired means no request

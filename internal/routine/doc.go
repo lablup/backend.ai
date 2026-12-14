@@ -1,11 +1,13 @@
 // Package routine is the only place that starts goroutines in non-test code.
 //
 //	g, ctx := routine.NewGroup(ctx)
-//	g.Go("http-server", s.serve) // fn is func(ctx context.Context) error
+//	g.Go(httpServer{s}) // a Routine: Name() string, Run(ctx) error
 //	err := g.Wait()
 //
 // Contract:
-//   - Every routine receives the context of the group.
+//   - A routine is a type that implements Routine; Go takes no function value.
+//   - Every routine receives the context of the group. Stop ends it without waiting.
+//   - Done is closed when the started routines have all returned.
 //   - Wait blocks until every routine returns and returns the first error. The first
 //     error cancels the context of the others. Wait cancels the context when it returns.
 //   - WaitContext is Wait that gives up when its context ends and returns that error.

@@ -20,6 +20,6 @@
 <polygon class="ah" points="144,194 144,206 150,200"/>
 <path class="ln" d="M550 94 L550 200 L530 200"/>
 <polygon class="al" points="536,194 536,206 530,200"/>
-<text class="s" x="30" y="290" text-anchor="start">만료 전에 갱신하지 못하면 그 lease 의 reconciler 만 멈춤. 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않음</text>
-<text class="s" x="30" y="312" text-anchor="start">획득은 term 을 올리는 조건부 update 한 번, 쓰기는 term 일치를 조건으로 함</text>
+<text class="s" x="30" y="290" text-anchor="start">갱신하지 못한 채 만료되면 그 lease 의 reconciler 만 멈춤. 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않음</text>
+<text class="s" x="30" y="312" text-anchor="start">획득은 term 을 올리는 조건부 update 한 번, 전이는 term 없이 state 조건으로 한 번만 적용</text>
 </svg>

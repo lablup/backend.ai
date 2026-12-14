@@ -8,59 +8,44 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
-// ResultKind is the outcome of one Reconcile call.
+// ResultKind is the kind of a Result.
 type ResultKind string
 
 const (
 	// Done means the work is finished.
 	Done ResultKind = "done"
-	// Stale means the conditional update changed no row. The loop handles it as a success.
+	// Stale means the store operation found no row in the state the transition leaves. The
+	// loop handles it as a success.
 	Stale ResultKind = "stale"
-	// Retry means the loop records Result.Failure and tries again later.
+	// Retry means the transition cannot run yet. The loop records Result.Failure through
+	// FailureStore and tries again after the backoff.
 	Retry ResultKind = "retry"
 )
 
-// Result is what Reconcile returns. Failure is set only for Retry.
+// Result is what a Step returns. Failure is set only for Retry.
 type Result struct {
 	Kind    ResultKind
 	Failure worker.Failure
 }
 
-// Reconciler brings the rows of one entity type to their desired state.
-type Reconciler interface {
-	Type() entity.Type
-	// Candidates returns at most limit targets, leaving out a row whose next attempt time
-	// has not come.
-	Candidates(ctx context.Context, l worker.Lease, limit int) ([]entity.RuntimeID, error)
-	Reconcile(ctx context.Context, l worker.Lease, id entity.RuntimeID) (Result, error)
-}
-
-// Machine is the store of one entity type that has a state and a desired state. It
-// declares the transitions and applies one of them in one transaction.
+// Machine groups the Steps of one entity type that has a state and a desired state. The
+// assembly registers it with Register.
 type Machine[S, D ~string] interface {
 	Type() entity.Type
-	Transitions() []worker.Transition[S, D]
-	Candidates(ctx context.Context, l worker.Lease, limit int) ([]entity.RuntimeID, error)
+	// Candidates returns at most limit targets with a request to handle. It leaves out a
+	// target whose last failure row has the current state as from_state and whose next
+	// attempt time, computed from updated_at and attempts with b, has not come.
+	Candidates(ctx context.Context, b Backoff, limit int) ([]entity.RuntimeID, error)
 	// Current reads the row; false means there is no row.
 	Current(ctx context.Context, id entity.RuntimeID) (worker.Row[S, D], bool, error)
-	Apply(ctx context.Context, l worker.Lease, s Step[S, D]) (Result, error)
+	Steps() []Step[S, D]
 }
 
-// Step is one transition applied to the row Current returned.
-type Step[S, D ~string] struct {
-	Row        worker.Row[S, D]
-	Transition worker.Transition[S, D]
-}
-
-// Action starts the external work of a state. It does not wait for the work to finish.
-type Action[S, D ~string] interface {
-	Start(ctx context.Context, l worker.Lease, row worker.Row[S, D]) (Result, error)
-}
-
-// StateAction is the Action of one state.
-type StateAction[S, D ~string] struct {
-	State  S
-	Action Action[S, D]
+// Step is one transition of a Machine. It runs one store operation and decides the result
+// from the fact the operation returns.
+type Step[S, D ~string] interface {
+	Transition() worker.Transition[S, D]
+	Apply(ctx context.Context, row worker.Row[S, D]) (Result, error)
 }
 
 // LeaseStore keeps the leases.
@@ -81,40 +66,42 @@ type Listener interface {
 	Listen(ctx context.Context) (<-chan worker.Notification, error)
 }
 
-// RetryStore keeps the retry records.
-type RetryStore interface {
-	// RecordFailure increases the attempt count, sets the next attempt time and writes the
-	// failure history row in one transaction, on the condition of the lease term.
-	RecordFailure(ctx context.Context, l worker.Lease, r worker.RetryRecord) error
-	// Clear removes the record of a target that succeeded, on the condition of the lease
-	// term. When the term has changed it removes nothing.
-	Clear(ctx context.Context, l worker.Lease, id entity.RuntimeID) error
+// FailureStore records the failures of the targets.
+type FailureStore interface {
+	// RecordFailure writes the failure row of the target in its own transaction. A repeated
+	// failure raises attempts of the last failure row instead of adding a row.
+	RecordFailure(ctx context.Context, r worker.FailureRecord) error
 }
 
-// Options tunes one reconciler.
+// Backoff is the interval before the next attempt after a failure: Base doubled for each
+// attempt after the first, at most Max.
+type Backoff struct {
+	Base time.Duration
+	Max  time.Duration
+}
+
+// Options tunes the Machine of one entity type.
 type Options struct {
 	Workers      int
 	Batch        int
-	BackoffBase  time.Duration
-	BackoffMax   time.Duration
+	Backoff      Backoff
 	PollInterval time.Duration
-}
-
-// Registered is a reconciler with its Options.
-type Registered struct {
-	Reconciler Reconciler
-	Options    Options
+	// ScanGap is the wait after a wake-up or the poll before the next scan.
+	ScanGap time.Duration
 }
 
 // Deps are the shared dependencies of the worker.
 type Deps struct {
 	Leases   LeaseStore
 	Listener Listener
-	Retries  RetryStore
+	Failures FailureStore
+	Clock    Clock
 }
 
 // Config is the setting of the whole worker.
 type Config struct {
 	Holder   string
 	LeaseTTL time.Duration
+	// ListenRetry is the wait before Listen runs again after it failed or its channel closed.
+	ListenRetry time.Duration
 }

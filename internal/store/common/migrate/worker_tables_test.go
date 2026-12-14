@@ -9,8 +9,12 @@ import (
 	"github.com/lablup/backend.ai/migrations"
 )
 
-const workerTablesQuery = `SELECT count(*) FROM information_schema.tables
-	WHERE table_schema = 'public' AND table_name IN ('leases', 'reconcile_retries')`
+const (
+	workerTablesQuery = `SELECT count(*) FROM information_schema.tables
+	WHERE table_schema = 'public' AND table_name = 'leases'`
+	retriesTableQuery = `SELECT count(*) FROM information_schema.tables
+	WHERE table_schema = 'public' AND table_name = 'reconcile_retries'`
+)
 
 func upTo0007(t *testing.T) fs.FS {
 	t.Helper()
@@ -35,8 +39,11 @@ func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
 	if err := migrate.Up(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, db, workerTablesQuery); n != 2 {
-		t.Fatalf("worker tables = %d, want 2", n)
+	if n := count(t, db, workerTablesQuery); n != 1 {
+		t.Fatalf("worker tables = %d, want 1", n)
+	}
+	if n := count(t, db, retriesTableQuery); n != 0 {
+		t.Fatalf("reconcile_retries tables = %d, want 0", n)
 	}
 }
 
@@ -55,8 +62,11 @@ func TestWorkerTablesMigrationKeepsTheExistingRows(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, db, workerTablesQuery); n != 2 {
-		t.Fatalf("worker tables after = %d, want 2", n)
+	if n := count(t, db, workerTablesQuery); n != 1 {
+		t.Fatalf("worker tables after = %d, want 1", n)
+	}
+	if n := count(t, db, retriesTableQuery); n != 0 {
+		t.Fatalf("reconcile_retries tables after = %d, want 0", n)
 	}
 	if n := count(t, db, `SELECT count(*) FROM public.domains WHERE name = 'worker-tables-probe'`); n != 1 {
 		t.Fatalf("probe domain rows = %d, want 1", n)

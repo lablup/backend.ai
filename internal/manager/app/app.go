@@ -142,7 +142,6 @@ type Server struct {
 	mu      sync.Mutex
 	ln      net.Listener
 	group   *routine.Group
-	cancel  context.CancelFunc
 	started bool
 	stopped bool
 }
@@ -238,28 +237,56 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	groupBase, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	group, groupCtx := routine.NewGroup(groupBase)
+	group, groupCtx := routine.NewGroup(context.WithoutCancel(ctx))
 	s.http.BaseContext = func(net.Listener) context.Context { return groupCtx }
 	s.ln = ln
 	s.group = group
-	s.cancel = cancel
 	s.started = true
-	group.Go("http-server", s.serve)
-	group.Go("standby-probe", s.pools.Watch)
-	group.Go("wakeup", s.wakeup.Run)
-	group.Go("entity-extension-notifier", s.entityExtNotifier.Run)
-	group.Go("entity-extension-listener", s.entityExtListener.Run)
+	group.Go(httpServer{s: s})
+	group.Go(standbyProbe{pools: s.pools})
+	group.Go(wakeupSender{notifier: s.wakeup})
+	group.Go(entityExtNotifier{notifier: s.entityExtNotifier})
+	group.Go(entityExtListener{listener: s.entityExtListener})
 	return nil
 }
 
-// serve serves until Stop shuts the server down.
-func (s *Server) serve(context.Context) error {
-	if err := s.http.Serve(s.ln); !errors.Is(err, http.ErrServerClosed) {
+// httpServer serves until Stop shuts the server down.
+type httpServer struct{ s *Server }
+
+func (httpServer) Name() string { return "http-server" }
+
+func (h httpServer) Run(context.Context) error {
+	if err := h.s.http.Serve(h.s.ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
+
+// standbyProbe watches the standby pool.
+type standbyProbe struct{ pools *db.Pools }
+
+func (standbyProbe) Name() string { return "standby-probe" }
+
+func (p standbyProbe) Run(ctx context.Context) error { return p.pools.Watch(ctx) }
+
+// wakeupSender sends the wake-up notifications after the commits.
+type wakeupSender struct{ notifier *wakeup.Notifier }
+
+func (wakeupSender) Name() string { return "wakeup" }
+
+func (w wakeupSender) Run(ctx context.Context) error { return w.notifier.Run(ctx) }
+
+type entityExtNotifier struct{ notifier *wakeup.Notifier }
+
+func (entityExtNotifier) Name() string { return "entity-extension-notifier" }
+
+func (n entityExtNotifier) Run(ctx context.Context) error { return n.notifier.Run(ctx) }
+
+type entityExtListener struct{ listener *entityextstore.Listener }
+
+func (entityExtListener) Name() string { return "entity-extension-listener" }
+
+func (l entityExtListener) Run(ctx context.Context) error { return l.listener.Run(ctx) }
 
 // Stop stops accepting requests, waits for the running ones until ctx ends, and
 // closes the pools. A request still running when ctx ends is cut off.
@@ -277,7 +304,7 @@ func (s *Server) Stop(ctx context.Context) error {
 				errs = append(errs, fmt.Errorf("close http server: %w", err))
 			}
 		}
-		s.cancel()
+		group.Stop()
 		if err := group.Wait(); err != nil {
 			errs = append(errs, err)
 		}
