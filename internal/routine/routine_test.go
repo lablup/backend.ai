@@ -10,14 +10,28 @@ import (
 	"github.com/lablup/backend.ai/internal/routine"
 )
 
+// funcRoutine is a Routine of a name and a function for the tests.
+type funcRoutine struct {
+	name string
+	run  func(ctx context.Context) error
+}
+
+func (f funcRoutine) Name() string { return f.name }
+
+func (f funcRoutine) Run(ctx context.Context) error { return f.run(ctx) }
+
+func fn(name string, run func(ctx context.Context) error) funcRoutine {
+	return funcRoutine{name: name, run: run}
+}
+
 func TestWaitJoinsAllRoutines(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
 	var done atomic.Int32
 	for _, name := range []string{"a", "b", "c"} {
-		g.Go(name, func(context.Context) error {
+		g.Go(fn(name, func(context.Context) error {
 			done.Add(1)
 			return nil
-		})
+		}))
 	}
 	if err := g.Wait(); err != nil {
 		t.Fatalf("Wait() error = %v", err)
@@ -42,16 +56,16 @@ func TestFirstErrorCancelsOthers(t *testing.T) {
 	errBoom := errors.New("boom")
 	var cancelled atomic.Bool
 	started := make(chan struct{})
-	g.Go("waiter", func(ctx context.Context) error {
+	g.Go(fn("waiter", func(ctx context.Context) error {
 		close(started)
 		<-ctx.Done()
 		cancelled.Store(true)
 		return ctx.Err()
-	})
-	g.Go("failer", func(context.Context) error {
+	}))
+	g.Go(fn("failer", func(context.Context) error {
 		<-started
 		return errBoom
-	})
+	}))
 
 	err := g.Wait()
 	if !errors.Is(err, errBoom) {
@@ -67,7 +81,7 @@ func TestFirstErrorCancelsOthers(t *testing.T) {
 
 func TestPanicBecomesError(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
-	g.Go("crasher", func(context.Context) error { panic("kaboom") })
+	g.Go(fn("crasher", func(context.Context) error { panic("kaboom") }))
 
 	err := g.Wait()
 	if err == nil || !strings.Contains(err.Error(), "crasher") || !strings.Contains(err.Error(), "kaboom") {
@@ -79,10 +93,10 @@ func TestCanceledAfterContextDoneIsNotAnError(t *testing.T) {
 	parent, cancel := context.WithTimeout(t.Context(), 0)
 	defer cancel()
 	g, _ := routine.NewGroup(parent)
-	g.Go("loop", func(ctx context.Context) error {
+	g.Go(fn("loop", func(ctx context.Context) error {
 		<-ctx.Done()
 		return context.Canceled
-	})
+	}))
 	if err := g.Wait(); err != nil {
 		t.Errorf("Wait() error = %v, want nil", err)
 	}
@@ -90,7 +104,7 @@ func TestCanceledAfterContextDoneIsNotAnError(t *testing.T) {
 
 func TestWaitContextFinishesFirst(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
-	g.Go("quick", func(context.Context) error { return nil })
+	g.Go(fn("quick", func(context.Context) error { return nil }))
 	if err := g.WaitContext(t.Context()); err != nil {
 		t.Errorf("WaitContext() error = %v, want nil", err)
 	}
@@ -99,7 +113,7 @@ func TestWaitContextFinishesFirst(t *testing.T) {
 func TestWaitContextReturnsFirstRoutineError(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
 	errBoom := errors.New("boom")
-	g.Go("failer", func(context.Context) error { return errBoom })
+	g.Go(fn("failer", func(context.Context) error { return errBoom }))
 	if err := g.WaitContext(t.Context()); !errors.Is(err, errBoom) {
 		t.Errorf("WaitContext() error = %v, want %v", err, errBoom)
 	}
@@ -108,10 +122,10 @@ func TestWaitContextReturnsFirstRoutineError(t *testing.T) {
 func TestWaitContextContextEndsFirst(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
 	release := make(chan struct{})
-	g.Go("stuck", func(context.Context) error {
+	g.Go(fn("stuck", func(context.Context) error {
 		<-release
 		return nil
-	})
+	}))
 	expired, cancel := context.WithTimeout(t.Context(), 0)
 	defer cancel()
 	if err := g.WaitContext(expired); !errors.Is(err, context.DeadlineExceeded) {
@@ -125,8 +139,37 @@ func TestWaitContextContextEndsFirst(t *testing.T) {
 
 func TestCanceledWithLiveContextIsAnError(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
-	g.Go("loop", func(context.Context) error { return context.Canceled })
+	g.Go(fn("loop", func(context.Context) error { return context.Canceled }))
 	if err := g.Wait(); !errors.Is(err, context.Canceled) {
 		t.Errorf("Wait() error = %v, want context.Canceled", err)
+	}
+}
+
+func TestStopEndsTheContextWithoutWaiting(t *testing.T) {
+	g, ctx := routine.NewGroup(t.Context())
+	release := make(chan struct{})
+	g.Go(fn("loop", func(ctx context.Context) error {
+		<-ctx.Done()
+		<-release
+		return ctx.Err()
+	}))
+	g.Stop()
+	<-ctx.Done()
+	if !g.Running() {
+		t.Error("Running() = false before the routine returned")
+	}
+	close(release)
+	if err := g.Wait(); err != nil {
+		t.Errorf("Wait() error = %v, want nil", err)
+	}
+	if g.Running() {
+		t.Error("Running() = true after Wait")
+	}
+}
+
+func TestRunningIsFalseWithoutRoutines(t *testing.T) {
+	g, _ := routine.NewGroup(t.Context())
+	if g.Running() {
+		t.Error("Running() = true without routines")
 	}
 }

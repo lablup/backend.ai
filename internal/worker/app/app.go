@@ -44,28 +44,16 @@ func (o Options) Complete() (Completed, error) {
 	return Completed{postgres: pg, shutdownTimeout: o.ShutdownTimeout}, nil
 }
 
-// loop is one long-running piece of the worker. run runs until its context ends.
-type loop struct {
-	name string
-	run  func(ctx context.Context) error
-}
-
 // Worker is the worker: a connection pool and the loops of its reconcilers and runtimes.
 type Worker struct {
 	pool        *pgxpool.Pool
-	reconcilers []loop
-	runtimes    []loop
+	reconcilers []routine.Routine
+	runtimes    []routine.Routine
 
 	mu      sync.Mutex
-	running running
+	group   *routine.Group
 	started bool
 	stopped bool
-}
-
-// running is the state of the started loops.
-type running struct {
-	end   context.CancelFunc
-	group *routine.Group
 }
 
 // New opens the connection pool and builds the reconcilers and the runtimes.
@@ -85,7 +73,7 @@ func (w *Worker) Start(ctx context.Context) error {
 	}
 	loops := slices.Concat(w.runtimes, w.reconcilers)
 	for _, l := range loops {
-		group.Go(l.name, l.run)
+		group.Go(l)
 	}
 	return nil
 }
@@ -98,38 +86,34 @@ func (w *Worker) markStarted(ctx context.Context) (*routine.Group, error) {
 		return nil, errors.New("worker is already started or stopped")
 	}
 	w.started = true
-	runCtx, end := context.WithCancel(context.WithoutCancel(ctx))
-	group, _ := routine.NewGroup(runCtx)
-	w.running = running{end: end, group: group}
+	group, _ := routine.NewGroup(context.WithoutCancel(ctx))
+	w.group = group
 	return group, nil
 }
 
-// markStopped records the stop and returns the started loops, nil when Start did not
-// run. already is true when Stop ran before.
-func (w *Worker) markStopped() (r *running, already bool) {
+// markStopped records the stop and returns the group of the loops, nil when Start did
+// not run. already is true when Stop ran before.
+func (w *Worker) markStopped() (group *routine.Group, already bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.stopped {
 		return nil, true
 	}
 	w.stopped = true
-	if !w.started {
-		return nil, false
-	}
-	return &w.running, false
+	return w.group, false
 }
 
 // Stop ends the loops, waits for them until ctx ends, and closes the pool.
 func (w *Worker) Stop(ctx context.Context) error {
-	r, already := w.markStopped()
+	group, already := w.markStopped()
 	if already {
 		return nil
 	}
 	defer w.pool.Close()
-	if r == nil {
+	if group == nil {
 		return nil
 	}
 
-	r.end()
-	return r.group.WaitContext(ctx)
+	group.Stop()
+	return group.WaitContext(ctx)
 }
