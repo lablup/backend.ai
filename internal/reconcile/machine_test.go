@@ -33,16 +33,6 @@ type fakeMachine struct {
 
 func (m *fakeMachine) Type() entity.Type { return thingType }
 
-func (m *fakeMachine) Candidates(context.Context, Backoff, int) ([]entity.RuntimeID, error) {
-	if m.panicRead {
-		panic("candidates panicked")
-	}
-	if m.failRead {
-		return nil, ErrMachine
-	}
-	return m.ids(), nil
-}
-
 func (m *fakeMachine) Current(_ context.Context, ids []entity.RuntimeID) ([]worker.Row[string, string], error) {
 	if m.panicRead {
 		panic("current panicked")
@@ -71,19 +61,33 @@ func (m *fakeMachine) ids() []entity.RuntimeID {
 
 // fakeStep is a Step that returns kind for each row (kinds for the rows it names), or fails,
 // panics or returns one result too few when told to. It fails a call with the row failOn.
-// It adds the rows of each call to calls.
+// It adds the rows of each call to calls. Candidates fails or panics when failScan or
+// panicScan is set and otherwise returns cands.
 type fakeStep struct {
-	t      worker.Transition[string, string]
-	kind   ResultKind
-	kinds  map[entity.RuntimeID]ResultKind
-	failOn entity.RuntimeID
-	fail   bool
-	panics bool
-	short  bool
-	calls  *[][]entity.RuntimeID
+	t         worker.Transition[string, string]
+	cands     []entity.RuntimeID
+	failScan  bool
+	panicScan bool
+	kind      ResultKind
+	kinds     map[entity.RuntimeID]ResultKind
+	failOn    entity.RuntimeID
+	fail      bool
+	panics    bool
+	short     bool
+	calls     *[][]entity.RuntimeID
 }
 
 func (s fakeStep) Transition() worker.Transition[string, string] { return s.t }
+
+func (s fakeStep) Candidates(context.Context, Backoff, int) ([]entity.RuntimeID, error) {
+	if s.panicScan {
+		panic("candidates panicked")
+	}
+	if s.failScan {
+		return nil, ErrMachine
+	}
+	return s.cands, nil
+}
 
 func (s fakeStep) Apply(_ context.Context, rows []worker.Row[string, string]) ([]Result, error) {
 	ids := make([]entity.RuntimeID, 0, len(rows))
@@ -140,30 +144,41 @@ func oneStep(s fakeStep) (*fakeMachine, *[][]entity.RuntimeID) {
 	return m, &calls
 }
 
-func stepOf(t *testing.T, m *fakeMachine) (stepResult, error) {
+// runnersOf returns the runners of the Steps of m.
+func runnersOf(t *testing.T, m *fakeMachine) []runner {
 	t.Helper()
-	r, err := newMachineRunner[string, string](m, testOptions())
+	rs, err := newStepRunners[string, string](m, testOptions())
 	if err != nil {
-		t.Fatalf("newMachineRunner: %v", err)
+		t.Fatalf("newStepRunners: %v", err)
 	}
-	return r.step(t.Context(), m.ids())
+	return rs
 }
 
-func TestStepAppliesEachMatchingStepOnceToItsRows(t *testing.T) {
+// stepOf applies the first Step of m to every row of m.
+func stepOf(t *testing.T, m *fakeMachine) (stepResult, error) {
+	t.Helper()
+	return runnersOf(t, m)[0].step(t.Context(), m.ids())
+}
+
+func TestStepAppliesOnlyTheRowsInItsStateOnce(t *testing.T) {
 	m, calls := oneStep(fakeStep{kind: Done})
 	m.steps = append(m.steps, fakeStep{t: tr("next", "t", "x", "u"), kind: Done, calls: calls})
 	m.rows = append(m.rows, row(3, "t", "x"))
+	rs := runnersOf(t, m)
 
-	res, err := stepOf(t, m)
+	res, err := rs[0].step(t.Context(), m.ids())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := [][]entity.RuntimeID{{thingID(1), thingID(2)}, {thingID(3)}}
-	if !slices.EqualFunc(*calls, want, slices.Equal) {
-		t.Fatalf("calls = %v, want one call of each Step with its rows %v", *calls, want)
+	if !slices.EqualFunc(*calls, [][]entity.RuntimeID{{thingID(1), thingID(2)}}, slices.Equal) {
+		t.Fatalf("calls = %v, want one call with rows 1 and 2", *calls)
 	}
-	if !slices.Equal(res.moved, []entity.RuntimeID{thingID(1), thingID(2), thingID(3)}) || len(res.failures) != 0 {
-		t.Fatalf("result = %+v, want every row moved and no failure", res)
+	if !slices.Equal(res.moved, []entity.RuntimeID{thingID(1), thingID(2)}) || len(res.failures) != 0 {
+		t.Fatalf("result = %+v, want rows 1 and 2 moved and no failure", res)
+	}
+	res, err = rs[1].step(t.Context(), m.ids())
+	if err != nil || !slices.Equal(res.moved, []entity.RuntimeID{thingID(3)}) {
+		t.Fatalf("next step = %+v, err %v; want row 3 moved", res, err)
 	}
 }
 
@@ -171,18 +186,14 @@ func TestStepWithoutWorkCallsNoStep(t *testing.T) {
 	cases := map[string]func(m *fakeMachine){
 		"no row":        func(m *fakeMachine) { m.rows = nil },
 		"no request":    func(m *fakeMachine) { m.rows[0].Desired, m.rows[1].Desired = "", "" },
-		"no step match": func(m *fakeMachine) { m.rows[0].State, m.rows[1].State = "t", "t" },
+		"another state": func(m *fakeMachine) { m.rows[0].State, m.rows[1].State = "t", "t" },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			m, calls := oneStep(fakeStep{kind: Done})
 			ids := m.ids()
 			change(m)
-			r, err := newMachineRunner[string, string](m, testOptions())
-			if err != nil {
-				t.Fatalf("newMachineRunner: %v", err)
-			}
-			res, err := r.step(t.Context(), ids)
+			res, err := runnersOf(t, m)[0].step(t.Context(), ids)
 			if err != nil || len(*calls) != 0 || len(res.moved) != 0 || len(res.failures) != 0 {
 				t.Fatalf("step = %+v, err %v, calls %v; want nothing", res, err, *calls)
 			}
@@ -190,8 +201,8 @@ func TestStepWithoutWorkCallsNoStep(t *testing.T) {
 	}
 }
 
-func TestStepRetryAndStaleMoveNothingAndRecordNothing(t *testing.T) {
-	for _, kind := range []ResultKind{Retry, Stale} {
+func TestStepRetryStaleAndWaitMoveNothingAndRecordNothing(t *testing.T) {
+	for _, kind := range []ResultKind{Retry, Stale, Wait} {
 		m, _ := oneStep(fakeStep{kind: kind})
 		res, err := stepOf(t, m)
 		if err != nil || len(res.moved) != 0 || len(res.failures) != 0 {
@@ -245,23 +256,12 @@ func TestStepSplitsABatchThatDidNotCommitSoTheOtherRowsMove(t *testing.T) {
 }
 
 func TestStepMovesOnlyTheDoneRowsOfMixedResults(t *testing.T) {
-	m, _ := oneStep(fakeStep{kind: Done, kinds: map[entity.RuntimeID]ResultKind{thingID(2): Retry, thingID(3): Stale}})
-	m.rows = append(m.rows, row(3, "s", "x"))
+	m, _ := oneStep(fakeStep{kind: Done, kinds: map[entity.RuntimeID]ResultKind{thingID(2): Retry, thingID(3): Stale, thingID(4): Wait}})
+	m.rows = append(m.rows, row(3, "s", "x"), row(4, "s", "x"))
 
 	res, err := stepOf(t, m)
 	if err != nil || !slices.Equal(res.moved, []entity.RuntimeID{thingID(1)}) || len(res.failures) != 0 {
 		t.Fatalf("step = %+v, err %v; want only row 1 moved and no failure for the loop", res, err)
-	}
-}
-
-func TestStepKeepsTheResultsOfTheOtherStepsWhenOneFails(t *testing.T) {
-	m, calls := oneStep(fakeStep{fail: true})
-	m.steps = append(m.steps, fakeStep{t: tr("next", "t", "x", "u"), kind: Done, calls: calls})
-	m.rows = append(m.rows, row(3, "t", "x"))
-
-	res, err := stepOf(t, m)
-	if err != nil || !slices.Equal(res.moved, []entity.RuntimeID{thingID(3)}) || len(res.failures) != 2 {
-		t.Fatalf("step = %+v, err %v; want row 3 moved and rows 1 and 2 failed", res, err)
 	}
 }
 
@@ -277,20 +277,23 @@ func TestFailureOfARemovingStepGoesToDesired(t *testing.T) {
 	}
 }
 
-func TestMachineReadFailureIsAnError(t *testing.T) {
+func TestMachineReadAndStepScanFailuresAreErrors(t *testing.T) {
 	cases := map[string]func(m *fakeMachine){
-		"error": func(m *fakeMachine) { m.failRead = true },
-		"panic": func(m *fakeMachine) { m.panicRead = true },
+		"error": func(m *fakeMachine) {
+			m.failRead = true
+			m.steps[0] = withScan(m.steps[0], func(s *fakeStep) { s.failScan = true })
+		},
+		"panic": func(m *fakeMachine) {
+			m.panicRead = true
+			m.steps[0] = withScan(m.steps[0], func(s *fakeStep) { s.panicScan = true })
+		},
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			m, calls := oneStep(fakeStep{kind: Done})
 			ids := m.ids()
 			change(m)
-			r, err := newMachineRunner[string, string](m, testOptions())
-			if err != nil {
-				t.Fatalf("newMachineRunner: %v", err)
-			}
+			r := runnersOf(t, m)[0]
 			if _, err := r.step(t.Context(), ids); err == nil || len(*calls) != 0 {
 				t.Fatalf("step error = %v, calls %v; want an error without a call", err, *calls)
 			}
@@ -299,6 +302,12 @@ func TestMachineReadFailureIsAnError(t *testing.T) {
 			}
 		})
 	}
+}
+
+func withScan(s Step[string, string], change func(s *fakeStep)) Step[string, string] {
+	f := s.(fakeStep)
+	change(&f)
+	return f
 }
 
 func testWorker(t *testing.T) *Worker {
@@ -347,7 +356,7 @@ func TestRegisterRejectsADuplicateTypeAndARunningWorker(t *testing.T) {
 		t.Fatal("Register accepted a second machine of the type")
 	}
 	w.started.Store(true)
-	w.job.all = nil
+	w.types = nil
 	if err := Register[string, string](w, m, testOptions()); err == nil {
 		t.Fatal("Register accepted a machine after Run started")
 	}
@@ -361,9 +370,10 @@ func TestNewWorkerRejectsInvalidSetting(t *testing.T) {
 		cfg  Config
 		deps Deps
 	}{
-		"no holder": {cfg: Config{LeaseTTL: time.Second}, deps: deps},
-		"no ttl":    {cfg: Config{Holder: "w"}, deps: deps},
-		"no deps":   {cfg: valid},
+		"no holder":              {cfg: Config{LeaseTTL: time.Second}, deps: deps},
+		"no ttl":                 {cfg: Config{Holder: "w"}, deps: deps},
+		"negative acquire delay": {cfg: Config{Holder: "w", LeaseTTL: time.Second, AcquireDelay: -time.Second}, deps: deps},
+		"no deps":                {cfg: valid},
 	}
 	for name, tc := range cases {
 		if _, err := NewWorker(tc.cfg, tc.deps); err == nil {

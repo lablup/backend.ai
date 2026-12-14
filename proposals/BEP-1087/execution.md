@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1087 (v2 Worker)
-scope: lease (global, per runtime environment), wake-up, reconciler loop, transition functions
+scope: lease (per entity type, per runtime environment), wake-up, reconciler loop, transition functions
 depends-on: []
 -->
 
@@ -13,12 +13,13 @@ depends-on: []
 
 ![Lease and single execution](lease.svg)
 
-A row of the `leases` table lets only one worker run per lease, where reconcilers that use only the DB (scheduling, quota, deletion lifecycle) use one global lease and reconcilers that call a runtime environment (a site, a registered cluster) have one lease per environment so that a failure in one environment does not affect reconcile in the others. Acquiring is one conditional update that raises `term` on an expired row, and when the lease expires without a renewal, only the reconcilers of that lease stop.
+A row of the `leases` table lets only one worker run per lease, where reconcilers that use only the DB (scheduling, quota, deletion lifecycle) have one lease per entity type so that the types are spread over several workers, and reconcilers that call a runtime environment (a site, a registered cluster) have one lease per environment so that a failure in one environment does not affect reconcile in the others. Acquiring is one conditional update that raises `term` on an expired row, and when the lease expires without a renewal, only the reconcilers of that lease stop.
 
 | Item | Rule |
 |---|---|
 | `leases` row | Name, holder, `term`, expiry time |
-| lease scope | Global for reconcilers that use only the DB, per environment for reconcilers that call that environment, one per site and registered cluster |
+| lease scope | Per entity type for reconcilers that use only the DB, per environment for reconcilers that call that environment, one per site and registered cluster |
+| Distribution | A worker tries to acquire a free lease after a delay proportional to the number of leases it holds or is acquiring. When workers try at the same time, the worker that holds fewer tends to acquire first. A held lease moves only when it expires or is released |
 | Acquire | A conditional update that raises `term` on an expired row |
 | Renewal failure | Stops the reconcilers of that lease once it expires without a renewal |
 | Recording | The condition of a transition does not include `term` (no fencing). The row lock on `state = from` applies a transition once. `term` is the condition of renewal and release |
@@ -50,7 +51,7 @@ The worker repeats three steps: transition, trigger and observation. A transitio
 
 | Step | Rule |
 |---|---|
-| Candidate | The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per state |
+| Candidate | Each transition is looked up and applied on its own, so the states do not wait for each other. The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per state |
 | Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) on `WHERE state = from`, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
 | Trigger | The action of a state with no matching transition requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
 | Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |

@@ -7,13 +7,13 @@
 <rect class="bg" width="680" height="340" rx="12"/>
 <rect class="acc" x="30" y="30" width="200" height="64" rx="10"/>
 <text class="t" x="130.0" y="57.0" text-anchor="middle">worker A</text>
-<text class="s" x="130.0" y="75.0" text-anchor="middle">전역 lease 보유</text>
+<text class="s" x="130.0" y="75.0" text-anchor="middle">엔티티 종류별 lease 보유</text>
 <rect class="box" x="450" y="30" width="200" height="64" rx="10"/>
 <text class="t" x="550.0" y="57.0" text-anchor="middle">worker B</text>
 <text class="s" x="550.0" y="75.0" text-anchor="middle">환경 lease 보유</text>
 <rect class="ext" x="150" y="150" width="380" height="106" rx="10"/>
 <text class="t" x="164" y="172" text-anchor="start">leases table (holder, term, expires_at)</text>
-<text class="s" x="164" y="192" text-anchor="start">전역 lease: DB 만 쓰는 reconciler</text>
+<text class="s" x="164" y="192" text-anchor="start">엔티티 종류별 lease: DB 만 쓰는 그 종류의 reconciler</text>
 <text class="s" x="164" y="210" text-anchor="start">사이트 lease: 사이트를 호출하는 reconciler</text>
 <text class="s" x="164" y="228" text-anchor="start">클러스터 lease: 등록 클러스터를 호출하는 reconciler</text>
 <path class="ac" d="M130 94 L130 200 L150 200"/>

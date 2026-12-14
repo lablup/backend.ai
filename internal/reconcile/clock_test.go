@@ -64,6 +64,19 @@ func (c *fakeClock) awaitTimer(t *testing.T) {
 	recv(t, c.armed)
 }
 
+// nextTimer returns the time of the earliest armed timer.
+func (c *fakeClock) nextTimer() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var at time.Time
+	for _, tm := range c.timers {
+		if at.IsZero() || tm.at.Before(at) {
+			at = tm.at
+		}
+	}
+	return at
+}
+
 // Advance moves the time and fires the timers that are due.
 func (c *fakeClock) Advance(d time.Duration) {
 	c.mu.Lock()

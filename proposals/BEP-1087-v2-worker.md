@@ -9,7 +9,7 @@ Implemented-Version:
 
 <!-- context-for-ai
 type: master-bep
-scope: Lease (global, per runtime environment), wake-up, reconciler, transition functions, runtime interface, the observation table and waking, missed report comparison, deletion lifecycle reconcile of the v2 Manager worker
+scope: Lease (per entity type, per runtime environment), wake-up, reconciler, transition functions, runtime interface, the observation table and waking, missed report comparison, deletion lifecycle reconcile of the v2 Manager worker
 detail-docs: [execution.md, runtime.md, deletion.md]
 key-constraints: [The worker takes no external requests and stays inside the Manager network, it does not request the gateway directly and goes through the tunnel of api, the worker does not connect to kube-apiserver directly and runs no informer, the state model is decided by BEP-1084, reports are received by api]
 phases: 3
@@ -42,7 +42,7 @@ The v2 Manager worker wakes with Postgres only and reconciles the gap between th
 
 | Document | Content |
 |---|---|
-| [Execution structure](./BEP-1087/execution.md) | lease (global, per environment), wake-up, reconciler loop and transition functions, transitions of run states |
+| [Execution structure](./BEP-1087/execution.md) | lease (per entity type, per environment), wake-up, reconciler loop and transition functions, transitions of run states |
 | [runtime](./BEP-1087/runtime.md) | runtime interface and fake, the observation table and waking, missed report comparison |
 | [Deletion lifecycle reconcile](./BEP-1087/deletion.md) | Transitions of the deletion lifecycle, business states and attributes, cleanup on purge |
 

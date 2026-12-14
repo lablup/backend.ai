@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1087 (v2 Worker)
-scope: lease(전역, 실행 환경별), 깨우기, reconciler 루프, 전이 함수
+scope: lease(엔티티 종류별, 실행 환경별), 깨우기, reconciler 루프, 전이 함수
 depends-on: []
 -->
 
@@ -13,12 +13,13 @@ depends-on: []
 
 ![lease 와 단일 실행](lease.ko.svg)
 
-`leases` table 의 row 로 lease 마다 worker 하나만 실행합니다. DB 만 사용하는 reconciler(스케줄링, quota, 삭제 수명)는 전역 lease 하나를 사용하고, 실행 환경(사이트, 등록 클러스터)을 호출하는 reconciler 는 환경마다 lease 를 두어 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않게 합니다. 획득은 만료된 row 의 `term` 을 올리는 조건부 update 한 번이고, 갱신하지 못한 채 만료되면 그 lease 의 reconciler 만 멈춥니다.
+`leases` table 의 row 로 lease 마다 worker 하나만 실행합니다. DB 만 사용하는 reconciler(스케줄링, quota, 삭제 수명)는 엔티티 종류마다 lease 를 두어 종류별로 여러 worker 에 나뉘게 하고, 실행 환경(사이트, 등록 클러스터)을 호출하는 reconciler 는 환경마다 lease 를 두어 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않게 합니다. 획득은 만료된 row 의 `term` 을 올리는 조건부 update 한 번이고, 갱신하지 못한 채 만료되면 그 lease 의 reconciler 만 멈춥니다.
 
 | 항목 | 규칙 |
 |---|---|
 | `leases` row | 이름, 보유자, `term`, 만료 시각 |
-| lease 범위 | 전역은 DB 만 사용하는 reconciler, 환경별은 사이트와 등록 클러스터마다 그 환경을 호출하는 reconciler |
+| lease 범위 | 엔티티 종류별은 DB 만 사용하는 reconciler, 환경별은 사이트와 등록 클러스터마다 그 환경을 호출하는 reconciler |
+| 분배 | 비어 있는 lease 는 가진 lease 와 획득 중인 lease 수에 비례해 늦게 획득을 시도. 같은 때 시도하면 가진 lease 가 적은 worker 가 먼저 획득하기 쉬움. 잡힌 lease 는 만료나 반납 때만 옮겨감 |
 | 획득 | 만료된 row 에 대해 `term` 을 올리는 조건부 update |
 | 갱신 실패 | 갱신하지 못한 채 만료되면 그 lease 의 reconciler 를 멈춤 |
 | 기록 | 전이의 조건에 `term` 을 넣지 않음(펜싱 없음). 전이는 `state = from` 조건의 row 잠금으로 한 번만 적용. `term` 은 갱신과 반납의 조건 |
@@ -50,7 +51,7 @@ worker 는 전이, 트리거, 관측 세 단계를 반복합니다. 전이는 DB
 
 | 단계 | 규칙 |
 |---|---|
-| 후보 | 매번 현재 값으로 전이 조건을 다시 판단: 요청과 상태의 차이, 상태와 관측의 차이, 시간(timeout, 종료 유예, 다음 시도 시각). 전이마다 조건과 index 를 선언하고 상태별로 최대 100개를 조회 |
+| 후보 | 전이마다 따로 조회하고 처리해 상태끼리 서로 기다리지 않음. 매번 현재 값으로 전이 조건을 다시 판단: 요청과 상태의 차이, 상태와 관측의 차이, 시간(timeout, 종료 유예, 다음 시도 시각). 전이마다 조건과 index 를 선언하고 상태별로 최대 100개를 조회 |
 | 전이 | 엔티티가 전이 표를 선언하고 store 가 전이 하나를 한 트랜잭션에서 적용: `WHERE state = from` 조건의 묶음 update(또는 삭제)와 바뀐 row 의 history. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
 | 트리거 | 맞는 전이가 없는 상태의 동작이 커밋한 후 병렬로 요청하고 접수 여부만 확인. 실행 환경마다 동시 호출 수를 제한 |
 | 트리거 실패 | `state` 를 유지하고 다음 시도 시각에 다시 요청. 포기할 오류는 저장하고 다음 전이가 읽음 |

@@ -7,13 +7,13 @@
 <rect class="bg" width="680" height="340" rx="12"/>
 <rect class="acc" x="30" y="30" width="200" height="64" rx="10"/>
 <text class="t" x="130.0" y="57.0" text-anchor="middle">worker A</text>
-<text class="s" x="130.0" y="75.0" text-anchor="middle">Holds the global lease</text>
+<text class="s" x="130.0" y="75.0" text-anchor="middle">Holds entity type leases</text>
 <rect class="box" x="450" y="30" width="200" height="64" rx="10"/>
 <text class="t" x="550.0" y="57.0" text-anchor="middle">worker B</text>
 <text class="s" x="550.0" y="75.0" text-anchor="middle">Holds an environment lease</text>
 <rect class="ext" x="150" y="150" width="380" height="106" rx="10"/>
 <text class="t" x="164" y="172" text-anchor="start">leases table (holder, term, expires_at)</text>
-<text class="s" x="164" y="192" text-anchor="start">Global lease: reconcilers that use only the DB</text>
+<text class="s" x="164" y="192" text-anchor="start">Entity type lease: the reconcilers of that type that use only the DB</text>
 <text class="s" x="164" y="210" text-anchor="start">Site lease: reconcilers that call a site</text>
 <text class="s" x="164" y="228" text-anchor="start">Cluster lease: reconcilers that call a registered cluster</text>
 <path class="ac" d="M130 94 L130 200 L150 200"/>
