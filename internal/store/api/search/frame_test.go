@@ -63,13 +63,13 @@ func TestRejections(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := s.Statement(c.q)
 			wantKind(t, err, c.kind)
-			_, err = search.New(s, scanItem).Admin(t.Context(), nil, c.q)
+			_, err = search.New(s, scanItem).Global(t.Context(), nil, c.q)
 			wantKind(t, err, c.kind)
 		})
 	}
 
 	t.Run("no columns", func(t *testing.T) {
-		_, err := search.New(s, scanItem).Admin(t.Context(), nil, search.Query{})
+		_, err := search.New(s, scanItem).Global(t.Context(), nil, search.Query{})
 		if err != search.ErrColumnsMissing {
 			t.Fatalf("err = %v", err)
 		}
@@ -107,7 +107,7 @@ func TestRejections(t *testing.T) {
 			q := search.Query{Columns: itemColumns(), Where: cond}
 			_, err := s.Statement(q)
 			wantKind(t, err, errcode.InvalidInput)
-			_, err = search.New(s, scanItem).Admin(t.Context(), nil, q)
+			_, err = search.New(s, scanItem).Global(t.Context(), nil, q)
 			wantKind(t, err, errcode.InvalidInput)
 		})
 	}
@@ -146,8 +146,8 @@ func TestForeignColumnsFailBeforeTheQuery(t *testing.T) {
 			if _, err := s.Statement(q); !errors.Is(err, search.ErrForeignColumn) {
 				t.Fatalf("Statement: err = %v", err)
 			}
-			if _, err := search.New(s, scanItem).Admin(t.Context(), nil, q); !errors.Is(err, search.ErrForeignColumn) {
-				t.Fatalf("Admin: err = %v", err)
+			if _, err := search.New(s, scanItem).Global(t.Context(), nil, q); !errors.Is(err, search.ErrForeignColumn) {
+				t.Fatalf("Global: err = %v", err)
 			}
 			if _, err := search.New(s, scanItem).Scoped(t.Context(), nil, []entity.RuntimeID{{Type: ownerEntity}}, q); !errors.Is(err, search.ErrForeignColumn) {
 				t.Fatalf("Scoped: err = %v", err)

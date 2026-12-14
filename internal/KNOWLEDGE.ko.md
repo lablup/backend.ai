@@ -23,6 +23,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | project ↔ user 는 relation 이 아니라 membership 이고 main 의 roster 쓰기와 같이 동작한다. join 은 권한 graph 에서 프로젝트가 사용자를 READ 로 제한한 share 로 갖게 하고, 프로젝트의 활성 auto_assign 역할과 지정한 역할을 준다. leave 는 사용자를 disown 하고 그 프로젝트의 역할을 모두 회수한다. `association_groups_users` 는 쓰지 않는다. 판정은 프로젝트의 `user` 타입 비트다 | `internal/store/api/pipeline/membership.go`, `internal/store/common/graph/membership.go` |
 | relation 의 값 변경은 `update<관계>` 이고 양 끝 UPDATE 를 요구한다. 규칙만 있고 구현은 없다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/api/domain/relations.go` |
+| relation 의 동작은 relation 마다 따로 둔 store 가 맡는다. entity store 가 relation store 를 돌려주고(`Store.Registries`), API 는 entity 와 relation 의 interface 를 따로 받는다(`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | 기본 registry 는 main 처럼 project 와 registry relation(`association_container_registries_groups`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 옮길 때 구현한다 | `migrations/0001_initial_schema.sql`(`uq_project_default_registry`) |
 | domain 과 registry relation 은 id column 둘뿐이다. enable, disable, update 를 두지 않는다 | `migrations/0001_initial_schema.sql`(`domain_container_registry_relations`) |

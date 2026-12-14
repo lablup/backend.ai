@@ -20,7 +20,7 @@ func recordIDs(res query.Result[history.Record]) []uuid.UUID {
 	return out
 }
 
-func TestAdminOffsetSearch(t *testing.T) {
+func TestGlobalOffsetSearch(t *testing.T) {
 	e := newEnv(t)
 	a, b := domainTarget(), domainTarget()
 	oldest := e.insert(t, row{target: a, at: ago(3 * time.Hour)})
@@ -29,7 +29,7 @@ func TestAdminOffsetSearch(t *testing.T) {
 	all := []uuid.UUID{newest, middle, oldest}
 
 	t.Run("every record newest first with the total", func(t *testing.T) {
-		res, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+		res, err := e.store.GlobalSearch(e.admin, history.SearchInput{})
 		if err != nil || !slices.Equal(recordIDs(res), all) || res.Total != 3 || res.HasNext || res.HasPrevious {
 			t.Fatalf("result = %v total %d, %v; want %v", recordIDs(res), res.Total, err, all)
 		}
@@ -39,46 +39,46 @@ func TestAdminOffsetSearch(t *testing.T) {
 	})
 	t.Run("a record created a moment ago is read: the settle window is the cursor's", func(t *testing.T) {
 		fresh := e.insert(t, row{target: a, at: ago(time.Second)})
-		res, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+		res, err := e.store.GlobalSearch(e.admin, history.SearchInput{})
 		if err != nil || res.Total != 4 || recordIDs(res)[0] != fresh {
 			t.Fatalf("result = %v total %d, %v; want the fresh record first", recordIDs(res), res.Total, err)
 		}
 		e.exec(t, `DELETE FROM transition_history WHERE id = $1`, fresh)
 	})
 	t.Run("paging keeps the total", func(t *testing.T) {
-		res, err := e.store.AdminSearch(e.admin, history.SearchInput{Page: query.Page{Limit: new(1), Offset: new(1)}})
+		res, err := e.store.GlobalSearch(e.admin, history.SearchInput{Page: query.Page{Limit: new(1), Offset: new(1)}})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{middle}) || res.Total != 3 || !res.HasNext || !res.HasPrevious {
 			t.Fatalf("result = %v %+v, %v", recordIDs(res), res, err)
 		}
 	})
 	t.Run("the filter applies to the page and the total", func(t *testing.T) {
 		f := history.Filter{Category: &query.EnumFilter[history.Category]{Equals: new(history.CategoryDesiredState)}}
-		res, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: f})
+		res, err := e.store.GlobalSearch(e.admin, history.SearchInput{Filter: f})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{middle}) || res.Total != 1 {
 			t.Fatalf("result = %v total %d, %v", recordIDs(res), res.Total, err)
 		}
 	})
 	t.Run("the selection leaves out the count or the records", func(t *testing.T) {
-		res, err := e.store.AdminSearch(e.admin, history.SearchInput{Skip: query.Skip{Items: true}})
+		res, err := e.store.GlobalSearch(e.admin, history.SearchInput{Skip: query.Skip{Items: true}})
 		if err != nil || len(res.Items) != 0 || res.Total != 3 {
 			t.Errorf("count only = %+v, %v", res, err)
 		}
-		res, err = e.store.AdminSearch(e.admin, history.SearchInput{Skip: query.Skip{Total: true}})
+		res, err = e.store.GlobalSearch(e.admin, history.SearchInput{Skip: query.Skip{Total: true}})
 		if err != nil || len(res.Items) != 3 || res.Total != 0 {
 			t.Errorf("rows only = %+v, %v", res, err)
 		}
 	})
 	t.Run("a bad page is a bad request", func(t *testing.T) {
-		_, err := e.store.AdminSearch(e.admin, history.SearchInput{Page: query.Page{Limit: new(1000)}})
+		_, err := e.store.GlobalSearch(e.admin, history.SearchInput{Page: query.Page{Limit: new(1000)}})
 		wantCode(t, err, "transition-history_search_bad-request")
 	})
 	t.Run("the gate is that of the cursor search", func(t *testing.T) {
-		if res, err := e.store.AdminSearch(e.monitor, history.SearchInput{}); err != nil || res.Total != 3 {
+		if res, err := e.store.GlobalSearch(e.monitor, history.SearchInput{}); err != nil || res.Total != 3 {
 			t.Errorf("monitor = %+v, %v", res, err)
 		}
-		_, err := e.store.AdminSearch(e.user, history.SearchInput{})
+		_, err := e.store.GlobalSearch(e.user, history.SearchInput{})
 		wantCode(t, err, "transition-history_search_forbidden")
-		_, err = e.store.AdminSearch(t.Context(), history.SearchInput{})
+		_, err = e.store.GlobalSearch(t.Context(), history.SearchInput{})
 		wantCode(t, err, "transition-history_search_unauthorized")
 	})
 }

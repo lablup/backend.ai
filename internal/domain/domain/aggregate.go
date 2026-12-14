@@ -45,7 +45,7 @@ const (
 	PartIsDefaultFalseCount
 )
 
-// AggregateInput is the input of the admin aggregate. The filter is that of the search, so
+// AggregateInput is the input of the global aggregate. The filter is that of the search, so
 // the count of the total equals the total of a search with the same filter: a filter with
 // no state condition covers the ready domains only.
 type AggregateInput struct {

@@ -4,12 +4,12 @@
 // argument, not one read per entity. Each runs through internal/store/api/pipeline
 // and records no audit entry.
 //
-//   - AdminCursorSearch reads the records of every target. The gate is the global READ of the
+//   - GlobalCursorSearch reads the records of every target. The gate is the global READ of the
 //     records (rbac.GlobalRequirement).
 //   - ScopedCursorSearch reads the records of one target. The gate is the READ of the target, or
 //     the global READ of the records when the target has no node left, as after its purge
 //     (rbac.FieldRequirement).
-//   - AdminSearch and ScopedSearch are the offset forms of the two, with the total: the same
+//   - GlobalSearch and ScopedSearch are the offset forms of the two, with the total: the same
 //     gates and filter, a page by limit and offset in the same order, and no settle window
 //     (an offset page is not a position in a stream). query.Skip leaves out the total or the
 //     records the caller does not read.

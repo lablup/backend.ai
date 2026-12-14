@@ -191,7 +191,7 @@ func TestInMatchesTheListedIDs(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			q := search.Query{Where: search.In(colOwnerID, c.owners), Page: query.Page{Limit: new(20)}, Columns: ownedColumns()}
-			res, err := searcher.Admin(t.Context(), pool, q)
+			res, err := searcher.Global(t.Context(), pool, q)
 			if err != nil {
 				t.Fatal(err)
 			}

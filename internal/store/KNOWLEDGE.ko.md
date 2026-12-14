@@ -104,7 +104,7 @@ type Writer[T any] interface {
 
 ![interface 와 구현체](docs/implementations.ko.svg)
 
-`domain/capability` 는 함께 제공하는 동작을 interface 하나로 묶습니다. id 로 대상을 지정하는 동작은 단건과 Partial 을 같은 묶음에 둡니다.
+`domain/capability` 는 함께 제공하는 동작을 interface 하나로 묶습니다. id 로 대상을 지정하는 동작은 단건과 Partial 을 같은 묶음에 둡니다. 전체 대상 동작(Global)과 scope 안 동작(Scoped)은 다른 묶음입니다.
 
 | 묶음 | 메서드 |
 |---|---|
@@ -114,20 +114,23 @@ type Writer[T any] interface {
 | `SoftDeleter` | `SoftDelete`, `Restore`, `PartialBulkSoftDelete`, `PartialBulkRestore` |
 | `Purger` | `Purge`, `PartialBulkPurge` |
 | `Linker` | `Link`, `Unlink`, `BulkGet`, `PartialBulkLink`, `PartialBulkUnlink` |
-| `OffsetSearcher` | `GlobalSearch`, `ScopedSearch` |
-| `CursorSearcher` | `GlobalCursorSearch`, `ScopedCursorSearch` |
-| `Aggregator` | `GlobalAggregate`, `ScopedAggregate` |
+| `GlobalOffsetSearcher` | `GlobalSearch` |
+| `ScopedOffsetSearcher` | `ScopedSearch` |
+| `GlobalCursorSearcher` | `GlobalCursorSearch` |
+| `ScopedCursorSearcher` | `ScopedCursorSearch` |
+| `GlobalAggregator` | `GlobalAggregate` |
+| `ScopedAggregator` | `ScopedAggregate` |
 
 ```go
-type OffsetSearcher[G query.GlobalOffsetInput, S query.ScopedOffsetInput, T any] interface {
-	GlobalSearch(ctx context.Context, in G) (query.Result[T], error)
-	ScopedSearch(ctx context.Context, in S) (query.Result[T], error)
+type ScopedOffsetSearcher[In query.ScopedOffsetInput, T any] interface {
+	ScopedSearch(ctx context.Context, in In) (query.Result[T], error)
 }
 ```
 
 - 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`, `ScopedInput`)로 제약합니다. standard 는 `ScopeIDs()` 로 `ScopeRequirement` 를 만듭니다.
 - 모든 scoped 동작은 scope 목록을 받습니다. dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다.
-- `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음을 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
+- `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음만 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
+- relation 은 relation 마다 store 가 따로 있습니다. entity store 가 relation store 를 돌려주고(`domainstore.Store.Registries`), relation store 가 `Linker` 와 relation 검색을 구현합니다. API 는 entity 와 relation 의 interface 를 따로 받습니다(`domainapi.Stores`).
 
 ## entity 는 행 interface 한 벌을 구현한다
 

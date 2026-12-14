@@ -40,14 +40,14 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 	if b := req.Body; b != nil {
 		in.After, in.Limit = b.After, b.Limit
 		if b.Filter != nil {
-			f, err := adminFilter(*b.Filter)
+			f, err := globalFilter(*b.Filter)
 			if err != nil {
 				return nil, err
 			}
 			in.Filter = f
 		}
 	}
-	page, err := h.ops.AdminCursorSearch(ctx, in)
+	page, err := h.ops.GlobalCursorSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func setActor(dst *gen.TransitionHistoryActor, r history.Record) error {
 	return dst.FromTransitionHistoryWorkerActor(gen.TransitionHistoryWorkerActor{Type: gen.Worker})
 }
 
-func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
+func globalFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseFilter(gen.TransitionHistoryFilter{
 		ActorId: f.ActorId, ActorType: f.ActorType, Category: f.Category, CreatedAt: f.CreatedAt, FromState: f.FromState,
 		Result: f.Result, TargetId: f.TargetId, TargetType: f.TargetType, ToState: f.ToState,
@@ -139,13 +139,13 @@ func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	if err != nil {
 		return history.Filter{}, err
 	}
-	if out.And, err = nested(f.AND, adminFilter); err != nil {
+	if out.And, err = nested(f.AND, globalFilter); err != nil {
 		return history.Filter{}, err
 	}
-	if out.Or, err = nested(f.OR, adminFilter); err != nil {
+	if out.Or, err = nested(f.OR, globalFilter); err != nil {
 		return history.Filter{}, err
 	}
-	if out.Not, err = nested(f.NOT, adminFilter); err != nil {
+	if out.Not, err = nested(f.NOT, globalFilter); err != nil {
 		return history.Filter{}, err
 	}
 	return out, nil

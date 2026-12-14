@@ -81,10 +81,10 @@ type CursorResult[T any] struct {
 	HasNext bool
 }
 
-// AdminCursor reads the rows of the whole table after a cursor. The Spec needs WithID and
+// GlobalCursor reads the rows of the whole table after a cursor. The Spec needs WithID and
 // WithCreatedAt. A row created within the settle window of WithSettle before Now is left out;
 // a zero Now is the time of the call.
-func (r *Searcher[T]) AdminCursor(ctx context.Context, db DB, q CursorQuery) (CursorResult[T], error) {
+func (r *Searcher[T]) GlobalCursor(ctx context.Context, db DB, q CursorQuery) (CursorResult[T], error) {
 	st, err := r.spec.buildCursor(q, nil, false)
 	if err != nil {
 		return CursorResult[T]{}, err
@@ -92,7 +92,7 @@ func (r *Searcher[T]) AdminCursor(ctx context.Context, db DB, q CursorQuery) (Cu
 	return r.fetchCursor(ctx, db, st)
 }
 
-// ScopedCursor reads the rows that belong to at least one of the scopes, as AdminCursor does.
+// ScopedCursor reads the rows that belong to at least one of the scopes, as GlobalCursor does.
 func (r *Searcher[T]) ScopedCursor(ctx context.Context, db DB, scopes []entity.RuntimeID, q CursorQuery) (CursorResult[T], error) {
 	st, err := r.spec.buildCursor(q, scopes, true)
 	if err != nil {

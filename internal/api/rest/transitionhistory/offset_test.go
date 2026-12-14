@@ -22,13 +22,13 @@ func offsetFake() *historyapitest.Fake {
 	return &historyapitest.Fake{Offset: res}
 }
 
-func TestAdminOffsetSearchConvertsThePageAndTheFilter(t *testing.T) {
+func TestGlobalOffsetSearchConvertsThePageAndTheFilter(t *testing.T) {
 	ops := offsetFake()
 	rec := serve(ops, adminOffsetPath, `{"limit":2,"offset":4,"filter":{"result":{"equals":"failure"},"OR":[{"to_state":{"equals":"deleted"}}]}}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	in := ops.OffsetAdmin
+	in := ops.OffsetGlobal
 	if in == nil || in.Page.Limit == nil || *in.Page.Limit != 2 || in.Page.Offset == nil || *in.Page.Offset != 4 {
 		t.Fatalf("input = %+v", in)
 	}
@@ -42,12 +42,12 @@ func TestAdminOffsetSearchConvertsThePageAndTheFilter(t *testing.T) {
 	}
 }
 
-func TestAdminOffsetSearchWithNoFieldsReadsTheDefaultPage(t *testing.T) {
+func TestGlobalOffsetSearchWithNoFieldsReadsTheDefaultPage(t *testing.T) {
 	ops := offsetFake()
 	if rec := serve(ops, adminOffsetPath, `{}`); rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	if in := ops.OffsetAdmin; in == nil || in.Page.Limit != nil || in.Page.Offset != nil {
+	if in := ops.OffsetGlobal; in == nil || in.Page.Limit != nil || in.Page.Offset != nil {
 		t.Errorf("input = %+v", in)
 	}
 }
@@ -55,8 +55,8 @@ func TestAdminOffsetSearchWithNoFieldsReadsTheDefaultPage(t *testing.T) {
 func TestOffsetSearchRejectsABadPage(t *testing.T) {
 	for _, body := range []string{`{"limit":-1}`, `{"offset":-1}`} {
 		ops := offsetFake()
-		if rec := serve(ops, adminOffsetPath, body); rec.Code != http.StatusBadRequest || ops.OffsetAdmin != nil {
-			t.Errorf("%s: status = %d, called = %v", body, rec.Code, ops.OffsetAdmin != nil)
+		if rec := serve(ops, adminOffsetPath, body); rec.Code != http.StatusBadRequest || ops.OffsetGlobal != nil {
+			t.Errorf("%s: status = %d, called = %v", body, rec.Code, ops.OffsetGlobal != nil)
 		}
 	}
 }

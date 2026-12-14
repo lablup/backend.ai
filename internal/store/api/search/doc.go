@@ -1,4 +1,4 @@
-// Package search is the frame of the dynamic reads of the API: admin search, scoped
+// Package search is the frame of the dynamic reads of the API: global search, scoped
 // search and the aggregates a store builds from a Spec, a Cond tree and a Query. It
 // imports internal/store/common/db, the generated schema constants and internal/domain/query.
 //
@@ -9,7 +9,7 @@
 // reads the total in the same query. search.New[T] binds a Spec and a scan function.
 //
 // A Spec with WithKey describes a row that is not an entity: a key of one or more columns
-// replaces the id and created_at, and orders every search by it. AdminCursor and ScopedCursor
+// replaces the id and created_at, and orders every search by it. GlobalCursor and ScopedCursor
 // read a keyset page of (created_at DESC, id DESC) after a Cursor and leave out the rows
 // inside the settle window of WithSettle.
 //

@@ -57,14 +57,14 @@ func uuidIs(id interface{ UUID() uuid.UUID }) *query.UUIDFilter {
 	return &query.UUIDFilter{Equals: &u}
 }
 
-func TestAdminSearchRegistries(t *testing.T) {
+func TestGlobalSearchRegistries(t *testing.T) {
 	e := newEnv(t)
 	f := seedRelations(t, e)
 	all := sortedPairs([]domain.RegistryRelation{rel(f.d1, f.a), rel(f.d1, f.b), rel(f.d1, f.c), rel(f.d2, f.a), rel(f.d2, f.c)})
 
 	search := func(in domain.RegistrySearchInput) query.Result[domain.RegistryRelation] {
 		t.Helper()
-		res, err := e.store.AdminSearchRegistries(e.admin, in)
+		res, err := e.store.Registries().GlobalSearch(e.admin, in)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,15 +124,15 @@ func TestAdminSearchRegistries(t *testing.T) {
 		wantPairs(t, "rows only", rows.Items, all[0], all[1])
 	})
 	t.Run("a limit over the maximum and an empty or-list are bad requests", func(t *testing.T) {
-		_, err := e.store.AdminSearchRegistries(e.admin, domain.RegistrySearchInput{Page: query.Page{Limit: new(1000)}})
+		_, err := e.store.Registries().GlobalSearch(e.admin, domain.RegistrySearchInput{Page: query.Page{Limit: new(1000)}})
 		wantCode(t, err, "domain_search_bad-request")
-		_, err = e.store.AdminSearchRegistries(e.admin, domain.RegistrySearchInput{Filter: domain.RegistryFilter{Or: []domain.RegistryFilter{}}})
+		_, err = e.store.Registries().GlobalSearch(e.admin, domain.RegistrySearchInput{Filter: domain.RegistryFilter{Or: []domain.RegistryFilter{}}})
 		wantCode(t, err, "domain_search_bad-request")
 	})
 	t.Run("only a superadmin may search", func(t *testing.T) {
-		_, err := e.store.AdminSearchRegistries(e.user, domain.RegistrySearchInput{})
+		_, err := e.store.Registries().GlobalSearch(e.user, domain.RegistrySearchInput{})
 		wantCode(t, err, "domain_search_forbidden")
-		_, err = e.store.AdminSearchRegistries(t.Context(), domain.RegistrySearchInput{})
+		_, err = e.store.Registries().GlobalSearch(t.Context(), domain.RegistrySearchInput{})
 		wantCode(t, err, "domain_search_unauthorized")
 	})
 }
@@ -142,7 +142,7 @@ func TestListRegistries(t *testing.T) {
 	f := seedRelations(t, e)
 	list := func(in domain.RegistryListInput) map[entity.DomainID]query.Result[domain.RegistryRelation] {
 		t.Helper()
-		res, err := e.store.ListRegistries(e.admin, in)
+		res, err := e.store.Registries().List(e.admin, in)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +173,7 @@ func TestListRegistries(t *testing.T) {
 		}
 	})
 	t.Run("the result is in the order of the domains", func(t *testing.T) {
-		res, err := e.store.ListRegistries(e.admin, domain.RegistryListInput{Domains: []entity.DomainID{f.d3.ID, f.d1.ID, f.d2.ID}})
+		res, err := e.store.Registries().List(e.admin, domain.RegistryListInput{Domains: []entity.DomainID{f.d3.ID, f.d1.ID, f.d2.ID}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,15 +222,15 @@ func TestListRegistries(t *testing.T) {
 		}
 	})
 	t.Run("a domain named twice and an empty list", func(t *testing.T) {
-		_, err := e.store.ListRegistries(e.admin, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID, f.d1.ID}})
+		_, err := e.store.Registries().List(e.admin, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID, f.d1.ID}})
 		wantCode(t, err, "domain_search_bad-request")
-		res, err := e.store.ListRegistries(e.admin, domain.RegistryListInput{})
+		res, err := e.store.Registries().List(e.admin, domain.RegistryListInput{})
 		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 0 {
 			t.Errorf("no domain = %+v, %v", res, err)
 		}
 	})
 	t.Run("a caller without the permission has every domain in failed", func(t *testing.T) {
-		res, err := e.store.ListRegistries(e.user, domain.RegistryListInput{Domains: domains})
+		res, err := e.store.Registries().List(e.user, domain.RegistryListInput{Domains: domains})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestListRegistries(t *testing.T) {
 		for _, f := range res.Failed {
 			wantCode(t, f.Err, "domain_search_forbidden")
 		}
-		_, err = e.store.ListRegistries(t.Context(), domain.RegistryListInput{Domains: domains})
+		_, err = e.store.Registries().List(t.Context(), domain.RegistryListInput{Domains: domains})
 		wantCode(t, err, "domain_search_unauthorized")
 	})
 }
@@ -254,7 +254,7 @@ func TestListRegistriesHidesTheRowsOfAnUnreadableRegistry(t *testing.T) {
 		reader[id] = rbac.PermissionRead
 	}
 	// The caller reads the domains d1 and d2 and the registries a and c, not the registry b nor d3.
-	res, err := e.store.ListRegistries(e.user, domain.RegistryListInput{
+	res, err := e.store.Registries().List(e.user, domain.RegistryListInput{
 		Domains: []entity.DomainID{f.d1.ID, f.d2.ID, f.d3.ID}, Page: query.Page{Limit: new(2)},
 	})
 	if err != nil {
@@ -273,7 +273,7 @@ func TestListRegistriesHidesTheRowsOfAnUnreadableRegistry(t *testing.T) {
 	}
 	t.Run("an unreadable domain hides all its relations", func(t *testing.T) {
 		delete(reader, f.d2.ID.Runtime())
-		res, err := e.store.ListRegistries(e.user, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID, f.d2.ID}})
+		res, err := e.store.Registries().List(e.user, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID, f.d2.ID}})
 		if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 || res.Failed[0].ID != f.d2.ID {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
@@ -345,7 +345,7 @@ func TestListRegistriesIsOneReadForAllTheDomains(t *testing.T) {
 	}
 	t.Run("a superadmin: one statement", func(t *testing.T) {
 		store, tr := tracedStore(t, e, rbacstore.NewReader())
-		res, err := store.ListRegistries(e.admin, domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(1)}})
+		res, err := store.Registries().List(e.admin, domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(1)}})
 		if err != nil || len(res.Successes) != 12 {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
@@ -359,7 +359,7 @@ func TestListRegistriesIsOneReadForAllTheDomains(t *testing.T) {
 			reader[id.Runtime()] = rbac.PermissionRead
 		}
 		store, tr := tracedStore(t, e, reader)
-		res, err := store.ListRegistries(e.user, domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(1)}})
+		res, err := store.Registries().List(e.user, domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(1)}})
 		if err != nil || len(res.Successes) != 12 {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
@@ -375,7 +375,7 @@ func TestSearchDomainsByTheRelationsToRegistries(t *testing.T) {
 	// d1: a b c, d2: a c, d3: none. Every domain is ready.
 	byName := func(filter domain.Filter) []string {
 		t.Helper()
-		res, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: filter, Order: []query.Order[domain.OrderField]{{Field: domain.OrderName, Direction: query.Asc}}})
+		res, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: filter, Order: []query.Order[domain.OrderField]{{Field: domain.OrderName, Direction: query.Asc}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -428,7 +428,7 @@ func TestSearchDomainsByTheRelationsToRegistries(t *testing.T) {
 			"no mode":         {},
 			"with a good one": {Exists: new(true), None: empty},
 		} {
-			_, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: relation(r)})
+			_, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: relation(r)})
 			if err == nil {
 				t.Errorf("%s: no error", name)
 				continue

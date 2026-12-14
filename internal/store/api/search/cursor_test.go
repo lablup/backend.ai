@@ -91,7 +91,7 @@ func TestRowSpecOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := searcher.Admin(t.Context(), pool, linkQuery(c.order, query.Page{Limit: new(20)}, search.Cond{}))
+			res, err := searcher.Global(t.Context(), pool, linkQuery(c.order, query.Page{Limit: new(20)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +104,7 @@ func TestRowSpecOrder(t *testing.T) {
 	t.Run("pages read each row once", func(t *testing.T) {
 		var all []link
 		for offset := 0; offset < 6; offset += 4 {
-			res, err := searcher.Admin(t.Context(), pool, linkQuery(byRegistry(query.Asc), query.Page{Limit: new(4), Offset: new(offset)}, search.Cond{}))
+			res, err := searcher.Global(t.Context(), pool, linkQuery(byRegistry(query.Asc), query.Page{Limit: new(4), Offset: new(offset)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +117,7 @@ func TestRowSpecOrder(t *testing.T) {
 	})
 
 	t.Run("a condition on a key column", func(t *testing.T) {
-		res, err := searcher.Admin(t.Context(), pool, linkQuery(nil, query.Page{}, search.Eq(colLinkDomain, uid(2))))
+		res, err := searcher.Global(t.Context(), pool, linkQuery(nil, query.Page{}, search.Eq(colLinkDomain, uid(2))))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestRowSpecOrder(t *testing.T) {
 	})
 
 	t.Run("empty result", func(t *testing.T) {
-		res, err := searcher.Admin(t.Context(), pool, linkQuery(nil, query.Page{}, search.Eq(colLinkDomain, uid(9))))
+		res, err := searcher.Global(t.Context(), pool, linkQuery(nil, query.Page{}, search.Eq(colLinkDomain, uid(9))))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,12 +137,12 @@ func TestRowSpecOrder(t *testing.T) {
 	})
 
 	t.Run("Exists needs one id column", func(t *testing.T) {
-		_, err := searcher.Admin(t.Context(), pool, linkQuery(nil, query.Page{}, search.Exists(colTagItem, search.Cond{})))
+		_, err := searcher.Global(t.Context(), pool, linkQuery(nil, query.Page{}, search.Exists(colTagItem, search.Cond{})))
 		wantKind(t, err, errcode.InvalidInput)
 	})
 
 	t.Run("the cursor search needs an entity spec", func(t *testing.T) {
-		_, err := searcher.AdminCursor(t.Context(), pool, search.CursorQuery{Columns: []schema.AnyCol{colLinkDomain}})
+		_, err := searcher.GlobalCursor(t.Context(), pool, search.CursorQuery{Columns: []schema.AnyCol{colLinkDomain}})
 		if err == nil || err.Error() != search.ErrCursorUnsupported.Error() {
 			t.Fatalf("err = %v, want %v", err, search.ErrCursorUnsupported)
 		}
@@ -189,7 +189,7 @@ func walk(t *testing.T, pool *pgxpool.Pool, searcher *search.Searcher[item], q s
 	var after *search.Cursor
 	for range 20 {
 		q.After = after
-		res, err := searcher.AdminCursor(t.Context(), pool, q)
+		res, err := searcher.GlobalCursor(t.Context(), pool, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +242,7 @@ func TestCursorWalk(t *testing.T) {
 	})
 
 	t.Run("a row inserted while reading changes no later page", func(t *testing.T) {
-		first, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(3, nil, search.Cond{}))
+		first, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(3, nil, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -251,14 +251,14 @@ func TestCursorWalk(t *testing.T) {
 			VALUES ($1, $2, $3, 'new', 1, 'active', $4)`, uid(8), uid(1), uid(101), newer); err != nil {
 			t.Fatal(err)
 		}
-		second, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(3, first.Next, search.Cond{}))
+		second, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(3, first.Next, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := ordinals(second.Items); !slices.Equal(got, []int{4, 3, 2}) {
 			t.Errorf("second page = %v, want [4 3 2]", got)
 		}
-		fresh, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(3, nil, search.Cond{}))
+		fresh, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(3, nil, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -277,14 +277,14 @@ func TestCursorPage(t *testing.T) {
 	searcher := search.New(newSpec(t), scanItem)
 
 	t.Run("next and has next", func(t *testing.T) {
-		res, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(2, nil, search.Cond{}))
+		res, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(2, nil, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !res.HasNext || res.Next == nil || res.Next.ID != uid(6) {
 			t.Fatalf("result = %+v, want has next and the cursor of item 6", res)
 		}
-		last, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(2, &search.Cursor{CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), ID: uid(2)}, search.Cond{}))
+		last, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(2, &search.Cursor{CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), ID: uid(2)}, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -294,7 +294,7 @@ func TestCursorPage(t *testing.T) {
 	})
 
 	t.Run("empty result", func(t *testing.T) {
-		res, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(5, nil, search.Eq(colStatus, "none")))
+		res, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(5, nil, search.Eq(colStatus, "none")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -304,7 +304,7 @@ func TestCursorPage(t *testing.T) {
 	})
 
 	t.Run("the cursor of the last row gives an empty page", func(t *testing.T) {
-		res, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(5, &search.Cursor{CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), ID: uid(1)}, search.Cond{}))
+		res, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(5, &search.Cursor{CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), ID: uid(1)}, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -330,7 +330,7 @@ func TestCursorPage(t *testing.T) {
 
 	t.Run("bad limits", func(t *testing.T) {
 		for _, n := range []int{-1, 0, search.DefaultMaxLimit + 1} {
-			_, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(n, nil, search.Cond{}))
+			_, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(n, nil, search.Cond{}))
 			wantKind(t, err, errcode.InvalidInput)
 		}
 	})
@@ -345,7 +345,7 @@ func TestCursorSettle(t *testing.T) {
 		t.Helper()
 		q := cursorQuery(10, nil, search.Cond{})
 		q.Now = now
-		res, err := searcher.AdminCursor(t.Context(), pool, q)
+		res, err := searcher.GlobalCursor(t.Context(), pool, q)
 		if err != nil {
 			t.Fatal(err)
 		}

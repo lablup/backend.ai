@@ -118,7 +118,7 @@ func TestSearchFilters(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: c.filter, Page: query.Page{Limit: new(50)}})
+			res, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: c.filter, Page: query.Page{Limit: new(50)}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +135,7 @@ func TestSearchFilters(t *testing.T) {
 func TestSearchReturnsTheFieldsOfTheDomain(t *testing.T) {
 	e := newEnv(t)
 	all := seedSearch(t, e)
-	res, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: domain.Filter{
+	res, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: domain.Filter{
 		State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}},
 		Name:  &query.StringFilter{Equals: new("gamma")},
 	}})
@@ -151,7 +151,7 @@ func TestSearchReturnsTheFieldsOfTheDomain(t *testing.T) {
 		!got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	if res2, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: domain.Filter{Name: &query.StringFilter{Equals: new("beta")}}}); err != nil || res2.Items[0].Description != nil {
+	if res2, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: domain.Filter{Name: &query.StringFilter{Equals: new("beta")}}}); err != nil || res2.Items[0].Description != nil {
 		t.Errorf("a NULL description must be nil: %+v, %v", res2.Items, err)
 	}
 }
@@ -181,7 +181,7 @@ func TestSearchOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := e.store.AdminSearch(e.admin, domain.SearchInput{
+			res, err := e.store.GlobalSearch(e.admin, domain.SearchInput{
 				Filter: every, Order: c.order, Page: query.Page{Limit: new(50)},
 			})
 			if err != nil {
@@ -221,7 +221,7 @@ func TestSearchPage(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: c.filter, Page: c.page})
+			res, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: c.filter, Page: c.page})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -261,7 +261,7 @@ func TestSearchRejectsABadRequest(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := e.store.AdminSearch(e.admin, c.in)
+			_, err := e.store.GlobalSearch(e.admin, c.in)
 			wantCode(t, err, "domain_search_bad-request")
 		})
 	}
@@ -270,9 +270,9 @@ func TestSearchRejectsABadRequest(t *testing.T) {
 func TestSearchIsForTheSuperadmin(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	_, err := e.store.AdminSearch(e.user, domain.SearchInput{})
+	_, err := e.store.GlobalSearch(e.user, domain.SearchInput{})
 	wantCode(t, err, "domain_search_forbidden")
-	_, err = e.store.AdminSearch(t.Context(), domain.SearchInput{})
+	_, err = e.store.GlobalSearch(t.Context(), domain.SearchInput{})
 	wantCode(t, err, "domain_search_unauthorized")
 }
 
@@ -281,7 +281,7 @@ func TestSearchDoesNotWrite(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "only")
 	before := e.stored(t, d.ID)
-	if _, err := e.store.AdminSearch(e.admin, domain.SearchInput{}); err != nil {
+	if _, err := e.store.GlobalSearch(e.admin, domain.SearchInput{}); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.stored(t, d.ID); st != before {
@@ -304,14 +304,14 @@ func TestReadsRecordNoAudit(t *testing.T) {
 	if _, err := e.store.Get(e.admin, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AdminSearch(e.admin, domain.SearchInput{}); err != nil {
+	if _, err := e.store.GlobalSearch(e.admin, domain.SearchInput{}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := e.store.Get(e.user, d.ID)
 	wantCode(t, err, "domain_read_forbidden")
-	_, err = e.store.AdminSearch(e.user, domain.SearchInput{})
+	_, err = e.store.GlobalSearch(e.user, domain.SearchInput{})
 	wantCode(t, err, "domain_search_forbidden")
-	_, err = e.store.AdminSearch(e.admin, domain.SearchInput{Page: query.Page{Limit: new(101)}})
+	_, err = e.store.GlobalSearch(e.admin, domain.SearchInput{Page: query.Page{Limit: new(101)}})
 	wantCode(t, err, "domain_search_bad-request")
 	if n := len(e.audits(t)); n != before {
 		t.Errorf("audit rows = %d, want %d: a read records none", n, before)
@@ -322,7 +322,7 @@ func TestSkippedPartsAreNotRead(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
 	page := query.Page{Limit: new(2), Offset: new(1)}
-	full, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page})
+	full, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Page: page})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,21 +330,21 @@ func TestSkippedPartsAreNotRead(t *testing.T) {
 		t.Fatalf("full = %+v, want 3 ready domains and a page of 2", full)
 	}
 
-	total, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Items: true}})
+	total, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Items: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if total.Total != 3 || len(total.Items) != 0 {
 		t.Errorf("total only = %+v, want the count and no item", total)
 	}
-	items, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Total: true}})
+	items, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Total: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(names(items.Items), names(full.Items)) || items.Total != 0 {
 		t.Errorf("items only = %+v, want the rows of %+v and no count", items, full)
 	}
-	none, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Total: true, Items: true}})
+	none, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Total: true, Items: true}})
 	if err != nil {
 		t.Fatal(err)
 	}

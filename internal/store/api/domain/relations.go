@@ -23,12 +23,21 @@ import (
 // the order named, and the pairs it did not, each with the reason.
 type RegistryRelations = query.Partial[domain.RegistryRelation, domain.RegistryRelation]
 
-// LinkRegistry relates one domain and one container registry. The permission is asked of
+// RegistryStore runs the operations of the relation of domains and container registries.
+// Get it with Store.Registries.
+type RegistryStore struct {
+	s *Store
+}
+
+// Registries returns the store of the relation of domains and container registries.
+func (s *Store) Registries() *RegistryStore { return &RegistryStore{s: s} }
+
+// Link relates one domain and one container registry. The permission is asked of
 // both ends. A pair that is related already is a conflict, the same error as in Failed of
-// PartialBulkLinkRegistries. A domain or a registry that does not exist is not found, and a
+// PartialBulkLink. A domain or a registry that does not exist is not found, and a
 // domain whose purge is requested or under way is a conflict, as for an update.
-func (s *Store) LinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-	return pipeline.Write(ctx, s.env, relationWrite{s: s, item: item, change: relationLink})
+func (r *RegistryStore) Link(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+	return pipeline.Write(ctx, r.s.env, relationWrite{s: r.s, item: item, change: relationLink})
 }
 
 // relatedAlready is the conflict of a link of a pair that is related.
@@ -36,11 +45,11 @@ func relatedAlready(code errcode.Operation) error {
 	return errcode.NewEntity(domain.Type(), code, errcode.Conflict).WithMsg("the container registry is related to the domain already")
 }
 
-// UnlinkRegistry unrelates one domain and one container registry and answers the pair it
-// removed. The permission and the failures are those of LinkRegistry, and a pair that is not
+// Unlink unrelates one domain and one container registry and answers the pair it
+// removed. The permission and the failures are those of Link, and a pair that is not
 // related is not found.
-func (s *Store) UnlinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-	return pipeline.Write(ctx, s.env, relationWrite{s: s, item: item, change: relationUnlink})
+func (r *RegistryStore) Unlink(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+	return pipeline.Write(ctx, r.s.env, relationWrite{s: r.s, item: item, change: relationUnlink})
 }
 
 // relationChange is a link or an unlink of a pair.
@@ -51,7 +60,7 @@ const (
 	relationUnlink
 )
 
-// relationWrite is the write of LinkRegistry and UnlinkRegistry.
+// relationWrite is the write of RegistryStore.Link and RegistryStore.Unlink.
 type relationWrite struct {
 	s      *Store
 	item   domain.RegistryRelation
@@ -110,12 +119,12 @@ func notRelated(code errcode.Operation) error {
 	return errcode.NewEntity(domain.Type(), code, errcode.NotFound).WithMsg("the container registry is not related to the domain")
 }
 
-// BulkGetRegistries reads the relation of each pair named. The permission is asked of both
+// BulkGet reads the relation of each pair named. The permission is asked of both
 // ends of each pair, and a pair with a refused end, or that is not related, is in Failed with
 // Forbidden or NotFound; the other pairs are answered. It reads from the primary (`nodes`
 // reads the primary) and records no audit entry. At least one pair and each once.
-func (s *Store) BulkGetRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	return pipeline.ReadBulk(ctx, s.env, bulkGetRegistries{registryPairs: items, s: s})
+func (r *RegistryStore) BulkGet(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
+	return pipeline.ReadBulk(ctx, r.s.env, bulkGetRegistries{registryPairs: items, s: r.s})
 }
 
 // registryPairs is the items of a bulk operation on relations: each item is one pair, and
@@ -129,7 +138,7 @@ func (registryPairs) Targets(item domain.RegistryRelation) []entity.RuntimeID {
 	return ends[:]
 }
 
-// bulkGetRegistries is the read of BulkGetRegistries.
+// bulkGetRegistries is the read of RegistryStore.BulkGet.
 type bulkGetRegistries struct {
 	registryPairs
 	s *Store
@@ -153,22 +162,22 @@ func (r bulkGetRegistries) Read(ctx context.Context, tx pgx.Tx, item domain.Regi
 	return item, nil
 }
 
-// PartialBulkLinkRegistries relates each domain and container registry pair named and
+// PartialBulkLink relates each domain and container registry pair named and
 // answers for each pair. The permission is asked of the domain and of the registry of each
 // pair, and a pair with a refused end is in Failed with Forbidden. A pair that is related
 // already is a conflict, a domain or a registry that does not exist is not found, and a
 // domain whose purge is requested or under way is a conflict, as for an update; each is in
 // Failed and the other pairs are processed. At least one pair and at most MaxBulkItems,
 // each pair once.
-func (s *Store) PartialBulkLinkRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	return s.relationBulk(ctx, bulkRelations{registryPairs: items, s: s, change: relationLink})
+func (r *RegistryStore) PartialBulkLink(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
+	return r.s.relationBulk(ctx, bulkRelations{registryPairs: items, s: r.s, change: relationLink})
 }
 
-// PartialBulkUnlinkRegistries unrelates each domain and container registry pair named and
+// PartialBulkUnlink unrelates each domain and container registry pair named and
 // answers for each pair. The permission and the failures are those of
-// PartialBulkLinkRegistries, and a pair that is not related is not found.
-func (s *Store) PartialBulkUnlinkRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	return s.relationBulk(ctx, bulkRelations{registryPairs: items, s: s, change: relationUnlink})
+// PartialBulkLink, and a pair that is not related is not found.
+func (r *RegistryStore) PartialBulkUnlink(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
+	return r.s.relationBulk(ctx, bulkRelations{registryPairs: items, s: r.s, change: relationUnlink})
 }
 
 func (s *Store) relationBulk(ctx context.Context, w bulkRelations) (RegistryRelations, error) {
@@ -178,7 +187,7 @@ func (s *Store) relationBulk(ctx context.Context, w bulkRelations) (RegistryRela
 	return pipeline.WriteBulk(ctx, s.env, w)
 }
 
-// bulkRelations is the write of PartialBulkLinkRegistries and PartialBulkUnlinkRegistries.
+// bulkRelations is the write of RegistryStore.PartialBulkLink and RegistryStore.PartialBulkUnlink.
 type bulkRelations struct {
 	registryPairs
 	s      *Store

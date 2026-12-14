@@ -4,23 +4,18 @@
 package historyapi
 
 import (
-	"context"
-
+	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
-	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// Ops are the operations of the transition history the API calls.
+// Ops are the operations of the transition history the API calls: the offset and the cursor
+// searches of every target (a superadmin or a monitor) and of one target.
 type Ops interface {
-	// AdminSearch reads one page of the records of every target by offset, with the total.
-	AdminSearch(ctx context.Context, in history.SearchInput) (query.Result[history.Record], error)
-	// ScopedSearch reads one page of the records of one target by offset, with the total.
-	ScopedSearch(ctx context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error)
-	// AdminCursorSearch reads the records of every target after a cursor.
-	AdminCursorSearch(ctx context.Context, in history.CursorSearchInput) (history.CursorPage, error)
-	// ScopedCursorSearch reads the records of one target after a cursor.
-	ScopedCursorSearch(ctx context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error)
+	capability.GlobalOffsetSearcher[history.SearchInput, history.Record]
+	capability.ScopedOffsetSearcher[history.ScopedSearchInput, history.Record]
+	capability.GlobalCursorSearcher[history.CursorSearchInput, history.CursorPage]
+	capability.ScopedCursorSearcher[history.ScopedCursorSearchInput, history.CursorPage]
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

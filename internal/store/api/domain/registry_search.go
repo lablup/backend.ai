@@ -22,15 +22,15 @@ import (
 // for each domain the acting user may read, and the domains it may not in Failed.
 type RegistryLists = query.Partial[entity.DomainID, domain.RegistryList]
 
-// AdminSearchRegistries searches the relations of domains and container registries of the
-// whole table (a superadmin or a monitor, the gate of AdminSearch). It reads from the standby when the standby replayed the write
+// GlobalSearch searches the relations of domains and container registries of the
+// whole table (a superadmin or a monitor, the gate of Store.GlobalSearch). It reads from the standby when the standby replayed the write
 // positions of the request (BEP-1094) and records no audit entry. The order is the domain id,
 // then the registry id.
-func (s *Store) AdminSearchRegistries(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
-	return pipeline.Read(ctx, s.env, registrySearchRead{s: s, in: in})
+func (r *RegistryStore) GlobalSearch(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
+	return pipeline.Read(ctx, r.s.env, registrySearchRead{s: r.s, in: in})
 }
 
-// registrySearchRead is the read of AdminSearchRegistries.
+// registrySearchRead is the read of RegistryStore.GlobalSearch.
 type registrySearchRead struct {
 	s  *Store
 	in domain.RegistrySearchInput
@@ -43,23 +43,23 @@ func (registrySearchRead) Requirement() rbac.Requirement {
 func (registrySearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r registrySearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[domain.RegistryRelation], error) {
-	return r.s.registrySearcher.Admin(ctx, tx, search.Query{
+	return r.s.registrySearcher.Global(ctx, tx, search.Query{
 		Where: registryFilterCond(r.in.Filter), Page: r.in.Page, Columns: registryColumns(), Skip: r.in.Skip,
 	})
 }
 
-// ListRegistries reads one page of the relations under each domain of in.Domains in one
+// List reads one page of the relations under each domain of in.Domains in one
 // statement: the filter, the page and the skip apply to each domain on its own. The
 // permission is asked of each domain (READ), and a domain the acting user may not read is in
 // Failed with Forbidden. A relation whose registry the acting user may not read is left out, as
 // if it did not exist, before the page is cut. A domain with no relation has an empty page.
 // The order is the registry id. It reads from the standby when the standby replayed the write
 // positions of the request and records no audit entry.
-func (s *Store) ListRegistries(ctx context.Context, in domain.RegistryListInput) (RegistryLists, error) {
-	return pipeline.ReadNested(ctx, s.env, registryListRead{s: s, in: in})
+func (r *RegistryStore) List(ctx context.Context, in domain.RegistryListInput) (RegistryLists, error) {
+	return pipeline.ReadNested(ctx, r.s.env, registryListRead{s: r.s, in: in})
 }
 
-// registryListRead is the read of ListRegistries.
+// registryListRead is the read of RegistryStore.List.
 type registryListRead struct {
 	s  *Store
 	in domain.RegistryListInput

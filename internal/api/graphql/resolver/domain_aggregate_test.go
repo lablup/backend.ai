@@ -41,7 +41,7 @@ type aggregateAnswer struct {
 
 const aggregateValueFields = `count createdAt { count min max } isDefault { count trueCount falseCount }`
 
-func TestAdminDomainAggregateTotalEqualsTheSearch(t *testing.T) {
+func TestGlobalDomainAggregateTotalEqualsTheSearch(t *testing.T) {
 	a := seedAggregate(t)
 	for _, filter := range []string{`null`, `{state: {in: [READY, DELETED]}}`, `{name: {startsWith: "a"}}`} {
 		r := a.admin(t, `query { adminDomains(filter: `+filter+`) { totalCount } adminDomainAggregate(filter: `+filter+`) { total { count } groups { count } } }`, nil)
@@ -63,7 +63,7 @@ func TestAdminDomainAggregateTotalEqualsTheSearch(t *testing.T) {
 	}
 }
 
-func TestAdminDomainAggregateValuesAndGroups(t *testing.T) {
+func TestGlobalDomainAggregateValuesAndGroups(t *testing.T) {
 	a := seedAggregate(t)
 	r := a.admin(t, `query { adminDomainAggregate(filter: {state: {in: [READY, DELETED]}}, groupBy: {state: {}, desiredState: {}}, orderBy: [{count: DESC}, {state: ASC}]) {
 		total { `+aggregateValueFields+` } groups { key { state desiredState createdAt } `+aggregateValueFields+` } } }`, nil)
@@ -87,7 +87,7 @@ func TestAdminDomainAggregateValuesAndGroups(t *testing.T) {
 	}
 }
 
-func TestAdminDomainAggregateByTimeBucket(t *testing.T) {
+func TestGlobalDomainAggregateByTimeBucket(t *testing.T) {
 	a := seedAggregate(t)
 	r := a.admin(t, `query { adminDomainAggregate(groupBy: {createdAt: {interval: DAY, timezone: "Asia/Seoul"}}, limit: 1) { total { count } groups { key { createdAt } count } } }`, nil)
 	wantOK(t, r)
@@ -100,7 +100,7 @@ func TestAdminDomainAggregateByTimeBucket(t *testing.T) {
 	}
 }
 
-func TestAdminDomainAggregateErrors(t *testing.T) {
+func TestGlobalDomainAggregateErrors(t *testing.T) {
 	a := seedAggregate(t)
 	cases := []struct{ name, args, code string }{
 		{"an unknown time zone", `groupBy: {createdAt: {interval: DAY, timezone: "Mars/Base"}}`, "domain_search_bad-request"},
@@ -126,7 +126,7 @@ func TestAdminDomainAggregateErrors(t *testing.T) {
 	}
 }
 
-func TestAdminDomainAggregateGate(t *testing.T) {
+func TestGlobalDomainAggregateGate(t *testing.T) {
 	a := seedAggregate(t)
 	r := a.post(t, a.env.User, `query { adminDomainAggregate { total { count } } }`, nil)
 	wantCode(t, r, "domain_search_forbidden")

@@ -104,7 +104,7 @@ type Writer[T any] interface {
 
 ![interfaces and implementations](docs/implementations.svg)
 
-`domain/capability` groups the operations provided together into one interface. An operation that names its target by id has its single form and its Partial form in the same bundle.
+`domain/capability` groups the operations provided together into one interface. An operation that names its target by id has its single form and its Partial form in the same bundle. The operations on every row (Global) and the operations within scopes (Scoped) are separate bundles.
 
 | Bundle | Methods |
 |---|---|
@@ -114,20 +114,23 @@ type Writer[T any] interface {
 | `SoftDeleter` | `SoftDelete`, `Restore`, `PartialBulkSoftDelete`, `PartialBulkRestore` |
 | `Purger` | `Purge`, `PartialBulkPurge` |
 | `Linker` | `Link`, `Unlink`, `BulkGet`, `PartialBulkLink`, `PartialBulkUnlink` |
-| `OffsetSearcher` | `GlobalSearch`, `ScopedSearch` |
-| `CursorSearcher` | `GlobalCursorSearch`, `ScopedCursorSearch` |
-| `Aggregator` | `GlobalAggregate`, `ScopedAggregate` |
+| `GlobalOffsetSearcher` | `GlobalSearch` |
+| `ScopedOffsetSearcher` | `ScopedSearch` |
+| `GlobalCursorSearcher` | `GlobalCursorSearch` |
+| `ScopedCursorSearcher` | `ScopedCursorSearch` |
+| `GlobalAggregator` | `GlobalAggregate` |
+| `ScopedAggregator` | `ScopedAggregate` |
 
 ```go
-type OffsetSearcher[G query.GlobalOffsetInput, S query.ScopedOffsetInput, T any] interface {
-	GlobalSearch(ctx context.Context, in G) (query.Result[T], error)
-	ScopedSearch(ctx context.Context, in S) (query.Result[T], error)
+type ScopedOffsetSearcher[In query.ScopedOffsetInput, T any] interface {
+	ScopedSearch(ctx context.Context, in In) (query.Result[T], error)
 }
 ```
 
 - The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`, `ScopedInput`). standard builds the `ScopeRequirement` from `ScopeIDs()`.
 - Every scoped operation takes a list of scopes. A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
-- The interface of `api/<entity>api` embeds the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
+- The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
+- Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
 
 ## An entity implements one set of row interfaces
 

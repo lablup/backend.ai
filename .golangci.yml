@@ -204,6 +204,7 @@ linters:
             - ${base-path}/internal/domain/**
             - "!${base-path}/internal/domain/entity/**"
             - "!${base-path}/internal/domain/query/**"
+            - "!${base-path}/internal/domain/capability/**"
             - "!${base-path}/internal/domain/patch/**"
             - "!${base-path}/internal/domain/errcode/**"
             - "!${base-path}/internal/domain/rbac/**"

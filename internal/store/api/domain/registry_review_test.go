@@ -13,10 +13,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-func TestAdminSearchRegistriesTakesAMonitor(t *testing.T) {
+func TestGlobalSearchRegistriesTakesAMonitor(t *testing.T) {
 	e := newEnv(t)
 	seedRelations(t, e)
-	res, err := e.store.AdminSearchRegistries(userCtx(rbac.Monitor), domain.RegistrySearchInput{})
+	res, err := e.store.Registries().GlobalSearch(userCtx(rbac.Monitor), domain.RegistrySearchInput{})
 	if err != nil || res.Total != 5 {
 		t.Fatalf("monitor search = %+v, %v, want the 5 relations like the domain search", res, err)
 	}
@@ -27,7 +27,7 @@ func TestAdminSearchRegistriesTakesAMonitor(t *testing.T) {
 func TestMonitorListsTheRegistriesOfTheDomains(t *testing.T) {
 	e := newEnv(t)
 	f := seedRelations(t, e)
-	res, err := e.store.ListRegistries(userCtx(rbac.Monitor), domain.RegistryListInput{
+	res, err := e.store.Registries().List(userCtx(rbac.Monitor), domain.RegistryListInput{
 		Domains: []entity.DomainID{f.d1.ID, f.d2.ID, f.d3.ID},
 	})
 	if err != nil || len(res.Failed) != 0 || len(res.Successes) != 3 {
@@ -46,7 +46,7 @@ func TestListRegistriesWithNoReadableRegistry(t *testing.T) {
 	e, reader := partialEnv(t)
 	f := seedRelations(t, e)
 	reader[f.d1.ID.Runtime()] = rbac.PermissionRead
-	res, err := e.store.ListRegistries(e.user, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID}})
+	res, err := e.store.Registries().List(e.user, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID}})
 	if err != nil || len(res.Successes) != 1 || len(res.Failed) != 0 {
 		t.Fatalf("result = %+v, %v", res, err)
 	}
@@ -61,7 +61,7 @@ func TestListRegistriesWithAnOffsetPastTheTotal(t *testing.T) {
 	f := seedRelations(t, e)
 	want := map[entity.DomainID]int{f.d1.ID: 3, f.d2.ID: 2, f.d3.ID: 0}
 	for _, skip := range []query.Skip{{}, {Items: true}} {
-		res, err := e.store.ListRegistries(e.admin, domain.RegistryListInput{
+		res, err := e.store.Registries().List(e.admin, domain.RegistryListInput{
 			Domains: []entity.DomainID{f.d1.ID, f.d2.ID, f.d3.ID}, Page: query.Page{Limit: new(2), Offset: new(10)}, Skip: skip,
 		})
 		if err != nil || len(res.Successes) != 3 {
@@ -94,7 +94,7 @@ func TestListRegistriesNarrowsTheCandidatesByTheFilter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			reader := fixedReader{f.d1.ID.Runtime(): rbac.PermissionRead, f.a.Runtime(): rbac.PermissionRead, f.b.Runtime(): rbac.PermissionRead, f.c.Runtime(): rbac.PermissionRead}
 			store, tr := tracedStore(t, e, reader)
-			res, err := store.ListRegistries(e.user, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID}, Filter: domain.RegistryFilter{RegistryID: c.filter}})
+			res, err := store.Registries().List(e.user, domain.RegistryListInput{Domains: []entity.DomainID{f.d1.ID}, Filter: domain.RegistryFilter{RegistryID: c.filter}})
 			if err != nil || len(res.Successes) != 1 {
 				t.Fatalf("result = %+v, %v", res, err)
 			}

@@ -55,7 +55,7 @@ func (t Target) Validate() error {
 	return nil
 }
 
-// SearchInput is the input of the offset search of all records (AdminSearch). The order is fixed to created_at
+// SearchInput is the input of the offset search of all records (GlobalSearch). The order is fixed to created_at
 // descending, then id descending.
 type SearchInput struct {
 	Filter Filter
@@ -65,6 +65,9 @@ type SearchInput struct {
 	Skip query.Skip
 }
 
+// OffsetPage returns Page.
+func (in SearchInput) OffsetPage() query.Page { return in.Page }
+
 // ScopedSearchInput is the input of the offset search of the records of one target
 // (ScopedSearch).
 type ScopedSearchInput struct {
@@ -72,7 +75,12 @@ type ScopedSearchInput struct {
 	SearchInput
 }
 
-// CursorSearchInput is the input of the cursor search of all records (AdminCursorSearch).
+// ScopeIDs returns the target.
+func (in ScopedSearchInput) ScopeIDs() []entity.RuntimeID {
+	return []entity.RuntimeID{in.Target.Runtime()}
+}
+
+// CursorSearchInput is the input of the cursor search of all records (GlobalCursorSearch).
 // ScopedCursorSearchInput embeds it for the cursor search of one target. The offset searches
 // take SearchInput.
 type CursorSearchInput struct {
@@ -86,11 +94,19 @@ type CursorSearchInput struct {
 	Skip query.Skip
 }
 
+// CursorAfter returns After.
+func (in CursorSearchInput) CursorAfter() *string { return in.After }
+
 // ScopedCursorSearchInput is the input of the cursor search of the records of one target
 // (ScopedCursorSearch).
 type ScopedCursorSearchInput struct {
 	Target Target
 	CursorSearchInput
+}
+
+// ScopeIDs returns the target.
+func (in ScopedCursorSearchInput) ScopeIDs() []entity.RuntimeID {
+	return []entity.RuntimeID{in.Target.Runtime()}
 }
 
 // TypeOfRecord is the type of a record, the one of its errors and of the global read.

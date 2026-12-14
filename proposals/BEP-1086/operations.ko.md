@@ -51,7 +51,7 @@ cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 �
 | 응답 | `<X>Page { items, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. 총 개수 필드 없음. GQL 은 `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽음 |
 | `pageInfo` | 없음 | Relay Cursor Connections 규격의 네 필드: `hasNextPage`, `hasPreviousPage`, `startCursor`, `endCursor` |
 | 정렬과 cursor | 요청한 `orderBy` | `created_at DESC, id DESC` 로 고정하고 `orderBy`, `last`, `before` 를 받지 않음. `(created_at, id)` index 필요. cursor 는 base64url JSON `{v, t, id}`(버전, 마지막 행의 정렬 시각, id). filter 와 scope 는 페이지 사이에 변경하지 않아야 하고 서버는 다른 조건의 cursor 를 거부할 수 있음. filter 해시는 넣지 않음 |
-| 동작 interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
+| 동작 interface, store | `GlobalSearch`, `ScopedSearch` | `GlobalCursorSearch`, `ScopedCursorSearch` |
 
 ### 삭제 수명 요청과 응답
 

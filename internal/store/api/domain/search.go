@@ -18,15 +18,15 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// AdminSearch searches the domains of the whole table (superadmin). A filter with no
+// GlobalSearch searches the domains of the whole table (superadmin). A filter with no
 // state condition, nested ones included, returns the ready domains only.
 // It reads from the standby when the standby replayed the write positions of the request
 // (BEP-1094). A read records no audit entry.
-func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
+func (s *Store) GlobalSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
 	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in})
 }
 
-// searchRead is the read of AdminSearch.
+// searchRead is the read of GlobalSearch.
 type searchRead struct {
 	s  *Store
 	in domain.SearchInput
@@ -44,7 +44,7 @@ func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[domain.Domain]{}, err
 	}
-	return s.searcher.Admin(ctx, tx, search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip})
+	return s.searcher.Global(ctx, tx, search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip})
 }
 
 // withDefaultState adds the condition state = ready to a filter that names no state, in
@@ -168,15 +168,15 @@ func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []s
 	return out
 }
 
-// AdminAggregate computes the values of the domains of the whole table, in total and for each
-// group (a superadmin or a monitor, the gate of AdminSearch). The filter is that of AdminSearch,
+// GlobalAggregate computes the values of the domains of the whole table, in total and for each
+// group (a superadmin or a monitor, the gate of GlobalSearch). The filter is that of GlobalSearch,
 // the default ready state included, so the count of the total is the total of a search with
 // the same filter. One statement reads the total and the groups.
-func (s *Store) AdminAggregate(ctx context.Context, in domain.AggregateInput) (query.AggregateResult, error) {
+func (s *Store) GlobalAggregate(ctx context.Context, in domain.AggregateInput) (query.AggregateResult, error) {
 	return pipeline.Read(ctx, s.env, aggregateRead{s: s, in: in})
 }
 
-// aggregateRead is the read of AdminAggregate.
+// aggregateRead is the read of GlobalAggregate.
 type aggregateRead struct {
 	s  *Store
 	in domain.AggregateInput

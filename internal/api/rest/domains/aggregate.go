@@ -17,7 +17,7 @@ func (h *Handler) AdminAggregateDomains(ctx context.Context, req gen.AdminAggreg
 	if b := req.Body; b != nil {
 		in.Limit = b.Limit
 		if b.Filter != nil {
-			f, err := adminFilter(*b.Filter)
+			f, err := globalFilter(*b.Filter)
 			if err != nil {
 				return nil, err
 			}
@@ -36,7 +36,7 @@ func (h *Handler) AdminAggregateDomains(ctx context.Context, req gen.AdminAggreg
 			in.Order = orders
 		}
 	}
-	res, err := h.ops.AdminAggregate(ctx, in)
+	res, err := h.ops.GlobalAggregate(ctx, in)
 	if err != nil {
 		return nil, err
 	}

@@ -17,13 +17,13 @@ func offsetFake() *historyapitest.Fake {
 	return &historyapitest.Fake{Offset: res}
 }
 
-func TestAdminOffsetConvertsThePageAndReadsWhatIsSelected(t *testing.T) {
+func TestGlobalOffsetConvertsThePageAndReadsWhatIsSelected(t *testing.T) {
 	ops := offsetFake()
 	res := post(t, ops, `query { adminTransitionHistories(limit: 2, offset: 4, filter: {result: {equals: FAILURE}}) { totalCount items { id toState } } }`, nil)
 	if len(res.Errors) > 0 {
 		t.Fatalf("errors = %+v", res.Errors)
 	}
-	in := ops.OffsetAdmin
+	in := ops.OffsetGlobal
 	if in == nil || *in.Page.Limit != 2 || *in.Page.Offset != 4 || in.Filter.Result == nil || in.Skip != (query.Skip{}) {
 		t.Fatalf("input = %+v", in)
 	}
@@ -36,14 +36,14 @@ func TestAdminOffsetConvertsThePageAndReadsWhatIsSelected(t *testing.T) {
 	}
 }
 
-func TestAdminOffsetSkipsWhatIsNotSelected(t *testing.T) {
+func TestGlobalOffsetSkipsWhatIsNotSelected(t *testing.T) {
 	ops := offsetFake()
 	post(t, ops, `query { adminTransitionHistories { totalCount } }`, nil)
-	if in := ops.OffsetAdmin; in == nil || in.Skip != (query.Skip{Items: true}) {
+	if in := ops.OffsetGlobal; in == nil || in.Skip != (query.Skip{Items: true}) {
 		t.Errorf("count only: input = %+v", in)
 	}
 	post(t, ops, `query { adminTransitionHistories { items { id } } }`, nil)
-	if in := ops.OffsetAdmin; in == nil || in.Skip != (query.Skip{Total: true}) {
+	if in := ops.OffsetGlobal; in == nil || in.Skip != (query.Skip{Total: true}) {
 		t.Errorf("rows only: input = %+v", in)
 	}
 }
@@ -63,7 +63,7 @@ func TestScopedOffsetConvertsTheTarget(t *testing.T) {
 func TestOffsetRejectsANegativeLimit(t *testing.T) {
 	ops := offsetFake()
 	res := post(t, ops, `query { adminTransitionHistories(limit: -1) { totalCount } }`, nil)
-	if len(res.Errors) != 1 || ops.OffsetAdmin != nil {
-		t.Errorf("errors = %+v, called = %v", res.Errors, ops.OffsetAdmin != nil)
+	if len(res.Errors) != 1 || ops.OffsetGlobal != nil {
+		t.Errorf("errors = %+v, called = %v", res.Errors, ops.OffsetGlobal != nil)
 	}
 }

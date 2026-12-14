@@ -63,7 +63,7 @@ type RegistryList struct {
 	Page     query.Result[RegistryRelation]
 }
 
-// SearchRegistriesOperation is the admin search of the relations of domains and container
+// SearchRegistriesOperation is the global search of the relations of domains and container
 // registries.
 func SearchRegistriesOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_domain_container_registries", errcode.Search)}
@@ -74,3 +74,6 @@ func SearchRegistriesOperation() rbac.GlobalOp {
 func ListRegistriesOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_domain_container_registries", errcode.Search)}
 }
+
+// OffsetPage returns Page.
+func (in RegistrySearchInput) OffsetPage() query.Page { return in.Page }

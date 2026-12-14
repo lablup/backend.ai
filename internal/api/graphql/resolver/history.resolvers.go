@@ -22,13 +22,13 @@ func (r *queryResolver) AdminTransitionHistories(ctx context.Context, filter *ge
 	}
 	in := history.SearchInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
-		f, err := adminHistoryFilter(*filter)
+		f, err := globalHistoryFilter(*filter)
 		if err != nil {
 			return nil, err
 		}
 		in.Filter = f
 	}
-	res, err := r.History.AdminSearch(ctx, in)
+	res, err := r.History.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -61,13 +61,13 @@ func (r *queryResolver) ScopedTransitionHistories(ctx context.Context, target ge
 func (r *queryResolver) AdminTransitionHistoryConnection(ctx context.Context, filter *gen.AdminTransitionHistoryFilter, first *int, after *string) (*gen.TransitionHistoryConnection, error) {
 	in := history.CursorSearchInput{After: after, Limit: first, Skip: connectionSkip(ctx)}
 	if filter != nil {
-		f, err := adminHistoryFilter(*filter)
+		f, err := globalHistoryFilter(*filter)
 		if err != nil {
 			return nil, err
 		}
 		in.Filter = f
 	}
-	page, err := r.History.AdminCursorSearch(ctx, in)
+	page, err := r.History.GlobalCursorSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

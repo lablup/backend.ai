@@ -6,6 +6,7 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 
+	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
@@ -32,7 +33,7 @@ type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 func restMounts(st stores) []restMount {
 	return []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			domainsrest.Mount(mux, baseURL, st.domain, v)
+			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, v)
 		},
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			historyrest.Mount(mux, baseURL, st.history, v)
@@ -55,7 +56,7 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 	if err := st.check(); err != nil {
 		return nil, err
 	}
-	root, err := resolver.New(st.domain, st.history)
+	root, err := resolver.New(domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, st.history)
 	if err != nil {
 		return nil, err
 	}

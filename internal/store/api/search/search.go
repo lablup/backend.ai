@@ -61,8 +61,8 @@ func New[T any](spec *Spec, scan func(Row) (T, error)) *Searcher[T] {
 	return &Searcher[T]{spec: spec, scan: scan}
 }
 
-// Admin reads the rows of the whole table.
-func (r *Searcher[T]) Admin(ctx context.Context, conn DB, q Query) (query.Result[T], error) {
+// Global reads the rows of the whole table.
+func (r *Searcher[T]) Global(ctx context.Context, conn DB, q Query) (query.Result[T], error) {
 	st, err := r.spec.build(q, nil, false)
 	if err != nil {
 		return query.Result[T]{}, err
@@ -86,7 +86,7 @@ type Statement struct {
 	Args []any
 }
 
-// Statement returns the SQL and the arguments of an admin search, for a check of its plan.
+// Statement returns the SQL and the arguments of a global search, for a check of its plan.
 func (s *Spec) Statement(q Query) (Statement, error) {
 	st, err := s.build(q, nil, false)
 	if err != nil {

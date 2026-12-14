@@ -98,10 +98,10 @@ type relationOp struct {
 func relationOps() []relationOp {
 	return []relationOp{
 		{"link", func(e *env, ctx context.Context, items []domain.RegistryRelation) (domainstore.RegistryRelations, error) {
-			return e.store.PartialBulkLinkRegistries(ctx, items)
+			return e.store.Registries().PartialBulkLink(ctx, items)
 		}, "partial_bulk_link_domain_container_registries", "create"},
 		{"unlink", func(e *env, ctx context.Context, items []domain.RegistryRelation) (domainstore.RegistryRelations, error) {
-			return e.store.PartialBulkUnlinkRegistries(ctx, items)
+			return e.store.Registries().PartialBulkUnlink(ctx, items)
 		}, "partial_bulk_unlink_domain_container_registries", "purge"},
 	}
 }
@@ -109,7 +109,7 @@ func relationOps() []relationOp {
 // seed relates the pairs as the superadmin, for an unlink to remove.
 func (e *env) seed(t *testing.T, items ...domain.RegistryRelation) {
 	t.Helper()
-	res, err := e.store.PartialBulkLinkRegistries(e.admin, items)
+	res, err := e.store.Registries().PartialBulkLink(e.admin, items)
 	if err != nil || len(res.Failed) != 0 {
 		t.Fatalf("seed: %+v, %v", res, err)
 	}
@@ -144,7 +144,7 @@ func TestPartialBulkLinkRegistries(t *testing.T) {
 	missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
 	missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
 
-	res, err := e.store.PartialBulkLinkRegistries(e.admin, []domain.RegistryRelation{
+	res, err := e.store.Registries().PartialBulkLink(e.admin, []domain.RegistryRelation{
 		rel(ready, b), // linked
 		rel(ready, a), // linked already
 		rel(other, c), // linked
@@ -174,7 +174,7 @@ func TestPartialBulkUnlinkRegistries(t *testing.T) {
 	missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
 	missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
 
-	res, err := e.store.PartialBulkUnlinkRegistries(e.admin, []domain.RegistryRelation{
+	res, err := e.store.Registries().PartialBulkUnlink(e.admin, []domain.RegistryRelation{
 		rel(other, a), // unlinked
 		rel(other, b), // not related
 		rel(ready, a), // unlinked

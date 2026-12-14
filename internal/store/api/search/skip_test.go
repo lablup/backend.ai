@@ -43,15 +43,15 @@ func TestOffsetSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 		"exact the end": {Limit: new(4), Offset: new(3)},
 	}
 	for name, page := range pages {
-		full, err := searcher.Admin(t.Context(), pool, adminQuery(nil, page, search.Cond{}))
+		full, err := searcher.Global(t.Context(), pool, globalQuery(nil, page, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Run(name+"/total only", func(t *testing.T) {
 			db := &statements{DB: pool}
-			q := adminQuery(nil, page, search.Cond{})
+			q := globalQuery(nil, page, search.Cond{})
 			q.Skip = query.Skip{Items: true}
-			res, err := searcher.Admin(t.Context(), db, q)
+			res, err := searcher.Global(t.Context(), db, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,9 +64,9 @@ func TestOffsetSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 		})
 		t.Run(name+"/items only", func(t *testing.T) {
 			db := &statements{DB: pool}
-			q := adminQuery(nil, page, search.Cond{})
+			q := globalQuery(nil, page, search.Cond{})
 			q.Skip = query.Skip{Total: true}
-			res, err := searcher.Admin(t.Context(), db, q)
+			res, err := searcher.Global(t.Context(), db, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestOffsetSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 		})
 		t.Run(name+"/both", func(t *testing.T) {
 			db := &statements{DB: pool}
-			res, err := searcher.Admin(t.Context(), db, adminQuery(nil, page, search.Cond{}))
+			res, err := searcher.Global(t.Context(), db, globalQuery(nil, page, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -96,9 +96,9 @@ func TestOffsetSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 func TestOffsetSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 	pool := seed(t)
 	db := &statements{DB: pool}
-	q := adminQuery(nil, query.Page{Limit: new(3)}, search.Cond{})
+	q := globalQuery(nil, query.Page{Limit: new(3)}, search.Cond{})
 	q.Skip = query.Skip{Total: true, Items: true}
-	res, err := search.New(newSpec(t), scanItem).Admin(t.Context(), db, q)
+	res, err := search.New(newSpec(t), scanItem).Global(t.Context(), db, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +110,9 @@ func TestOffsetSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 func TestSkippedSearchStillRejectsABadRequest(t *testing.T) {
 	pool := seed(t)
 	searcher := search.New(newSpec(t), scanItem)
-	q := adminQuery(nil, query.Page{Limit: new(search.DefaultMaxLimit + 1)}, search.Cond{})
+	q := globalQuery(nil, query.Page{Limit: new(search.DefaultMaxLimit + 1)}, search.Cond{})
 	q.Skip = query.Skip{Total: true, Items: true}
-	_, err := searcher.Admin(t.Context(), pool, q)
+	_, err := searcher.Global(t.Context(), pool, q)
 	wantKind(t, err, errcode.InvalidInput)
 }
 
@@ -120,7 +120,7 @@ func TestCursorSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 	pool := seed(t)
 	searcher := search.New(newSpec(t), scanItem)
 	for _, limit := range []int{2, 3, 7, 20} {
-		full, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(limit, nil, search.Cond{}))
+		full, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(limit, nil, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestCursorSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 			db := &statements{DB: pool}
 			q := cursorQuery(limit, nil, search.Cond{})
 			q.Skip = query.Skip{Items: true}
-			res, err := searcher.AdminCursor(t.Context(), db, q)
+			res, err := searcher.GlobalCursor(t.Context(), db, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +142,7 @@ func TestCursorSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 		t.Run("rows only", func(t *testing.T) {
 			q := cursorQuery(limit, nil, search.Cond{})
 			q.Skip = query.Skip{Cursors: true}
-			res, err := searcher.AdminCursor(t.Context(), pool, q)
+			res, err := searcher.GlobalCursor(t.Context(), pool, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -161,7 +161,7 @@ func TestCursorSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 	db := &statements{DB: pool}
 	q := cursorQuery(3, nil, search.Cond{})
 	q.Skip = query.Skip{Items: true, Cursors: true}
-	res, err := search.New(newSpec(t), scanItem).AdminCursor(t.Context(), db, q)
+	res, err := search.New(newSpec(t), scanItem).GlobalCursor(t.Context(), db, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,12 +175,12 @@ func TestScopedSearchesSkipWhatTheCallerDoesNotRead(t *testing.T) {
 	searcher := search.New(newSpec(t), scanItem)
 	scope := []entity.RuntimeID{{Type: ownerEntity, UUID: uid(101)}}
 	t.Run("offset, total only", func(t *testing.T) {
-		full, err := searcher.Scoped(t.Context(), pool, scope, adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{}))
+		full, err := searcher.Scoped(t.Context(), pool, scope, globalQuery(nil, query.Page{Limit: new(2)}, search.Cond{}))
 		if err != nil {
 			t.Fatal(err)
 		}
 		db := &statements{DB: pool}
-		q := adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
+		q := globalQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
 		q.Skip = query.Skip{Items: true}
 		res, err := searcher.Scoped(t.Context(), db, scope, q)
 		if err != nil {
@@ -192,7 +192,7 @@ func TestScopedSearchesSkipWhatTheCallerDoesNotRead(t *testing.T) {
 	})
 	t.Run("offset, rows only", func(t *testing.T) {
 		db := &statements{DB: pool}
-		q := adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
+		q := globalQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
 		q.Skip = query.Skip{Total: true}
 		res, err := searcher.Scoped(t.Context(), db, scope, q)
 		if err != nil {
@@ -204,7 +204,7 @@ func TestScopedSearchesSkipWhatTheCallerDoesNotRead(t *testing.T) {
 	})
 	t.Run("offset, nothing", func(t *testing.T) {
 		db := &statements{DB: pool}
-		q := adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
+		q := globalQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
 		q.Skip = query.Skip{Total: true, Items: true}
 		if _, err := searcher.Scoped(t.Context(), db, scope, q); err != nil || len(db.sql) != 0 {
 			t.Errorf("statements = %q, err = %v, want none", db.sql, err)

@@ -1,0 +1,81 @@
+// Package capability holds the operation groups the API calls a store through. An API
+// interface of an entity embeds the groups the entity offers, and a relation has its own
+// store. An operation that names its targets by id has its single and partial bulk forms
+// in the same group.
+package capability
+
+import (
+	"context"
+
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// Getter reads entities by id.
+type Getter[I comparable, T any] interface {
+	Get(ctx context.Context, id I) (T, error)
+	BulkGet(ctx context.Context, ids []I) (query.Partial[I, T], error)
+}
+
+// Creator creates an entity from the input C.
+type Creator[C, T any] interface {
+	Create(ctx context.Context, in C) (T, error)
+}
+
+// Updater updates entities with the input U; B is an item of the partial bulk update.
+type Updater[I comparable, U, B, T any] interface {
+	Update(ctx context.Context, id I, in U) (T, error)
+	PartialBulkUpdate(ctx context.Context, items []B) (query.Partial[I, T], error)
+}
+
+// SoftDeleter soft deletes and restores entities.
+type SoftDeleter[I comparable, T any] interface {
+	SoftDelete(ctx context.Context, id I) (T, error)
+	Restore(ctx context.Context, id I) (T, error)
+	PartialBulkSoftDelete(ctx context.Context, ids []I) (query.Partial[I, T], error)
+	PartialBulkRestore(ctx context.Context, ids []I) (query.Partial[I, T], error)
+}
+
+// Purger requests the purge of entities.
+type Purger[I comparable, T any] interface {
+	Purge(ctx context.Context, id I) (T, error)
+	PartialBulkPurge(ctx context.Context, ids []I) (query.Partial[I, T], error)
+}
+
+// Linker links and unlinks the pairs of a relation R and reads them.
+type Linker[R comparable] interface {
+	Link(ctx context.Context, item R) (R, error)
+	Unlink(ctx context.Context, item R) (R, error)
+	BulkGet(ctx context.Context, items []R) (query.Partial[R, R], error)
+	PartialBulkLink(ctx context.Context, items []R) (query.Partial[R, R], error)
+	PartialBulkUnlink(ctx context.Context, items []R) (query.Partial[R, R], error)
+}
+
+// GlobalOffsetSearcher searches every row by offset.
+type GlobalOffsetSearcher[In query.OffsetInput, T any] interface {
+	GlobalSearch(ctx context.Context, in In) (query.Result[T], error)
+}
+
+// ScopedOffsetSearcher searches the rows within the scopes of the input by offset.
+type ScopedOffsetSearcher[In query.ScopedOffsetInput, T any] interface {
+	ScopedSearch(ctx context.Context, in In) (query.Result[T], error)
+}
+
+// GlobalCursorSearcher searches every row after a cursor; P is the page.
+type GlobalCursorSearcher[In query.CursorInput, P any] interface {
+	GlobalCursorSearch(ctx context.Context, in In) (P, error)
+}
+
+// ScopedCursorSearcher searches the rows within the scopes of the input after a cursor.
+type ScopedCursorSearcher[In query.ScopedCursorInput, P any] interface {
+	ScopedCursorSearch(ctx context.Context, in In) (P, error)
+}
+
+// GlobalAggregator aggregates every row.
+type GlobalAggregator[In any] interface {
+	GlobalAggregate(ctx context.Context, in In) (query.AggregateResult, error)
+}
+
+// ScopedAggregator aggregates the rows within the scopes of the input.
+type ScopedAggregator[In query.ScopedInput] interface {
+	ScopedAggregate(ctx context.Context, in In) (query.AggregateResult, error)
+}

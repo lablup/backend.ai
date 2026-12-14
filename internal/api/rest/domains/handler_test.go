@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/domainapi"
 	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -27,7 +28,7 @@ func newAPI(t *testing.T) *api {
 	t.Helper()
 	env := domainstoretest.New(t, dbtest.New(t))
 	mux := http.NewServeMux()
-	domainsrest.Mount(mux, "/api", env.Store, validate.New())
+	domainsrest.Mount(mux, "/api", domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries()}, validate.New())
 	return &api{env: env, mux: mux}
 }
 

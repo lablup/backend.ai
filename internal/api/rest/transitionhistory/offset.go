@@ -20,14 +20,14 @@ func (h *Handler) AdminSearchTransitionHistories(ctx context.Context, req gen.Ad
 		}
 		in.Page = page
 		if b.Filter != nil {
-			f, err := adminFilter(*b.Filter)
+			f, err := globalFilter(*b.Filter)
 			if err != nil {
 				return nil, err
 			}
 			in.Filter = f
 		}
 	}
-	res, err := h.ops.AdminSearch(ctx, in)
+	res, err := h.ops.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

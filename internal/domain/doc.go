@@ -2,10 +2,12 @@
 //
 //   - entity: typed entity identifiers and the entity kinds
 //   - rbac: the system roles, the permission bits and the operation shapes
-//   - query: page, order, result and the filter primitives
+//   - query: page, order, result, the filter primitives and the search input interfaces
+//   - capability: the operation groups the API calls a store through
 //   - patch: the three states of an update input (omitted, value, null)
 //   - errcode: entity, field and system errors with an error_code
 //
 // entity imports only the standard library and github.com/google/uuid. The
-// other subpackages import entity, github.com/google/uuid and the standard library.
+// other subpackages import the lower subpackages of domain, github.com/google/uuid and the
+// standard library.
 package domain

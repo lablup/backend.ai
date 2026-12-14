@@ -18,18 +18,18 @@ type Fake struct {
 	Page history.CursorPage
 	Err  error
 
-	Admin  *history.CursorSearchInput
+	Global *history.CursorSearchInput
 	Scoped *history.ScopedCursorSearchInput
 
-	// Offset is the answer of the offset searches, and OffsetAdmin and OffsetScoped their input.
+	// Offset is the answer of the offset searches, and OffsetGlobal and OffsetScoped their input.
 	Offset       query.Result[history.Record]
-	OffsetAdmin  *history.SearchInput
+	OffsetGlobal *history.SearchInput
 	OffsetScoped *history.ScopedSearchInput
 }
 
-// AdminSearch records the input.
-func (f *Fake) AdminSearch(_ context.Context, in history.SearchInput) (query.Result[history.Record], error) {
-	f.OffsetAdmin = &in
+// GlobalSearch records the input.
+func (f *Fake) GlobalSearch(_ context.Context, in history.SearchInput) (query.Result[history.Record], error) {
+	f.OffsetGlobal = &in
 	return f.Offset, f.Err
 }
 
@@ -39,9 +39,9 @@ func (f *Fake) ScopedSearch(_ context.Context, in history.ScopedSearchInput) (qu
 	return f.Offset, f.Err
 }
 
-// AdminCursorSearch records the input.
-func (f *Fake) AdminCursorSearch(_ context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
-	f.Admin = &in
+// GlobalCursorSearch records the input.
+func (f *Fake) GlobalCursorSearch(_ context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
+	f.Global = &in
 	return f.Page, f.Err
 }
 

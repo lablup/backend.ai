@@ -4,7 +4,7 @@
 //
 // A record is a field row that outlives its target (BEP-1095): it stays after the target
 // is purged. It has no read of its own per entity; the searches (the offset searches
-// AdminSearch and ScopedSearch, and the cursor searches AdminCursorSearch and
+// GlobalSearch and ScopedSearch, and the cursor searches GlobalCursorSearch and
 // ScopedCursorSearch) take the entity type of the target as an argument. It does not open a
 // transaction or run SQL. It imports internal/domain/{entity,query,errcode,rbac} only.
 package history

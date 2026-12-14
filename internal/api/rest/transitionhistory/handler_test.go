@@ -44,7 +44,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return out
 }
 
-func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
+func TestGlobalSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	ops := &historyapitest.Fake{Page: history.CursorPage{Items: historyapitest.Items(2), HasNext: true}}
 	body := `{"after":"c0","limit":2,"filter":{
 		"category":{"in":["desired_state"],"not_equals":"state"},
@@ -62,9 +62,9 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
 
-	in := ops.Admin
+	in := ops.Global
 	if in == nil {
-		t.Fatal("AdminSearch was not called")
+		t.Fatal("GlobalSearch was not called")
 	}
 	if in.After == nil || *in.After != "c0" || in.Limit == nil || *in.Limit != 2 {
 		t.Errorf("page arguments = %v %v", in.After, in.Limit)
@@ -133,7 +133,7 @@ func TestEachKindOfActorIsItsVariant(t *testing.T) {
 func TestAnEmptyActorTypeFilterIsBadRequest(t *testing.T) {
 	ops := &historyapitest.Fake{}
 	rec := serve(ops, adminPath, `{"filter":{"actor_type":{"in":[]}}}`)
-	if rec.Code != http.StatusBadRequest || decode(t, rec)["error_code"] != "request_validate_bad-request" || ops.Admin != nil {
+	if rec.Code != http.StatusBadRequest || decode(t, rec)["error_code"] != "request_validate_bad-request" || ops.Global != nil {
 		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
 	}
 }
@@ -167,8 +167,8 @@ func TestScopedSearchConvertsTheTarget(t *testing.T) {
 	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryDesiredState {
 		t.Errorf("filter = %+v", in.Filter)
 	}
-	if ops.Admin != nil {
-		t.Error("the admin search was called")
+	if ops.Global != nil {
+		t.Error("the global search was called")
 	}
 }
 
@@ -199,7 +199,7 @@ func TestRequestRulesAnswerBadRequest(t *testing.T) {
 			if code := decode(t, rec)["error_code"]; code != c.code {
 				t.Errorf("error_code = %v, want %s", code, c.code)
 			}
-			if ops.Admin != nil || ops.Scoped != nil {
+			if ops.Global != nil || ops.Scoped != nil {
 				t.Error("the operation ran for a bad request")
 			}
 		})
@@ -236,7 +236,7 @@ func TestStringFilterWithoutListOperatorsPasses(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	got := ops.Admin.Filter.FromState
+	got := ops.Global.Filter.FromState
 	if got == nil || got.IContains == nil || *got.IContains != "rea" || got.NotEquals == nil || *got.NotEquals != "x" {
 		t.Errorf("from_state = %+v", got)
 	}
@@ -254,7 +254,7 @@ func TestSearchesSkipNothing(t *testing.T) {
 			t.Fatalf("%s status = %d, body %s", path, rec.Code, rec.Body)
 		}
 	}
-	if ops.Admin == nil || ops.Admin.Skip != (query.Skip{}) || ops.Scoped == nil || ops.Scoped.Skip != (query.Skip{}) {
-		t.Errorf("skips = %+v %+v, want none", ops.Admin, ops.Scoped)
+	if ops.Global == nil || ops.Global.Skip != (query.Skip{}) || ops.Scoped == nil || ops.Scoped.Skip != (query.Skip{}) {
+		t.Errorf("skips = %+v %+v, want none", ops.Global, ops.Scoped)
 	}
 }

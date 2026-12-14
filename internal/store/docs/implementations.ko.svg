@@ -48,21 +48,21 @@
 <text x="864.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
 <rect x="938" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
 <text x="1007.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">OffsetSearcher</text>
-<text x="1007.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global, Scoped</text>
+<text x="1007.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global*, Scoped* 따로</text>
 <path d="M946,148 L946,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
 <path d="M946,176 L954,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
 <rect x="954" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
 <text x="1015.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
 <rect x="1089" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
 <text x="1158.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">CursorSearcher</text>
-<text x="1158.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global, Scoped</text>
+<text x="1158.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global*, Scoped* 따로</text>
 <path d="M1097,148 L1097,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
 <path d="M1097,176 L1105,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
 <rect x="1105" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
 <text x="1166.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
 <rect x="1240" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
 <text x="1309.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Aggregator</text>
-<text x="1309.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global, Scoped</text>
+<text x="1309.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global*, Scoped* 따로</text>
 <path d="M1248,148 L1248,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
 <path d="M1248,176 L1256,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
 <rect x="1256" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>

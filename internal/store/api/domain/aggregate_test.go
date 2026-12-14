@@ -22,7 +22,7 @@ func dayGroup(f domain.GroupField, tz string) query.Group[domain.GroupField] {
 	return query.Group[domain.GroupField]{Field: f, Interval: &day, Timezone: &tz}
 }
 
-func TestAdminAggregateTotalEqualsTheTotalOfTheSearch(t *testing.T) {
+func TestGlobalAggregateTotalEqualsTheTotalOfTheSearch(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
 	filters := map[string]domain.Filter{
@@ -34,11 +34,11 @@ func TestAdminAggregateTotalEqualsTheTotalOfTheSearch(t *testing.T) {
 	}
 	for name, f := range filters {
 		t.Run(name, func(t *testing.T) {
-			found, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: f, Page: query.Page{Limit: new(1)}})
+			found, err := e.store.GlobalSearch(e.admin, domain.SearchInput{Filter: f, Page: query.Page{Limit: new(1)}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			agg, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{Filter: f})
+			agg, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{Filter: f})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,10 +52,10 @@ func TestAdminAggregateTotalEqualsTheTotalOfTheSearch(t *testing.T) {
 	}
 }
 
-func TestAdminAggregateValues(t *testing.T) {
+func TestGlobalAggregateValues(t *testing.T) {
 	e := newEnv(t)
 	all := seedSearch(t, e)
-	res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{Filter: anyState()})
+	res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{Filter: anyState()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,10 +71,10 @@ func TestAdminAggregateValues(t *testing.T) {
 	}
 }
 
-func TestAdminAggregateGroupsByState(t *testing.T) {
+func TestGlobalAggregateGroupsByState(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{Filter: anyState(), GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupState)}})
+	res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{Filter: anyState(), GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupState)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,13 +86,13 @@ func TestAdminAggregateGroupsByState(t *testing.T) {
 	}
 
 	t.Run("the default filter leaves the ready group only", func(t *testing.T) {
-		res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupState)}})
+		res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupState)}})
 		if err != nil || res.Total.Count != 3 || len(res.Groups) != 1 {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
 	})
 	t.Run("a group by the desired state has a NULL key for no request", func(t *testing.T) {
-		res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{Filter: anyState(), GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupDesiredState)}})
+		res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{Filter: anyState(), GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupDesiredState)}})
 		if err != nil || len(res.Groups) != 2 {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
@@ -101,7 +101,7 @@ func TestAdminAggregateGroupsByState(t *testing.T) {
 		}
 	})
 	t.Run("order by the count, the keys break a tie, and a limit cuts the groups", func(t *testing.T) {
-		res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{
+		res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{
 			Filter:  anyState(),
 			GroupBy: []query.Group[domain.GroupField]{stateGroup(domain.GroupState)},
 			Order:   []query.Order[domain.AggregatePart]{{Field: domain.PartCount, Direction: query.Desc}},
@@ -113,10 +113,10 @@ func TestAdminAggregateGroupsByState(t *testing.T) {
 	})
 }
 
-func TestAdminAggregateGroupsByTime(t *testing.T) {
+func TestGlobalAggregateGroupsByTime(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{
+	res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{
 		Filter:  anyState(),
 		GroupBy: []query.Group[domain.GroupField]{dayGroup(domain.GroupCreatedAt, "Asia/Seoul")},
 	})
@@ -135,7 +135,7 @@ func TestAdminAggregateGroupsByTime(t *testing.T) {
 	}
 }
 
-func TestAdminAggregateRejectsABadGroup(t *testing.T) {
+func TestGlobalAggregateRejectsABadGroup(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
 	day := query.Day
@@ -150,18 +150,18 @@ func TestAdminAggregateRejectsABadGroup(t *testing.T) {
 	}
 	for name, groups := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{GroupBy: groups})
+			_, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{GroupBy: groups})
 			wantCode(t, err, "domain_search_bad-request")
 		})
 	}
 }
 
-func TestAdminAggregateOrder(t *testing.T) {
+func TestGlobalAggregateOrder(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
 	group := []query.Group[domain.GroupField]{stateGroup(domain.GroupState)}
 	read := func(order ...query.Order[domain.AggregatePart]) (string, error) {
-		res, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{Filter: anyState(), GroupBy: group, Order: order})
+		res, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{Filter: anyState(), GroupBy: group, Order: order})
 		if err != nil {
 			return "", err
 		}
@@ -194,21 +194,21 @@ func TestAdminAggregateOrder(t *testing.T) {
 		wantCode(t, err, "domain_search_bad-request")
 	})
 	t.Run("an empty order and an unknown part are rejected", func(t *testing.T) {
-		_, err := e.store.AdminAggregate(e.admin, domain.AggregateInput{GroupBy: group, Order: []query.Order[domain.AggregatePart]{}})
+		_, err := e.store.GlobalAggregate(e.admin, domain.AggregateInput{GroupBy: group, Order: []query.Order[domain.AggregatePart]{}})
 		wantCode(t, err, "domain_search_bad-request")
 		_, err = read(query.Order[domain.AggregatePart]{Field: domain.AggregatePart(99)})
 		wantCode(t, err, "domain_search_bad-request")
 	})
 }
 
-func TestAdminAggregateGate(t *testing.T) {
+func TestGlobalAggregateGate(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	if res, err := e.store.AdminAggregate(userCtx(rbac.Monitor), domain.AggregateInput{}); err != nil || res.Total.Count != 3 {
+	if res, err := e.store.GlobalAggregate(userCtx(rbac.Monitor), domain.AggregateInput{}); err != nil || res.Total.Count != 3 {
 		t.Errorf("monitor = %+v, %v", res, err)
 	}
-	_, err := e.store.AdminAggregate(e.user, domain.AggregateInput{})
+	_, err := e.store.GlobalAggregate(e.user, domain.AggregateInput{})
 	wantCode(t, err, "domain_search_forbidden")
-	_, err = e.store.AdminAggregate(t.Context(), domain.AggregateInput{})
+	_, err = e.store.GlobalAggregate(t.Context(), domain.AggregateInput{})
 	wantCode(t, err, "domain_search_unauthorized")
 }

@@ -22,14 +22,15 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops domainapi.Ops
+	ops        domainapi.Ops
+	registries domainapi.RegistryOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops domainapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores domainapi.Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Domains, registries: stores.Registries}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -72,7 +73,7 @@ func (h *Handler) AdminSearchDomains(ctx context.Context, req gen.AdminSearchDom
 		}
 		in.Page = page
 		if b.Filter != nil {
-			if in.Filter, err = adminFilter(*b.Filter); err != nil {
+			if in.Filter, err = globalFilter(*b.Filter); err != nil {
 				return nil, err
 			}
 		}
@@ -82,7 +83,7 @@ func (h *Handler) AdminSearchDomains(ctx context.Context, req gen.AdminSearchDom
 			}
 		}
 	}
-	res, err := h.ops.AdminSearch(ctx, in)
+	res, err := h.ops.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +180,7 @@ func (h *Handler) PartialBulkPurgeDomain(ctx context.Context, req gen.PartialBul
 
 // LinkDomainContainerRegistry relates one domain and one container registry.
 func (h *Handler) LinkDomainContainerRegistry(ctx context.Context, req gen.LinkDomainContainerRegistryRequestObject) (gen.LinkDomainContainerRegistryResponseObject, error) {
-	r, err := h.ops.LinkRegistry(ctx, relation(*req.Body))
+	r, err := h.registries.Link(ctx, relation(*req.Body))
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +189,7 @@ func (h *Handler) LinkDomainContainerRegistry(ctx context.Context, req gen.LinkD
 
 // UnlinkDomainContainerRegistry unrelates one domain and one container registry.
 func (h *Handler) UnlinkDomainContainerRegistry(ctx context.Context, req gen.UnlinkDomainContainerRegistryRequestObject) (gen.UnlinkDomainContainerRegistryResponseObject, error) {
-	r, err := h.ops.UnlinkRegistry(ctx, relation(*req.Body))
+	r, err := h.registries.Unlink(ctx, relation(*req.Body))
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +198,7 @@ func (h *Handler) UnlinkDomainContainerRegistry(ctx context.Context, req gen.Unl
 
 // PartialBulkLinkDomainContainerRegistry relates each domain and container registry pair.
 func (h *Handler) PartialBulkLinkDomainContainerRegistry(ctx context.Context, req gen.PartialBulkLinkDomainContainerRegistryRequestObject) (gen.PartialBulkLinkDomainContainerRegistryResponseObject, error) {
-	res, err := h.ops.PartialBulkLinkRegistries(ctx, relations(req.Body.Items))
+	res, err := h.registries.PartialBulkLink(ctx, relations(req.Body.Items))
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +214,7 @@ func (h *Handler) PartialBulkLinkDomainContainerRegistry(ctx context.Context, re
 
 // PartialBulkUnlinkDomainContainerRegistry unrelates each domain and container registry pair.
 func (h *Handler) PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, req gen.PartialBulkUnlinkDomainContainerRegistryRequestObject) (gen.PartialBulkUnlinkDomainContainerRegistryResponseObject, error) {
-	res, err := h.ops.PartialBulkUnlinkRegistries(ctx, relations(req.Body.Items))
+	res, err := h.registries.PartialBulkUnlink(ctx, relations(req.Body.Items))
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +343,7 @@ func direction(dir gen.OrderDirection) (query.Direction, error) {
 	return query.Asc, domainapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }
 
-func adminFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
+func globalFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
 	out, err := baseFilter(gen.DomainFilter{
 		CreatedAt: f.CreatedAt, Description: f.Description, DesiredState: f.DesiredState, Id: f.Id,
 		Name: f.Name, State: f.State, UpdatedAt: f.UpdatedAt,
@@ -370,7 +371,7 @@ func nested(list *[]gen.AdminDomainFilter) ([]domain.Filter, error) {
 	}
 	out := make([]domain.Filter, len(*list))
 	for i, f := range *list {
-		c, err := adminFilter(f)
+		c, err := globalFilter(f)
 		if err != nil {
 			return nil, err
 		}

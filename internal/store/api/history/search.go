@@ -17,11 +17,11 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// AdminSearch reads one page of the records of every target by offset, with the total, newest
+// GlobalSearch reads one page of the records of every target by offset, with the total, newest
 // first (created_at, then id, descending). The gate and the read target are those of
-// AdminCursorSearch. A record created within the settle window is read as well: an offset
+// GlobalCursorSearch. A record created within the settle window is read as well: an offset
 // page is not a position in a stream.
-func (s *Store) AdminSearch(ctx context.Context, in history.SearchInput) (query.Result[history.Record], error) {
+func (s *Store) GlobalSearch(ctx context.Context, in history.SearchInput) (query.Result[history.Record], error) {
 	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in})
 }
 
@@ -34,7 +34,7 @@ func (s *Store) ScopedSearch(ctx context.Context, in history.ScopedSearchInput) 
 	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in.SearchInput, target: &in.Target})
 }
 
-// offsetRead is the read of AdminSearch, and of ScopedSearch when target is set.
+// offsetRead is the read of GlobalSearch, and of ScopedSearch when target is set.
 type offsetRead struct {
 	s      *Store
 	in     history.SearchInput
@@ -49,7 +49,7 @@ func (r offsetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	return r.s.offsetPage(ctx, tx, r.in, condOf(r.target))
 }
 
-// cursorRead is the read of AdminCursorSearch, and of ScopedCursorSearch when target is set.
+// cursorRead is the read of GlobalCursorSearch, and of ScopedCursorSearch when target is set.
 type cursorRead struct {
 	s      *Store
 	in     history.CursorSearchInput
@@ -86,23 +86,23 @@ func condOf(target *history.Target) search.Cond {
 }
 
 func (s *Store) offsetPage(ctx context.Context, conn search.DB, in history.SearchInput, fixed search.Cond) (query.Result[history.Record], error) {
-	return s.searcher.Admin(ctx, conn, search.Query{
+	return s.searcher.Global(ctx, conn, search.Query{
 		Where: search.And(fixed, s.filterCond(in.Filter)), Page: in.Page, Columns: searchColumns(), Skip: in.Skip,
 	})
 }
 
-// AdminCursorSearch reads the records of every target after a cursor, newest first. The caller
+// GlobalCursorSearch reads the records of every target after a cursor, newest first. The caller
 // needs the global READ of the records (a superadmin, a monitor, or a role that governs the
 // global scope). It reads from the standby when the standby replayed the permission position
 // of the request (BEP-1094). A read records no audit entry.
-func (s *Store) AdminCursorSearch(ctx context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
+func (s *Store) GlobalCursorSearch(ctx context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
 	return pipeline.Read(ctx, s.env, cursorRead{s: s, in: in})
 }
 
 // ScopedCursorSearch reads the records of one target after a cursor, newest first. The caller
 // needs the READ of the target; the global READ of the records passes as well, so the
 // records of a target that was purged are read through it. A caller that passes neither
-// gets InvalidInput whether the target exists or not. The read target is as AdminSearch's.
+// gets InvalidInput whether the target exists or not. The read target is as GlobalSearch's.
 func (s *Store) ScopedCursorSearch(ctx context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error) {
 	if err := in.Target.Validate(); err != nil {
 		return history.CursorPage{}, err
@@ -124,7 +124,7 @@ func (s *Store) page(ctx context.Context, conn search.DB, in history.CursorSearc
 		}
 		q.After = &c
 	}
-	res, err := s.searcher.AdminCursor(ctx, conn, q)
+	res, err := s.searcher.GlobalCursor(ctx, conn, q)
 	if err != nil {
 		return history.CursorPage{}, err
 	}

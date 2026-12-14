@@ -26,42 +26,42 @@ func TestLinkRegistry(t *testing.T) {
 	e.setLife(t, deleted.ID, lifeDeleted)
 	e.setLife(t, purged.ID, lifePurged)
 
-	got, err := e.store.LinkRegistry(e.admin, rel(d, a))
+	got, err := e.store.Registries().Link(e.admin, rel(d, a))
 	if err != nil || got != rel(d, a) {
 		t.Fatalf("link = %v, %v", got, err)
 	}
 	e.wantRows(t, rel(d, a))
 
 	t.Run("a pair related already is a conflict, the one of the bulk link", func(t *testing.T) {
-		_, err := e.store.LinkRegistry(e.admin, rel(d, a))
+		_, err := e.store.Registries().Link(e.admin, rel(d, a))
 		wantCode(t, err, "domain_create_conflict")
 		e.wantRows(t, rel(d, a))
-		res, err := e.store.PartialBulkLinkRegistries(e.admin, []domain.RegistryRelation{rel(d, a)})
+		res, err := e.store.Registries().PartialBulkLink(e.admin, []domain.RegistryRelation{rel(d, a)})
 		if err != nil || len(res.Failed) != 1 {
 			t.Fatalf("bulk link = %+v, %v", res, err)
 		}
 		wantCode(t, res.Failed[0].Err, "domain_create_conflict")
 	})
 	t.Run("a soft deleted domain takes it", func(t *testing.T) {
-		if _, err := e.store.LinkRegistry(e.admin, rel(deleted, a)); err != nil {
+		if _, err := e.store.Registries().Link(e.admin, rel(deleted, a)); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("a purge request is a conflict", func(t *testing.T) {
-		_, err := e.store.LinkRegistry(e.admin, rel(purged, a))
+		_, err := e.store.Registries().Link(e.admin, rel(purged, a))
 		wantCode(t, err, "domain_update_conflict")
 	})
 	t.Run("the domain does not exist", func(t *testing.T) {
-		_, err := e.store.LinkRegistry(e.admin, domain.RegistryRelation{DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), RegistryID: a})
+		_, err := e.store.Registries().Link(e.admin, domain.RegistryRelation{DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), RegistryID: a})
 		wantCode(t, err, "domain_create_not-found")
 	})
 	t.Run("the registry does not exist", func(t *testing.T) {
-		_, err := e.store.LinkRegistry(e.admin, domain.RegistryRelation{DomainID: d.ID, RegistryID: entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))})
+		_, err := e.store.Registries().Link(e.admin, domain.RegistryRelation{DomainID: d.ID, RegistryID: entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))})
 		wantCode(t, err, "domain_create_not-found")
 	})
 	t.Run("a user without the permission is refused and the refusal is audited", func(t *testing.T) {
 		before := len(e.audits(t))
-		_, err := e.store.LinkRegistry(e.user, rel(d, e.registry(t, "b")))
+		_, err := e.store.Registries().Link(e.user, rel(d, e.registry(t, "b")))
 		wantCode(t, err, "domain_create_forbidden")
 		rows := e.audits(t)[before:]
 		if len(rows) != 1 || rows[0].result != audit.Refused || rows[0].kind != "relation" || rows[0].action != "link_domain_container_registry" {
@@ -77,22 +77,22 @@ func TestUnlinkRegistry(t *testing.T) {
 	e.seed(t, rel(d, a), rel(d, b), rel(purged, a))
 	e.setLife(t, purged.ID, lifePurged)
 
-	got, err := e.store.UnlinkRegistry(e.admin, rel(d, a))
+	got, err := e.store.Registries().Unlink(e.admin, rel(d, a))
 	if err != nil || got != rel(d, a) {
 		t.Fatalf("unlink = %v, %v", got, err)
 	}
 	e.wantRows(t, rel(d, b), rel(purged, a))
 
 	t.Run("a pair that is not related is not found", func(t *testing.T) {
-		_, err := e.store.UnlinkRegistry(e.admin, rel(d, a))
+		_, err := e.store.Registries().Unlink(e.admin, rel(d, a))
 		wantCode(t, err, "domain_purge_not-found")
 	})
 	t.Run("a purge request is a conflict", func(t *testing.T) {
-		_, err := e.store.UnlinkRegistry(e.admin, rel(purged, a))
+		_, err := e.store.Registries().Unlink(e.admin, rel(purged, a))
 		wantCode(t, err, "domain_update_conflict")
 	})
 	t.Run("a user without the permission is refused", func(t *testing.T) {
-		_, err := e.store.UnlinkRegistry(e.user, rel(d, b))
+		_, err := e.store.Registries().Unlink(e.user, rel(d, b))
 		wantCode(t, err, "domain_purge_forbidden")
 		e.wantRows(t, rel(d, b), rel(purged, a))
 	})
@@ -108,11 +108,11 @@ func TestSingleRelationNeedsBothEnds(t *testing.T) {
 		code string
 	}{
 		{"link", rbac.PermissionCreate, func(e *env, item domain.RegistryRelation) error {
-			_, err := e.store.LinkRegistry(e.user, item)
+			_, err := e.store.Registries().Link(e.user, item)
 			return err
 		}, "domain_create_forbidden"},
 		{"unlink", rbac.PermissionSoftDelete, func(e *env, item domain.RegistryRelation) error {
-			_, err := e.store.UnlinkRegistry(e.user, item)
+			_, err := e.store.Registries().Unlink(e.user, item)
 			return err
 		}, "domain_purge_forbidden"},
 	}
@@ -153,7 +153,7 @@ func TestBulkGetRegistries(t *testing.T) {
 	// b is a registry end the user cannot read.
 
 	before := len(e.audits(t))
-	res, err := e.store.BulkGetRegistries(e.user, []domain.RegistryRelation{
+	res, err := e.store.Registries().BulkGet(e.user, []domain.RegistryRelation{
 		rel(d, a),         // read
 		rel(d, b),         // the registry end is refused
 		rel(other, a),     // read
@@ -170,8 +170,8 @@ func TestBulkGetRegistries(t *testing.T) {
 		t.Errorf("a read wrote %d audit rows", got-before)
 	}
 
-	_, err = e.store.BulkGetRegistries(e.admin, nil)
+	_, err = e.store.Registries().BulkGet(e.admin, nil)
 	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.BulkGetRegistries(e.admin, []domain.RegistryRelation{rel(d, a), rel(d, a)})
+	_, err = e.store.Registries().BulkGet(e.admin, []domain.RegistryRelation{rel(d, a), rel(d, a)})
 	wantCode(t, err, "domain_read_bad-request")
 }

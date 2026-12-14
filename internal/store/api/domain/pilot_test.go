@@ -46,7 +46,7 @@ func TestEveryShapeRecordsItsAuditKind(t *testing.T) {
 	if _, err := e.store.Get(e.admin, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AdminSearch(e.admin, domain.SearchInput{}); err != nil {
+	if _, err := e.store.GlobalSearch(e.admin, domain.SearchInput{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,7 +215,7 @@ func TestEachReadUsesItsDeclaredReadTarget(t *testing.T) {
 	covered := atPositions(e.admin, 100, 100)
 
 	searched := func(ctx context.Context) []string {
-		res, err := e.store.AdminSearch(ctx, domain.SearchInput{})
+		res, err := e.store.GlobalSearch(ctx, domain.SearchInput{})
 		if err != nil {
 			t.Fatal(err)
 		}
