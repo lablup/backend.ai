@@ -5,24 +5,43 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/rbac/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // GlobalType is the entity type of the global singletons.
 const GlobalType entity.Type = "global"
 
-// LoadGlobalID reads the id of the `global` singleton: the row of global_entities that
-// has a node. A missing row or node is an error, so the manager does not start without
-// them; the 0005 migration creates both.
-func LoadGlobalID(ctx context.Context, conn sqlgen.DBTX) (entity.RuntimeID, error) {
-	id, found, err := db.Optional(sqlgen.New().SelectGlobalEntityID(ctx, conn))
+// Singletons are the ids of the global singletons: Global, the scope every entity is
+// created in, and Public, the scope of the operations open beyond the scopes of a user.
+// Both are decided as a scope.
+type Singletons struct {
+	Global entity.RuntimeID
+	Public entity.RuntimeID
+}
+
+// LoadSingletons reads the `global` and `public` rows of global_entities that have a
+// node. A missing row or node is an error, so the manager does not start without them;
+// the 0005 migration creates both.
+func LoadSingletons(ctx context.Context, conn sqlgen.DBTX) (Singletons, error) {
+	rows, err := sqlgen.New().SelectSingletonIDs(ctx, conn)
 	if err != nil {
-		return entity.RuntimeID{}, fmt.Errorf("read the global entity id: %w", err)
+		return Singletons{}, fmt.Errorf("read the global singleton ids: %w", err)
 	}
-	if !found {
-		return entity.RuntimeID{}, errors.New("the global entity or its node does not exist; apply the migrations")
+	var s Singletons
+	for _, r := range rows {
+		id := entity.RuntimeID{Type: GlobalType, UUID: r.ID}
+		switch r.Name {
+		case "global":
+			s.Global = id
+		case "public":
+			s.Public = id
+		}
 	}
-	return entity.RuntimeID{Type: GlobalType, UUID: id}, nil
+	if s.Global.UUID == uuid.Nil || s.Public.UUID == uuid.Nil {
+		return Singletons{}, errors.New("the global or public singleton or its node does not exist; apply the migrations")
+	}
+	return s, nil
 }

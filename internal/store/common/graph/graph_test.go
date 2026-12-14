@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -36,7 +35,7 @@ func domainID() entity.RuntimeID {
 
 func inTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
 	t.Helper()
-	return db.InTx(t.Context(), pool, fn)
+	return dbtest.InTx(t, pool, fn)
 }
 
 func mustTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) {

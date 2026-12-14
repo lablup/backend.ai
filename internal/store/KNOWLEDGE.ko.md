@@ -54,6 +54,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
 - `row`, `graph`, `history`, `wakeup` 은 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다.
+- API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다.
 - `row` 는 `graph` 를 호출합니다. 그 밖의 common 패키지는 `db`, `schema` 만 import 합니다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다

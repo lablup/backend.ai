@@ -31,7 +31,6 @@ const (
 	KindBulk         ActionKind = "bulk"
 	KindScope        ActionKind = "scope"
 	KindRelation     ActionKind = "relation"
-	KindMembership   ActionKind = "membership"
 	KindGlobal       ActionKind = "global"
 )
 

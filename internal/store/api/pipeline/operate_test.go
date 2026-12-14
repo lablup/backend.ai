@@ -96,7 +96,7 @@ func newHarness(t *testing.T) *harness {
 	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
 	return &harness{
 		pool: pool, rec: rec, grants: g, global: global,
-		env: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(g, global), Audit: rec, Positions: writepos.New()},
+		env: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(g, rbacstore.Singletons{Global: global}), Audit: rec, Positions: writepos.New()},
 	}
 }
 

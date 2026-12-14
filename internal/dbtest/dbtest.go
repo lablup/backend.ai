@@ -41,6 +41,30 @@ func New(t *testing.T) *pgxpool.Pool {
 	return open(t, false)
 }
 
+// InTx runs fn in a transaction on pool. It commits when fn returns nil and rolls back
+// otherwise; the error of fn is returned as is.
+func InTx(t *testing.T, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
+	t.Helper()
+	return pgx.BeginFunc(t.Context(), pool, fn)
+}
+
+// InTxValue is InTx for a function that returns a value; the value is the zero value when
+// the transaction does not commit.
+func InTxValue[T any](t *testing.T, pool *pgxpool.Pool, fn func(pgx.Tx) (T, error)) (T, error) {
+	t.Helper()
+	var out T
+	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		v, err := fn(tx)
+		out = v
+		return err
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return out, nil
+}
+
 // NewEmpty is New without the migrations: the database has no tables.
 func NewEmpty(t *testing.T) *pgxpool.Pool {
 	t.Helper()

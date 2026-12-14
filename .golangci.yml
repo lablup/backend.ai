@@ -58,11 +58,17 @@ linters:
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
         path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
-      # Only the tx step of pipeline opens a transaction of the API server store.
+      # The API server (internal/api, internal/manager, internal/store/api) reaches the database
+      # only through store/api/pipeline. Code outside the API server, test files and the test
+      # support packages (a directory ending in `test`) are out of the rule.
       - linters:
           - forbidigo
-        text: store transaction
-        path: (_test\.go$|^internal/(store/api/pipeline|store/common/db|store/worker|worker|manager/app|dbtest)/)
+        text: only through store/api/pipeline
+        path-except: ^internal/(api|manager|store/api)/
+      - linters:
+          - forbidigo
+        text: only through store/api/pipeline
+        path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
       # A switch of tools/ handles some members of an enum of an external library.
       - linters:
           - exhaustive
@@ -102,9 +108,12 @@ linters:
         - pattern: ^errcode\.KindOf$
           pkg: ^github.com/lablup/backend.ai/internal/domain/errcode$
           msg: errcode.KindOf only in the error boundaries; wrap and return the error
-        - pattern: ^db\.(InTx|InTxValue|InReadTxValue)$
-          pkg: ^github.com/lablup/backend.ai/internal/store/common/db$
-          msg: store transaction is opened only by store/api/pipeline
+        - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$
+          pkg: ^github.com/jackc/pgx/v5$
+          msg: the API server reaches the database only through store/api/pipeline
+        - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom)$
+          pkg: ^github.com/jackc/pgx/v5/pgxpool$
+          msg: the API server reaches the database only through store/api/pipeline
     depguard:
       # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.
       # `lax`: an import is rejected when it matches `deny` and no longer `allow` entry.

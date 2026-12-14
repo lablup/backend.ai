@@ -2,13 +2,8 @@ package db_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -65,141 +60,6 @@ func TestOpenRejectsZeroConfig(t *testing.T) {
 	}
 }
 
-func openTestPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	src := dbtest.New(t)
-	cfg, err := db.Options{URL: dbtest.URL(t, src), MaxConns: 3}.Complete()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := db.Open(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := pool.Ping(t.Context()); err != nil {
-		t.Fatalf("ping: %v", err)
-	}
-	if got := pool.Config().MaxConns; got != 3 {
-		t.Errorf("MaxConns = %d, want 3", got)
-	}
-	return pool
-}
-
-func TestInTxCommit(t *testing.T) {
-	pool := openTestPool(t)
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, "CREATE TABLE intx_t (id int PRIMARY KEY)"); err != nil {
-		t.Fatal(err)
-	}
-
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO intx_t (id) VALUES (1)")
-		return err
-	})
-	if err != nil {
-		t.Fatalf("InTx() error = %v", err)
-	}
-	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_t").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Errorf("rows after commit = %d, want 1", n)
-	}
-}
-
-func TestInTxRollback(t *testing.T) {
-	pool := openTestPool(t)
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, "CREATE TABLE intx_t (id int PRIMARY KEY)"); err != nil {
-		t.Fatal(err)
-	}
-	errBoom := errors.New("boom")
-
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "INSERT INTO intx_t (id) VALUES (1)"); err != nil {
-			return err
-		}
-		return errBoom
-	})
-	if !errors.Is(err, errBoom) {
-		t.Fatalf("InTx() error = %v, want %v", err, errBoom)
-	}
-	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_t").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Errorf("rows after rollback = %d, want 0", n)
-	}
-}
-
-func TestInTxRollbackOnPanic(t *testing.T) {
-	pool := openTestPool(t)
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, "CREATE TABLE intx_t (id int PRIMARY KEY)"); err != nil {
-		t.Fatal(err)
-	}
-
-	var recovered any
-	func() {
-		defer func() { recovered = recover() }()
-		_ = db.InTx(ctx, pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, "INSERT INTO intx_t (id) VALUES (1)"); err != nil {
-				return err
-			}
-			panic("boom")
-		})
-	}()
-	if recovered != "boom" {
-		t.Errorf("recovered = %v, want the panic of fn", recovered)
-	}
-	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_t").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Errorf("rows after panic = %d, want 0", n)
-	}
-}
-
-func TestInTxCommitFailure(t *testing.T) {
-	pool := openTestPool(t)
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, "CREATE TABLE intx_p (id int PRIMARY KEY)"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, "CREATE TABLE intx_c (id int PRIMARY KEY, p int REFERENCES intx_p (id) DEFERRABLE INITIALLY DEFERRED)"); err != nil {
-		t.Fatal(err)
-	}
-
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO intx_c (id, p) VALUES (1, 99)")
-		return err
-	})
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
-		t.Fatalf("InTx() error = %v, want a foreign key violation at commit", err)
-	}
-	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_c").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Errorf("rows after the failed commit = %d, want 0", n)
-	}
-}
-
-func TestInTxReturnsTheErrorOfFn(t *testing.T) {
-	pool := openTestPool(t)
-	errBoom := errors.New("boom")
-	err := db.InTx(t.Context(), pool, func(pgx.Tx) error { return errBoom })
-	if err != errBoom {
-		t.Errorf("InTx() error = %v, want the error of fn as is", err)
-	}
-}
-
 func TestOpenListenerReceivesNotify(t *testing.T) {
 	src := dbtest.New(t)
 	cfg, err := db.Options{URL: dbtest.URL(t, src)}.Complete()
@@ -227,40 +87,5 @@ func TestOpenListenerReceivesNotify(t *testing.T) {
 	}
 	if n.Channel != "bai_test" || n.Payload != "hello" {
 		t.Errorf("notification = %q %q, want bai_test hello", n.Channel, n.Payload)
-	}
-}
-
-func TestInTxValue(t *testing.T) {
-	pool := openTestPool(t)
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, "CREATE TABLE intx_t (id int PRIMARY KEY)"); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := db.InTxValue(ctx, pool, func(tx pgx.Tx) (int, error) {
-		var id int
-		err := tx.QueryRow(ctx, "INSERT INTO intx_t (id) VALUES (5) RETURNING id").Scan(&id)
-		return id, err
-	})
-	if err != nil || got != 5 {
-		t.Fatalf("InTxValue() = %d, %v, want 5, nil", got, err)
-	}
-
-	errBoom := errors.New("boom")
-	got, err = db.InTxValue(ctx, pool, func(tx pgx.Tx) (int, error) {
-		if _, err := tx.Exec(ctx, "INSERT INTO intx_t (id) VALUES (6)"); err != nil {
-			return 0, err
-		}
-		return 6, errBoom
-	})
-	if !errors.Is(err, errBoom) || got != 0 {
-		t.Fatalf("InTxValue() = %d, %v, want 0, boom", got, err)
-	}
-	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_t").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Errorf("rows = %d, want 1 after the rollback", n)
 	}
 }

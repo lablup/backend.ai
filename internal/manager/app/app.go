@@ -179,11 +179,11 @@ func (s *Server) Start(ctx context.Context) error {
 	if s.started || s.stopped {
 		return errors.New("manager server is already started or stopped")
 	}
-	globalID, err := rbacstore.LoadGlobalID(ctx, s.pools.Primary())
+	singletons, err := rbacstore.LoadSingletons(ctx, s.pools.Primary())
 	if err != nil {
-		return fmt.Errorf("load the global entity: %w", err)
+		return fmt.Errorf("load the global singletons: %w", err)
 	}
-	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID)
+	s.gate = rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	s.wakeup, err = wakeup.New(s.pools.Primary(), wakeup.Options{Interval: s.wakeupInterval})
 	if err != nil {
 		return fmt.Errorf("build the wake-up notifier: %w", err)

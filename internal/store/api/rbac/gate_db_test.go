@@ -6,13 +6,12 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // call runs one Gate method inside the transaction tx.
@@ -364,17 +363,17 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 			allowed: true,
 		},
 	}
-	globalID, err := rbacstore.LoadGlobalID(t.Context(), pool)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := rbacstore.NewGate(rbacstore.NewReader(), globalID)
+	g := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, pool)
-			run := c.build(f, globalID)
+			run := c.build(f, singletons.Global)
 			ctx := withUser(t.Context(), f.actorUser(c.role))
-			err := inTx(t, pool, func(tx pgx.Tx) error { return run(g, ctx, tx) })
+			err := dbtest.InTx(t, pool, func(tx pgx.Tx) error { return run(g, ctx, tx) })
 			if c.allowed && err != nil {
 				t.Fatalf("refused: %v", err)
 			}
@@ -385,24 +384,43 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 	}
 }
 
-func inTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
-	t.Helper()
-	return db.InTx(t.Context(), pool, fn)
-}
-
-func TestLoadGlobalID(t *testing.T) {
+func TestLoadSingletons(t *testing.T) {
 	pool := newReaderPool(t)
-	id, err := rbacstore.LoadGlobalID(t.Context(), pool)
+	s, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.Type != rbacstore.GlobalType {
-		t.Errorf("type = %s, want %s", id.Type, rbacstore.GlobalType)
+	if s.Global.Type != rbacstore.GlobalType || s.Public.Type != rbacstore.GlobalType || s.Global == s.Public {
+		t.Fatalf("singletons = %+v, want two ids of type %s", s, rbacstore.GlobalType)
 	}
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global' AND entity_id = $1`, id.UUID); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global' AND entity_id = $1`, s.Public.UUID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rbacstore.LoadGlobalID(t.Context(), pool); err == nil {
-		t.Fatal("LoadGlobalID without the node error = nil, want an error")
+	if _, err := rbacstore.LoadSingletons(t.Context(), pool); err == nil {
+		t.Fatal("LoadSingletons without the public node error = nil, want an error")
+	}
+}
+
+// A public operation is a Scope decision on the public singleton.
+func TestPublicIsAScope(t *testing.T) {
+	pool := newReaderPool(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	granted := newFixture(t, pool)
+	granted.grant(g.PublicID(), "active", typeFolder, read)
+	if err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		return scope(read, g.PublicID())(g, withUser(t.Context(), granted.actorUser(rbac.User)), tx)
+	}); err != nil {
+		t.Fatalf("a user governing the public scope: %v", err)
+	}
+	other := newFixture(t, pool)
+	err = dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		return scope(read, g.PublicID())(g, withUser(t.Context(), other.actorUser(rbac.User)), tx)
+	})
+	if !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("a user without a role on the public scope: got %v, want Forbidden", err)
 	}
 }

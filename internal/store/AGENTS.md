@@ -16,7 +16,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 
 | Rule | Check |
 |---|---|
-| Only `pipeline` opens a transaction. `store/api/<entity>` and `standard` do not call `db.InTx` or `db.InReadTx` | forbidigo |
+| The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query. Test files and test support packages are out of the rule | forbidigo |
 | A public method of a BEP-1086 standard operation is one line that calls a function of `standard`. Only a non-standard operation calls `pipeline` directly | review |
 | Public methods are provided in `domain/capability` bundles. An operation that names its target by id has its single and Partial forms together | the bundle embedding of `api/<entity>api` and the assignment in `manager/app` (compile) |
 | A scoped operation runs with a `query.ScopedInput` input and a `ScopeRequirement`, and the scopes of its search condition come only from `Granted.Scopes` | the signature of `search.Scoped`, which takes `Granted` (compile) |

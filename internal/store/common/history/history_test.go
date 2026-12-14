@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -48,7 +47,7 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(requestctx.ActorUser{ID: user}, requestctx.ActorUser{ID: user}))
 
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 	})
 	if err != nil {
@@ -71,7 +70,7 @@ func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(requestctx.ActorUser{ID: user}, requestctx.ActorUser{ID: user}))
 
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		return history.New().RecordState(ctx, tx, history.StateChange{Target: target, From: lifecycle.StateReady, To: lifecycle.StateDeleted})
 	})
 	if err != nil {
@@ -92,7 +91,7 @@ func TestRecordDesiredStateOfTheWorker(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 	})
 	if err != nil {
@@ -123,7 +122,7 @@ func TestRecordWithoutAnActorIsAnError(t *testing.T) {
 	}
 	for name, record := range records {
 		t.Run(name, func(t *testing.T) {
-			err := db.InTx(t.Context(), pool, record)
+			err := dbtest.InTx(t, pool, record)
 			wantCode(t, err, "domain_update_internal")
 			if got := rowsOf(t, pool, target.UUID); len(got) != 0 {
 				t.Errorf("rows = %+v, want none", got)
@@ -138,7 +137,7 @@ func TestRecordDesiredStateFollowsTheTransaction(t *testing.T) {
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	errStop := context.Canceled
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		if err := history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged}); err != nil {
 			return err
 		}

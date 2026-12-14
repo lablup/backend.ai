@@ -13,20 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const selectGlobalEntityID = `-- name: SelectGlobalEntityID :one
-SELECT ge.id::uuid AS id
-FROM global_entities AS ge
-JOIN virtual_entities AS n ON n.entity_type = 'global' AND n.entity_id = ge.id
-WHERE ge.name = 'global'
-`
-
-func (q *Queries) SelectGlobalEntityID(ctx context.Context, db DBTX) (uuid.UUID, error) {
-	row := db.QueryRow(ctx, selectGlobalEntityID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const selectGrantedBits = `-- name: SelectGrantedBits :many
 WITH keys AS (
     SELECT t.entity_type, i.entity_id, COALESCE($1::text, t.entity_type) AS subject_type
@@ -93,6 +79,38 @@ func (q *Queries) SelectGrantedBits(ctx context.Context, db DBTX, arg SelectGran
 	for rows.Next() {
 		var i SelectGrantedBitsRow
 		if err := rows.Scan(&i.EntityType, &i.EntityID, &i.Granted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const selectSingletonIDs = `-- name: SelectSingletonIDs :many
+SELECT ge.name, ge.id::uuid AS id
+FROM global_entities AS ge
+JOIN virtual_entities AS n ON n.entity_type = 'global' AND n.entity_id = ge.id
+WHERE ge.name IN ('global', 'public')
+`
+
+type SelectSingletonIDsRow struct {
+	Name string
+	ID   uuid.UUID
+}
+
+func (q *Queries) SelectSingletonIDs(ctx context.Context, db DBTX) ([]SelectSingletonIDsRow, error) {
+	rows, err := db.Query(ctx, selectSingletonIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SelectSingletonIDsRow{}
+	for rows.Next() {
+		var i SelectSingletonIDsRow
+		if err := rows.Scan(&i.Name, &i.ID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

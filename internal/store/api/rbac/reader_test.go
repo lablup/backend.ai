@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 const (
@@ -491,7 +490,7 @@ func TestReaderGoverned(t *testing.T) {
 func readWith(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) (bits, error)) bits {
 	t.Helper()
 	var got bits
-	err := db.InTx(t.Context(), pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		var err error
 		got, err = fn(tx)
 		return err

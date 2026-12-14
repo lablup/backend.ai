@@ -117,7 +117,7 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 		pools = db.NewPools(pool, standby, replay, "standby")
 	}
 	rec := &recorder{}
-	globalID, err := rbacstore.LoadGlobalID(ctx, pool)
+	singletons, err := rbacstore.LoadSingletons(ctx, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pools:     pools,
-		Gate:      rbacstore.NewGate(reader, globalID),
+		Gate:      rbacstore.NewGate(reader, singletons),
 		Audit:     rec,
 		Graph:     graph.New(),
 		History:   history.New(),

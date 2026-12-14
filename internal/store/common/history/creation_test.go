@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -20,7 +19,7 @@ func TestRecordStateWithNoFromIsTheFirstState(t *testing.T) {
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(requestctx.ActorUser{ID: user}, requestctx.ActorUser{ID: user}))
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		return history.New().RecordState(ctx, tx, history.StateChange{Target: target, To: lifecycle.StateReady})
 	})
 	if err != nil {

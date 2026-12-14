@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
@@ -74,7 +73,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 
 func inTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
 	t.Helper()
-	return db.InTx(t.Context(), pool, fn)
+	return dbtest.InTx(t, pool, fn)
 }
 
 func mustTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) {
@@ -264,7 +263,7 @@ func TestCreateWritesNodeAndScopeRows(t *testing.T) {
 	log := &calls{}
 	spec := itemCreator{log: log, name: "a", scopes: []entity.RuntimeID{a, b}, pre: []row.Precondition{log.precondition("p1", false, nil)}}
 
-	v, err := db.InTxValue(t.Context(), pool, func(tx pgx.Tx) (item, error) {
+	v, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) (item, error) {
 		return row.Create(t.Context(), graph.New(), tx, spec)
 	})
 	if err != nil {
@@ -317,7 +316,7 @@ func TestCreateCallsRecordAfterGraphWrites(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			spec := &recordingCreator{itemCreator: itemCreator{log: &calls{}, name: "a", scopes: []entity.RuntimeID{scope}}}
 
-			v, err := db.InTxValue(t.Context(), pool, func(tx pgx.Tx) (item, error) {
+			v, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) (item, error) {
 				return create(t.Context(), graph.New(), tx, spec)
 			})
 			if err != nil {
@@ -385,7 +384,7 @@ func TestCreateWithRolesWritesPresetRolesAndScopeRows(t *testing.T) {
 	log := &calls{}
 	spec := itemCreator{log: log, name: "proj", scopes: []entity.RuntimeID{scope}}
 
-	v, err := db.InTxValue(t.Context(), pool, func(tx pgx.Tx) (item, error) {
+	v, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) (item, error) {
 		return row.CreateWithRoles(t.Context(), graph.New(), tx, spec)
 	})
 	if err != nil {
@@ -598,7 +597,7 @@ func (s itemPurger) Conflicts() []row.Conflict {
 // createItem makes an item with a preset role and an owning scope through the ops.
 func createItem(t *testing.T, pool *pgxpool.Pool, scope entity.RuntimeID, state string) item {
 	t.Helper()
-	v, err := db.InTxValue(t.Context(), pool, func(tx pgx.Tx) (item, error) {
+	v, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) (item, error) {
 		return row.CreateWithRoles(t.Context(), graph.New(), tx, itemCreator{log: &calls{}, name: "n", scopes: []entity.RuntimeID{scope}})
 	})
 	if err != nil {

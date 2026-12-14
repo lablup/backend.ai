@@ -41,22 +41,26 @@ type PermissionReader interface {
 //	Single, Bulk, Relation  own: the entity (each end of a relation) holds the bit
 //	Scope                   govern: each named scope holds the bit for the entity type
 //	Global                  govern on the global singleton; a monitor passes a read
-//	Public                  every authenticated user
+//
+// An operation on the public singleton is a Scope decision on PublicID.
 //
 // A refusal is errcode Forbidden, and a context without an acting user is errcode Unauthorized.
 type Gate struct {
-	reader   PermissionReader
-	globalID entity.RuntimeID
+	reader     PermissionReader
+	singletons Singletons
 }
 
-// NewGate returns a Gate that reads permissions through r. globalID is the id of the
-// global singleton (LoadGlobalID).
-func NewGate(r PermissionReader, globalID entity.RuntimeID) *Gate {
-	return &Gate{reader: r, globalID: globalID}
+// NewGate returns a Gate that reads permissions through r. s holds the ids of the global
+// singletons (LoadSingletons).
+func NewGate(r PermissionReader, s Singletons) *Gate {
+	return &Gate{reader: r, singletons: s}
 }
 
 // GlobalID returns the id of the global singleton, the scope every entity is created in.
-func (g *Gate) GlobalID() entity.RuntimeID { return g.globalID }
+func (g *Gate) GlobalID() entity.RuntimeID { return g.singletons.Global }
+
+// PublicID returns the id of the public singleton, the scope of a public operation.
+func (g *Gate) PublicID() entity.RuntimeID { return g.singletons.Public }
 
 // Single decides an operation on one entity.
 func (g *Gate) Single(ctx context.Context, tx pgx.Tx, op rbac.SingleOp, id entity.RuntimeID) error {
@@ -174,13 +178,7 @@ func (g *Gate) Global(ctx context.Context, tx pgx.Tx, op rbac.GlobalOp) error {
 	if passesAll(p, op.Operation) {
 		return nil
 	}
-	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: []entity.RuntimeID{g.globalID}})
-}
-
-// Public decides an operation open to every authenticated user.
-func (g *Gate) Public(ctx context.Context, op rbac.PublicOp) error {
-	_, err := g.actingUser(ctx, op.Operation)
-	return err
+	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: []entity.RuntimeID{g.singletons.Global}})
 }
 
 // governCheck is an operation and the scopes it needs the bit in.

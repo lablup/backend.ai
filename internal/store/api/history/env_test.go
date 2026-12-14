@@ -64,13 +64,13 @@ func newEnvWith(t *testing.T, standby *pgxpool.Pool, opts historystore.Options) 
 		replay.Observe(100, 0)
 		pools = db.NewPools(pool, standby, replay, "standby")
 	}
-	globalID, err := rbacstore.LoadGlobalID(ctx, pool)
+	singletons, err := rbacstore.LoadSingletons(ctx, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	deps := historystore.Deps{
 		Pools:     pools,
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), globalID),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Positions: writepos.New(),
 		Options:   opts,
 	}
@@ -113,11 +113,11 @@ func (e *env) grant(t *testing.T, user uuid.UUID, scope entity.RuntimeID, subjec
 // grantGlobal lets the user read the history records as a whole.
 func (e *env) grantGlobal(t *testing.T, user uuid.UUID, subject entity.Type) {
 	t.Helper()
-	globalID, err := rbacstore.LoadGlobalID(t.Context(), e.pool)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.grant(t, user, globalID, subject)
+	e.grant(t, user, singletons.Global, subject)
 }
 
 // target adds a domain with its permission graph node, which owns and governs itself, and

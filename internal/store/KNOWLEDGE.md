@@ -54,6 +54,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
 - `row`, `graph`, `history` and `wakeup` run in the transaction of the caller. They do not open a transaction.
+- The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query.
 - `row` calls `graph`. The other common packages import only `db` and `schema`.
 
 ## pipeline runs steps before and after the body

@@ -319,12 +319,12 @@ func tracedStore(t *testing.T, e *env, reader rbacstore.PermissionReader) (*doma
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	globalID, err := rbacstore.LoadGlobalID(t.Context(), pool)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, globalID), Audit: &recorder{},
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, singletons), Audit: &recorder{},
 		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: e.wake,
 	})
 	if err != nil {

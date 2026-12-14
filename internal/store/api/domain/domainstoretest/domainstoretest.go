@@ -46,13 +46,13 @@ type Env struct {
 // New builds the store on pool, which dbtest.New returns.
 func New(t *testing.T, pool *pgxpool.Pool) *Env {
 	t.Helper()
-	globalID, err := rbacstore.LoadGlobalID(t.Context(), pool)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), globalID),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		History:   history.New(),

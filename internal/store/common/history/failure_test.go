@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -54,7 +53,7 @@ func recordFailure(t *testing.T, pool *pgxpool.Pool, f history.Failure) int {
 	t.Helper()
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	var attempts int
-	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		var err error
 		attempts, err = history.New().RecordFailure(ctx, tx, f)
 		return err
@@ -117,7 +116,7 @@ func TestRecordFailure(t *testing.T) {
 		target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 		recordFailure(t, pool, purgeFailure(target, "busy", ""))
 		ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 			return history.New().RecordState(ctx, tx, history.StateChange{Target: target, From: lifecycle.StateDeleted, To: lifecycle.StatePurging})
 		})
 		if err != nil {
