@@ -211,7 +211,7 @@ func Register[S, D ~string](w *Worker, m Machine[S, D], opts Options) error {
 	if w.started.Load() {
 		return fmt.Errorf("register %s: the worker is running", t)
 	}
-	if err := opts.validate(); err != nil {
+	if err := opts.Validate(); err != nil {
 		return fmt.Errorf("options of %s: %w", t, err)
 	}
 	for _, r := range w.types {
@@ -227,7 +227,8 @@ func Register[S, D ~string](w *Worker, m Machine[S, D], opts Options) error {
 	return nil
 }
 
-func (o Options) validate() error {
+// Validate reports an Options out of range, as Register does.
+func (o Options) Validate() error {
 	switch {
 	case o.Workers < 1:
 		return fmt.Errorf("workers must be at least 1: %d", o.Workers)

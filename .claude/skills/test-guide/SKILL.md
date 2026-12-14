@@ -123,7 +123,8 @@ func TestCountDomains(t *testing.T) {
 ### Integration test
 
 - Put it in `tests/integration/` and add `//go:build integration` at the top of every Go file. `ci-gate` rejects a file without the tag.
-- The test file is `package integration` and gets the server address with `Endpoint(t)`. It skips the test without `INTEGRATION_ENDPOINT`.
+- The test file is `package integration`. A test against a running server gets its address with `Endpoint(t)` and skips without `INTEGRATION_ENDPOINT`.
+- A test that runs several servers together (the manager and the worker) starts them in the test with their `app` packages on `dbtest.New` and skips without `TEST_DATABASE_URL`. It is here because an `app` package does not import another, tests included.
 - CI does not run it.
 
 ```go
@@ -146,7 +147,7 @@ Run only the tests you changed or added.
 | All unit tests | `go test -short ./...` |
 | One package, one test | `go test -short -run <test name> ./<package>/` |
 | With the database | `TEST_DATABASE_URL=<postgres URL> go test -race ./<package>/` |
-| Integration | `INTEGRATION_ENDPOINT=<server address> go test -tags integration -count=1 -v ./tests/integration/...` |
+| Integration | `INTEGRATION_ENDPOINT=<server address> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
 - The PR checks of CI are fmt, lint, build, `go test -short ./...` and the generated code diff. The database tests (`go test -race ./...` with PostgreSQL 16) run on a push to `v2` and on a release; they do not block a pull request.

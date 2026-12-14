@@ -1,32 +1,63 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
+	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
+	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
 )
 
-const defaultShutdownTimeout = 30 * time.Second
+const (
+	defaultShutdownTimeout = 30 * time.Second
+	defaultLeaseTTL        = 30 * time.Second
+	defaultAcquireDelay    = time.Second
+	defaultWorkers         = 4
+	defaultBatch           = 64
+	defaultBackoffBase     = time.Second
+	defaultBackoffMax      = 5 * time.Minute
+	defaultPollInterval    = time.Minute
+	defaultScanGap         = 100 * time.Millisecond
+)
 
 // Options is the input of the worker. Complete fills the defaults and checks it.
 type Options struct {
 	Postgres db.Options
 	// ShutdownTimeout is how long Main waits in Stop. Zero means 30s.
 	ShutdownTimeout time.Duration
+	// Holder names this server in the leases. Empty means <hostname>-<pid>.
+	Holder string
+	// LeaseTTL is the time a lease lasts after it is acquired or renewed. Zero means 30s.
+	LeaseTTL time.Duration
+	// AcquireDelay is reconcile.Config.AcquireDelay. Zero means 1s.
+	AcquireDelay time.Duration
+	// Machine tunes the Machine of every entity type. A zero field takes its default:
+	// Workers 4, Batch 64, Backoff 1s up to 5m, PollInterval 1m, ScanGap 100ms.
+	Machine reconcile.Options
+	// Listen tunes the wake-up listener; a zero field takes the default of listenstore.
+	Listen listenstore.Options
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
 type Completed struct {
 	postgres        db.Config
 	shutdownTimeout time.Duration
+	reconcile       reconcile.Config
+	machine         reconcile.Options
+	listen          listenstore.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -37,11 +68,47 @@ func (o Options) Complete() (Completed, error) {
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = defaultShutdownTimeout
 	}
+	if o.LeaseTTL < 0 || o.AcquireDelay < 0 {
+		return Completed{}, fmt.Errorf("lease ttl and acquire delay must not be negative: %s, %s", o.LeaseTTL, o.AcquireDelay)
+	}
+	if o.Holder == "" {
+		host, err := os.Hostname()
+		if err != nil {
+			return Completed{}, fmt.Errorf("name the lease holder: %w", err)
+		}
+		o.Holder = fmt.Sprintf("%s-%d", host, os.Getpid())
+	}
+	if err := o.Listen.Validate(); err != nil {
+		return Completed{}, err
+	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {
 		return Completed{}, err
 	}
-	return Completed{postgres: pg, shutdownTimeout: o.ShutdownTimeout}, nil
+	c := Completed{
+		postgres:        pg,
+		shutdownTimeout: o.ShutdownTimeout,
+		reconcile: reconcile.Config{
+			Holder:       o.Holder,
+			LeaseTTL:     cmp.Or(o.LeaseTTL, defaultLeaseTTL),
+			AcquireDelay: cmp.Or(o.AcquireDelay, defaultAcquireDelay),
+		},
+		machine: reconcile.Options{
+			Workers: cmp.Or(o.Machine.Workers, defaultWorkers),
+			Batch:   cmp.Or(o.Machine.Batch, defaultBatch),
+			Backoff: reconcile.Backoff{
+				Base: cmp.Or(o.Machine.Backoff.Base, defaultBackoffBase),
+				Max:  cmp.Or(o.Machine.Backoff.Max, defaultBackoffMax),
+			},
+			PollInterval: cmp.Or(o.Machine.PollInterval, defaultPollInterval),
+			ScanGap:      cmp.Or(o.Machine.ScanGap, defaultScanGap),
+		},
+		listen: o.Listen,
+	}
+	if err := c.machine.Validate(); err != nil {
+		return Completed{}, fmt.Errorf("machine options: %w", err)
+	}
+	return c, nil
 }
 
 // Worker is the worker: a connection pool and the loops of its reconcilers and runtimes.
@@ -49,6 +116,7 @@ type Worker struct {
 	pool        *pgxpool.Pool
 	reconcilers []routine.Routine
 	runtimes    []routine.Routine
+	rec         *reconcile.Worker
 
 	mu      sync.Mutex
 	group   *routine.Group
@@ -56,17 +124,49 @@ type Worker struct {
 	stopped bool
 }
 
-// New opens the connection pool and builds the reconcilers and the runtimes.
-func New(ctx context.Context, c Completed) (*Worker, error) {
+// New opens the connection pool and builds the reconcilers: the wake-up listener and the
+// Reconciler with the Machine of every entity that has a lifecycle (registerMachines).
+func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	pool, err := db.Open(ctx, c.postgres)
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool}, nil
+	defer func() {
+		if err != nil {
+			pool.Close()
+		}
+	}()
+	listener, err := listenstore.New(c.postgres, c.listen)
+	if err != nil {
+		return nil, err
+	}
+	leases, err := leasestore.New(pool)
+	if err != nil {
+		return nil, err
+	}
+	failures, err := workerhistory.New(pool)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := reconcile.NewWorker(c.reconcile, reconcile.Deps{
+		Leases:        leases,
+		Notifications: listener.Notifications(),
+		Failures:      failures,
+		Clock:         reconcile.SystemClock{},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := registerMachines(rec, pool, c.machine); err != nil {
+		return nil, err
+	}
+	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec}, rec: rec}, nil
 }
 
-// Start runs every reconciler and runtime in its own routine and returns.
+// Start runs every reconciler and runtime in its own routine and returns. Every change
+// the worker makes has the worker as its actor.
 func (w *Worker) Start(ctx context.Context) error {
+	ctx = requestctx.WithActor(ctx, requestctx.WorkerActor())
 	group, err := w.markStarted(ctx)
 	if err != nil {
 		return err
@@ -76,6 +176,17 @@ func (w *Worker) Start(ctx context.Context) error {
 		group.Go(l)
 	}
 	return nil
+}
+
+// Done returns a channel that is closed when every loop returned, which happens before
+// Stop only when a loop failed and ended the others. It is nil before Start.
+func (w *Worker) Done() <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.group == nil {
+		return nil
+	}
+	return w.group.Done()
 }
 
 // markStarted creates the group of the loops. Stop ends its context.

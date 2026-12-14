@@ -46,6 +46,15 @@ func NewWorker(cfg Config, deps Deps) (*Worker, error) {
 	return &Worker{cfg: cfg, deps: deps}, nil
 }
 
+// Types returns the entity types whose Machine is registered, in the order of Register.
+func (w *Worker) Types() []entity.Type {
+	out := make([]entity.Type, 0, len(w.types))
+	for _, t := range w.types {
+		out = append(out, t.t)
+	}
+	return out
+}
+
 // Name names the routine of the Worker.
 func (w *Worker) Name() string { return "reconcile" }
 

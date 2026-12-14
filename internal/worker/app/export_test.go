@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // Run is run for the tests.
@@ -38,3 +40,6 @@ func (w *Worker) AddReconciler(f func(ctx context.Context) error) {
 func (w *Worker) AddRuntime(f func(ctx context.Context) error) {
 	w.runtimes = append(w.runtimes, funcLoop{name: "runtime", run: f})
 }
+
+// Machines returns the entity types whose Machine New registered.
+func Machines(w *Worker) []entity.Type { return w.rec.Types() }

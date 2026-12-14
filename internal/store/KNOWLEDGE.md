@@ -32,7 +32,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
 | `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
 | `store/worker/<entity>` | Worker store | `worker/app` |
-| `store/worker/lease`, `listen`, `history` | Lease, wake-up notification receiver and failure records shared by the worker | `worker/app` |
+| `store/worker/lease`, `listen`, `history` | Lease, wake-up notification receiver and failure records shared by the worker. `Options.Validate` of `listen` runs the checks of `New`, for `worker/app` to check its settings | `worker/app` |
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |
 | `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
 | `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |

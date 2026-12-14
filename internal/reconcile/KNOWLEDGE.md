@@ -38,7 +38,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 | Store of a Machine | The candidate query, the batch read of the current state and one operation per transition of the entity. An operation runs the lock of the rows of a batch, the precondition, the effect and the transition records of the successes and the failures in one transaction, and returns the facts without deciding | `store/worker/<entity>` |
 | Failure record | Records the rows of a Step that did not commit (an error, a panic) as failure rows of the transition record at once | Contract `FailureStore` in `reconcile`, implementation in `store/worker/history` (package `workerhistory`) |
 
-- The assembly (`worker/app`) puts the trigger and `FailureStore` implementations into the Reconciler, builds a Machine with its store for each entity and registers it with `reconcile.Register`.
+- The assembly (`worker/app`) puts the trigger and `FailureStore` implementations into the Reconciler, builds a Machine with its store for each entity and registers it with `reconcile.Register`. A database test of `worker/app` checks that every table with `state` and `desired_state` has a registered Machine.
 - A Machine and its Steps do not know the triggers or the lease.
 - The fact types a store operation returns are in `domain` (`domain/lifecycle` for the deletion lifecycle), so a store does not import a Machine package.
 - `reconcile` imports only `domain/entity`, `domain/worker`, the standard library and `routine`. `depguard` rejects the other `internal` packages, the DB driver and `database/sql`.
@@ -100,6 +100,7 @@ For each Step, the scan finds the candidates of the Step and splits them into ba
 - The precondition check and the effect are in the same transaction. A separate read followed by another transaction lets a child row appear in between.
 - A transition with `Transition.Removes` deletes the row, and `to_state` of its transition record is `Desired`. `To` is not used then.
 - `NewWorker` returns an error when a field of `Deps` is missing. `Register` is called before `Run`, not at the same time. It returns an error after `Run` started, when the `Options` are out of range, when two Steps have the same `(From, Desired)`, or when the same entity type is registered twice.
+- `Options.Validate` runs the range checks of `Register`, for the assembly to check its settings. `Worker.Types` returns the registered entity types in the order of `Register`.
 - `lifecycle.Transitions` declares `begin_purge` (`deleted`, `purged` → `purging`) and `purge` (`purging`, `purged` → the row is deleted).
 
 ## Attached entities
