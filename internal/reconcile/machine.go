@@ -83,7 +83,9 @@ func (r *machineRunner[S, D]) step(ctx context.Context, id entity.RuntimeID) (re
 	}
 	res = r.apply(ctx, s, row)
 	if res.Kind == Retry {
+		t := s.Transition()
 		res.Failure.State = string(row.State)
+		res.Failure.To = target(t)
 	}
 	return res, true, nil
 }
@@ -128,6 +130,14 @@ func (r *machineRunner[S, D]) match(row worker.Row[S, D]) (Step[S, D], bool) {
 		}
 	}
 	return nil, false
+}
+
+// target is the to_state of t: To, or Desired when t removes the row.
+func target[S, D ~string](t worker.Transition[S, D]) string {
+	if t.Removes {
+		return string(t.Desired)
+	}
+	return string(t.To)
 }
 
 // failed is the Retry of an unexpected failure.

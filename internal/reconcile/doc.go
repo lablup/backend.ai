@@ -22,7 +22,8 @@
 //   - Done: the transition finished. Stale: the store operation found no row in the state
 //     the transition leaves; the loop treats it as a success. Retry: the transition cannot
 //     run yet; the Step sets the phase, the code and the message of Result.Failure, and the
-//     loop sets its State to the current state.
+//     loop sets its State to the state the Step was tried in and its To to the to_state of
+//     the transition (Desired when it removes the row).
 //   - An error, a panic or an unknown Result kind of a Step is an unexpected failure: the
 //     loop handles it as a Retry with no code.
 //   - The loop records a Retry through FailureStore in a separate transaction and tries

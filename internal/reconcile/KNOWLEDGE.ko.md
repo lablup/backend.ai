@@ -34,7 +34,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 - `Stale` 은 store 동작이 `state = From` 인 row 를 잠그지 못했다는 결과다. 다른 쪽이 먼저 변경한 것이고, Reconciler 는 성공과 같게 처리한다.
 - `Retry` 는 아직 전이할 수 없다는 결과다. Step 이 실패 내용(phase, code, message)을 함께 반환한다.
 - Step 의 `error` 와 panic, 알 수 없는 결과는 예상하지 못한 실패다. Reconciler 는 code 없는 `Retry` 로 처리한다.
-- Reconciler 는 `Retry` 의 실패 내용에 그때의 state 를 넣어 `FailureStore` 로 별도 트랜잭션에서 기록하고 다시 시도한다. 이 기록은 state 를 변경하지 않고 조건 없이 쓴다. 실패 row 에는 그 state(`from_state`)를 남긴다.
+- Reconciler 는 `Retry` 의 실패 내용에 시도한 전이를 넣어 `FailureStore` 로 별도 트랜잭션에서 기록하고 다시 시도한다. 실패 row 의 `from_state` 는 시도할 때의 state 이고(지금 state 가 아닐 수 있다), `to_state` 는 그 전이의 다음 state 다(row 를 삭제하는 전이는 `Desired`). 이 기록은 state 를 변경하지 않고 조건 없이 쓴다.
 - Machine 의 `Candidates`, `Current` 의 error 와 panic 은 실패 row 로 남기지 않고 로그만 남긴다. 다음 scan 에서 다시 시도한다.
 - 같은 실패가 반복되면 마지막 실패 row 의 `attempts` 를 올리고 `updated_at` 을 갱신한다. 별도 재시도 table 은 없다.
 - 다시 시도하는 간격은 Reconciler 의 `Options.Backoff`(`Base`, `Max`)가 정한다. Reconciler 는 이 값을 `Candidates` 에 전달하고, store 는 마지막 실패 row 의 `from_state` 가 지금 state 와 같을 때만 `updated_at` 과 `attempts` 로 계산한 시각이 지나지 않은 대상을 뺀다. state 가 바뀐 뒤의 오래된 실패 row 는 간격에 쓰지 않는다.

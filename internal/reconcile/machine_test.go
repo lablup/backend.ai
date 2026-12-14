@@ -159,10 +159,22 @@ func TestStepFailureIsRetryInTheCurrentState(t *testing.T) {
 				t.Fatalf("step = %+v, applied %v, err %v; want an applied Retry", res, applied, err)
 			}
 			f := res.Failure
-			if f.State != "s" || f.Phase != "go" || f.Code != tc.code || !strings.Contains(f.Message, tc.message) {
-				t.Fatalf("failure = %+v, want state s, phase go, code %q, message with %q", f, tc.code, tc.message)
+			if f.State != "s" || f.To != "t" || f.Phase != "go" || f.Code != tc.code || !strings.Contains(f.Message, tc.message) {
+				t.Fatalf("failure = %+v, want s to t, phase go, code %q, message with %q", f, tc.code, tc.message)
 			}
 		})
+	}
+}
+
+func TestFailureOfARemovingStepGoesToDesired(t *testing.T) {
+	calls := 0
+	m := &fakeMachine{
+		row:   worker.Row[string, string]{ID: thingID(1), State: "s", Desired: "gone"},
+		steps: []Step[string, string]{fakeStep{t: worker.Transition[string, string]{Phase: "remove", From: "s", Desired: "gone", Removes: true}, fail: true, calls: &calls}},
+	}
+	res, _, err := stepOf(t, m)
+	if err != nil || res.Failure.State != "s" || res.Failure.To != "gone" {
+		t.Fatalf("failure = %+v, err %v; want s to gone", res.Failure, err)
 	}
 }
 

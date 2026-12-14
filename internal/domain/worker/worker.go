@@ -24,10 +24,12 @@ type Notification struct {
 	Reconnected bool
 }
 
-// Failure is the failure a history row records: from_state equal to to_state, phase,
-// error_code and message.
+// Failure is the failure of one tried transition as a history row records it: State is
+// from_state (the state when the transition was tried), To is to_state (the state it tried
+// to reach), then phase, error_code and message.
 type Failure struct {
 	State   string
+	To      string
 	Phase   string
 	Code    string
 	Message string
