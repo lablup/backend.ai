@@ -26,6 +26,14 @@ const (
 
 	frameFieldCount    = 3
 	trailingFieldCount = 3
+
+	// The fields of a stored value `<marker>:<version>:<body>` and of the end of a body
+	// `<wrapped key>:<nonce>:<ciphertext>`.
+	frameVersionField   = 1
+	frameBodyField      = 2
+	trailingBlobField   = 0
+	trailingNonceField  = 1
+	trailingCipherField = 2
 )
 
 // FormatVersion is a stored format version this build reads. A new version is added, not
@@ -124,15 +132,15 @@ func ParseValue(stored string) (Value, error) {
 	if len(fields) != frameFieldCount {
 		return Value{}, fmt.Errorf("%w: it must hold a marker, a format version and a body", ErrInvalidFormat)
 	}
-	switch FormatVersion(fields[1]) {
+	switch FormatVersion(fields[frameVersionField]) {
 	case FormatV1:
-		e, err := parseBody(fields[2])
+		e, err := parseBody(fields[frameBodyField])
 		if err != nil {
 			return Value{}, err
 		}
 		return e.Value()
 	}
-	return Value{}, fmt.Errorf("%w: version %q", ErrUnsupportedVersion, fields[1])
+	return Value{}, fmt.Errorf("%w: version %q", ErrUnsupportedVersion, fields[frameVersionField])
 }
 
 // String and GoString hide the value: a plaintext value and the ciphertext are not printed.
@@ -187,22 +195,22 @@ func parseBody(body string) (Encrypted, error) {
 		if j < 0 {
 			return Encrypted{}, fmt.Errorf("%w: it must hold a provider, a key id, a wrapped key, a nonce and a ciphertext", ErrInvalidFormat)
 		}
-		trailing[i] = rest[j+1:]
+		trailing[i] = rest[j+len(delimiter):]
 		rest = rest[:j]
 	}
 	p, err := parseProvider(provider)
 	if err != nil {
 		return Encrypted{}, err
 	}
-	blob, err := decode(trailing[0])
+	blob, err := decode(trailing[trailingBlobField])
 	if err != nil {
 		return Encrypted{}, err
 	}
-	nonce, err := decode(trailing[1])
+	nonce, err := decode(trailing[trailingNonceField])
 	if err != nil {
 		return Encrypted{}, err
 	}
-	ct, err := decode(trailing[2])
+	ct, err := decode(trailing[trailingCipherField])
 	if err != nil {
 		return Encrypted{}, err
 	}

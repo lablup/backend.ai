@@ -7,6 +7,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -106,15 +108,24 @@ func EncodeSettings[T any](v T) (Settings, error) {
 	return NewSettings(buf.Bytes())
 }
 
+// A `\uXXXX` escape of a JSON string: the prefix `\u` and the hex digits.
+const (
+	escapePrefixLen = len(`\u`)
+	escapeHexDigits = 4
+	escapeLen       = escapePrefixLen + escapeHexDigits
+	// escapeKindAt is the offset of the letter after the backslash.
+	escapeKindAt = len(`\`)
+)
+
 // unstorableEscape reports whether a string of the JSON text has a `\u` escape that jsonb
 // rejects: `\u0000`, a high surrogate with no low surrogate after it, or a lone low
 // surrogate. Go decodes such an escape to U+FFFD without an error, so the text is read as it is.
 func unstorableEscape(raw []byte) bool {
 	hex4 := func(i int) (rune, bool) {
-		if i+6 > len(raw) || raw[i] != '\\' || raw[i+1] != 'u' {
+		if i+escapeLen > len(raw) || raw[i] != '\\' || raw[i+escapeKindAt] != 'u' {
 			return 0, false
 		}
-		v, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 32)
+		v, err := strconv.ParseUint(string(raw[i+escapePrefixLen:i+escapeLen]), 16, 32)
 		return rune(v), err == nil
 	}
 	inString := false
@@ -126,7 +137,7 @@ func unstorableEscape(raw []byte) bool {
 		case c == '"':
 			inString = false
 		case c == '\\':
-			if i+1 >= len(raw) || raw[i+1] != 'u' {
+			if i+escapeKindAt >= len(raw) || raw[i+escapeKindAt] != 'u' {
 				i++
 				continue
 			}
@@ -134,21 +145,31 @@ func unstorableEscape(raw []byte) bool {
 			switch {
 			case !ok || r == 0:
 				return true
-			case r >= 0xdc00 && r <= 0xdfff:
-				return true
-			case r >= 0xd800 && r <= 0xdbff:
-				lo, ok := hex4(i + 6)
-				if !ok || lo < 0xdc00 || lo > 0xdfff {
+			case utf16.IsSurrogate(r):
+				lo, ok := hex4(i + escapeLen)
+				if !ok || utf16.DecodeRune(r, lo) == unicode.ReplacementChar {
 					return true
 				}
-				i += 11
+				i += 2*escapeLen - 1
 			default:
-				i += 5
+				i += escapeLen - 1
 			}
 		}
 	}
 	return false
 }
+
+// Sizes in the jsonb text form: the separators `, ` and `: `, the quotes of a string, a short
+// escape (`\n`), and the key and value slots of an object member.
+const (
+	separatorSize   = len(", ")
+	quoteSize       = len(`""`)
+	shortEscapeSize = len(`\n`)
+	slotsPerMember  = 2
+	keySlot         = 0
+	valueSlot       = 1
+	delimSize       = 1
+)
 
 // jsonbTextSize is the length of the value in the text form of PostgreSQL jsonb: `: ` and
 // `, ` as separators, a string with the escapes of jsonb (`"`, `\`, the control characters),
@@ -169,11 +190,11 @@ func jsonbTextSize(raw []byte) (int, error) {
 		f := &stack[len(stack)-1]
 		switch {
 		case !f.obj && f.idx > 0:
-			size += 2
-		case f.obj && f.idx%2 == 0 && f.idx > 0:
-			size += 2
-		case f.obj && f.idx%2 == 1:
-			size += 2
+			size += separatorSize
+		case f.obj && f.idx%slotsPerMember == keySlot && f.idx > 0:
+			size += separatorSize
+		case f.obj && f.idx%slotsPerMember == valueSlot:
+			size += separatorSize
 		}
 		f.idx++
 	}
@@ -189,10 +210,10 @@ func jsonbTextSize(raw []byte) (int, error) {
 		case json.Delim:
 			if t == '{' || t == '[' {
 				sep()
-				size++
+				size += delimSize
 				stack = append(stack, frame{obj: t == '{'})
 			} else {
-				size++
+				size += delimSize
 				stack = stack[:len(stack)-1]
 			}
 		case string:
@@ -212,13 +233,13 @@ func jsonbTextSize(raw []byte) (int, error) {
 }
 
 func jsonbStringSize(s string) int {
-	n := 2
+	n := quoteSize
 	for _, r := range s {
 		switch {
 		case r == '"' || r == '\\' || r == '\b' || r == '\f' || r == '\n' || r == '\r' || r == '\t':
-			n += 2
-		case r < 0x20:
-			n += 6
+			n += shortEscapeSize
+		case r < ' ':
+			n += escapeLen
 		default:
 			n += utf8.RuneLen(r)
 		}
@@ -246,16 +267,16 @@ func jsonbNumberSize(s string) int {
 	digits := strings.TrimLeft(ip+fp, "0")
 	sign := 0
 	if neg {
-		sign = 1
+		sign = len("-")
 	}
 	if digits == "" {
-		return sign + 1
+		return sign + len("0")
 	}
 	e10 := int(exp) - len(fp)
 	if e10 >= 0 {
 		return sign + len(digits) + e10
 	}
 	frac := -e10
-	intDigits := max(len(digits)-frac, 1)
-	return sign + intDigits + 1 + frac
+	intDigits := max(len(digits)-frac, len("0"))
+	return sign + intDigits + len(".") + frac
 }
