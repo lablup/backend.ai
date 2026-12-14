@@ -79,3 +79,22 @@ func (c *fakeClock) Advance(d time.Duration) {
 	}
 	c.timers = kept
 }
+
+// drive advances c by the poll each time a loop arms a timer, until ch has a value. It does
+// not depend on which timer a loop arms first, so a handling that ends late still reaches
+// the value.
+func drive[T any](t *testing.T, c *fakeClock, ch <-chan T) T {
+	t.Helper()
+	limit := time.After(waitLimit)
+	for {
+		select {
+		case v := <-ch:
+			return v
+		case <-c.armed:
+			c.Advance(testPoll)
+		case <-limit:
+			t.Fatal("timed out driving the clock to an event")
+			panic("unreachable")
+		}
+	}
+}

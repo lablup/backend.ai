@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,8 +18,9 @@ const (
 	testBase = 10 * time.Second
 )
 
-// fakeFailures is a FailureStore that counts the attempts of a target as the failure row
-// does and computes the next attempt time from the time of the last record.
+// fakeFailures holds the failure rows: those the loop records through FailureStore and those
+// a Step writes with its transition (write). It counts the attempts of a target as the
+// failure row does and computes the next attempt time from the time of the last row.
 type fakeFailures struct {
 	clock    *fakeClock
 	mu       sync.Mutex
@@ -37,13 +39,16 @@ func newFakeFailures(c *fakeClock) *fakeFailures {
 	}
 }
 
-func (f *fakeFailures) RecordFailure(_ context.Context, r worker.FailureRecord) error {
-	f.store(r)
-	f.recorded <- r
+func (f *fakeFailures) RecordFailures(_ context.Context, rs []worker.FailureRecord) error {
+	for _, r := range rs {
+		f.write(r)
+		f.recorded <- r
+	}
 	return nil
 }
 
-func (f *fakeFailures) store(r worker.FailureRecord) {
+// write writes the failure row of r, as the store operation of a Step does.
+func (f *fakeFailures) write(r worker.FailureRecord) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.records = append(f.records, r)
@@ -71,8 +76,9 @@ func (f *fakeFailures) nextAttempt(id entity.RuntimeID, b Backoff) time.Time {
 type fakeRec struct {
 	clock    *fakeClock
 	failures *fakeFailures
-	// script holds the result of the n-th Apply call; the call moves the row on Done.
-	script []Result
+	// script holds the result kind of the n-th row applied; Done moves the row, Retry writes
+	// a failure row with the code busy, as the store operation does.
+	script []ResultKind
 	// failScan makes the first Candidates call fail.
 	failScan bool
 	// holdFirst makes the first Apply call wait until a value arrives.
@@ -84,6 +90,7 @@ type fakeRec struct {
 	emptyFirst chan struct{}
 
 	calls chan string
+	parts chan int
 	scans chan struct{}
 
 	mu         sync.Mutex
@@ -100,6 +107,7 @@ func newFakeRec(c *fakeClock, r *fakeFailures, ids ...entity.RuntimeID) *fakeRec
 		clock:    c,
 		failures: r,
 		calls:    make(chan string, 64),
+		parts:    make(chan int, 64),
 		scans:    make(chan struct{}, 64),
 		states:   make(map[entity.RuntimeID]string),
 	}
@@ -142,13 +150,19 @@ func (f *fakeRec) Candidates(_ context.Context, b Backoff, limit int) ([]entity.
 	return ids, nil
 }
 
-func (f *fakeRec) Current(_ context.Context, id entity.RuntimeID) (worker.Row[string, string], bool, error) {
-	row, first := f.read(id)
-	if first && f.emptyFirst != nil {
-		<-f.emptyFirst
-		row.Desired = ""
+func (f *fakeRec) Current(_ context.Context, ids []entity.RuntimeID) ([]worker.Row[string, string], error) {
+	var rows []worker.Row[string, string]
+	for _, id := range ids {
+		row, first := f.read(id)
+		if first && f.emptyFirst != nil {
+			<-f.emptyFirst
+			row.Desired = ""
+		}
+		if row.State != "" {
+			rows = append(rows, row)
+		}
 	}
-	return row, row.State != "", nil
+	return rows, nil
 }
 
 // read returns the row of id, with an empty state when there is none, and whether it is the
@@ -185,8 +199,8 @@ func (f *fakeRec) stats() (total, maxRunning int) {
 	return f.total, f.maxRunning
 }
 
-// recStep is a Step of fakeRec. It returns the scripted result of the call and moves the
-// row on Done.
+// recStep is a Step of fakeRec. It applies each row as one call: it returns the scripted
+// result kind, moves the row on Done and writes a failure row on Retry.
 type recStep struct {
 	f *fakeRec
 	t worker.Transition[string, string]
@@ -194,19 +208,30 @@ type recStep struct {
 
 func (s recStep) Transition() worker.Transition[string, string] { return s.t }
 
-func (s recStep) Apply(_ context.Context, row worker.Row[string, string]) (Result, error) {
+func (s recStep) Apply(_ context.Context, rows []worker.Row[string, string]) ([]Result, error) {
 	f := s.f
-	n := f.enter()
-	res := Result{Kind: Done}
-	if n <= len(f.script) {
-		res = f.script[n-1]
+	f.parts <- len(rows)
+	results := make([]Result, 0, len(rows))
+	for _, row := range rows {
+		n := f.enter()
+		kind := Done
+		if n <= len(f.script) {
+			kind = f.script[n-1]
+		}
+		if n == 1 && f.holdFirst != nil {
+			<-f.holdFirst
+		}
+		if kind == Retry {
+			f.failures.write(worker.FailureRecord{
+				Target:  row.ID,
+				Failure: worker.Failure{State: row.State, To: s.t.To, Phase: s.t.Phase, Code: "busy"},
+			})
+		}
+		f.leave(row.ID, s.t.To, kind == Done && (n != 1 || !f.stayFirst))
+		f.calls <- s.t.Phase
+		results = append(results, Result{Kind: kind})
 	}
-	if n == 1 && f.holdFirst != nil {
-		<-f.holdFirst
-	}
-	f.leave(row.ID, s.t.To, res.Kind == Done && (n != 1 || !f.stayFirst))
-	f.calls <- s.t.Phase
-	return res, nil
+	return results, nil
 }
 
 type loopFixture struct {
@@ -325,25 +350,40 @@ func TestMachinesHandleATargetFoundDuringAHandlingWithoutAStep(t *testing.T) {
 	}
 }
 
-func TestMachinesRecordARetryAndWaitForTheBackoff(t *testing.T) {
+func TestMachinesWaitForTheBackoffOfARetry(t *testing.T) {
 	f := newLoopFixture()
 	rec := newFakeRec(f.clock, f.failures, thingID(1))
-	rec.script = []Result{{Kind: Retry, Failure: worker.Failure{Phase: "first", Code: "busy"}}}
+	rec.script = []ResultKind{Retry}
 	f.start(t, rec)
 
 	recv(t, rec.calls)
-	if r := recv(t, f.failures.recorded); r.Target != thingID(1) || r.Failure.Code != "busy" || r.Failure.State != "s" {
-		t.Fatalf("recorded %+v, want busy in state s", r)
-	}
 	f.afterPoll(t) // at 6s: before the next attempt at 10s
 	recv(t, rec.scans)
 	recv(t, rec.scans)
 	if total, _ := rec.stats(); total != 1 {
 		t.Fatalf("applied %d times before the next attempt time, want 1", total)
 	}
-	f.afterPoll(t) // at 12s
-	if p := recv(t, rec.calls); p != "first" {
+	if p := drive(t, f.clock, rec.calls); p != "first" {
 		t.Fatalf("applied %s, want first", p)
+	}
+	// The Step wrote the failure row; the loop records none.
+	select {
+	case r := <-f.failures.recorded:
+		t.Fatalf("the loop recorded %+v for a Retry", r)
+	default:
+	}
+}
+
+func TestMachinesApplyTheCandidatesInPartsOfTheWorkRoutines(t *testing.T) {
+	f := newLoopFixture()
+	rec := newFakeRec(f.clock, f.failures, thingID(1), thingID(2), thingID(3))
+	f.start(t, rec)
+
+	// testOptions has two work routines: three candidates are two parts of two and one rows.
+	got := []int{recv(t, rec.parts), recv(t, rec.parts)}
+	slices.Sort(got)
+	if !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("parts = %v, want one part of 2 rows and one of 1", got)
 	}
 }
 
@@ -352,8 +392,8 @@ func TestMachinesKeepRunningAfterAFailedScanAndAPanickingStep(t *testing.T) {
 	rec := newFakeRec(f.clock, f.failures, thingID(1))
 	rec.failScan = true
 	f.start(t, rec)
-	panics := 0
-	m := &fakeMachine{row: worker.Row[string, string]{ID: thingID(1), State: "s", Desired: "x"}}
+	var panics [][]entity.RuntimeID
+	m := &fakeMachine{rows: []worker.Row[string, string]{row(1, "s", "x")}}
 	m.steps = []Step[string, string]{fakeStep{t: tr("first", "s", "x", "t"), panics: true, calls: &panics}}
 
 	recv(t, rec.scans)
@@ -371,8 +411,7 @@ func TestMachinesKeepRunningAfterAFailedScanAndAPanickingStep(t *testing.T) {
 	if r := recv(t, g.failures.recorded); !strings.Contains(r.Failure.Message, "step panicked") || r.Failure.State != "s" {
 		t.Fatalf("recorded %+v, want the panic in state s", r)
 	}
-	g.afterPoll(t)
-	if r := recv(t, g.failures.recorded); !strings.Contains(r.Failure.Message, "step panicked") {
+	if r := drive(t, g.clock, g.failures.recorded); !strings.Contains(r.Failure.Message, "step panicked") {
 		t.Fatalf("recorded %+v on the next scan, want the panic again", r)
 	}
 	if err := run.Stop(); err != nil {
@@ -467,5 +506,73 @@ func TestWorkerRunsTheMachinesWhileItHoldsTheLease(t *testing.T) {
 	}
 	if l := recv(t, leases.released); l.Name != GlobalLease || l.Term != 1 {
 		t.Fatalf("released %+v, want term 1 of %s", l, GlobalLease)
+	}
+}
+
+// brokenFailures is a FailureStore that sends each call on calls, then fails or panics.
+type brokenFailures struct {
+	panics bool
+	calls  chan struct{}
+}
+
+func (b brokenFailures) RecordFailures(context.Context, []worker.FailureRecord) error {
+	b.calls <- struct{}{}
+	if b.panics {
+		panic("record panicked")
+	}
+	return ErrMachine
+}
+
+func TestMachinesKeepRunningAfterRecordFailuresFails(t *testing.T) {
+	for name, panics := range map[string]bool{"error": false, "panic": true} {
+		t.Run(name, func(t *testing.T) {
+			c := newFakeClock()
+			failures := brokenFailures{panics: panics, calls: make(chan struct{}, 64)}
+			var calls [][]entity.RuntimeID
+			m := &fakeMachine{rows: []worker.Row[string, string]{row(1, "s", "x")}}
+			m.steps = []Step[string, string]{fakeStep{t: tr("first", "s", "x", "t"), fail: true, calls: &calls}}
+			r, err := newMachineRunner[string, string](m, testOptions())
+			if err != nil {
+				t.Fatalf("newMachineRunner: %v", err)
+			}
+			run := startRun(t, &machines{deps: Deps{Notifications: make(chan worker.Notification), Failures: failures, Clock: c}, all: []runner{r}})
+			recv(t, failures.calls)
+			// The next scan applies the Step again and records again.
+			drive(t, c, failures.calls)
+			if err := run.Stop(); err != nil {
+				t.Fatalf("machines = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestSplitGivesPartsThatDifferByAtMostOne(t *testing.T) {
+	ids := func(n int) []entity.RuntimeID {
+		out := make([]entity.RuntimeID, n)
+		for i := range out {
+			out[i] = thingID(byte(i))
+		}
+		return out
+	}
+	cases := []struct {
+		ids, n int
+		sizes  []int
+	}{
+		{ids: 10, n: 4, sizes: []int{3, 3, 2, 2}},
+		{ids: 9, n: 8, sizes: []int{2, 1, 1, 1, 1, 1, 1, 1}},
+		{ids: 2, n: 4, sizes: []int{1, 1}},
+		{ids: 0, n: 2, sizes: []int{}},
+	}
+	for _, tc := range cases {
+		parts := split(ids(tc.ids), tc.n)
+		sizes := []int{}
+		var joined []entity.RuntimeID
+		for _, p := range parts {
+			sizes = append(sizes, len(p))
+			joined = append(joined, p...)
+		}
+		if !slices.Equal(sizes, tc.sizes) || !slices.Equal(joined, ids(tc.ids)[:len(joined)]) || len(joined) != tc.ids {
+			t.Errorf("split(%d, %d) sizes = %v, want %v in order", tc.ids, tc.n, sizes, tc.sizes)
+		}
 	}
 }

@@ -13,22 +13,29 @@
 //
 //   - A Machine handles one entity type. Candidates returns at most limit targets with a
 //     request to handle and leaves out a target whose last failure, in its current state,
-//     is within the Backoff. Current reads one row. Steps are the transitions of the
+//     is within the Backoff. Current reads the rows of a batch. Steps are the transitions of the
 //     entity, one Step per transition. A Machine and its Steps do not see the lease.
-//   - A Step runs one store operation and decides the Result from the fact the operation
-//     returns. The store operation runs the lock of the row in the state the transition
-//     leaves, the precondition, the effect and the record of the successful transition in
-//     one transaction, and does not decide.
+//   - A Step runs one store operation for the rows of its transition and returns one Result
+//     per row, in order, from the facts the operation returns. It passes the failure
+//     content of each fact that stops a row to the operation. The store operation runs the
+//     lock of the rows in the state the transition leaves, the precondition, the effect and
+//     the records of the successes and the failures (one history.Writer.Record) in one
+//     transaction, and does not decide.
 //   - Done: the transition finished. Stale: the store operation found no row in the state
 //     the transition leaves; the loop treats it as a success. Retry: the transition cannot
-//     run yet; the Step sets the phase, the code and the message of Result.Failure, and the
-//     loop sets its State to the state the Step was tried in and its To to the to_state of
-//     the transition (Desired when it removes the row).
-//   - An error, a panic or an unknown Result kind of a Step is an unexpected failure: the
-//     loop handles it as a Retry with no code.
-//   - The loop records a Retry through FailureStore in a separate transaction and tries
-//     again after the Backoff; there is no give-up. A repeated failure raises attempts of the last failure row. There is no
-//     retry table. An error or a panic of Candidates or Current is logged, not recorded.
+//     run yet, and the store operation wrote the failure row; the target is tried again
+//     after the Backoff, with no give-up. A repeated failure raises attempts of the last
+//     failure row. There is no retry table.
+//   - An error or a panic of a Step means the operation did not commit. The loop splits a
+//     batch of two or more rows in halves that apply again, so one row that keeps failing
+//     does not hold back the others; a single row that still fails is recorded through
+//     FailureStore, in a separate transaction, with no code.
+//   - A Result count other than the rows or an unknown Result kind is a bug of the Step after
+//     the operation may have committed; the loop records a failure with no code for each
+//     row of that Step.
+//   - The State of a failure the loop records is the state the Step was tried in and its To
+//     the to_state of the transition (Desired when it removes the row). An error or a panic
+//     of Candidates or Current is logged, not recorded.
 //   - The lease decides which server runs the Machines; it does not fence the writes. The
 //     Machines of a server that lost the lease can run until they stop after the expiry. A
 //     store operation applies a transition once by the lock of the row in the From state.
@@ -43,14 +50,16 @@
 //     a routine of the worker app, apart from the Worker; it sends a Connected
 //     notification each time it starts to listen, and the dispatcher wakes every scan then.
 //
-// The loop applies one Step to a target at a time:
+// The scan splits the candidates it finds into at most Options.Workers batches whose sizes
+// differ by at most one, and a work routine applies the Steps to the batch it receives:
 //
-//  1. Current. When there is no row or Desired is empty, the handling ends.
-//  2. When a Step matches the row (State is From and Desired is Desired), Apply it once.
-//     Otherwise the handling ends.
-//  3. On Done, the scan is woken so the next Step runs without waiting for the poll. On
-//     Stale it is not, since the writer that moved the row notifies. On Retry, the failure
-//     is recorded. When no Step matches, a warning is logged.
+//  1. Current reads the rows of the batch. A target with no row or an empty Desired is left
+//     out.
+//  2. The rows are grouped by their matching Step (State is From and Desired is Desired),
+//     and each Step applies once to its rows. A row no Step matches is logged with a
+//     warning and left out.
+//  3. When a row is Done, the scan is woken so the next Step runs without waiting for the
+//     poll. On Stale it is not, since the writer that moved the row notifies.
 //
 // The loop: `NewWorker(cfg, deps)` returns a Worker, `Register(w, m, opts)` adds a Machine
 // before Run, and the Worker is a routine.Routine that every server runs.
@@ -63,7 +72,7 @@
 //     keeps the lease until it expires, the TTL after the last successful TryAcquire or
 //     Renew was sent; Renew runs with that time as its deadline. TryAcquire and Release
 //     wait at most a third of the TTL.
-//   - A panic of the code of a Machine and of RecordFailure is recovered where it is called.
+//   - A panic of the code of a Machine and of RecordFailures is recovered where it is called.
 //     When a routine of the Machines returns or panics otherwise, the next check starts the
 //     Machines again under the same lease. A panic in a check is logged and the next check runs.
 //     The Worker returns only when its context ends; then the Machines stop and the lease

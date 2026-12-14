@@ -49,19 +49,21 @@ func failureRows(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) []failureRow {
 	return out
 }
 
-func recordFailure(t *testing.T, pool *pgxpool.Pool, f history.Failure) int {
+// record writes c as the worker in a transaction of its own.
+func record(t *testing.T, pool *pgxpool.Pool, c history.Changes) error {
 	t.Helper()
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	var attempts int
-	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		var err error
-		attempts, err = history.New().RecordFailure(ctx, tx, f)
-		return err
-	})
-	if err != nil {
+	return dbtest.InTx(t, pool, func(tx pgx.Tx) error { return history.New().Record(ctx, tx, c) })
+}
+
+// recordFailure writes f and returns the attempts of the latest row of its target.
+func recordFailure(t *testing.T, pool *pgxpool.Pool, f history.Failure) int {
+	t.Helper()
+	if err := record(t, pool, history.Changes{Failures: []history.Failure{f}}); err != nil {
 		t.Fatal(err)
 	}
-	return attempts
+	rows := failureRows(t, pool, f.Target.UUID)
+	return rows[len(rows)-1].attempts
 }
 
 func purgeFailure(target entity.RuntimeID, code, msg string) history.Failure {
@@ -135,4 +137,70 @@ func TestRecordFailure(t *testing.T) {
 			t.Errorf("attempts = %d, want 1", got)
 		}
 	})
+}
+
+func TestRecordChangesAndFailuresOfManyTargets(t *testing.T) {
+	pool := dbtest.New(t)
+	newTarget := func() entity.RuntimeID { return entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())} }
+	repeated, fresh, changed := newTarget(), newTarget(), newTarget()
+	recordFailure(t, pool, purgeFailure(repeated, "busy", "first"))
+
+	err := record(t, pool, history.Changes{
+		States:   []history.StateChange{{Target: changed, From: lifecycle.StateDeleted, To: lifecycle.StatePurging}},
+		Failures: []history.Failure{purgeFailure(repeated, "busy", "second"), purgeFailure(fresh, "busy", "")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := failureRows(t, pool, repeated.UUID); len(rows) != 1 || rows[0].attempts != 2 || *rows[0].msg != "second" {
+		t.Errorf("repeated target rows = %+v, want one row with attempts 2", rows)
+	}
+	if rows := failureRows(t, pool, fresh.UUID); len(rows) != 1 || rows[0].attempts != 1 || rows[0].msg != nil {
+		t.Errorf("fresh target rows = %+v, want one row with attempts 1 and no message", rows)
+	}
+	if rows := failureRows(t, pool, changed.UUID); len(rows) != 1 || rows[0].result != "success" || *rows[0].from != "deleted" {
+		t.Errorf("changed target rows = %+v, want one success row", rows)
+	}
+}
+
+func TestRecordRejectsATargetTwice(t *testing.T) {
+	pool := dbtest.New(t)
+	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
+	cases := map[string]history.Changes{
+		"two failures": {Failures: []history.Failure{purgeFailure(target, "busy", ""), purgeFailure(target, "gone", "")}},
+		"a change and a failure": {
+			States:   []history.StateChange{{Target: target, From: lifecycle.StateDeleted, To: lifecycle.StatePurging}},
+			Failures: []history.Failure{purgeFailure(target, "busy", "")},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			wantCode(t, record(t, pool, c), "domain_update_internal")
+			if rows := failureRows(t, pool, target.UUID); len(rows) != 0 {
+				t.Errorf("rows = %+v, want none", rows)
+			}
+		})
+	}
+}
+
+func TestRecordNothingWritesNoRow(t *testing.T) {
+	pool := dbtest.New(t)
+	if err := dbtest.InTx(t, pool, func(tx pgx.Tx) error { return history.New().Record(t.Context(), tx, history.Changes{}) }); err != nil {
+		t.Fatalf("Record of no change = %v, want nil", err)
+	}
+}
+
+func TestRecordMergesAFailureWithNoCodeAndNoFrom(t *testing.T) {
+	pool := dbtest.New(t)
+	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
+	f := history.Failure{Target: target, To: lifecycle.StatePurging, Phase: "purge", Message: "first"}
+	recordFailure(t, pool, f)
+	f.Message = "second"
+	if got := recordFailure(t, pool, f); got != 2 {
+		t.Fatalf("attempts = %d, want 2", got)
+	}
+	rows := failureRows(t, pool, target.UUID)
+	if len(rows) != 1 || rows[0].errorCode != nil || rows[0].from != nil || *rows[0].msg != "second" {
+		t.Fatalf("rows = %+v, want one row with no code and no from_state", rows)
+	}
 }

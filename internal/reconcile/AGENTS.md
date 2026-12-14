@@ -7,9 +7,9 @@ The contract of the worker's reconcile layer is in `doc.go`; the background is i
 In this order:
 
 1. The transition table: `lifecycle.Transitions` for the deletion lifecycle, or a table the entity declares with `worker.Transition`.
-2. The store of the Machine, `store/worker/<entity>`: the candidate query, the current state read and one operation per transition. An operation runs the row lock, the precondition, the effect and the record of the successful transition in one transaction, and returns a fact. It neither decides nor records a failure.
+2. The store of the Machine, `store/worker/<entity>`: the candidate query, the batch read of the current state and one operation per transition. An operation runs the lock of the rows of a batch, the precondition, the effect and the records of the successes and of the failures it was given (one `history.Writer.Record`) in one transaction, and returns the facts. It does not decide.
 3. The Machine, `worker/machines/<entity>`: defines the store operations it needs as its own interface and provides `Candidates`, `Current` and `Steps`.
-4. A Step, `worker/machines/<entity>/<step>.go` (package `<entity>machine`): one file per transition. It declares the transition and decides the result (`Done`, `Stale`, `Retry`) and the failure content from the fact of the store operation.
+4. A Step, `worker/machines/<entity>/<step>.go` (package `<entity>machine`): one file per transition. It declares the transition, passes the failure content of each fact to the store operation and decides the result of each row (`Done`, `Stale`, `Retry`) from the facts it returns.
 5. The registration with `reconcile.Register` in `worker/app`.
 
 ## Change the contract

@@ -10,14 +10,20 @@ import (
 )
 
 // runner is a registered Machine as the loop calls it. It returns a panic of the Machine as
-// an error, and a panic or an error of a Step as a Retry.
+// an error, and a panic or an error of a Step as the failures of its rows.
 type runner interface {
 	entityType() entity.Type
 	options() Options
 	candidates(ctx context.Context, limit int) ([]entity.RuntimeID, error)
-	// step applies the Step that matches the row of id once. applied is false when there is
-	// no row, no request or no matching Step.
-	step(ctx context.Context, id entity.RuntimeID) (res Result, applied bool, err error)
+	// step applies the matching Step to each row of ids once.
+	step(ctx context.Context, ids []entity.RuntimeID) (stepResult, error)
+}
+
+// stepResult is what one step of a part did: the targets whose row moved, and the failures
+// of the rows whose Step did not commit, which the loop records.
+type stepResult struct {
+	moved    []entity.RuntimeID
+	failures []worker.FailureRecord
 }
 
 // machineRunner is the runner of a Machine.
@@ -63,73 +69,147 @@ func (r *machineRunner[S, D]) candidates(ctx context.Context, limit int) (ids []
 	return ids, nil
 }
 
-func (r *machineRunner[S, D]) step(ctx context.Context, id entity.RuntimeID) (res Result, applied bool, err error) {
+func (r *machineRunner[S, D]) step(ctx context.Context, ids []entity.RuntimeID) (res stepResult, err error) {
 	defer func() {
 		if v := recover(); v != nil {
-			res, applied, err = Result{}, false, fmt.Errorf("step of %s panicked: %v", id.Type, v)
+			res, err = stepResult{}, fmt.Errorf("step of %s panicked: %v", r.entityType(), v)
 		}
 	}()
-	row, ok, err := r.current(ctx, id)
+	rows, err := r.current(ctx, ids)
 	if err != nil {
-		return Result{}, false, err
+		return stepResult{}, err
 	}
-	if !ok || row.Desired == "" {
-		return Result{Kind: Done}, false, nil
+	for _, g := range r.group(ctx, rows) {
+		r.apply(ctx, g, &res)
 	}
-	s, found := r.match(row)
-	if !found {
-		slog.WarnContext(ctx, "no step matches the row", "type", id.Type, "id", id.UUID, "state", row.State, "desired", row.Desired)
-		return Result{Kind: Done}, false, nil
-	}
-	res = r.apply(ctx, s, row)
-	if res.Kind == Retry {
-		t := s.Transition()
-		res.Failure.State = string(row.State)
-		res.Failure.To = target(t)
-	}
-	return res, true, nil
+	return res, nil
 }
 
-func (r *machineRunner[S, D]) current(ctx context.Context, id entity.RuntimeID) (row worker.Row[S, D], ok bool, err error) {
+func (r *machineRunner[S, D]) current(ctx context.Context, ids []entity.RuntimeID) (rows []worker.Row[S, D], err error) {
 	defer func() {
 		if v := recover(); v != nil {
-			err = fmt.Errorf("current of %s panicked: %v", id.Type, v)
+			err = fmt.Errorf("current of %s panicked: %v", r.entityType(), v)
 		}
 	}()
-	row, ok, err = r.machine.Current(ctx, id)
+	rows, err = r.machine.Current(ctx, ids)
 	if err != nil {
-		return row, false, fmt.Errorf("current of %s: %w", id.Type, err)
+		return nil, fmt.Errorf("current of %s: %w", r.entityType(), err)
 	}
-	return row, ok, nil
+	return rows, nil
 }
 
-// apply runs s on row. An error, a panic or an unknown result kind is a Retry with no code.
-func (r *machineRunner[S, D]) apply(ctx context.Context, s Step[S, D], row worker.Row[S, D]) (res Result) {
-	t := s.Transition()
+// stepRows are the rows one Step applies to.
+type stepRows[S, D ~string] struct {
+	step Step[S, D]
+	rows []worker.Row[S, D]
+}
+
+// group groups rows by their matching Step, in the order of the Steps. A row with no
+// request is left out; a row no Step matches is logged and left out.
+func (r *machineRunner[S, D]) group(ctx context.Context, rows []worker.Row[S, D]) []stepRows[S, D] {
+	byStep := make([][]worker.Row[S, D], len(r.steps))
+	for _, row := range rows {
+		if row.Desired == "" {
+			continue
+		}
+		i, found := r.match(row)
+		if !found {
+			slog.WarnContext(ctx, "no step matches the row", "type", row.ID.Type, "id", row.ID.UUID, "state", row.State, "desired", row.Desired)
+			continue
+		}
+		byStep[i] = append(byStep[i], row)
+	}
+	var out []stepRows[S, D]
+	for i, rs := range byStep {
+		if len(rs) > 0 {
+			out = append(out, stepRows[S, D]{step: r.steps[i], rows: rs})
+		}
+	}
+	return out
+}
+
+// apply runs the Step of g and adds its results to res.
+//
+// When Apply returns an error or panics, the operation did not commit. A group of more
+// than one row is split in halves that apply again, so a row that keeps failing does not
+// hold back the others; a single row that fails becomes a failure with no code.
+//
+// A result count other than the rows or an unknown result kind is a bug of the Step after
+// the operation may have committed. Every row of g becomes a failure with no code.
+func (r *machineRunner[S, D]) apply(ctx context.Context, g stepRows[S, D], res *stepResult) {
+	t := g.step.Transition()
+	results, err := r.call(ctx, g)
+	if err != nil {
+		if len(g.rows) > 1 && ctx.Err() == nil {
+			half := len(g.rows) / 2
+			r.apply(ctx, stepRows[S, D]{step: g.step, rows: g.rows[:half]}, res)
+			r.apply(ctx, stepRows[S, D]{step: g.step, rows: g.rows[half:]}, res)
+			return
+		}
+		r.fail(g, err, res)
+		return
+	}
+	if err := r.check(t, g.rows, results); err != nil {
+		r.fail(g, err, res)
+		return
+	}
+	for i, row := range g.rows {
+		if results[i].Kind == Done {
+			res.moved = append(res.moved, row.ID)
+		}
+	}
+}
+
+// check rejects a result count other than the rows and an unknown result kind.
+func (r *machineRunner[S, D]) check(t worker.Transition[S, D], rows []worker.Row[S, D], results []Result) error {
+	if len(results) != len(rows) {
+		return fmt.Errorf("apply %s of %s: %d results for %d rows", t.Phase, r.entityType(), len(results), len(rows))
+	}
+	for _, res := range results {
+		switch res.Kind {
+		case Done, Stale, Retry:
+		default:
+			return fmt.Errorf("apply %s of %s: unknown result kind %q", t.Phase, r.entityType(), res.Kind)
+		}
+	}
+	return nil
+}
+
+// fail adds a failure of g with no code for each of its rows to res.
+func (r *machineRunner[S, D]) fail(g stepRows[S, D], err error, res *stepResult) {
+	t := g.step.Transition()
+	for _, row := range g.rows {
+		res.failures = append(res.failures, worker.FailureRecord{
+			Target:  row.ID,
+			Failure: worker.Failure{State: string(row.State), To: target(t), Phase: t.Phase, Message: err.Error()},
+		})
+	}
+}
+
+// call runs the Step of g and returns a panic as an error.
+func (r *machineRunner[S, D]) call(ctx context.Context, g stepRows[S, D]) (results []Result, err error) {
+	t := g.step.Transition()
 	defer func() {
 		if v := recover(); v != nil {
-			res = failed(t.Phase, fmt.Errorf("apply %s of %s panicked: %v", t.Phase, row.ID.Type, v))
+			results, err = nil, fmt.Errorf("apply %s of %s panicked: %v", t.Phase, r.entityType(), v)
 		}
 	}()
-	res, err := s.Apply(ctx, row)
+	results, err = g.step.Apply(ctx, g.rows)
 	if err != nil {
-		return failed(t.Phase, fmt.Errorf("apply %s of %s: %w", t.Phase, row.ID.Type, err))
+		return nil, fmt.Errorf("apply %s of %s: %w", t.Phase, r.entityType(), err)
 	}
-	switch res.Kind {
-	case Done, Stale, Retry:
-		return res
-	}
-	return failed(t.Phase, fmt.Errorf("apply %s of %s: unknown result kind %q", t.Phase, row.ID.Type, res.Kind))
+	return results, nil
 }
 
-// match returns the Step whose From is the state and Desired is the desired state of row.
-func (r *machineRunner[S, D]) match(row worker.Row[S, D]) (Step[S, D], bool) {
-	for _, s := range r.steps {
+// match returns the index of the Step whose From is the state and Desired is the desired
+// state of row.
+func (r *machineRunner[S, D]) match(row worker.Row[S, D]) (int, bool) {
+	for i, s := range r.steps {
 		if t := s.Transition(); t.From == row.State && t.Desired == row.Desired {
-			return s, true
+			return i, true
 		}
 	}
-	return nil, false
+	return 0, false
 }
 
 // target is the to_state of t: To, or Desired when t removes the row.
@@ -138,11 +218,6 @@ func target[S, D ~string](t worker.Transition[S, D]) string {
 		return string(t.Desired)
 	}
 	return string(t.To)
-}
-
-// failed is the Retry of an unexpected failure.
-func failed(phase string, err error) Result {
-	return Result{Kind: Retry, Failure: worker.Failure{Phase: phase, Message: err.Error()}}
 }
 
 // Register adds the Machine m with its Options to w. Call it before Run, not at the same

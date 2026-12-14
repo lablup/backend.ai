@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +23,9 @@ func thingID(n byte) entity.RuntimeID {
 // ErrMachine is the error the fake Machine and Step return when told to fail.
 var ErrMachine = errors.New("machine failed")
 
-// fakeMachine is a Machine with one row.
+// fakeMachine is a Machine with fixed rows.
 type fakeMachine struct {
-	row       worker.Row[string, string]
-	noRow     bool
+	rows      []worker.Row[string, string]
 	failRead  bool
 	panicRead bool
 	steps     []Step[string, string]
@@ -40,41 +40,74 @@ func (m *fakeMachine) Candidates(context.Context, Backoff, int) ([]entity.Runtim
 	if m.failRead {
 		return nil, ErrMachine
 	}
-	return []entity.RuntimeID{m.row.ID}, nil
+	return m.ids(), nil
 }
 
-func (m *fakeMachine) Current(context.Context, entity.RuntimeID) (worker.Row[string, string], bool, error) {
+func (m *fakeMachine) Current(_ context.Context, ids []entity.RuntimeID) ([]worker.Row[string, string], error) {
 	if m.panicRead {
 		panic("current panicked")
 	}
 	if m.failRead {
-		return worker.Row[string, string]{}, false, ErrMachine
+		return nil, ErrMachine
 	}
-	return m.row, !m.noRow, nil
+	var out []worker.Row[string, string]
+	for _, row := range m.rows {
+		if slices.Contains(ids, row.ID) {
+			out = append(out, row)
+		}
+	}
+	return out, nil
 }
 
 func (m *fakeMachine) Steps() []Step[string, string] { return m.steps }
 
-// fakeStep is a Step that returns res, or fails or panics when told to.
+func (m *fakeMachine) ids() []entity.RuntimeID {
+	ids := make([]entity.RuntimeID, 0, len(m.rows))
+	for _, row := range m.rows {
+		ids = append(ids, row.ID)
+	}
+	return ids
+}
+
+// fakeStep is a Step that returns kind for each row (kinds for the rows it names), or fails,
+// panics or returns one result too few when told to. It fails a call with the row failOn.
+// It adds the rows of each call to calls.
 type fakeStep struct {
 	t      worker.Transition[string, string]
-	res    Result
+	kind   ResultKind
+	kinds  map[entity.RuntimeID]ResultKind
+	failOn entity.RuntimeID
 	fail   bool
 	panics bool
-	calls  *int
+	short  bool
+	calls  *[][]entity.RuntimeID
 }
 
 func (s fakeStep) Transition() worker.Transition[string, string] { return s.t }
 
-func (s fakeStep) Apply(context.Context, worker.Row[string, string]) (Result, error) {
-	*s.calls++
+func (s fakeStep) Apply(_ context.Context, rows []worker.Row[string, string]) ([]Result, error) {
+	ids := make([]entity.RuntimeID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	*s.calls = append(*s.calls, ids)
 	if s.panics {
 		panic("step panicked")
 	}
-	if s.fail {
-		return Result{}, ErrMachine
+	if s.fail || slices.Contains(ids, s.failOn) {
+		return nil, ErrMachine
 	}
-	return s.res, nil
+	results := make([]Result, len(rows))
+	for i, row := range rows {
+		results[i] = Result{Kind: s.kind}
+		if k, ok := s.kinds[row.ID]; ok {
+			results[i] = Result{Kind: k}
+		}
+	}
+	if s.short {
+		results = results[1:]
+	}
+	return results, nil
 }
 
 func tr(phase, from, desired, to string) worker.Transition[string, string] {
@@ -91,90 +124,156 @@ func testOptions() Options {
 	}
 }
 
-// oneStep returns a Machine whose row is in state s with desired x, and its Step s→t.
-func oneStep(s fakeStep) (*fakeMachine, *int) {
-	calls := 0
+func row(n byte, state, desired string) worker.Row[string, string] {
+	return worker.Row[string, string]{ID: thingID(n), State: state, Desired: desired}
+}
+
+// oneStep returns a Machine with two rows in state s with desired x, and its Step s→t.
+func oneStep(s fakeStep) (*fakeMachine, *[][]entity.RuntimeID) {
+	var calls [][]entity.RuntimeID
 	s.t = tr("go", "s", "x", "t")
 	s.calls = &calls
 	m := &fakeMachine{
-		row:   worker.Row[string, string]{ID: thingID(1), State: "s", Desired: "x"},
+		rows:  []worker.Row[string, string]{row(1, "s", "x"), row(2, "s", "x")},
 		steps: []Step[string, string]{s},
 	}
 	return m, &calls
 }
 
-func stepOf(t *testing.T, m *fakeMachine) (Result, bool, error) {
+func stepOf(t *testing.T, m *fakeMachine) (stepResult, error) {
 	t.Helper()
 	r, err := newMachineRunner[string, string](m, testOptions())
 	if err != nil {
 		t.Fatalf("newMachineRunner: %v", err)
 	}
-	return r.step(t.Context(), m.row.ID)
+	return r.step(t.Context(), m.ids())
 }
 
-func TestStepAppliesTheMatchingStepOnce(t *testing.T) {
-	m, calls := oneStep(fakeStep{res: Result{Kind: Done}})
-	m.steps = append(m.steps, fakeStep{t: tr("next", "t", "x", "u"), calls: calls})
+func TestStepAppliesEachMatchingStepOnceToItsRows(t *testing.T) {
+	m, calls := oneStep(fakeStep{kind: Done})
+	m.steps = append(m.steps, fakeStep{t: tr("next", "t", "x", "u"), kind: Done, calls: calls})
+	m.rows = append(m.rows, row(3, "t", "x"))
 
-	res, applied, err := stepOf(t, m)
-	if err != nil || !applied || res.Kind != Done || *calls != 1 {
-		t.Fatalf("step = %+v, applied %v, err %v, calls %d; want Done, applied, one call", res, applied, err, *calls)
+	res, err := stepOf(t, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]entity.RuntimeID{{thingID(1), thingID(2)}, {thingID(3)}}
+	if !slices.EqualFunc(*calls, want, slices.Equal) {
+		t.Fatalf("calls = %v, want one call of each Step with its rows %v", *calls, want)
+	}
+	if !slices.Equal(res.moved, []entity.RuntimeID{thingID(1), thingID(2), thingID(3)}) || len(res.failures) != 0 {
+		t.Fatalf("result = %+v, want every row moved and no failure", res)
 	}
 }
 
-func TestStepWithoutWorkIsDone(t *testing.T) {
+func TestStepWithoutWorkCallsNoStep(t *testing.T) {
 	cases := map[string]func(m *fakeMachine){
-		"no row":        func(m *fakeMachine) { m.noRow = true },
-		"no request":    func(m *fakeMachine) { m.row.Desired = "" },
-		"no step match": func(m *fakeMachine) { m.row.State = "t" },
+		"no row":        func(m *fakeMachine) { m.rows = nil },
+		"no request":    func(m *fakeMachine) { m.rows[0].Desired, m.rows[1].Desired = "", "" },
+		"no step match": func(m *fakeMachine) { m.rows[0].State, m.rows[1].State = "t", "t" },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
-			m, calls := oneStep(fakeStep{res: Result{Kind: Done}})
+			m, calls := oneStep(fakeStep{kind: Done})
+			ids := m.ids()
 			change(m)
-			res, applied, err := stepOf(t, m)
-			if err != nil || applied || res.Kind != Done || *calls != 0 {
-				t.Fatalf("step = %+v, applied %v, err %v, calls %d; want Done without a call", res, applied, err, *calls)
+			r, err := newMachineRunner[string, string](m, testOptions())
+			if err != nil {
+				t.Fatalf("newMachineRunner: %v", err)
+			}
+			res, err := r.step(t.Context(), ids)
+			if err != nil || len(*calls) != 0 || len(res.moved) != 0 || len(res.failures) != 0 {
+				t.Fatalf("step = %+v, err %v, calls %v; want nothing", res, err, *calls)
 			}
 		})
 	}
 }
 
-func TestStepFailureIsRetryInTheCurrentState(t *testing.T) {
+func TestStepRetryAndStaleMoveNothingAndRecordNothing(t *testing.T) {
+	for _, kind := range []ResultKind{Retry, Stale} {
+		m, _ := oneStep(fakeStep{kind: kind})
+		res, err := stepOf(t, m)
+		if err != nil || len(res.moved) != 0 || len(res.failures) != 0 {
+			t.Errorf("%s: step = %+v, err %v; want nothing moved and no failure for the loop", kind, res, err)
+		}
+	}
+}
+
+func TestStepThatDidNotCommitFailsEveryRowInTheCurrentState(t *testing.T) {
 	cases := map[string]struct {
 		step    fakeStep
-		code    string
 		message string
 	}{
-		"retry":        {step: fakeStep{res: Result{Kind: Retry, Failure: worker.Failure{Phase: "go", Code: "busy"}}}, code: "busy"},
 		"error":        {step: fakeStep{fail: true}, message: ErrMachine.Error()},
 		"panic":        {step: fakeStep{panics: true}, message: "step panicked"},
-		"unknown kind": {step: fakeStep{res: Result{Kind: "odd"}}, message: "unknown result kind"},
+		"unknown kind": {step: fakeStep{kind: "odd"}, message: "unknown result kind"},
+		"result count": {step: fakeStep{kind: Done, short: true}, message: "1 results for 2 rows"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			m, _ := oneStep(tc.step)
-			res, applied, err := stepOf(t, m)
-			if err != nil || !applied || res.Kind != Retry {
-				t.Fatalf("step = %+v, applied %v, err %v; want an applied Retry", res, applied, err)
+			res, err := stepOf(t, m)
+			if err != nil || len(res.moved) != 0 || len(res.failures) != 2 {
+				t.Fatalf("step = %+v, err %v; want a failure of each row", res, err)
 			}
-			f := res.Failure
-			if f.State != "s" || f.To != "t" || f.Phase != "go" || f.Code != tc.code || !strings.Contains(f.Message, tc.message) {
-				t.Fatalf("failure = %+v, want s to t, phase go, code %q, message with %q", f, tc.code, tc.message)
+			for i, r := range res.failures {
+				f := r.Failure
+				if r.Target != thingID(byte(i+1)) || f.State != "s" || f.To != "t" || f.Phase != "go" || f.Code != "" ||
+					!strings.Contains(f.Message, tc.message) {
+					t.Fatalf("failure %d = %+v, want s to t, phase go, no code, message with %q", i, r, tc.message)
+				}
 			}
 		})
 	}
 }
 
+func TestStepSplitsABatchThatDidNotCommitSoTheOtherRowsMove(t *testing.T) {
+	m, calls := oneStep(fakeStep{kind: Done, failOn: thingID(2)})
+	m.rows = append(m.rows, row(3, "s", "x"), row(4, "s", "x"))
+
+	res, err := stepOf(t, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.moved, []entity.RuntimeID{thingID(1), thingID(3), thingID(4)}) {
+		t.Fatalf("moved = %v, want the rows other than 2; calls %v", res.moved, *calls)
+	}
+	if len(res.failures) != 1 || res.failures[0].Target != thingID(2) || res.failures[0].Failure.Code != "" {
+		t.Fatalf("failures = %+v, want row 2 with no code", res.failures)
+	}
+}
+
+func TestStepMovesOnlyTheDoneRowsOfMixedResults(t *testing.T) {
+	m, _ := oneStep(fakeStep{kind: Done, kinds: map[entity.RuntimeID]ResultKind{thingID(2): Retry, thingID(3): Stale}})
+	m.rows = append(m.rows, row(3, "s", "x"))
+
+	res, err := stepOf(t, m)
+	if err != nil || !slices.Equal(res.moved, []entity.RuntimeID{thingID(1)}) || len(res.failures) != 0 {
+		t.Fatalf("step = %+v, err %v; want only row 1 moved and no failure for the loop", res, err)
+	}
+}
+
+func TestStepKeepsTheResultsOfTheOtherStepsWhenOneFails(t *testing.T) {
+	m, calls := oneStep(fakeStep{fail: true})
+	m.steps = append(m.steps, fakeStep{t: tr("next", "t", "x", "u"), kind: Done, calls: calls})
+	m.rows = append(m.rows, row(3, "t", "x"))
+
+	res, err := stepOf(t, m)
+	if err != nil || !slices.Equal(res.moved, []entity.RuntimeID{thingID(3)}) || len(res.failures) != 2 {
+		t.Fatalf("step = %+v, err %v; want row 3 moved and rows 1 and 2 failed", res, err)
+	}
+}
+
 func TestFailureOfARemovingStepGoesToDesired(t *testing.T) {
-	calls := 0
+	var calls [][]entity.RuntimeID
 	m := &fakeMachine{
-		row:   worker.Row[string, string]{ID: thingID(1), State: "s", Desired: "gone"},
+		rows:  []worker.Row[string, string]{row(1, "s", "gone")},
 		steps: []Step[string, string]{fakeStep{t: worker.Transition[string, string]{Phase: "remove", From: "s", Desired: "gone", Removes: true}, fail: true, calls: &calls}},
 	}
-	res, _, err := stepOf(t, m)
-	if err != nil || res.Failure.State != "s" || res.Failure.To != "gone" {
-		t.Fatalf("failure = %+v, err %v; want s to gone", res.Failure, err)
+	res, err := stepOf(t, m)
+	if err != nil || len(res.failures) != 1 || res.failures[0].Failure.State != "s" || res.failures[0].Failure.To != "gone" {
+		t.Fatalf("failures = %+v, err %v; want s to gone", res.failures, err)
 	}
 }
 
@@ -185,14 +284,15 @@ func TestMachineReadFailureIsAnError(t *testing.T) {
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
-			m, calls := oneStep(fakeStep{res: Result{Kind: Done}})
+			m, calls := oneStep(fakeStep{kind: Done})
+			ids := m.ids()
 			change(m)
 			r, err := newMachineRunner[string, string](m, testOptions())
 			if err != nil {
 				t.Fatalf("newMachineRunner: %v", err)
 			}
-			if _, _, err := r.step(t.Context(), m.row.ID); err == nil || *calls != 0 {
-				t.Fatalf("step error = %v, calls %d; want an error without a call", err, *calls)
+			if _, err := r.step(t.Context(), ids); err == nil || len(*calls) != 0 {
+				t.Fatalf("step error = %v, calls %v; want an error without a call", err, *calls)
 			}
 			if _, err := r.candidates(t.Context(), 1); err == nil {
 				t.Fatal("candidates error = nil, want an error")
