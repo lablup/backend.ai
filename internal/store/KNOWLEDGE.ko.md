@@ -46,16 +46,16 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `row` | 생성, purge 문장. 행과 graph 노드, 미리 만든 역할을 한 번에 씀 | 생성, 관계 link, unlink | purge |
 | `graph` | 권한 graph 의 노드와 관계 쓰기 (`Provision`, `Teardown`, `Govern`, `Share`) | 관계 변경 | purge 의 teardown |
 | `history` | 전이 기록 쓰기. 같은 실패가 반복되면 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
-| `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (트랜잭션 안) | LISTEN 연결로 받음 |
+| `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
 | `schema` | 생성된 테이블, 열 타입 | 모두 | 모두 |
 | `migrate` | migration 적용과 상태. 지금 호출하는 곳은 `dbtest` 뿐 | 없음 | 없음 |
 | `sql` | 모든 store 의 `queries.sql` 생성 줄과 sqlc 검사 테스트 | 없음 | 없음 |
 | `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
-- `row`, `graph`, `history`, `wakeup` 은 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다.
-- API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다.
-- `row` 는 `graph` 를 호출합니다. 그 밖의 common 패키지는 `db`, `schema` 만 import 합니다.
+- `row`, `graph`, `history` 는 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다. `wakeup` 은 커밋 후 primary pool 의 자기 연결로 보냅니다.
+- API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다. 기동 때 singleton 읽기, 쓰기 위치 읽기와 커밋 후 기록, 깨우기 전송은 pool 에서 sqlc 쿼리를 실행하는 예외입니다.
+- common 안에서 `graph` 를 호출하는 패키지는 `row` 뿐입니다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 
@@ -132,7 +132,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 ```
 
 - scoped 동작은 scope 목록을 별도 인자로 받고, global 동작은 받지 않습니다. 입력 struct 는 global 과 scoped 가 같은 타입을 씁니다.
-- 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`)로, scope 타입은 `query.Scope`(`Runtime()`)로 제약합니다. standard 는 scope 목록으로 `ScopeRequirement` 를 만들고, `pipeline` 이 빈 목록을 거부합니다.
+- 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`)로, scope 타입은 `query.Scope`(`Runtime()`)로 제약합니다. scoped 동작은 scope 목록으로 `ScopeRequirement` 를 만들고, `pipeline` 이 빈 목록을 거부합니다. standard 에는 아직 scoped 동작이 없습니다.
 - dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다.
 - `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음만 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
 - relation 은 relation 마다 store 가 따로 있습니다. entity store 가 relation store 를 돌려주고(`domainstore.Store.Registries`), relation store 가 `Linker` 와 relation 검색을 구현합니다. API 는 entity 와 relation 의 interface 를 따로 받습니다(`domainapi.Stores`).

@@ -1,6 +1,6 @@
 # store/common/db: Guardrails
 
-Package `db` opens the pools, the transactions and the LISTEN connection, translates errors and holds the replay positions.
+Package `db` opens the pools and the LISTEN connection, translates errors and holds the replay positions.
 
 ## Read targets
 

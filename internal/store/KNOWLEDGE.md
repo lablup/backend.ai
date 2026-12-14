@@ -46,16 +46,16 @@ The store is split by the server that uses it. A package only the Manager api us
 | `row` | Create and purge statements. Writes the row, the graph node and the preset roles at once | Create, relation link, unlink | Purge |
 | `graph` | Writes the nodes and relations of the permission graph (`Provision`, `Teardown`, `Govern`, `Share`) | Relation changes | Teardown of a purge |
 | `history` | Writes transition records. A repeated failure raises `attempts` | Desired state request, soft delete, restore | Transition success, failure |
-| `wakeup` | NOTIFY of the entity type after a write | Sends (in the transaction) | Receives on the LISTEN connection |
+| `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
 | `migrate` | Apply migrations and their status. Only `dbtest` calls it now | None | None |
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
-- `row`, `graph`, `history` and `wakeup` run in the transaction of the caller. They do not open a transaction.
-- The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query.
-- `row` calls `graph`. The other common packages import only `db` and `schema`.
+- `row`, `graph` and `history` run in the transaction of the caller. They do not open a transaction. `wakeup` sends after the commit, on its own connection of the primary pool.
+- The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query. The singleton load at startup, the write position read and the record after a commit, and the wakeup sender are exceptions that run sqlc queries on the pool.
+- Inside common, only `row` calls `graph`.
 
 ## pipeline runs steps before and after the body
 
@@ -132,7 +132,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 ```
 
 - A scoped operation takes the list of scopes as its own argument, and a global operation takes none. The global and the scoped operations take the same input struct.
-- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`), and the scope type by `query.Scope` (`Runtime()`). standard builds the `ScopeRequirement` from the list of scopes, and `pipeline` rejects an empty list.
+- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`), and the scope type by `query.Scope` (`Runtime()`). A scoped operation builds the `ScopeRequirement` from the list of scopes, and `pipeline` rejects an empty list. standard has no scoped operation yet.
 - A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
 - The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 - Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).

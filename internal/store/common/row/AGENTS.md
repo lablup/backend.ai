@@ -33,5 +33,5 @@ A family has no parent: the method sets differ, so a spec of one family does not
 
 - `Precondition`, `Guard` and `Conflict` are interfaces; an implementation is a type with the check method and `Err()`, not a function value. A check returns its `Err()` as it is. `Precondition.Violated` and `Conflict.Exists` are true to reject; `Guard.Passes` is false to reject and is true when the row does not exist.
 - A spec puts its guards on its own statement. `Guards` is read only to tell the rejecting guard from a missing row.
-- A function reports a missing row as `false` and no error; the store builds the NotFound for its entity.
+- `Update` and `RequestPurge` report a missing row as `Missing` and no error; the store builds the NotFound for its entity.
 - A spec is a value the store builds per call. It holds no state across calls.

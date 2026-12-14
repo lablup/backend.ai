@@ -111,7 +111,7 @@ linters:
         - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$
           pkg: ^github.com/jackc/pgx/v5$
           msg: the API server reaches the database only through store/api/pipeline
-        - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom)$
+        - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom|Acquire|AcquireFunc)$
           pkg: ^github.com/jackc/pgx/v5/pgxpool$
           msg: the API server reaches the database only through store/api/pipeline
     depguard:
@@ -182,6 +182,8 @@ linters:
             - github.com/lablup/backend.ai/internal/api
             - github.com/lablup/backend.ai/internal/store
           deny:
+            - pkg: github.com/lablup/backend.ai/internal/store/worker
+              desc: the API server assembly uses only the API server store
             - pkg: github.com/lablup/backend.ai/internal
               desc: assembly imports only domain, api and store
         domain:
