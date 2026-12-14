@@ -63,16 +63,16 @@ func TestNewRejectsANilPool(t *testing.T) {
 	}
 }
 
-func TestRecordFailureKeepsTheTriedTransition(t *testing.T) {
+func TestRecordFailuresKeepsTheTriedTransition(t *testing.T) {
 	s, pool := newStore(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	id := uuid.Must(uuid.NewV7())
 	for range 2 {
-		if err := s.RecordFailure(ctx, purge(id, "purged")); err != nil {
+		if err := s.RecordFailures(ctx, []worker.FailureRecord{purge(id, "purged")}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.RecordFailure(ctx, purge(id, "ready")); err != nil {
+	if err := s.RecordFailures(ctx, []worker.FailureRecord{purge(id, "ready")}); err != nil {
 		t.Fatal(err)
 	}
 	got := rows(t, pool, id)
@@ -85,13 +85,27 @@ func TestRecordFailureKeepsTheTriedTransition(t *testing.T) {
 	}
 }
 
-func TestRecordFailureWithoutAnActorWritesNothing(t *testing.T) {
+func TestRecordFailuresWithoutAnActorWritesNothing(t *testing.T) {
 	s, pool := newStore(t)
 	id := uuid.Must(uuid.NewV7())
-	if err := s.RecordFailure(t.Context(), purge(id, "purged")); err == nil {
+	if err := s.RecordFailures(t.Context(), []worker.FailureRecord{purge(id, "purged")}); err == nil {
 		t.Fatal("recorded without an actor")
 	}
 	if got := rows(t, pool, id); len(got) != 0 {
 		t.Fatalf("rows = %+v, want none", got)
+	}
+}
+
+func TestRecordFailuresWritesEveryTarget(t *testing.T) {
+	s, pool := newStore(t)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	a, b := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	if err := s.RecordFailures(ctx, []worker.FailureRecord{purge(a, "purged"), purge(b, "purged")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{a, b} {
+		if got := rows(t, pool, id); len(got) != 1 || got[0].attempts != 1 {
+			t.Errorf("rows of %s = %+v, want one row", id, got)
+		}
 	}
 }

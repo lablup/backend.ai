@@ -17,15 +17,14 @@ const (
 	// Stale means the store operation found no row in the state the transition leaves. The
 	// loop handles it as a success.
 	Stale ResultKind = "stale"
-	// Retry means the transition cannot run yet. The loop records Result.Failure through
-	// FailureStore and tries again after the backoff.
+	// Retry means the transition cannot run yet and the store operation wrote its failure
+	// row with the transition. The target is tried again after the backoff.
 	Retry ResultKind = "retry"
 )
 
-// Result is what a Step returns. Failure is set only for Retry.
+// Result is what a Step returns for one row.
 type Result struct {
-	Kind    ResultKind
-	Failure worker.Failure
+	Kind ResultKind
 }
 
 // Machine groups the Steps of one entity type that has a state and a desired state. The
@@ -36,16 +35,20 @@ type Machine[S, D ~string] interface {
 	// target whose last failure row has the current state as from_state and whose next
 	// attempt time, computed from updated_at and attempts with b, has not come.
 	Candidates(ctx context.Context, b Backoff, limit int) ([]entity.RuntimeID, error)
-	// Current reads the row; false means there is no row.
-	Current(ctx context.Context, id entity.RuntimeID) (worker.Row[S, D], bool, error)
+	// Current reads the rows of ids at once. An id with no row is left out.
+	Current(ctx context.Context, ids []entity.RuntimeID) ([]worker.Row[S, D], error)
 	Steps() []Step[S, D]
 }
 
-// Step is one transition of a Machine. It runs one store operation and decides the result
-// from the fact the operation returns.
+// Step is one transition of a Machine. It runs one store operation for rows and decides the
+// result of each row from the facts the operation returns. The operation writes the state
+// rows of the changes and of the failures in its transaction; the Step gives it the failure
+// of each fact that stops a row.
 type Step[S, D ~string] interface {
 	Transition() worker.Transition[S, D]
-	Apply(ctx context.Context, row worker.Row[S, D]) (Result, error)
+	// Apply applies the transition to rows, which are in From with Desired, and returns one
+	// Result for each row in the same order. An error means the operation did not commit.
+	Apply(ctx context.Context, rows []worker.Row[S, D]) ([]Result, error)
 }
 
 // LeaseStore keeps the leases.
@@ -59,11 +62,13 @@ type LeaseStore interface {
 	Release(ctx context.Context, l worker.Lease) error
 }
 
-// FailureStore records the failures of the targets.
+// FailureStore records the failures the loop finds: the rows of a Step whose Apply returned
+// an error or panicked, and so did not commit, and the rows of a Step that returned a
+// result count other than its rows or an unknown result kind.
 type FailureStore interface {
-	// RecordFailure writes the failure row of the target in its own transaction. A repeated
+	// RecordFailures writes the failure rows of rs in one transaction of its own. A repeated
 	// failure raises attempts of the last failure row instead of adding a row.
-	RecordFailure(ctx context.Context, r worker.FailureRecord) error
+	RecordFailures(ctx context.Context, rs []worker.FailureRecord) error
 }
 
 // Backoff is the interval before the next attempt after a failure: Base doubled for each
@@ -75,7 +80,9 @@ type Backoff struct {
 
 // Options tunes the Machine of one entity type.
 type Options struct {
-	Workers      int
+	Workers int
+	// Batch is the most candidates one scan finds. The scan splits them among the work
+	// routines, and each part is one Apply of each matching Step.
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration

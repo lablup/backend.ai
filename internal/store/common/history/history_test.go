@@ -116,8 +116,7 @@ func TestRecordWithoutAnActorIsAnError(t *testing.T) {
 			return history.New().RecordState(t.Context(), tx, history.StateChange{Target: target, From: lifecycle.StateReady, To: lifecycle.StateDeleted})
 		},
 		"failure": func(tx pgx.Tx) error {
-			_, err := history.New().RecordFailure(t.Context(), tx, history.Failure{Target: target, From: lifecycle.StateDeleted, To: lifecycle.StatePurging, Phase: "teardown", ErrorCode: "x"})
-			return err
+			return history.New().Record(t.Context(), tx, history.Changes{Failures: []history.Failure{{Target: target, From: lifecycle.StateDeleted, To: lifecycle.StatePurging, Phase: "teardown", ErrorCode: "x"}}})
 		},
 	}
 	for name, record := range records {

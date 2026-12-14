@@ -1,8 +1,10 @@
 package history
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,11 +18,8 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/common/history/internal/sqlgen"
 )
 
-// The category of a state row and the result of a failed change.
-const (
-	categoryState = "state"
-	resultFailure = "failure"
-)
+// The result of a failed change.
+const resultFailure = "failure"
 
 // Writer writes the history rows. Build it once with New and share it.
 type Writer struct {
@@ -67,25 +66,10 @@ func (w *Writer) RecordDesiredState(ctx context.Context, tx pgx.Tx, r DesiredSta
 	return nil
 }
 
-// RecordState records a change of the state (a creation, a soft delete, a restore, or the
-// purge of the worker) with the actor of the context. The caller records a change that happened.
+// RecordState records a change of the state (a creation, a soft delete, a restore) with the
+// actor of the context. The caller records a change that happened.
 func (w *Writer) RecordState(ctx context.Context, tx pgx.Tx, r StateChange) error {
-	p := sqlgen.InsertStateChangeParams{
-		TargetType: string(r.Target.Type),
-		TargetID:   r.Target.UUID,
-		FromState:  pgtype.Text{String: string(r.From), Valid: r.From != ""},
-		ToState:    string(r.To),
-	}
-	a, err := actorOf(ctx, r.Target)
-	if err != nil {
-		return err
-	}
-	p.ActorType, p.ActorID = a.kind, a.id
-	if err := w.q.InsertStateChange(ctx, tx, p); err != nil {
-		return db.TranslateError(
-			fmt.Errorf("record the state change on %s %s: %w", r.Target.Type, r.Target.UUID, err), r.Target.Type, errcode.Update)
-	}
-	return nil
+	return w.Record(ctx, tx, Changes{States: []StateChange{r}})
 }
 
 // Failure is a change of the state that failed: the worker tried From → To and stopped at
@@ -99,54 +83,136 @@ type Failure struct {
 	Message   string
 }
 
-// RecordFailure records a failed change of the state with the actor of the context and
-// returns the attempts of the row. When the latest state row of the target is a failure
-// with the same phase, from, to and error code, it raises the attempts of that row and
-// replaces its message; otherwise it writes a row with attempts 1 (BEP-1095). The latest
-// row is locked, so two failures of one target do not raise it from the same value.
-func (w *Writer) RecordFailure(ctx context.Context, tx pgx.Tx, f Failure) (int, error) {
-	a, err := actorOf(ctx, f.Target)
-	if err != nil {
-		return 0, err
-	}
-	from := pgtype.Text{String: string(f.From), Valid: f.From != ""}
-	message := pgtype.Text{String: f.Message, Valid: f.Message != ""}
-	latest, found, err := db.Optional(w.q.LockLatestChange(ctx, tx, sqlgen.LockLatestChangeParams{
-		TargetID: f.Target.UUID, TargetType: string(f.Target.Type), Category: categoryState,
-	}))
-	if err != nil {
-		return 0, w.failureError(f, err)
-	}
-	if found && latest.Result == resultFailure && latest.Phase.String == f.Phase && latest.FromState == from &&
-		latest.ToState == string(f.To) && latest.ErrorCode.String == f.ErrorCode {
-		attempts, err := w.q.RaiseFailureAttempts(ctx, tx, sqlgen.RaiseFailureAttemptsParams{
-			Message: message, CreatedAt: latest.CreatedAt, ID: latest.ID,
-		})
-		if err != nil {
-			return 0, w.failureError(f, err)
-		}
-		return int(attempts), nil
-	}
-	err = w.q.InsertStateFailure(ctx, tx, sqlgen.InsertStateFailureParams{
-		TargetType: string(f.Target.Type),
-		TargetID:   f.Target.UUID,
-		FromState:  from,
-		ToState:    string(f.To),
-		ActorType:  a.kind,
-		ActorID:    a.id,
-		Phase:      pgtype.Text{String: f.Phase, Valid: true},
-		ErrorCode:  pgtype.Text{String: f.ErrorCode, Valid: f.ErrorCode != ""},
-		Message:    message,
-	})
-	if err != nil {
-		return 0, w.failureError(f, err)
-	}
-	return 1, nil
+// Changes are the state rows of one write: the changes that happened and the failures.
+type Changes struct {
+	States   []StateChange
+	Failures []Failure
 }
 
-func (w *Writer) failureError(f Failure, err error) error {
-	return db.TranslateError(
-		fmt.Errorf("record the state failure on %s %s: %w", f.Target.Type, f.Target.UUID, err), f.Target.Type, errcode.Update)
+// Record writes the state rows of c with the actor of the context, with one statement for
+// the changes and at most three for the failures, whatever their number. A target appears
+// at most once in c.
+//
+// A failure whose target's latest state row is a failure with the same phase, from, to and
+// error code raises the attempts of that row and replaces its message; another failure
+// writes a row with attempts 1 (BEP-1095). The latest rows are locked, so two writes do not
+// raise one row from the same value.
+func (w *Writer) Record(ctx context.Context, tx pgx.Tx, c Changes) error {
+	if len(c.States) == 0 && len(c.Failures) == 0 {
+		return nil
+	}
+	first := firstTarget(c)
+	if err := uniqueTargets(c); err != nil {
+		return errcode.NewEntity(first.Type, errcode.Update, errcode.Internal).WithMsg(err.Error())
+	}
+	a, err := actorOf(ctx, first)
+	if err != nil {
+		return err
+	}
+	if err := w.recordStates(ctx, tx, a, c.States); err != nil {
+		return db.TranslateError(fmt.Errorf("record %d state changes: %w", len(c.States), err), first.Type, errcode.Update)
+	}
+	if err := w.recordFailures(ctx, tx, a, c.Failures); err != nil {
+		return db.TranslateError(fmt.Errorf("record %d state failures: %w", len(c.Failures), err), first.Type, errcode.Update)
+	}
+	return nil
+}
+
+func (w *Writer) recordStates(ctx context.Context, tx pgx.Tx, a actorColumns, states []StateChange) error {
+	if len(states) == 0 {
+		return nil
+	}
+	p := sqlgen.InsertStateChangesParams{ActorType: a.kind, ActorID: a.id}
+	for _, r := range states {
+		p.TargetTypes = append(p.TargetTypes, string(r.Target.Type))
+		p.TargetIds = append(p.TargetIds, r.Target.UUID)
+		p.FromStates = append(p.FromStates, string(r.From))
+		p.ToStates = append(p.ToStates, string(r.To))
+	}
+	return w.q.InsertStateChanges(ctx, tx, p)
+}
+
+func (w *Writer) recordFailures(ctx context.Context, tx pgx.Tx, a actorColumns, failures []Failure) error {
+	if len(failures) == 0 {
+		return nil
+	}
+	sorted := slices.Clone(failures)
+	slices.SortFunc(sorted, func(x, y Failure) int { return bytes.Compare(x.Target.UUID[:], y.Target.UUID[:]) })
+	lock := sqlgen.LockLatestChangesParams{}
+	for _, f := range sorted {
+		lock.TargetIds = append(lock.TargetIds, f.Target.UUID)
+		lock.TargetTypes = append(lock.TargetTypes, string(f.Target.Type))
+	}
+	latest, err := w.q.LockLatestChanges(ctx, tx, lock)
+	if err != nil {
+		return err
+	}
+	byTarget := make(map[uuid.UUID]sqlgen.LockLatestChangesRow, len(latest))
+	for _, l := range latest {
+		byTarget[l.TargetID] = l
+	}
+	raise := sqlgen.RaiseFailuresAttemptsParams{}
+	insert := sqlgen.InsertStateFailuresParams{ActorType: a.kind, ActorID: a.id}
+	for _, f := range sorted {
+		if l, ok := byTarget[f.Target.UUID]; ok && sameFailure(l, f) {
+			raise.CreatedAts = append(raise.CreatedAts, l.CreatedAt)
+			raise.Ids = append(raise.Ids, l.ID)
+			raise.Messages = append(raise.Messages, f.Message)
+			continue
+		}
+		insert.TargetTypes = append(insert.TargetTypes, string(f.Target.Type))
+		insert.TargetIds = append(insert.TargetIds, f.Target.UUID)
+		insert.FromStates = append(insert.FromStates, string(f.From))
+		insert.ToStates = append(insert.ToStates, string(f.To))
+		insert.Phases = append(insert.Phases, f.Phase)
+		insert.ErrorCodes = append(insert.ErrorCodes, f.ErrorCode)
+		insert.Messages = append(insert.Messages, f.Message)
+	}
+	if len(raise.Ids) > 0 {
+		if err := w.q.RaiseFailuresAttempts(ctx, tx, raise); err != nil {
+			return err
+		}
+	}
+	if len(insert.TargetIds) > 0 {
+		return w.q.InsertStateFailures(ctx, tx, insert)
+	}
+	return nil
+}
+
+// sameFailure reports whether the latest row l is a failure f merges into.
+func sameFailure(l sqlgen.LockLatestChangesRow, f Failure) bool {
+	return l.Result == resultFailure && l.Phase.String == f.Phase && l.FromState.String == string(f.From) &&
+		l.FromState.Valid == (f.From != "") && l.ToState == string(f.To) && l.ErrorCode.String == f.ErrorCode
+}
+
+func firstTarget(c Changes) entity.RuntimeID {
+	if len(c.States) > 0 {
+		return c.States[0].Target
+	}
+	return c.Failures[0].Target
+}
+
+// uniqueTargets rejects a target that appears twice in c.
+func uniqueTargets(c Changes) error {
+	seen := make(map[uuid.UUID]struct{}, len(c.States)+len(c.Failures))
+	add := func(t entity.RuntimeID) error {
+		if _, dup := seen[t.UUID]; dup {
+			return fmt.Errorf("target %s %s appears twice in one record", t.Type, t.UUID)
+		}
+		seen[t.UUID] = struct{}{}
+		return nil
+	}
+	for _, r := range c.States {
+		if err := add(r.Target); err != nil {
+			return err
+		}
+	}
+	for _, f := range c.Failures {
+		if err := add(f.Target); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // actorColumns is the actor_type and actor_id of a row.

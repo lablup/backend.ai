@@ -10,8 +10,8 @@ import (
 )
 
 // typeSession runs one Machine while the lease is held. Its scan routine finds the
-// candidates and hands them to its work routines; a target is never handled by two work
-// routines at once.
+// candidates and hands them in parts to its work routines; a target is never handled by two
+// work routines at once.
 type typeSession struct {
 	run      runner
 	opts     Options
@@ -19,7 +19,7 @@ type typeSession struct {
 	clock    Clock
 
 	wake chan struct{}
-	jobs chan entity.RuntimeID
+	jobs chan []entity.RuntimeID
 
 	mu       sync.Mutex
 	inflight map[entity.RuntimeID]struct{}
@@ -33,7 +33,7 @@ func newTypeSession(r runner, deps Deps) *typeSession {
 		failures: deps.Failures,
 		clock:    deps.Clock,
 		wake:     make(chan struct{}, 1),
-		jobs:     make(chan entity.RuntimeID),
+		jobs:     make(chan []entity.RuntimeID),
 		inflight: make(map[entity.RuntimeID]struct{}),
 		dirty:    make(map[entity.RuntimeID]struct{}),
 	}
@@ -94,16 +94,35 @@ func (t *typeSession) scan(ctx context.Context) {
 		}
 		return
 	}
+	var claimed []entity.RuntimeID
 	for _, id := range ids {
-		if !t.claim(id) {
-			continue
+		if t.claim(id) {
+			claimed = append(claimed, id)
 		}
+	}
+	for _, part := range split(claimed, t.opts.Workers) {
 		select {
-		case t.jobs <- id:
+		case t.jobs <- part:
 		case <-ctx.Done():
 			return
 		}
 	}
+}
+
+// split splits ids into at most n parts, in order, whose sizes differ by at most one.
+func split(ids []entity.RuntimeID, n int) [][]entity.RuntimeID {
+	n = min(n, len(ids))
+	parts := make([][]entity.RuntimeID, 0, n)
+	start := 0
+	for i := range n {
+		size := len(ids) / n
+		if i < len(ids)%n {
+			size++
+		}
+		parts = append(parts, ids[start:start+size])
+		start += size
+	}
+	return parts
 }
 
 // claim marks id as being handled. When it already is, claim marks it dirty and returns
@@ -139,50 +158,52 @@ func (w workLoop) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case id := <-w.t.jobs:
-			w.t.handle(ctx, id)
+		case ids := <-w.t.jobs:
+			w.t.handle(ctx, ids)
 		}
 	}
 }
 
-// handle applies one Step to id. It wakes the scan when the Step finished (Done), so the
-// next Step runs without waiting for the poll, or when a scan found id during the handling.
-func (t *typeSession) handle(ctx context.Context, id entity.RuntimeID) {
-	moved := t.once(ctx, id)
-	if woken := t.finish(id); moved || woken {
+// handle applies one Step to each of ids. It wakes the scan when a Step finished (Done), so
+// the next Step runs without waiting for the poll, or when a scan found one of ids during
+// the handling.
+func (t *typeSession) handle(ctx context.Context, ids []entity.RuntimeID) {
+	moved := t.once(ctx, ids)
+	woken := false
+	for _, id := range ids {
+		if t.finish(id) {
+			woken = true
+		}
+	}
+	if moved || woken {
 		t.wakeUp()
 	}
 }
 
-// once applies one Step to id, records a Retry and reports whether the row moved.
-func (t *typeSession) once(ctx context.Context, id entity.RuntimeID) bool {
-	res, applied, err := t.run.step(ctx, id)
+// once applies one Step to each of ids, records the failures of the Steps that did not
+// commit and reports whether a row moved.
+func (t *typeSession) once(ctx context.Context, ids []entity.RuntimeID) bool {
+	res, err := t.run.step(ctx, ids)
 	if ctx.Err() != nil {
 		return false
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "reconcile failed", "type", id.Type, "id", id.UUID, "error", err)
+		slog.WarnContext(ctx, "reconcile failed", "type", t.run.entityType(), "targets", len(ids), "error", err)
 		return false
 	}
-	switch res.Kind {
-	case Done:
-		return applied
-	case Stale:
-		// The writer that moved the row notifies.
-		return false
-	case Retry:
-		t.record(ctx, worker.FailureRecord{Target: id, Failure: res.Failure})
+	if len(res.failures) > 0 {
+		t.record(ctx, res.failures)
 	}
-	return false
+	return len(res.moved) > 0
 }
 
-func (t *typeSession) record(ctx context.Context, r worker.FailureRecord) {
+func (t *typeSession) record(ctx context.Context, rs []worker.FailureRecord) {
 	defer func() {
 		if v := recover(); v != nil {
-			slog.ErrorContext(ctx, "record failure panicked", "type", r.Target.Type, "id", r.Target.UUID, "panic", v)
+			slog.ErrorContext(ctx, "record failures panicked", "type", t.run.entityType(), "targets", len(rs), "panic", v)
 		}
 	}()
-	if err := t.failures.RecordFailure(ctx, r); err != nil && ctx.Err() == nil {
-		slog.WarnContext(ctx, "record failure failed", "type", r.Target.Type, "id", r.Target.UUID, "error", err)
+	if err := t.failures.RecordFailures(ctx, rs); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "record failures failed", "type", t.run.entityType(), "targets", len(rs), "error", err)
 	}
 }

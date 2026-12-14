@@ -29,8 +29,8 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 |---|---|
 | It reads and writes with its own sqlc queries. It calls `common/row` for a create or a purge and `common/history` for a transition record | review, tests |
 | It writes the conditional update or delete and the transition record in one transaction | tests |
-| It does not decide. A Step of `worker/machines/<entity>` decides the result (`Done`, `Stale`, `Retry`) and the failure content, and the store returns a fact. The precondition check and the effect are in the same transaction | review, tests |
-| Only `store/worker/history` (`reconcile.FailureStore`) records a failure. An entity store records only a successful transition | review |
+| It does not decide. A Step of `worker/machines/<entity>` passes the failure content of each fact to the operation and decides the result (`Done`, `Stale`, `Retry`); the store returns the facts. The precondition check and the effect are in the same transaction | review, tests |
+| An entity store writes the successes and the failures of a batch with one `history.Writer.Record` in the transaction of the transition. `store/worker/history` (`reconcile.FailureStore`) records only the failures the loop finds: a Step that did not commit or returned a wrong result | review |
 | A write does not check the lease term. The lock of the row with `state = From` applies a transition once. Only `store/worker/lease` reads and writes the `leases` table | review, tests |
 
 ### Worker store packages

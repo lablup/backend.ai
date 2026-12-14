@@ -38,80 +38,94 @@ func (q *Queries) InsertDesiredStateChange(ctx context.Context, db DBTX, arg Ins
 	return err
 }
 
-const insertStateChange = `-- name: InsertStateChange :exec
+const insertStateChanges = `-- name: InsertStateChanges :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
-VALUES ($1, $2, 'state', $3, $4, $5, $6, 'success')
+SELECT c.target_type, c.target_id, 'state', NULLIF(c.from_state, ''), c.to_state, $1, $2, 'success'
+FROM (
+    SELECT unnest($3::text[]) AS target_type, unnest($4::uuid[]) AS target_id,
+        unnest($5::text[]) AS from_state, unnest($6::text[]) AS to_state
+) c
 `
 
-type InsertStateChangeParams struct {
-	TargetType string
-	TargetID   uuid.UUID
-	FromState  pgtype.Text
-	ToState    string
-	ActorType  pgtype.Text
-	ActorID    uuid.NullUUID
+type InsertStateChangesParams struct {
+	ActorType   pgtype.Text
+	ActorID     uuid.NullUUID
+	TargetTypes []string
+	TargetIds   []uuid.UUID
+	FromStates  []string
+	ToStates    []string
 }
 
-func (q *Queries) InsertStateChange(ctx context.Context, db DBTX, arg InsertStateChangeParams) error {
-	_, err := db.Exec(ctx, insertStateChange,
-		arg.TargetType,
-		arg.TargetID,
-		arg.FromState,
-		arg.ToState,
+func (q *Queries) InsertStateChanges(ctx context.Context, db DBTX, arg InsertStateChangesParams) error {
+	_, err := db.Exec(ctx, insertStateChanges,
 		arg.ActorType,
 		arg.ActorID,
+		arg.TargetTypes,
+		arg.TargetIds,
+		arg.FromStates,
+		arg.ToStates,
 	)
 	return err
 }
 
-const insertStateFailure = `-- name: InsertStateFailure :exec
+const insertStateFailures = `-- name: InsertStateFailures :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, phase, result, error_code, message)
-VALUES ($1, $2, 'state', $3, $4, $5, $6, $7, 'failure', $8, $9)
+SELECT f.target_type, f.target_id, 'state', NULLIF(f.from_state, ''), f.to_state, $1, $2,
+    f.phase, 'failure', NULLIF(f.error_code, ''), NULLIF(f.message, '')
+FROM (
+    SELECT unnest($3::text[]) AS target_type, unnest($4::uuid[]) AS target_id,
+        unnest($5::text[]) AS from_state, unnest($6::text[]) AS to_state, unnest($7::text[]) AS phase,
+        unnest($8::text[]) AS error_code, unnest($9::text[]) AS message
+) f
 `
 
-type InsertStateFailureParams struct {
-	TargetType string
-	TargetID   uuid.UUID
-	FromState  pgtype.Text
-	ToState    string
-	ActorType  pgtype.Text
-	ActorID    uuid.NullUUID
-	Phase      pgtype.Text
-	ErrorCode  pgtype.Text
-	Message    pgtype.Text
+type InsertStateFailuresParams struct {
+	ActorType   pgtype.Text
+	ActorID     uuid.NullUUID
+	TargetTypes []string
+	TargetIds   []uuid.UUID
+	FromStates  []string
+	ToStates    []string
+	Phases      []string
+	ErrorCodes  []string
+	Messages    []string
 }
 
-func (q *Queries) InsertStateFailure(ctx context.Context, db DBTX, arg InsertStateFailureParams) error {
-	_, err := db.Exec(ctx, insertStateFailure,
-		arg.TargetType,
-		arg.TargetID,
-		arg.FromState,
-		arg.ToState,
+func (q *Queries) InsertStateFailures(ctx context.Context, db DBTX, arg InsertStateFailuresParams) error {
+	_, err := db.Exec(ctx, insertStateFailures,
 		arg.ActorType,
 		arg.ActorID,
-		arg.Phase,
-		arg.ErrorCode,
-		arg.Message,
+		arg.TargetTypes,
+		arg.TargetIds,
+		arg.FromStates,
+		arg.ToStates,
+		arg.Phases,
+		arg.ErrorCodes,
+		arg.Messages,
 	)
 	return err
 }
 
-const lockLatestChange = `-- name: LockLatestChange :one
-SELECT created_at, id, result, phase, from_state, to_state, error_code
-FROM transition_history
-WHERE target_id = $1 AND target_type = $2 AND category = $3
-ORDER BY created_at DESC, id DESC
-LIMIT 1
-FOR UPDATE
+const lockLatestChanges = `-- name: LockLatestChanges :many
+SELECT l.target_id, l.created_at, l.id, l.result, l.phase, l.from_state, l.to_state, l.error_code
+FROM (SELECT unnest($1::uuid[]) AS target_id, unnest($2::text[]) AS target_type) t
+CROSS JOIN LATERAL (
+    SELECT h.target_id, h.created_at, h.id, h.result, h.phase, h.from_state, h.to_state, h.error_code
+    FROM transition_history h
+    WHERE h.target_id = t.target_id AND h.target_type = t.target_type AND h.category = 'state'
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+    FOR UPDATE
+) l
 `
 
-type LockLatestChangeParams struct {
-	TargetID   uuid.UUID
-	TargetType string
-	Category   string
+type LockLatestChangesParams struct {
+	TargetIds   []uuid.UUID
+	TargetTypes []string
 }
 
-type LockLatestChangeRow struct {
+type LockLatestChangesRow struct {
+	TargetID  uuid.UUID
 	CreatedAt pgtype.Timestamptz
 	ID        uuid.UUID
 	Result    string
@@ -121,37 +135,51 @@ type LockLatestChangeRow struct {
 	ErrorCode pgtype.Text
 }
 
-func (q *Queries) LockLatestChange(ctx context.Context, db DBTX, arg LockLatestChangeParams) (LockLatestChangeRow, error) {
-	row := db.QueryRow(ctx, lockLatestChange, arg.TargetID, arg.TargetType, arg.Category)
-	var i LockLatestChangeRow
-	err := row.Scan(
-		&i.CreatedAt,
-		&i.ID,
-		&i.Result,
-		&i.Phase,
-		&i.FromState,
-		&i.ToState,
-		&i.ErrorCode,
-	)
-	return i, err
+func (q *Queries) LockLatestChanges(ctx context.Context, db DBTX, arg LockLatestChangesParams) ([]LockLatestChangesRow, error) {
+	rows, err := db.Query(ctx, lockLatestChanges, arg.TargetIds, arg.TargetTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockLatestChangesRow{}
+	for rows.Next() {
+		var i LockLatestChangesRow
+		if err := rows.Scan(
+			&i.TargetID,
+			&i.CreatedAt,
+			&i.ID,
+			&i.Result,
+			&i.Phase,
+			&i.FromState,
+			&i.ToState,
+			&i.ErrorCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const raiseFailureAttempts = `-- name: RaiseFailureAttempts :one
-UPDATE transition_history
-SET attempts = attempts + 1, message = $1, updated_at = now()
-WHERE created_at = $2 AND id = $3
-RETURNING attempts
+const raiseFailuresAttempts = `-- name: RaiseFailuresAttempts :exec
+UPDATE transition_history h
+SET attempts = h.attempts + 1, message = NULLIF(r.message, ''), updated_at = now()
+FROM (
+    SELECT unnest($1::timestamptz[]) AS created_at, unnest($2::uuid[]) AS id, unnest($3::text[]) AS message
+) r
+WHERE h.created_at = r.created_at AND h.id = r.id
 `
 
-type RaiseFailureAttemptsParams struct {
-	Message   pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	ID        uuid.UUID
+type RaiseFailuresAttemptsParams struct {
+	CreatedAts []pgtype.Timestamptz
+	Ids        []uuid.UUID
+	Messages   []string
 }
 
-func (q *Queries) RaiseFailureAttempts(ctx context.Context, db DBTX, arg RaiseFailureAttemptsParams) (int32, error) {
-	row := db.QueryRow(ctx, raiseFailureAttempts, arg.Message, arg.CreatedAt, arg.ID)
-	var attempts int32
-	err := row.Scan(&attempts)
-	return attempts, err
+func (q *Queries) RaiseFailuresAttempts(ctx context.Context, db DBTX, arg RaiseFailuresAttemptsParams) error {
+	_, err := db.Exec(ctx, raiseFailuresAttempts, arg.CreatedAts, arg.Ids, arg.Messages)
+	return err
 }

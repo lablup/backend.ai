@@ -26,18 +26,20 @@ func New(pool *pgxpool.Pool) (*Store, error) {
 	return &Store{pool: pool, w: history.New()}, nil
 }
 
-// RecordFailure writes the failure row of r in its own transaction.
-func (s *Store) RecordFailure(ctx context.Context, r worker.FailureRecord) error {
-	f := history.Failure{
-		Target:    r.Target,
-		From:      lifecycle.State(r.Failure.State),
-		To:        lifecycle.State(r.Failure.To),
-		Phase:     r.Failure.Phase,
-		ErrorCode: r.Failure.Code,
-		Message:   r.Failure.Message,
+// RecordFailures writes the failure rows of rs in one transaction of its own.
+func (s *Store) RecordFailures(ctx context.Context, rs []worker.FailureRecord) error {
+	fs := make([]history.Failure, 0, len(rs))
+	for _, r := range rs {
+		fs = append(fs, history.Failure{
+			Target:    r.Target,
+			From:      lifecycle.State(r.Failure.State),
+			To:        lifecycle.State(r.Failure.To),
+			Phase:     r.Failure.Phase,
+			ErrorCode: r.Failure.Code,
+			Message:   r.Failure.Message,
+		})
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, err := s.w.RecordFailure(ctx, tx, f)
-		return err
+		return s.w.Record(ctx, tx, history.Changes{Failures: fs})
 	})
 }

@@ -2,24 +2,40 @@
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
 VALUES (@target_type, @target_id, 'desired_state', sqlc.narg(from_state), @to_state, sqlc.narg(actor_type), sqlc.narg(actor_id), 'success');
 
--- name: InsertStateChange :exec
+-- name: InsertStateChanges :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
-VALUES (@target_type, @target_id, 'state', sqlc.narg(from_state), @to_state, sqlc.narg(actor_type), sqlc.narg(actor_id), 'success');
+SELECT c.target_type, c.target_id, 'state', NULLIF(c.from_state, ''), c.to_state, sqlc.narg(actor_type), sqlc.narg(actor_id), 'success'
+FROM (
+    SELECT unnest(@target_types::text[]) AS target_type, unnest(@target_ids::uuid[]) AS target_id,
+        unnest(@from_states::text[]) AS from_state, unnest(@to_states::text[]) AS to_state
+) c;
 
--- name: LockLatestChange :one
-SELECT created_at, id, result, phase, from_state, to_state, error_code
-FROM transition_history
-WHERE target_id = @target_id AND target_type = @target_type AND category = @category
-ORDER BY created_at DESC, id DESC
-LIMIT 1
-FOR UPDATE;
+-- name: LockLatestChanges :many
+SELECT l.target_id, l.created_at, l.id, l.result, l.phase, l.from_state, l.to_state, l.error_code
+FROM (SELECT unnest(@target_ids::uuid[]) AS target_id, unnest(@target_types::text[]) AS target_type) t
+CROSS JOIN LATERAL (
+    SELECT h.target_id, h.created_at, h.id, h.result, h.phase, h.from_state, h.to_state, h.error_code
+    FROM transition_history h
+    WHERE h.target_id = t.target_id AND h.target_type = t.target_type AND h.category = 'state'
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+    FOR UPDATE
+) l;
 
--- name: RaiseFailureAttempts :one
-UPDATE transition_history
-SET attempts = attempts + 1, message = sqlc.narg(message), updated_at = now()
-WHERE created_at = @created_at AND id = @id
-RETURNING attempts;
+-- name: RaiseFailuresAttempts :exec
+UPDATE transition_history h
+SET attempts = h.attempts + 1, message = NULLIF(r.message, ''), updated_at = now()
+FROM (
+    SELECT unnest(@created_ats::timestamptz[]) AS created_at, unnest(@ids::uuid[]) AS id, unnest(@messages::text[]) AS message
+) r
+WHERE h.created_at = r.created_at AND h.id = r.id;
 
--- name: InsertStateFailure :exec
+-- name: InsertStateFailures :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, phase, result, error_code, message)
-VALUES (@target_type, @target_id, 'state', sqlc.narg(from_state), @to_state, sqlc.narg(actor_type), sqlc.narg(actor_id), @phase, 'failure', sqlc.narg(error_code), sqlc.narg(message));
+SELECT f.target_type, f.target_id, 'state', NULLIF(f.from_state, ''), f.to_state, sqlc.narg(actor_type), sqlc.narg(actor_id),
+    f.phase, 'failure', NULLIF(f.error_code, ''), NULLIF(f.message, '')
+FROM (
+    SELECT unnest(@target_types::text[]) AS target_type, unnest(@target_ids::uuid[]) AS target_id,
+        unnest(@from_states::text[]) AS from_state, unnest(@to_states::text[]) AS to_state, unnest(@phases::text[]) AS phase,
+        unnest(@error_codes::text[]) AS error_code, unnest(@messages::text[]) AS message
+) f;
