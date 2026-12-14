@@ -68,7 +68,8 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
 
     ``except_statuses`` leaves the sessions already in one of them alone, so a caller
     that must not disturb, say, a terminal session says which those are.
-    ``only_statuses`` moves only the sessions still in one of them.
+    ``from_statuses`` moves only the sessions still in one of them, the statuses they
+    were read in, to ``to_status``.
     """
 
     session_ids: Sequence[SessionId]
@@ -76,7 +77,7 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
     status_changed_at: datetime
     reason: str | None = None
     except_statuses: Collection[SessionStatus] = ()
-    only_statuses: Collection[SessionStatus] = ()
+    from_statuses: Collection[SessionStatus] = ()
 
     @property
     @override
@@ -89,8 +90,8 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
         conditions = [fields.id.filter.in_(UUIDInMatchSpec(values=self.session_ids, negated=False))]
         if self.except_statuses:
             conditions.append(fields.status.filter.not_in(self.except_statuses))
-        if self.only_statuses:
-            conditions.append(fields.status.filter.in_(self.only_statuses))
+        if self.from_statuses:
+            conditions.append(fields.status.filter.in_(self.from_statuses))
         return conditions
 
     @property

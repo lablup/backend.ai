@@ -390,7 +390,7 @@ class TestUpdateWithHistory:
             )
         return session_id
 
-    async def test_only_statuses_leaves_a_session_that_left_them(
+    async def test_from_statuses_leaves_a_session_that_left_them(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         cancelled_session_id: SessionId,
@@ -407,7 +407,7 @@ class TestUpdateWithHistory:
             session_ids=[cancelled_session_id, deprioritizing_session_id],
             to_status=SessionStatus.PENDING,
             status_changed_at=datetime.now(tzutc()),
-            only_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
+            from_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
         )
         histories = [
             SessionHistoryToCreate(

@@ -1125,7 +1125,7 @@ class TestScheduleCoordinatorStatusTransition:
 
         updater = mock_coordinator._repository.update_with_history.await_args.args[0]
         assert isinstance(updater, SessionStatusBatchUpdater)
-        assert list(updater.only_statuses) == [SessionStatus.DEPRIORITIZING]
+        assert list(updater.from_statuses) == [SessionStatus.DEPRIORITIZING]
 
     async def test_handle_result_applies_transitions_from_handler_target_statuses(
         self,

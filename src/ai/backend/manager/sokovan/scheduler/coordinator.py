@@ -1290,7 +1290,7 @@ class ScheduleCoordinator:
                 session_ids=session_ids,
                 to_status=transition.session,
                 status_changed_at=status_changed_at,
-                only_statuses=from_statuses,
+                from_statuses=from_statuses,
             )
             histories = [
                 SessionHistoryToCreate(
