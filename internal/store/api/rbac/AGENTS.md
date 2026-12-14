@@ -6,9 +6,10 @@
 |---|---|
 | `Single`, `Bulk`, `Scope`, `Relation` | the transaction: `Single(ctx, tx, op, id)`, `Bulk(ctx, tx, op, ids)`, `Scope(ctx, tx, op, scopes)`, `Relation(ctx, tx, op, ends)` (`ends` is a `[]entity.RuntimeID`) |
 | `Global` | `(ctx, tx, op)` |
+| `Membership` | `(ctx, tx, op, project)` (`project` is an `entity.ProjectID`) |
 
 - `NewGate(reader, singletons)`: `singletons` comes from `LoadSingletons`, which reads the `global` and `public` rows of `global_entities` that have a node and fails when one is missing (`app.Server.Start` calls it, so the manager does not start without them). Every decision reads in the transaction of the operation, `Global` included.
-- A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles. A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role. The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
+- A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `Membership`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles. A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role. The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
 - The other roles are decided by the bits the `PermissionReader` reads, in the transaction of the operation:
 
 | Method | Decision |
@@ -17,6 +18,7 @@
 | `Bulk` | a monitor passes a read without reading; otherwise `Owned` per id; `rbac.BulkDecision` holds the ids in `Allowed` and `Denied` and no error; both lists keep the input order and a repeated id keeps each position |
 | `Relation` | `Owned` of every end of `ends` (the domain and each registry named, for example) cover it, and one end that does not rejects all; a monitor passes a read without reading |
 | `Scope` | `Governed(op.EntityType)` of each named scope covers it; one scope without the bit is Forbidden; no scope passes; a monitor passes a read without reading |
+| `Membership` | the same as `Scope` on the one project |
 | `Global` | `Governed(op.EntityType)` of the `global` singleton covers it; a monitor passes without reading when `op.Permission` is `PermissionRead` |
 
 - A public operation is a `Scope` decision on `PublicID()`; there is no separate shape.

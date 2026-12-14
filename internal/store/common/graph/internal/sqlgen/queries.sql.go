@@ -79,6 +79,21 @@ func (q *Queries) DeleteGraphLabels(ctx context.Context, db DBTX, arg DeleteGrap
 	return err
 }
 
+const deleteGraphMembership = `-- name: DeleteGraphMembership :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = $1 AND member_entity_id = $2
+`
+
+type DeleteGraphMembershipParams struct {
+	ScopeNodeID  uuid.UUID
+	EntityNodeID uuid.UUID
+}
+
+func (q *Queries) DeleteGraphMembership(ctx context.Context, db DBTX, arg DeleteGraphMembershipParams) error {
+	_, err := db.Exec(ctx, deleteGraphMembership, arg.ScopeNodeID, arg.EntityNodeID)
+	return err
+}
+
 const deleteGraphNode = `-- name: DeleteGraphNode :exec
 DELETE FROM virtual_entities
 WHERE entity_type = $1 AND entity_id = $2
@@ -261,6 +276,24 @@ func (q *Queries) InsertGraphSelfOwn(ctx context.Context, db DBTX, nodeID uuid.U
 	return err
 }
 
+const insertGraphShare = `-- name: InsertGraphShare :one
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+VALUES ($1, $2, true)
+RETURNING id
+`
+
+type InsertGraphShareParams struct {
+	ScopeNodeID  uuid.UUID
+	EntityNodeID uuid.UUID
+}
+
+func (q *Queries) InsertGraphShare(ctx context.Context, db DBTX, arg InsertGraphShareParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertGraphShare, arg.ScopeNodeID, arg.EntityNodeID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertPresetRole = `-- name: InsertPresetRole :one
 INSERT INTO roles (name, source, status, auto_assign, role_preset_id, scope_type, scope_id)
 VALUES ($1, 'system', 'active', $2, $3, $4, $5)
@@ -338,6 +371,48 @@ func (q *Queries) SelectGraphNode(ctx context.Context, db DBTX, arg SelectGraphN
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const selectReachedMembers = `-- name: SelectReachedMembers :many
+SELECT DISTINCT member.entity_id::uuid AS entity_id
+FROM entity_memberships AS em
+JOIN virtual_entities AS member ON member.id = em.member_entity_id
+JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
+JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
+WHERE governor.entity_type = $1 AND governor.entity_id = $2
+  AND member.entity_type = $3 AND member.entity_id = ANY($4::uuid[])
+`
+
+type SelectReachedMembersParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	MemberType string
+	MemberIds  []uuid.UUID
+}
+
+func (q *Queries) SelectReachedMembers(ctx context.Context, db DBTX, arg SelectReachedMembersParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, selectReachedMembers,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.MemberType,
+		arg.MemberIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var entity_id uuid.UUID
+		if err := rows.Scan(&entity_id); err != nil {
+			return nil, err
+		}
+		items = append(items, entity_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectRelatedShareIDs = `-- name: SelectRelatedShareIDs :many

@@ -33,13 +33,14 @@ type PermissionReader interface {
 // method per operation shape; an entity store method calls it first, in its transaction.
 //
 // A superadmin passes every shape, as the validators of the Python manager do. A monitor
-// passes every shape that reads the permission graph (Single, Bulk, Unrestricted, Scope,
+// passes every shape that reads the permission graph (Single, Bulk, Unrestricted, Scope, Membership,
 // Relation and Global) when the permission is READ, as a superadmin does, and is decided
 // like any other role for any other permission. Any other role is
 // decided by the bits the PermissionReader reads:
 //
 //	Single, Bulk, Relation  own: the entity (each end of a relation) holds the bit
 //	Scope                   govern: each named scope holds the bit for the entity type
+//	Membership              govern: the project holds the bit for the user entity type
 //	Global                  govern on the global singleton; a monitor passes a read
 //
 // An operation on the public singleton is a Scope decision on PublicID.
@@ -143,6 +144,12 @@ func (g *Gate) Scope(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []e
 		return nil
 	}
 	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: scopes})
+}
+
+// Membership decides putting users on a project or taking them off: the project holds the
+// bit for the entity type of op, as Scope decides.
+func (g *Gate) Membership(ctx context.Context, tx pgx.Tx, op rbac.MembershipOp, project entity.ProjectID) error {
+	return g.Scope(ctx, tx, rbac.ScopeOp(op), []entity.RuntimeID{project.Runtime()})
 }
 
 // Relation decides an operation that relates entities: every end must hold the bit, and

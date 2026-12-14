@@ -136,3 +136,21 @@ WHERE virtual_entity_id = (
         SELECT v.id FROM virtual_entities v WHERE v.entity_type = @entity_type AND v.entity_id = @entity_id)
   AND capped
   AND NOT EXISTS (SELECT 1 FROM entity_membership_caps c WHERE c.membership_id = entity_memberships.id);
+
+-- name: DeleteGraphMembership :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = @scope_node_id AND member_entity_id = @entity_node_id;
+
+-- name: InsertGraphShare :one
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+VALUES (@scope_node_id, @entity_node_id, true)
+RETURNING id;
+
+-- name: SelectReachedMembers :many
+SELECT DISTINCT member.entity_id::uuid AS entity_id
+FROM entity_memberships AS em
+JOIN virtual_entities AS member ON member.id = em.member_entity_id
+JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
+JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
+WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
+  AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);

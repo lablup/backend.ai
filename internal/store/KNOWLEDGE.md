@@ -93,6 +93,7 @@ type Writer[T any] interface {
 | `GlobalRequirement` | Global |
 | `ScopeRequirement` | Every scope. One rejected scope rejects all |
 | `RelationRequirement` | Both ends of a relation |
+| `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `NestedRequirement` | Each parent, each end |

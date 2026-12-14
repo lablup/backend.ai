@@ -84,6 +84,12 @@ sql:
         <<: *go
         out: internal/store/api/rbac/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/pipeline/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/pipeline/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/audit/queries.sql
     gen:
       go:

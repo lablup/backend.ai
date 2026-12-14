@@ -32,6 +32,7 @@ const (
 	KindScope        ActionKind = "scope"
 	KindRelation     ActionKind = "relation"
 	KindGlobal       ActionKind = "global"
+	KindMembership   ActionKind = "membership"
 )
 
 // Entry is one operation to record.

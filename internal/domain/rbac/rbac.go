@@ -63,6 +63,9 @@ type (
 	ScopeOp struct{ Operation }
 	// RelationOp is an operation that relates entities: every entity it touches needs the bit.
 	RelationOp struct{ Operation }
+	// MembershipOp is an operation on the members of a project: the bit for the user entity
+	// type in the project.
+	MembershipOp struct{ Operation }
 )
 
 // BulkDecision splits the entities of a bulk operation into those the acting user may

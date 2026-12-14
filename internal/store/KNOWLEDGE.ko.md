@@ -93,6 +93,7 @@ type Writer[T any] interface {
 | `GlobalRequirement` | global |
 | `ScopeRequirement` | scope 전부. 하나라도 거부되면 전부 거절 |
 | `RelationRequirement` | relation 의 양 끝 |
+| `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `NestedRequirement` | 부모마다, 끝마다 |

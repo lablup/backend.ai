@@ -22,9 +22,12 @@ The relation and share functions (`relation.go`) are the scope-edge primitives o
 | `Writer.WidenShare(ctx, tx, link, cap)` | `_widen_share` | a capped own row when none, a cap row per bit on every field (field paths of the bit go). An uncapped own row stays |
 | `Writer.NarrowShare(ctx, tx, link, cap)` | `_narrow_share` | the cap rows of the bits go, not the share |
 | `Writer.Unshare`, `UnshareIfEmpty` | `_unshare`, `_unshare_if_empty` | the capped own row goes (always, or only with no cap row) |
+| `Writer.ResetShare(ctx, tx, link, cap)` | `_reset_share`, `_insert_caps` | the own row of the pair goes, capped or not, and a capped own row with a cap row per bit on every field takes its place |
+| `Writer.Disown(ctx, tx, link)` | `_disown` | the own row of the pair goes, capped or not; the govern row stays |
+| `Writer.Reached(ctx, tx, scope, members)` | `scope_membership_exists` | the ids of the members held by a node the scope governs |
 
 - `Link{Scope, Entity}` names the pair of the govern and share functions, and `Move{From, To}` the scopes of `Transfer`. The cap is `rbac.Permission` and the share caps are on every field.
 - `graph.New()` builds the `Writer` once (it holds the sqlc `Queries`). An entity store calls its methods in its own transaction and passes the `pgx.Tx`. A create calls `ProvisionIn`, then `ProvisionPresetRoles` for a role-managed entity; a purge calls `Teardown`.
 - `graph` calls the sqlc queries of `queries.sql` (`internal/sqlgen`) with the transaction.
 - A role name template accepts `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}`. Another expression, or an empty result, gives the fallback name `<type>-<id[:8]>-role` (Python falls back the same way on a template it cannot render).
-- `graph.WithChangeMark(ctx)` returns a context and a `ChangeMark`. `RemovedFrom`, `Transfer`, `AddMembership`, `RemoveMembership`, `Govern`, `Ungovern`, `WidenShare`, `NarrowShare`, `Unshare` and `UnshareIfEmpty` set the mark of the context they get; a provision, `CreatedIn` and `Teardown` do not. `store/api/pipeline` makes a mark for each body and records the permission position when a succeeded body changed it (`writepos/AGENTS.md`).
+- `graph.WithChangeMark(ctx)` returns a context and a `ChangeMark`. `RemovedFrom`, `Transfer`, `AddMembership`, `RemoveMembership`, `Govern`, `Ungovern`, `WidenShare`, `NarrowShare`, `Unshare`, `UnshareIfEmpty`, `ResetShare` and `Disown` set the mark of the context they get; a provision, `CreatedIn` and `Teardown` do not. `store/api/pipeline` makes a mark for each body and records the permission position when a succeeded body changed it (`writepos/AGENTS.md`).

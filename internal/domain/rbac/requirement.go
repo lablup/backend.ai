@@ -62,6 +62,20 @@ func (ScopeRequirement) requirement()    {}
 func (RelationRequirement) requirement() {}
 func (FieldRequirement) requirement()    {}
 
+// MembershipRequirement puts users on a project or takes them off. It needs the bit of
+// Op for the user entity type in the project; Op of another entity type is invalid input.
+// Role is the role a join grants beside the auto_assign roles of the project; a leave
+// names none. It is not a Requirement: only pipeline.Join and pipeline.Leave decide it.
+type MembershipRequirement struct {
+	Op      MembershipOp
+	Project entity.ProjectID
+	Members []entity.UserID
+	Role    *entity.RoleID
+}
+
+// Operation returns the operation of the requirement.
+func (r MembershipRequirement) Operation() Operation { return r.Op.Operation }
+
 // BulkKind is what one item of a bulk operation names.
 type BulkKind int
 

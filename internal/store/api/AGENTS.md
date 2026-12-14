@@ -21,6 +21,7 @@
 | `Read` | caller → guard → tx (read target, REPEATABLE READ READ ONLY) → gate → body |
 | `WriteBulk` | caller → guard → position → tx → gate of every item → audit and body of each allowed item |
 | `ReadBulk`, `ReadNested` | caller → guard → tx (read target) → gate → body |
+| `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
 - guard rejects an empty or repeated input before the transaction, with no entry. `Targets(item)` of a bulk item names one entity (`BulkEntities`) or the two ends of a relation (`BulkRelations`).
 
@@ -30,6 +31,7 @@
 | `GlobalRequirement` | `Global` | one row per entity of `AuditTargets`, or one row with no entity that names the entity type of the operation (`global`) |
 | `ScopeRequirement` | `Scope`: one denied scope rejects all; no scope is `InvalidInput` | one row per entity of `AuditTargets`, or one row with no entity; every row names every scope (`scope`) |
 | `RelationRequirement` | `Relation`: every end (at least one; a repeated end counts once) | one row with no entity and no type, naming each end once as a scope (`relation`) |
+| `MembershipRequirement` (`Join`, `Leave` only) | `Membership`: the bit for the `user` type in the project | one row per member, every row naming the project as a scope (`membership`) |
 | `FieldRequirement` (read only) | `Single` on every owner, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the owner exists or not | none |
 | `BulkRequirement` `BulkEntities` | `Bulk`: each id; a denied id is a failure and its body does not run | one row per id, one action id, each id in its own savepoint (`bulk`) |
 | `BulkRequirement` `BulkRelations` | `Bulk`: each end of each pair; a pair with a denied end is a failure | one row per pair with no entity and no type, naming the two ends as scopes (`relation`) |
@@ -44,4 +46,6 @@
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read`, `ReadBulk`, `ReadNested`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is an `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is the first store built this way.
 - `FieldRequirement` reads the field rows of the owners named by the request. The rows outlive the owner (`transition_history`), so an owner needs no node: the global read of the rows passes when the owner was purged. `store/api/history` uses it with one owner.
+- A project membership changes only through `Join` and `Leave`, as the roster writes of the Python manager do. The store implements `MembershipChange`: the requirement and `Admit`, which rejects what the project does not take and returns the members it takes. A join gives each admitted member the project does not reach a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role; a member already reached stays as it is, and a named role that is not an active role of the project is `NotFound`. A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project. A member named twice counts once; a join with no member returns nothing after the gate. It is not written as a relation.
+- A query that writes `user_roles` goes only in `pipeline/queries.sql`. `association_groups_users` is not written, as in the Python manager.
 - Not here yet: the used_by check of a scope read, and an operation with no gate.
