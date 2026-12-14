@@ -37,6 +37,8 @@ INSERT INTO public.domains (id, name, state) VALUES ('` + idDomain + `', 'd1', '
 INSERT INTO public.user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
 	VALUES ('up', 0, 0, 0, 0);
 INSERT INTO public.project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('pp', 0, 0, 0);
+INSERT INTO public.keypair_resource_policies (name, is_default, default_for_unspecified, total_resource_slots, max_concurrent_sessions, max_containers_per_session, idle_timeout, allowed_vfolder_hosts)
+	VALUES ('kp', true, 'LIMITED', '{}', 5, 1, 0, '{}');
 INSERT INTO public.users (uuid, username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
 	VALUES ('` + idUser + `', 'u1', 'u1@example.com', 'active', 'd1', '` + idDomain + `', 'user', 'up', false);
 INSERT INTO public.groups (id, name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
@@ -269,7 +271,7 @@ func TestUUIDPrimaryKeysKeepTheNamesUnique(t *testing.T) {
 	}
 	cases := map[string]struct{ insert, constraint string }{
 		"domain":             {`INSERT INTO public.domains (name, state) VALUES ('d1', 'ready')`, "uq_domains_name"},
-		"resource group":     {`INSERT INTO public.resource_groups (name, driver, driver_opts, scheduler, use_host_network, scheduler_opts, default_deployment_options, default_session_options) VALUES ('rg1', 's', '{}', 'f', false, '{}', '{}', '{}')`, "uq_resource_groups_name"},
+		"resource group":     {`INSERT INTO public.resource_groups (name, scheduling_profile_id) VALUES ('rg1', (SELECT id FROM public.scheduling_profiles LIMIT 1))`, "uq_resource_groups_name"},
 		"agent":              {`INSERT INTO public.agents (name, region, resource_group_id, addr, version, architecture, compute_plugins) VALUES ('agent-1', 'r', '` + idGroup + `', 'a', '1', 'x', '{}')`, "uq_agents_name"},
 		"resource slot type": {`INSERT INTO public.resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count')`, "uq_resource_slot_types_slot_name"},
 	}

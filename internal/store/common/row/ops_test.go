@@ -53,7 +53,7 @@ func addPreset(t *testing.T, pool *pgxpool.Pool) {
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global'`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile')`); err != nil {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{

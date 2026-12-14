@@ -28,6 +28,8 @@ INSERT INTO public.domains (id, name, state) VALUES ('` + stDomain + `', 'd1', '
 INSERT INTO public.user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
 	VALUES ('up', 0, 0, 0, 0);
 INSERT INTO public.project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('pp', 0, 0, 0);
+INSERT INTO public.keypair_resource_policies (name, is_default, default_for_unspecified, total_resource_slots, max_concurrent_sessions, max_containers_per_session, idle_timeout, allowed_vfolder_hosts)
+	VALUES ('kp-default', true, 'LIMITED', '{}', 1, 1, 1, '{}');
 INSERT INTO public.users (id, username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled) VALUES
 	('` + stUser1 + `', 'u1', 'u1@example.com', 'active', 'd1', '` + stDomain + `', 'user', 'up', false),
 	('` + stUser2 + `', 'u2', 'u2@example.com', 'active', 'd1', '` + stDomain + `', 'user', 'up', false);

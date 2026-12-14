@@ -76,10 +76,30 @@ sql:
           - {column: deployments.domain, go_type: &domain_name {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainName}}
           - {column: deployments.id, go_type: *deployment_id}
           - {column: deployments.project, go_type: *project_id}
-          - {column: domain_container_registry_relations.namespace_id, go_type: *container_registry_namespace_id}
           - {column: domain_container_registry_relations.domain_id, go_type: &domain_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: domain_container_registry_relations.namespace_id, go_type: *container_registry_namespace_id}
+          - {column: domain_fair_share_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: domain_fair_shares.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: domain_fair_shares.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: domain_resource_group_assignments.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: domain_resource_group_assignments.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: domain_resource_group_assignments.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID, pointer: true}}
+          - {column: domain_resource_group_assignments.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: domain_resource_group_relations.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: domain_resource_group_relations.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: domain_storage_group_assignments.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: domain_storage_group_assignments.storage_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageGroupID}}
+          - {column: domain_storage_group_assignments.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
+          - {column: domain_storage_group_assignments.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
+          - {column: domain_usage_bucket_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: domain_usage_buckets.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: domain_usage_buckets.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
           - {column: domains.id, go_type: *domain_id}
           - {column: domains.name, go_type: *domain_name}
+          - {column: domains.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID, pointer: true}}
+          - {column: domains.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: domains.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
+          - {column: domains.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
           - {column: endpoint_auto_scaling_rules.endpoint, go_type: *deployment_id}
           - {column: endpoint_auto_scaling_rules.prometheus_query_preset_id, go_type: &metric_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID, pointer: true}}
           - {column: endpoint_tokens.domain, go_type: *domain_name}
@@ -101,6 +121,11 @@ sql:
           - {column: kernel_group_vfolder_mounts.vfolder_id, go_type: &v_folder_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID}}
           - {column: kernel_groups.image_id, go_type: *image_id_ptr}
           - {column: kernel_groups.session_id, go_type: &session_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
+          - {column: kernel_usage_record_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: kernel_usage_records.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: kernel_usage_records.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: kernel_usage_records.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: kernel_usage_records.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
           - {column: kernels.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID, pointer: true}}
           - {column: kernels.session_id, go_type: *session_id}
           - {column: keypairs.user, go_type: *user_id}
@@ -124,9 +149,30 @@ sql:
           - {column: preset_resource_slots.preset_id, go_type: *deployment_preset_id}
           - {column: project_container_registry_relations.namespace_id, go_type: *container_registry_namespace_id}
           - {column: project_container_registry_relations.project_id, go_type: *project_id}
+          - {column: project_fair_share_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: project_fair_shares.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: project_fair_shares.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: project_resource_group_assignments.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: project_resource_group_assignments.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: project_resource_group_assignments.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID, pointer: true}}
+          - {column: project_resource_group_assignments.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: project_resource_group_relations.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: project_resource_group_relations.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: project_storage_group_assignments.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: project_storage_group_assignments.storage_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageGroupID}}
+          - {column: project_storage_group_assignments.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
+          - {column: project_storage_group_assignments.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
+          - {column: project_usage_bucket_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: project_usage_buckets.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: project_usage_buckets.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: project_usage_buckets.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
           - {column: projects.creator_id, go_type: *user_id_ptr}
           - {column: projects.domain_name, go_type: *domain_name}
           - {column: projects.id, go_type: *project_id}
+          - {column: projects.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID, pointer: true}}
+          - {column: projects.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: projects.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
+          - {column: projects.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
           - {column: prometheus_query_preset_categories.id, go_type: &metric_preset_category_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetCategoryID}}
           - {column: replica_groups.deployment_id, go_type: *deployment_id}
           - {column: replica_groups.session_group_id, go_type: &session_group_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID}}
@@ -136,10 +182,18 @@ sql:
           - {column: replicas.session, go_type: &session_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID, pointer: true}}
           - {column: replicas.session_owner, go_type: *user_id}
           - {column: resource_allocations.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
-          - {column: resource_group_volume_offers.resource_group_id, go_type: *resource_group_id}
-          - {column: resource_group_volume_offers.storage_volume_id, go_type: &storage_volume_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID}}
+          - {column: resource_group_storage_volume_relations.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: resource_group_storage_volume_relations.storage_volume_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID}}
           - {column: resource_groups.id, go_type: *resource_group_id}
+          - {column: resource_groups.scheduling_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SchedulingProfileID}}
+          - {column: resource_groups.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: resource_policies.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID}}
+          - {column: resource_policy_slots.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID}}
+          - {column: resource_policy_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: resource_preset_slots.resource_preset_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePresetID}}
+          - {column: resource_preset_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
           - {column: resource_presets.id, go_type: &resource_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePresetID}}
+          - {column: resource_presets.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
           - {column: resource_slot_types.id, go_type: *resource_slot_type_id}
           - {column: retention_policies.id, go_type: &retention_policy_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: RetentionPolicyID}}
           - {column: role_permission_presets.role_preset_id, go_type: &role_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: RolePresetID}}
@@ -148,7 +202,11 @@ sql:
           - {column: roles.role_preset_id, go_type: &role_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: RolePresetID, pointer: true}}
           - {column: runtime_variant_presets.id, go_type: &runtime_variant_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantPresetID}}
           - {column: runtime_variants.id, go_type: *runtime_variant_id}
+          - {column: scheduling_profile_fair_share_weights.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: scheduling_profile_fair_share_weights.scheduling_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SchedulingProfileID}}
+          - {column: scheduling_profiles.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SchedulingProfileID}}
           - {column: service_catalog_storage_backend_relations.storage_backend_id, go_type: &storage_backend_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageBackendID}}
+          - {column: service_catalog_storage_volume_relations.storage_volume_id, go_type: &storage_volume_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID}}
           - {column: session_agent_relations.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: session_agent_relations.session_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
           - {column: session_dependencies.depends_on, go_type: *session_id}
@@ -159,6 +217,12 @@ sql:
           - {column: session_idle_checks.idle_checker_id, go_type: *idle_checker_id}
           - {column: session_idle_checks.manually_triggered_by, go_type: *user_id_ptr}
           - {column: session_idle_checks.session_id, go_type: *session_id}
+          - {column: session_profile_kernel_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: session_profile_kernel_slots.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID}}
+          - {column: session_profile_mounts.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID}}
+          - {column: session_profile_mounts.vfolder_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID}}
+          - {column: session_profiles.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID}}
+          - {column: session_profiles.kernel_image_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
           - {column: session_template_agent_relations.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: session_template_agent_relations.session_template_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionTemplateID}}
           - {column: session_template_kernel_group_resource_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
@@ -176,26 +240,48 @@ sql:
           - {column: sessions.resource_group_id, go_type: *resource_group_id}
           - {column: sessions.session_group_id, go_type: &session_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID, pointer: true}}
           - {column: sessions.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
-          - {column: sgroups_for_domains.domain_id, go_type: *domain_id}
-          - {column: sgroups_for_domains.resource_group_id, go_type: *resource_group_id}
-          - {column: sgroups_for_groups.group, go_type: *project_id}
-          - {column: sgroups_for_groups.resource_group_id, go_type: *resource_group_id}
-          - {column: sgroups_for_keypairs.resource_group_id, go_type: *resource_group_id}
           - {column: ssh_keypairs.user_id, go_type: *user_id}
           - {column: storage_backends.id, go_type: *storage_backend_id}
+          - {column: storage_groups.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageGroupID}}
           - {column: storage_namespaces.artifact_storage_id, go_type: *artifact_storage_id}
           - {column: storage_namespaces.id, go_type: &storage_namespace_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageNamespaceID}}
-          - {column: service_catalog_storage_volume_relations.storage_volume_id, go_type: *storage_volume_id}
+          - {column: storage_policies.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID}}
+          - {column: storage_profiles.default_storage_volume_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID, pointer: true}}
+          - {column: storage_profiles.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID}}
           - {column: storage_volumes.id, go_type: *storage_volume_id}
           - {column: storage_volumes.storage_backend_id, go_type: &storage_backend_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageBackendID, pointer: true}}
+          - {column: storage_volumes.storage_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageGroupID, pointer: true}}
           - {column: system_session_environ.id, go_type: &system_session_environ_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SystemSessionEnvironID}}
           - {column: user_default_bootstrap_scripts.user_id, go_type: *user_id}
+          - {column: user_fair_share_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: user_fair_shares.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: user_fair_shares.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: user_fair_shares.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
+          - {column: user_resource_group_assignments.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: user_resource_group_assignments.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID, pointer: true}}
+          - {column: user_resource_group_assignments.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: user_resource_group_assignments.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
+          - {column: user_resource_group_relations.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: user_resource_group_relations.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
           - {column: user_roles.role_id, go_type: *role_id}
           - {column: user_roles.user_id, go_type: *user_id}
+          - {column: user_storage_group_assignments.storage_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageGroupID}}
+          - {column: user_storage_group_assignments.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
+          - {column: user_storage_group_assignments.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
+          - {column: user_storage_group_assignments.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
+          - {column: user_usage_bucket_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: user_usage_buckets.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
+          - {column: user_usage_buckets.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+          - {column: user_usage_buckets.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
+          - {column: user_usage_buckets.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
           - {column: user_write_positions.user_id, go_type: *user_id}
           - {column: users.domain_id, go_type: *domain_id}
           - {column: users.domain_name, go_type: *domain_name}
           - {column: users.id, go_type: *user_id}
+          - {column: users.resource_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourcePolicyID}}
+          - {column: users.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
+          - {column: users.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID}}
+          - {column: users.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
           - {column: vfolder_auto_mounts.id, go_type: &v_folder_auto_mount_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderAutoMountID}}
           - {column: vfolder_auto_mounts.project_id, go_type: *project_id_ptr}
           - {column: vfolder_auto_mounts.user_id, go_type: *user_id_ptr}

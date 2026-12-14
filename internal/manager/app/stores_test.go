@@ -89,8 +89,10 @@ func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id uuid.UUID
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
-		VALUES ('alice', 'alice@example.com', 'active', 'home', $1, 'user', 'p', false) RETURNING id`, domainID).Scan(&id); err != nil {
+	if err := pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT 'alice', 'alice@example.com', 'active', 'home', $1, 'user', 'p', false, rp.id, sp.id FROM rp, sp RETURNING id`, domainID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	user := entity.NewID[entity.UserKind](id)
