@@ -19,7 +19,7 @@ phases: 3
 
 ## Goals
 
-Each v2 plugin kind has a defined way to attach, operators deploy plugins through the config file (`config`), and the DB decides the implementation selection and its values.
+Each v2 plugin kind has a defined way to attach, operators deploy plugins through the config file (`config`), and the DB decides the entity extension selection and its values.
 
 | Goal | Current | Done when | Issue |
 |---|---|---|---|
@@ -67,21 +67,21 @@ Each kind chooses among built-in Go, a go-plugin subprocess and an HTTP webhook,
 
 ![Plugin assembly](BEP-1088/ext-assembly.svg)
 
-`app` builds built-in implementations through their constructors, loads plugins from the executables in `config` and puts both into the per-kind registry, without `init()` registration or a DI library (BEP-1085). The DB and the API decide the implementation each entity row selects and its values (`settings`, BEP-1096). `config` is the component's config file, holds only values that must not change at runtime, and etcd is not used.
+`app` builds built-in implementations through their constructors, loads plugins from the executables in `config` and puts both into the per-kind registry, without `init()` registration or a DI library (BEP-1085). The DB and the API decide the entity extension each entity row selects and its values (`settings`, BEP-1096). `config` is the component's config file, holds only values that must not change at runtime, and etcd is not used.
 
 | Item | Where |
 |---|---|
 | The list and order of node-bound implementations (accelerator, network driver) | `config` |
 | `dir` | `config`. The directory where go-plugin binaries and WASM files are found |
 | `sha256` | `config`. The expected checksum of each go-plugin binary |
-| The implementation name of an entity row | DB (BEP-1096) |
-| Implementation values (including webhook `url`, `timeout`, `failure_policy`) | `settings` in the DB, secrets in `secret` (BEP-1096) |
+| The entity extension name of an entity row | DB (BEP-1096) |
+| Entity extension values (including webhook `url`, `timeout`, `failure_policy`) | `settings` in the DB, secrets in `secret` (BEP-1096) |
 
 Rejected: each implementation registers itself with `init()`. BEP-1085 forbids it, and `app` cannot see which implementations are enabled.
 
 ## Impact
 
-- Operators: place binaries and `.wasm` files, put checksums in `config`, set `settings` through the API.
+- Operators: plugin files go in `dir`, checksums in `config`, and entity extensions and their values in the API.
 - Python plugins of main: they are not loaded as they are in v2, and a mapping is defined for each entry point group.
 - Accelerator plugins (BEP-1091) and the Storage Proxy: follow the mechanisms and version rules of this BEP.
 
@@ -96,7 +96,7 @@ Rejected: each implementation registers itself with `init()`. BEP-1085 forbids i
 - BEP-1084 v2 Architecture
 - BEP-1085 v2 Go Code Structure
 - BEP-1091 v2 Accelerator Plugins
-- BEP-1096 v2 Pluggable Implementations
+- BEP-1096 v2 Entity Extensions
 - Caddy `xcaddy`, CoreDNS `plugin.cfg`, OpenTelemetry `ocb`: precedents for compile-time inclusion
 - HashiCorp go-plugin: precedent for the subprocess mechanism
 - Kubernetes admission webhook, Envoy ext_authz: precedents for the webhook policy

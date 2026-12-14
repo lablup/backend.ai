@@ -16,7 +16,7 @@
 <text class="s" x="565.0" y="85.0" text-anchor="middle">네 방식 중 하나</text>
 <rect class="box" x="255" y="140" width="170" height="64" rx="10"/>
 <text class="t" x="340.0" y="167.0" text-anchor="middle">DB (BEP-1096)</text>
-<text class="s" x="340.0" y="185.0" text-anchor="middle">row 의 구현체 이름, settings</text>
+<text class="s" x="340.0" y="185.0" text-anchor="middle">row 의 이름, settings</text>
 <path class="ac" d="M200 72 L255 72"/>
 <polygon class="ah" points="249,66 249,78 255,72"/>
 <path class="ac" d="M425 72 L480 72"/>

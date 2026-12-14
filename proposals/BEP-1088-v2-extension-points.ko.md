@@ -10,7 +10,7 @@ phases: 3
 
 ## 목표
 
-v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정 파일(`config`)로 plugin 을 배포하며 구현체 선택과 값은 DB 로 정합니다.
+v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정 파일(`config`)로 plugin 을 배포하며 entity extension 선택과 값은 DB 로 정합니다.
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
@@ -58,21 +58,21 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 
 ![plugin 조립](BEP-1088/ext-assembly.ko.svg)
 
-`app` 이 내장 구현을 생성자로 만들고 plugin 은 `config` 의 실행 파일로 로드해 종류별 등록표에 넣으며, `init()` 등록과 DI 라이브러리는 BEP-1085 에 따라 쓰지 않습니다. 엔티티 row 마다 고르는 구현체와 그 값(`settings`)은 DB 와 API 로 정합니다(BEP-1096). `config` 는 컴포넌트의 설정 파일로 운영 중에 바뀌면 안 되는 값만 두며 etcd 를 쓰지 않습니다.
+`app` 이 내장 구현을 생성자로 만들고 plugin 은 `config` 의 실행 파일로 로드해 종류별 등록표에 넣으며, `init()` 등록과 DI 라이브러리는 BEP-1085 에 따라 쓰지 않습니다. 엔티티 row 마다 고르는 entity extension 과 그 값(`settings`)은 DB 와 API 로 정합니다(BEP-1096). `config` 는 컴포넌트의 설정 파일로 운영 중에 바뀌면 안 되는 값만 두며 etcd 를 쓰지 않습니다.
 
 | 항목 | 두는 곳 |
 |---|---|
 | 노드에 묶인 구현(가속기, network driver)의 사용 목록과 순서 | `config` |
 | `dir` | `config`. go-plugin 바이너리와 WASM 파일을 찾는 디렉터리 |
 | `sha256` | `config`. go-plugin 바이너리마다 기대하는 체크섬 |
-| 엔티티 row 의 구현체 이름 | DB(BEP-1096) |
-| 구현체의 값(webhook `url`, `timeout`, `failure_policy` 포함) | DB 의 `settings`, 비밀 값은 `secret`(BEP-1096) |
+| 엔티티 row 의 entity extension 이름 | DB(BEP-1096) |
+| entity extension 의 값(webhook `url`, `timeout`, `failure_policy` 포함) | DB 의 `settings`, 비밀 값은 `secret`(BEP-1096) |
 
 기각한 대안: 구현이 `init()` 으로 스스로 등록. BEP-1085 가 금지하고 어떤 구현이 켜지는지 `app` 에서 보이지 않습니다.
 
 ## 영향
 
-- 운영자: 바이너리와 `.wasm` 파일을 배치하고 체크섬은 `config`, 구현체 선택과 `settings` 는 API 로 정합니다.
+- 운영자: plugin 파일은 `dir`, 체크섬은 `config`, entity extension 과 그 값은 API 로 정합니다.
 - main 의 Python plugin: v2 에서 그대로 로드되지 않으며 entry point 그룹마다 대응이 정해집니다.
 - 가속기 plugin(BEP-1091)과 Storage Proxy: 이 BEP 의 방식과 버전 규칙을 따릅니다.
 
@@ -87,7 +87,7 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 - BEP-1084 v2 전체 아키텍처
 - BEP-1085 v2 Go 코드 구조
 - BEP-1091 v2 가속기 plugin
-- BEP-1096 v2 plugin 구현체의 데이터 구조
+- BEP-1096 v2 entity extension 의 데이터 구조
 - Caddy `xcaddy`, CoreDNS `plugin.cfg`, OpenTelemetry `ocb`: 컴파일 포함의 선례
 - HashiCorp go-plugin: 서브프로세스 방식의 선례
 - Kubernetes admission webhook, Envoy ext_authz: webhook 정책의 선례
