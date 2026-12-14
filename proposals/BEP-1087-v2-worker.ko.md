@@ -1,6 +1,6 @@
 <!-- context-for-ai
 type: master-bep
-scope: v2 Manager worker 의 lease(전역, 실행 환경별), 깨우기, reconciler, 전이 함수, runtime interface, 관측 table 과 깨어남, 놓친 보고 비교, 삭제 수명 reconcile
+scope: v2 Manager worker 의 lease(엔티티 종류별, 실행 환경별), 깨우기, reconciler, 전이 함수, runtime interface, 관측 table 과 깨어남, 놓친 보고 비교, 삭제 수명 reconcile
 detail-docs: [execution.ko.md, runtime.ko.md, deletion.ko.md]
 key-constraints: [worker 는 외부 요청을 받지 않고 Manager 네트워크 안에만 두며 gateway 로 직접 요청하지 않고 api 의 터널을 거침, worker 는 kube-apiserver 에 직접 연결하지 않고 informer 를 실행하지 않음, 상태 모델은 BEP-1084 가 정함, 보고는 api 가 받음]
 phases: 3
@@ -33,7 +33,7 @@ v2 Manager worker 가 Postgres 만으로 깨어나 요청한 상태와 실제 �
 
 | 문서 | 내용 |
 |---|---|
-| [실행 구조](./BEP-1087/execution.ko.md) | lease(전역, 환경별), 깨우기, reconciler 루프와 전이 함수, 실행 상태의 전이 |
+| [실행 구조](./BEP-1087/execution.ko.md) | lease(엔티티 종류별, 환경별), 깨우기, reconciler 루프와 전이 함수, 실행 상태의 전이 |
 | [runtime](./BEP-1087/runtime.ko.md) | runtime interface 와 fake, 관측 table 과 깨어남, 놓친 보고 비교 |
 | [삭제 수명 reconcile](./BEP-1087/deletion.ko.md) | 삭제 수명의 전이, 업무 상태와 속성, purge 의 정리 |
 
