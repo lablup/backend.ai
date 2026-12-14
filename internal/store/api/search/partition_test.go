@@ -17,11 +17,18 @@ type ownedItem struct {
 	Owner entity.UserID
 }
 
-func scanOwnedItem(r search.Row) (ownedItem, error) {
+type ownedItemScanner struct{}
+
+func (ownedItemScanner) Scan(r search.Row) (ownedItem, error) {
 	var it ownedItem
 	err := r.Scan(&it.ID, &it.Name, &it.Rank, &it.Owner)
 	return it, err
 }
+
+// itemOwner names the owner of an item.
+type itemOwner struct{}
+
+func (itemOwner) ParentOf(it ownedItem) entity.UserID { return it.Owner }
 
 func ownerOf(n int) entity.UserID { return entity.NewID[entity.UserKind](uid(100 + n)) }
 
@@ -40,10 +47,10 @@ func partitionOf(t *testing.T, db search.DB, searcher *search.Searcher[ownedItem
 	t.Helper()
 	q.Columns = ownedColumns()
 	res, err := search.Partitioned(t.Context(), searcher, db, search.Partition[ownedItem, entity.UserID]{
-		Parents: []entity.UserID{ownerOf(1), ownerOf(2), ownerOf(3), ownerOf(4)},
-		Column:  colOwnerID,
-		Query:   q,
-		Key:     func(it ownedItem) entity.UserID { return it.Owner },
+		Parents:   []entity.UserID{ownerOf(1), ownerOf(2), ownerOf(3), ownerOf(4)},
+		Column:    colOwnerID,
+		Query:     q,
+		ParentKey: itemOwner{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +60,7 @@ func partitionOf(t *testing.T, db search.DB, searcher *search.Searcher[ownedItem
 
 func TestPartitionedReadsEachParentOnItsOwn(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanOwnedItem)
+	searcher := search.New(newSpec(t), ownedItemScanner{})
 	cases := []struct {
 		name  string
 		page  query.Page
@@ -124,7 +131,7 @@ func TestPartitionedReadsEachParentOnItsOwn(t *testing.T) {
 func TestPartitionedOrderBreaksTiesByTheKey(t *testing.T) {
 	pool := seed(t)
 	s := newSpec(t)
-	searcher := search.New(s, scanOwnedItem)
+	searcher := search.New(s, ownedItemScanner{})
 	order, err := search.Resolve(s, orderMap(), []query.Order[orderField]{{Field: byRank, Direction: query.Asc}})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +148,7 @@ func TestPartitionedOrderBreaksTiesByTheKey(t *testing.T) {
 
 func TestPartitionedReadsOnlyWhatTheCallerAsks(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanOwnedItem)
+	searcher := search.New(newSpec(t), ownedItemScanner{})
 	t.Run("one statement for all the parents", func(t *testing.T) {
 		db := &statements{DB: pool}
 		partitionOf(t, db, searcher, search.Query{Page: query.Page{Limit: new(2)}})
@@ -180,7 +187,7 @@ func TestPartitionedReadsOnlyWhatTheCallerAsks(t *testing.T) {
 
 func TestInMatchesTheListedIDs(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanOwnedItem)
+	searcher := search.New(newSpec(t), ownedItemScanner{})
 	cases := map[string]struct {
 		owners []entity.UserID
 		want   []int
@@ -204,26 +211,26 @@ func TestInMatchesTheListedIDs(t *testing.T) {
 
 func TestPartitionedRejectsABadRequest(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanOwnedItem)
+	searcher := search.New(newSpec(t), ownedItemScanner{})
 	_, err := search.Partitioned(t.Context(), searcher, pool, search.Partition[ownedItem, entity.UserID]{
-		Parents: []entity.UserID{ownerOf(1)},
-		Column:  colOwnerID,
-		Query:   search.Query{Columns: ownedColumns(), Page: query.Page{Limit: new(1000)}},
-		Key:     func(it ownedItem) entity.UserID { return it.Owner },
+		Parents:   []entity.UserID{ownerOf(1)},
+		Column:    colOwnerID,
+		Query:     search.Query{Columns: ownedColumns(), Page: query.Page{Limit: new(1000)}},
+		ParentKey: itemOwner{},
 	})
 	wantKind(t, err, errcode.InvalidInput)
 	_, err = search.Partitioned(t.Context(), searcher, pool, search.Partition[ownedItem, entity.UserID]{
-		Parents: []entity.UserID{ownerOf(1)},
-		Column:  colOwnerID,
-		Query:   search.Query{Columns: ownedColumns(), Where: search.Or()},
-		Key:     func(it ownedItem) entity.UserID { return it.Owner },
+		Parents:   []entity.UserID{ownerOf(1)},
+		Column:    colOwnerID,
+		Query:     search.Query{Columns: ownedColumns(), Where: search.Or()},
+		ParentKey: itemOwner{},
 	})
 	wantKind(t, err, errcode.InvalidInput)
 }
 
 func TestPartitionedRejectsABadFilterWhateverIsSkipped(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanOwnedItem)
+	searcher := search.New(newSpec(t), ownedItemScanner{})
 	cases := []struct {
 		name    string
 		parents []entity.UserID
@@ -236,10 +243,10 @@ func TestPartitionedRejectsABadFilterWhateverIsSkipped(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := search.Partitioned(t.Context(), searcher, pool, search.Partition[ownedItem, entity.UserID]{
-				Parents: c.parents,
-				Column:  colOwnerID,
-				Query:   search.Query{Columns: ownedColumns(), Where: search.Or(), Skip: c.skip},
-				Key:     func(it ownedItem) entity.UserID { return it.Owner },
+				Parents:   c.parents,
+				Column:    colOwnerID,
+				Query:     search.Query{Columns: ownedColumns(), Where: search.Or(), Skip: c.skip},
+				ParentKey: itemOwner{},
 			})
 			wantKind(t, err, errcode.InvalidInput)
 		})

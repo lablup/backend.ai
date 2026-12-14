@@ -67,31 +67,33 @@ func New(d Deps) (*Store, error) {
 	case d.Wakeup == nil:
 		return nil, errors.New("domain store: Wakeup is required")
 	}
-	spec, err := search.NewSpec(schema.Domains,
-		search.WithEntity(domain.Type()),
-		search.WithID(schema.DomainsID),
-		search.WithCreatedAt(schema.DomainsCreatedAt),
-	)
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.Domains,
+		Entity:    domain.Type(),
+		ID:        schema.DomainsID,
+		CreatedAt: schema.DomainsCreatedAt,
+	})
 	if err != nil {
 		return nil, err
 	}
-	registrySpec, err := search.NewSpec(schema.DomainContainerRegistryRelations,
-		search.WithEntity(domain.Type()),
-		search.WithKey(schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsContainerRegistryID),
-	)
+	registrySpec, err := search.NewSpec(search.SpecOptions{
+		Table:  schema.DomainContainerRegistryRelations,
+		Entity: domain.Type(),
+		Key:    []schema.AnyCol{schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsContainerRegistryID},
+	})
 	if err != nil {
 		return nil, err
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		registrySearcher: search.New(registrySpec, scanRegistryRelation),
+		registrySearcher: search.New(registrySpec, registryScanner{}),
 		std:              standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:           d.Gate.GlobalID(),
 		graph:            d.Graph,
 		history:          d.History,
 		q:                sqlgen.New(),
 		spec:             spec,
-		searcher:         search.New(spec, scanRow),
+		searcher:         search.New(spec, domainScanner{}),
 		orders: search.OrderMap[domain.OrderField]{
 			domain.OrderCreatedAt: search.Col(schema.DomainsCreatedAt),
 			domain.OrderUpdatedAt: search.Col(schema.DomainsUpdatedAt),
@@ -120,7 +122,7 @@ func toDomain(r sqlgen.GetDomainRow) domain.Domain {
 	return d
 }
 
-// searchColumns are the columns scanRow reads, in order.
+// searchColumns are the columns domainScanner reads, in order.
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.DomainsID, schema.DomainsName, schema.DomainsDescription, schema.DomainsIsDefault,
@@ -128,7 +130,10 @@ func searchColumns() []schema.AnyCol {
 	}
 }
 
-func scanRow(r search.Row) (domain.Domain, error) {
+// domainScanner reads a row of domains.
+type domainScanner struct{}
+
+func (domainScanner) Scan(r search.Row) (domain.Domain, error) {
 	var d domain.Domain
 	var desired *string
 	var state string

@@ -151,7 +151,7 @@ func targetCond(t history.Target) search.Cond {
 	)
 }
 
-// searchColumns are the columns scanRecord reads, in order.
+// searchColumns are the columns recordScanner reads, in order.
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.TransitionHistoryID, schema.TransitionHistoryTargetType, schema.TransitionHistoryTargetID,
@@ -162,7 +162,10 @@ func searchColumns() []schema.AnyCol {
 	}
 }
 
-func scanRecord(r search.Row) (history.Record, error) {
+// recordScanner reads a row of transition_history.
+type recordScanner struct{}
+
+func (recordScanner) Scan(r search.Row) (history.Record, error) {
 	var (
 		rec                history.Record
 		id                 uuid.UUID
@@ -238,28 +241,38 @@ func (s *Store) filterConds(fs []history.Filter) []search.Cond {
 	return out
 }
 
+// anyOf matches the rows whose col is one of vs.
+func anyOf[T comparable](col schema.Col[T], vs []T) search.Cond {
+	cs := make([]search.Cond, len(vs))
+	for i, v := range vs {
+		cs[i] = search.Eq(col, v)
+	}
+	return search.Or(cs...)
+}
+
+// enumAnyOf matches the rows whose string col is one of vs.
+func enumAnyOf[T ~string](col schema.Col[string], vs []T) search.Cond {
+	cs := make([]search.Cond, len(vs))
+	for i, v := range vs {
+		cs[i] = search.Eq(col, string(v))
+	}
+	return search.Or(cs...)
+}
+
 // enumCond turns an enum filter on a string column that is never NULL into a condition.
 func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T]) search.Cond {
-	eq := func(v T) search.Cond { return search.Eq(col, string(v)) }
-	anyOf := func(vs []T) search.Cond {
-		cs := make([]search.Cond, len(vs))
-		for i, v := range vs {
-			cs[i] = eq(v)
-		}
-		return search.Or(cs...)
-	}
 	var cs []search.Cond
 	if f.Equals != nil {
-		cs = append(cs, eq(*f.Equals))
+		cs = append(cs, search.Eq(col, string(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(eq(*f.NotEquals)))
+		cs = append(cs, search.Not(search.Eq(col, string(*f.NotEquals))))
 	}
 	if f.In != nil {
-		cs = append(cs, anyOf(f.In))
+		cs = append(cs, enumAnyOf(col, f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(anyOf(f.NotIn)))
+		cs = append(cs, search.Not(enumAnyOf(col, f.NotIn)))
 	}
 	if len(cs) == 0 {
 		// A filter with no operator is rejected, as an empty string filter is.
@@ -271,26 +284,18 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T]) search.
 // uuidCond turns a UUID filter on a uuid column into a condition. A row whose column is
 // NULL (the actor id of a worker) matches no condition, a not condition included.
 func uuidCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
-	eq := func(v uuid.UUID) search.Cond { return search.Eq(col, v) }
-	anyOf := func(vs []uuid.UUID) search.Cond {
-		cs := make([]search.Cond, len(vs))
-		for i, v := range vs {
-			cs[i] = eq(v)
-		}
-		return search.Or(cs...)
-	}
 	var cs []search.Cond
 	if f.Equals != nil {
-		cs = append(cs, eq(*f.Equals))
+		cs = append(cs, search.Eq(col, *f.Equals))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(eq(*f.NotEquals)))
+		cs = append(cs, search.Not(search.Eq(col, *f.NotEquals)))
 	}
 	if f.In != nil {
-		cs = append(cs, anyOf(f.In))
+		cs = append(cs, anyOf(col, f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(anyOf(f.NotIn)))
+		cs = append(cs, search.Not(anyOf(col, f.NotIn)))
 	}
 	if len(cs) == 0 {
 		return search.Or()

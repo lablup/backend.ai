@@ -40,32 +40,18 @@ func (s *Store) withDefaultState(f domain.Filter) search.Cond {
 // enumCond turns an enum filter on col into a condition. A column that may be NULL
 // (nullable) matches a not condition on its NULL rows too, as NULL is not any value.
 func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullable bool) search.Cond {
-	eq := func(v T) search.Cond { return search.Eq(col, string(v)) }
-	anyOf := func(vs []T) search.Cond {
-		cs := make([]search.Cond, len(vs))
-		for i, v := range vs {
-			cs[i] = eq(v)
-		}
-		return search.Or(cs...)
-	}
-	not := func(c search.Cond) search.Cond {
-		if nullable {
-			return search.Or(search.IsNull(col), search.Not(c))
-		}
-		return search.Not(c)
-	}
 	var cs []search.Cond
 	if f.Equals != nil {
-		cs = append(cs, eq(*f.Equals))
+		cs = append(cs, search.Eq(col, string(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, not(eq(*f.NotEquals)))
+		cs = append(cs, notEnum(col, search.Eq(col, string(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
-		cs = append(cs, anyOf(f.In))
+		cs = append(cs, enumAnyOf(col, f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, not(anyOf(f.NotIn)))
+		cs = append(cs, notEnum(col, enumAnyOf(col, f.NotIn), nullable))
 	}
 	if len(cs) == 0 {
 		// A filter with no operator is rejected, as an empty string filter is.
@@ -216,20 +202,40 @@ func aggregateGroups(in []query.Group[domain.GroupField]) ([]search.Group, error
 	return out, nil
 }
 
+// enumAnyOf matches the rows whose col is one of vs.
+func enumAnyOf[T ~string](col schema.Col[string], vs []T) search.Cond {
+	cs := make([]search.Cond, len(vs))
+	for i, v := range vs {
+		cs[i] = search.Eq(col, string(v))
+	}
+	return search.Or(cs...)
+}
+
+// notEnum negates c. On a nullable col the NULL rows match too.
+func notEnum(col schema.Col[string], c search.Cond, nullable bool) search.Cond {
+	if nullable {
+		return search.Or(search.IsNull(col), search.Not(c))
+	}
+	return search.Not(c)
+}
+
+// groupKeyIndex returns the index of f in the group list. An order by a key not in the list
+// is invalid.
+func groupKeyIndex(groups []query.Group[domain.GroupField], f domain.GroupField) (int, error) {
+	for i, g := range groups {
+		if g.Field == f {
+			return i, nil
+		}
+	}
+	return 0, errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).
+		WithMsg("an order by a group key needs the field in groupBy")
+}
+
 // aggregateOrder maps the order parts of a request to the order keys of the framework. A key part
 // needs its field in the group list.
 func aggregateOrder(in domain.AggregateInput) ([]query.AggregateOrder, error) {
 	if in.Order == nil {
 		return nil, nil
-	}
-	keyIndex := func(f domain.GroupField) (int, error) {
-		for i, g := range in.GroupBy {
-			if g.Field == f {
-				return i, nil
-			}
-		}
-		return 0, errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).
-			WithMsg("an order by a group key needs the field in groupBy")
 	}
 	out := make([]query.AggregateOrder, len(in.Order))
 	for i, o := range in.Order {
@@ -238,16 +244,16 @@ func aggregateOrder(in domain.AggregateInput) ([]query.AggregateOrder, error) {
 		switch o.Field {
 		case domain.PartState:
 			ao.By = query.ByKey
-			ao.Index, err = keyIndex(domain.GroupState)
+			ao.Index, err = groupKeyIndex(in.GroupBy, domain.GroupState)
 		case domain.PartDesiredState:
 			ao.By = query.ByKey
-			ao.Index, err = keyIndex(domain.GroupDesiredState)
+			ao.Index, err = groupKeyIndex(in.GroupBy, domain.GroupDesiredState)
 		case domain.PartCreatedAt:
 			ao.By = query.ByKey
-			ao.Index, err = keyIndex(domain.GroupCreatedAt)
+			ao.Index, err = groupKeyIndex(in.GroupBy, domain.GroupCreatedAt)
 		case domain.PartUpdatedAt:
 			ao.By = query.ByKey
-			ao.Index, err = keyIndex(domain.GroupUpdatedAt)
+			ao.Index, err = groupKeyIndex(in.GroupBy, domain.GroupUpdatedAt)
 		case domain.PartCount:
 			ao.By = query.ByCount
 		case domain.PartCreatedAtMin:

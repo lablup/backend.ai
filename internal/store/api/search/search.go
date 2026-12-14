@@ -22,7 +22,7 @@ type DB interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// Query is one search. Columns are the columns of the Spec table the scan function reads.
+// Query is one search. Columns are the columns of the Spec table the Scanner reads.
 type Query struct {
 	Where   Cond
 	Order   []OrderBy // nil is the default order, created_at DESC
@@ -33,7 +33,7 @@ type Query struct {
 	Skip query.Skip
 }
 
-// Row is the current row of a search. The scan function calls Scan once.
+// Row is the current row of a search. The Scanner calls Scan once.
 type Row struct {
 	rows    pgx.Row
 	tail    []any // targets of the columns the frame selects after the query columns
@@ -49,16 +49,21 @@ func (r Row) Scan(dest ...any) error {
 	return r.rows.Scan(all...)
 }
 
-// Searcher runs the searches of one entity: its Spec and the function that scans a row
-// into T. Build it in the store constructor.
-type Searcher[T any] struct {
-	spec *Spec
-	scan func(Row) (T, error)
+// Scanner reads a row of a search into T. Scan calls Row.Scan once.
+type Scanner[T any] interface {
+	Scan(r Row) (T, error)
 }
 
-// New returns the Searcher of a Spec. The scan function calls Row.Scan once.
-func New[T any](spec *Spec, scan func(Row) (T, error)) *Searcher[T] {
-	return &Searcher[T]{spec: spec, scan: scan}
+// Searcher runs the searches of one entity: its Spec and the Scanner of a row. Build it in
+// the store constructor.
+type Searcher[T any] struct {
+	spec    *Spec
+	scanner Scanner[T]
+}
+
+// New returns the Searcher of a Spec.
+func New[T any](spec *Spec, scanner Scanner[T]) *Searcher[T] {
+	return &Searcher[T]{spec: spec, scanner: scanner}
 }
 
 // Global reads the rows of the whole table.
@@ -71,7 +76,7 @@ func (r *Searcher[T]) Global(ctx context.Context, conn DB, q Query) (query.Resul
 }
 
 // Scoped reads the rows that belong to at least one of the scopes. An empty list is
-// an error. A scope of a type the Spec has no WithScope for is an error.
+// an error. A scope of a type the Spec has no Scopes column for is an error.
 func (r *Searcher[T]) Scoped(ctx context.Context, conn DB, scopes []entity.RuntimeID, q Query) (query.Result[T], error) {
 	st, err := r.spec.build(q, scopes, true)
 	if err != nil {
@@ -192,7 +197,7 @@ func (s *Spec) checkColumns(cols []schema.AnyCol) error {
 
 // whereParts returns the conditions of a search: the scope, the exclusion of the Spec and w.
 func (s *Spec) whereParts(b *builder, w Cond, scopes []entity.RuntimeID, scoped bool) ([]string, error) {
-	root := condScope{table: s.table, key: s.rootKey(), invalid: s.invalid}
+	root := condScope{table: s.table, key: s.rootKey(), entity: s.entity}
 	var where []string
 	if scoped {
 		sc, err := s.scopeSQL(b, scopes)
@@ -330,7 +335,7 @@ func (r *Searcher[T]) run(ctx context.Context, conn DB, st statement) (query.Res
 	if err != nil {
 		return res, r.spec.translate(err)
 	}
-	pg, err := readRows(rows, st, r.scan)
+	pg, err := readRows(rows, st, r.scanner)
 	if err != nil {
 		return res, r.spec.translate(err)
 	}
@@ -357,7 +362,7 @@ type rowPage[T any] struct {
 
 // readRows reads the rows of one page. The statement returns at most st.limit+1 rows;
 // the one past st.limit is not part of the page.
-func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (rowPage[T], error) {
+func readRows[T any](rows pgx.Rows, st statement, scanner Scanner[T]) (rowPage[T], error) {
 	var pg rowPage[T]
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
 		scanned := false
@@ -366,12 +371,12 @@ func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (ro
 		if !st.skipTotal {
 			tail = []any{&total}
 		}
-		item, err := scan(Row{rows: row, tail: tail, scanned: &scanned})
+		item, err := scanner.Scan(Row{rows: row, tail: tail, scanned: &scanned})
 		if err != nil {
 			return item, err
 		}
 		if !scanned {
-			return item, errors.New("search: the scan function did not call Row.Scan")
+			return item, errors.New("search: the Scanner did not call Row.Scan")
 		}
 		if !st.skipTotal && !pg.counted {
 			pg.total, pg.counted = total, true

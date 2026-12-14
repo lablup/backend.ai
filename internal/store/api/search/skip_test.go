@@ -34,7 +34,7 @@ func counts(sql string) bool { return strings.Contains(sql, "count(*)") }
 
 func TestOffsetSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanItem)
+	searcher := search.New(newSpec(t), itemScanner{})
 	pages := map[string]query.Page{
 		"first page":    {Limit: new(3)},
 		"middle page":   {Limit: new(3), Offset: new(3)},
@@ -98,7 +98,7 @@ func TestOffsetSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 	db := &statements{DB: pool}
 	q := globalQuery(nil, query.Page{Limit: new(3)}, search.Cond{})
 	q.Skip = query.Skip{Total: true, Items: true}
-	res, err := search.New(newSpec(t), scanItem).Global(t.Context(), db, q)
+	res, err := search.New(newSpec(t), itemScanner{}).Global(t.Context(), db, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestOffsetSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 
 func TestSkippedSearchStillRejectsABadRequest(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanItem)
+	searcher := search.New(newSpec(t), itemScanner{})
 	q := globalQuery(nil, query.Page{Limit: new(search.DefaultMaxLimit + 1)}, search.Cond{})
 	q.Skip = query.Skip{Total: true, Items: true}
 	_, err := searcher.Global(t.Context(), pool, q)
@@ -118,7 +118,7 @@ func TestSkippedSearchStillRejectsABadRequest(t *testing.T) {
 
 func TestCursorSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanItem)
+	searcher := search.New(newSpec(t), itemScanner{})
 	for _, limit := range []int{2, 3, 7, 20} {
 		full, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(limit, nil, search.Cond{}))
 		if err != nil {
@@ -161,7 +161,7 @@ func TestCursorSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 	db := &statements{DB: pool}
 	q := cursorQuery(3, nil, search.Cond{})
 	q.Skip = query.Skip{Items: true, Cursors: true}
-	res, err := search.New(newSpec(t), scanItem).GlobalCursor(t.Context(), db, q)
+	res, err := search.New(newSpec(t), itemScanner{}).GlobalCursor(t.Context(), db, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestCursorSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 
 func TestScopedSearchesSkipWhatTheCallerDoesNotRead(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanItem)
+	searcher := search.New(newSpec(t), itemScanner{})
 	scope := []entity.RuntimeID{{Type: ownerEntity, UUID: uid(101)}}
 	t.Run("offset, total only", func(t *testing.T) {
 		full, err := searcher.Scoped(t.Context(), pool, scope, globalQuery(nil, query.Page{Limit: new(2)}, search.Cond{}))

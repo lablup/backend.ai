@@ -1,6 +1,7 @@
 package search
 
 import (
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -153,8 +156,11 @@ type condScope struct {
 	table  schema.Table
 	key    schema.Column // id column of the table, joined by Exists
 	nested bool
-	// invalid builds the bad-request error of a request that built an invalid condition.
-	invalid func(format string, args ...any) error
+	entity entity.Type // the entity type of the bad-request error of an invalid condition
+}
+
+func (sc condScope) invalid(format string, args ...any) error {
+	return errcode.NewEntity(sc.entity, errcode.Search, errcode.InvalidInput).WithMsg(fmt.Sprintf(format, args...))
 }
 
 type builder struct{ args []any }
@@ -218,7 +224,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		}
 		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
 			ident(c.table, c.join) + " = " + ident(sc.table, sc.key)
-		where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, invalid: sc.invalid})
+		where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, entity: sc.entity})
 		if err != nil {
 			return "", err
 		}

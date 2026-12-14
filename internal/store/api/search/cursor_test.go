@@ -46,7 +46,9 @@ func seedLinks(t *testing.T) *pgxpool.Pool {
 
 type link struct{ Domain, Registry int }
 
-func scanLink(r search.Row) (link, error) {
+type linkScanner struct{}
+
+func (linkScanner) Scan(r search.Row) (link, error) {
 	var d, g uuid.UUID
 	if err := r.Scan(&d, &g); err != nil {
 		return link{}, err
@@ -58,7 +60,7 @@ func ordinal(id uuid.UUID) int { return ordinals([]item{{ID: id}})[0] }
 
 func linkSpec(t *testing.T) *search.Spec {
 	t.Helper()
-	s, err := search.NewSpec(links, search.WithEntity(itemEntity), search.WithKey(colLinkDomain, colLinkRegistry))
+	s, err := search.NewSpec(search.SpecOptions{Table: links, Entity: itemEntity, Key: []schema.AnyCol{colLinkDomain, colLinkRegistry}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,7 @@ func linkQuery(order []search.OrderBy, page query.Page, where search.Cond) searc
 func TestRowSpecOrder(t *testing.T) {
 	pool := seedLinks(t)
 	s := linkSpec(t)
-	searcher := search.New(s, scanLink)
+	searcher := search.New(s, linkScanner{})
 	byRegistry := func(d query.Direction) []search.OrderBy {
 		return []search.OrderBy{{Ref: search.Col(colLinkRegistry), Direction: d}}
 	}
@@ -152,25 +154,39 @@ func TestRowSpecOrder(t *testing.T) {
 func TestRowSpecOptions(t *testing.T) {
 	cases := []struct {
 		name string
-		opts []search.SpecOption
+		opts search.SpecOptions
 		ok   bool
 	}{
-		{"key", []search.SpecOption{search.WithKey(colLinkDomain)}, true},
-		{"composite key", []search.SpecOption{search.WithKey(colLinkDomain, colLinkRegistry)}, true},
-		{"empty key", []search.SpecOption{search.WithKey()}, false},
-		{"key with id", []search.SpecOption{search.WithKey(colLinkDomain), search.WithID(colLinkRegistry)}, false},
-		{"key of another table", []search.SpecOption{search.WithKey(colID)}, false},
-		{"negative settle window", []search.SpecOption{search.WithKey(colLinkDomain), search.WithSettle(-time.Second)}, false},
+		{"key", search.SpecOptions{Key: []schema.AnyCol{colLinkDomain}}, true},
+		{"composite key", search.SpecOptions{Key: []schema.AnyCol{colLinkDomain, colLinkRegistry}}, true},
+		{"empty key", search.SpecOptions{Key: []schema.AnyCol{}}, false},
+		{"empty key with id and created at", search.SpecOptions{Key: []schema.AnyCol{}, ID: colLinkDomain, CreatedAt: colLinkRegistry}, true},
+		{"key with id", search.SpecOptions{Key: []schema.AnyCol{colLinkDomain}, ID: colLinkRegistry}, false},
+		{"key of another table", search.SpecOptions{Key: []schema.AnyCol{colID}}, false},
+		{"negative settle window", search.SpecOptions{Key: []schema.AnyCol{colLinkDomain}, Settle: -time.Second}, false},
 	}
-	t.Run("an empty key is named in the error", func(t *testing.T) {
-		_, err := search.NewSpec(links, search.WithEntity(itemEntity), search.WithKey())
-		if err == nil || !strings.Contains(err.Error(), "WithKey needs a column") {
-			t.Fatalf("err = %v, want the empty key error", err)
+	t.Run("an empty key is a Spec without a key", func(t *testing.T) {
+		_, err := search.NewSpec(search.SpecOptions{Table: links, Entity: itemEntity, Key: []schema.AnyCol{}})
+		if err == nil || !strings.Contains(err.Error(), "ID is required") {
+			t.Fatalf("err = %v, want the missing id error", err)
+		}
+	})
+	t.Run("an empty key with an id reads the id", func(t *testing.T) {
+		spec, err := search.NewSpec(search.SpecOptions{
+			Table: links, Entity: itemEntity, Key: []schema.AnyCol{}, ID: colLinkDomain, CreatedAt: colLinkRegistry,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := spec.IDColumn(); got != colLinkDomain {
+			t.Fatalf("IDColumn = %v, want the id", got)
 		}
 	})
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := search.NewSpec(links, append([]search.SpecOption{search.WithEntity(itemEntity)}, c.opts...)...)
+			o := c.opts
+			o.Table, o.Entity = links, itemEntity
+			_, err := search.NewSpec(o)
 			if (err == nil) != c.ok {
 				t.Fatalf("err = %v, want ok %v", err, c.ok)
 			}
@@ -207,7 +223,7 @@ func walk(t *testing.T, pool *pgxpool.Pool, searcher *search.Searcher[item], q s
 
 func TestCursorWalk(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanItem)
+	searcher := search.New(newSpec(t), itemScanner{})
 
 	// Order created_at DESC, id DESC: 7 6 | 5 | 4 3 | 2 1. Rows 6 and 7, 4 and 3, 2 and 1 share a time.
 	cases := []struct {
@@ -274,7 +290,7 @@ func equalPages(a, b [][]int) bool {
 
 func TestCursorPage(t *testing.T) {
 	pool := seed(t)
-	searcher := search.New(newSpec(t), scanItem)
+	searcher := search.New(newSpec(t), itemScanner{})
 
 	t.Run("next and has next", func(t *testing.T) {
 		res, err := searcher.GlobalCursor(t.Context(), pool, cursorQuery(2, nil, search.Cond{}))
@@ -339,7 +355,9 @@ func TestCursorPage(t *testing.T) {
 func TestCursorSettle(t *testing.T) {
 	pool := seed(t)
 	window := 10 * time.Minute
-	searcher := search.New(newSpec(t, search.WithSettle(window)), scanItem)
+	o := baseOptions()
+	o.Settle = window
+	searcher := search.New(newSpecWith(t, o), itemScanner{})
 	t3 := time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC) // rows 6 and 7
 	read := func(now time.Time) []int {
 		t.Helper()

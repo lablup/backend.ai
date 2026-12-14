@@ -142,6 +142,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 | 패키지 | interface | 호출하는 쪽 |
 |---|---|---|
 | `store/api/standard` | `Rows`(id 로 읽기), `Lifetime`(soft delete, restore, purge 요청), `Edit`(update), `Searchable`(search spec, 입력 → 조건) | standard 의 공통 동작 |
+| `store/api/search` | `Scanner`(행 → 값), `ParentKey`(partition 검색 행의 부모) | `Searcher`, `Partitioned` |
 | `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | entity store (api, Create), worker store |
 
 ```go

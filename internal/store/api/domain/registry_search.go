@@ -80,10 +80,10 @@ func (r registryListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.
 		return nil, err
 	}
 	pages, err := search.Partitioned(ctx, s.registrySearcher, tx, search.Partition[domain.RegistryRelation, entity.DomainID]{
-		Parents: parents,
-		Column:  schema.DomainContainerRegistryRelationsDomainID,
-		Query:   search.Query{Where: where, Page: in.Page, Columns: registryColumns(), Skip: in.Skip},
-		Key:     func(r domain.RegistryRelation) entity.DomainID { return r.DomainID },
+		Parents:   parents,
+		Column:    schema.DomainContainerRegistryRelationsDomainID,
+		Query:     search.Query{Where: where, Page: in.Page, Columns: registryColumns(), Skip: in.Skip},
+		ParentKey: relationDomain{},
 	})
 	if err != nil {
 		return nil, err
@@ -141,7 +141,10 @@ func registryColumns() []schema.AnyCol {
 	return []schema.AnyCol{schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsContainerRegistryID}
 }
 
-func scanRegistryRelation(r search.Row) (domain.RegistryRelation, error) {
+// registryScanner reads a row of the domain and registry relations.
+type registryScanner struct{}
+
+func (registryScanner) Scan(r search.Row) (domain.RegistryRelation, error) {
 	var rel domain.RegistryRelation
 	err := r.Scan(&rel.DomainID, &rel.RegistryID)
 	return rel, err
@@ -177,6 +180,20 @@ func registryFilterConds(fs []domain.RegistryFilter) []search.Cond {
 	return out
 }
 
+// relationDomain names the domain of a relation row of a partitioned search.
+type relationDomain struct{}
+
+func (relationDomain) ParentOf(r domain.RegistryRelation) entity.DomainID { return r.DomainID }
+
+// relationChildCond is the condition of a matching mode of a relation filter. A mode with no
+// condition is invalid.
+func relationChildCond(f domain.RegistryFilter) search.Cond {
+	if f.IsEmpty() {
+		return search.Invalid("some, every and none of a relation filter need at least one condition")
+	}
+	return registryFilterCond(f)
+}
+
 // registryRelationCond turns the condition of a domain search on the relations under the
 // domain into a condition on the domain: some is an Exists, none its negation, every the
 // negation of an Exists of the rows that do not match, so a domain with no relation
@@ -184,21 +201,15 @@ func registryFilterConds(fs []domain.RegistryFilter) []search.Cond {
 // condition, and a filter that sets no mode, are invalid.
 func registryRelationCond(r domain.RegistryRelationFilter) search.Cond {
 	join := schema.DomainContainerRegistryRelationsDomainID
-	child := func(f domain.RegistryFilter) search.Cond {
-		if f.IsEmpty() {
-			return search.Invalid("some, every and none of a relation filter need at least one condition")
-		}
-		return registryFilterCond(f)
-	}
 	var cs []search.Cond
 	if r.Some != nil {
-		cs = append(cs, search.Exists(join, child(*r.Some)))
+		cs = append(cs, search.Exists(join, relationChildCond(*r.Some)))
 	}
 	if r.None != nil {
-		cs = append(cs, search.Not(search.Exists(join, child(*r.None))))
+		cs = append(cs, search.Not(search.Exists(join, relationChildCond(*r.None))))
 	}
 	if r.Every != nil {
-		cs = append(cs, search.Not(search.Exists(join, search.Not(child(*r.Every)))))
+		cs = append(cs, search.Not(search.Exists(join, search.Not(relationChildCond(*r.Every)))))
 	}
 	if r.Exists != nil {
 		has := search.Exists(join, search.Cond{})

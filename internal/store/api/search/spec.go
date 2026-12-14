@@ -3,6 +3,7 @@ package search
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// DefaultMaxLimit is the page size limit of a Spec that sets no WithMaxLimit.
+// DefaultMaxLimit is the page size limit of a Spec that sets no MaxLimit.
 const DefaultMaxLimit = 100
 
 // Errors of a misuse of the frame. They are not caused by a request.
@@ -62,7 +63,6 @@ type Spec struct {
 	id         schema.AnyCol
 	createdAt  schema.AnyCol
 	key        []schema.AnyCol
-	keyed      bool // WithKey was given, with or without columns
 	maxLimit   int
 	maxGroupBy int
 	settle     time.Duration
@@ -71,70 +71,62 @@ type Spec struct {
 	exclude    Cond
 }
 
-// SpecOption sets a part of a Spec.
-type SpecOption func(*Spec)
-
-// WithEntity sets the entity type that the errors of the search carry. Required.
-func WithEntity(t entity.Type) SpecOption { return func(s *Spec) { s.entity = t } }
-
-// WithID sets the id column. It is the last key of every order. Required.
-func WithID(c schema.AnyCol) SpecOption { return func(s *Spec) { s.id = c } }
-
-// WithCreatedAt sets the column of the default order (created_at DESC). Required.
-func WithCreatedAt(c schema.AnyCol) SpecOption { return func(s *Spec) { s.createdAt = c } }
-
-// WithKey makes the Spec the one of a row that is not an entity: the columns that identify
-// a row, together unique (a composite key is allowed). It replaces WithID and WithCreatedAt,
-// which it excludes. The default order is the key ascending and the key follows every other
-// order key; the Spec has no cursor search.
-func WithKey(cols ...schema.AnyCol) SpecOption {
-	return func(s *Spec) { s.key, s.keyed = cols, true }
+// SpecOptions holds the parts of a Spec. Table and Entity are required, and so are ID and
+// CreatedAt, or Key for a row that is not an entity.
+type SpecOptions struct {
+	Table  schema.Table
+	Entity entity.Type // the entity type that the errors of the search carry
+	// ID is the id column. It is the last key of every order.
+	ID schema.AnyCol
+	// CreatedAt is the column of the default order (created_at DESC).
+	CreatedAt schema.AnyCol
+	// Key makes the Spec the one of a row that is not an entity: the columns that identify a
+	// row, together unique (a composite key is allowed). It excludes ID and CreatedAt. An empty
+	// Key is no key. The
+	// default order is the key ascending and the key follows every other order key; the Spec
+	// has no cursor search.
+	Key []schema.AnyCol
+	// MaxLimit is the page size limit. Zero is DefaultMaxLimit.
+	MaxLimit int
+	// MaxGroupBy is the number of group fields an aggregate takes. Zero is DefaultMaxGroupBy.
+	MaxGroupBy int
+	// Settle is the settle window of the cursor search: a row created within the window before
+	// the reference time is left out, because the commit order of such rows is not final. Zero
+	// leaves out nothing.
+	Settle time.Duration
+	// Scopes maps a scope entity type to the column that holds the id of that scope.
+	Scopes map[entity.Type]schema.AnyCol
+	// Joins are the to-one relations that an order may reach.
+	Joins []Join
+	// Exclude is a condition every search applies, such as the exclusion of a soft-deleted row.
+	Exclude Cond
 }
 
-// WithSettle sets the settle window of the cursor search: a row created within the window
-// before the reference time is left out, because the commit order of such rows is not final.
-// The default is 0, which leaves out nothing.
-func WithSettle(d time.Duration) SpecOption { return func(s *Spec) { s.settle = d } }
-
-// WithMaxLimit sets the page size limit. The default is DefaultMaxLimit.
-func WithMaxLimit(n int) SpecOption { return func(s *Spec) { s.maxLimit = n } }
-
-// WithScope maps a scope entity type to the column that holds the id of that scope.
-func WithScope(t entity.Type, c schema.AnyCol) SpecOption {
-	return func(s *Spec) {
-		if s.scopes == nil {
-			s.scopes = map[entity.Type]schema.AnyCol{}
-		}
-		s.scopes[t] = c
+// NewSpec returns the Spec of the options.
+func NewSpec(o SpecOptions) (*Spec, error) {
+	table := o.Table
+	s := &Spec{
+		table: table, entity: o.Entity, id: o.ID, createdAt: o.CreatedAt,
+		maxLimit: o.MaxLimit, maxGroupBy: o.MaxGroupBy, settle: o.Settle,
+		scopes: maps.Clone(o.Scopes), joins: slices.Clone(o.Joins), exclude: o.Exclude,
 	}
-}
-
-// WithJoin adds a to-one relation that an order may reach.
-func WithJoin(j Join) SpecOption { return func(s *Spec) { s.joins = append(s.joins, j) } }
-
-// WithExclude sets a condition every search applies, such as the exclusion of a soft-deleted row.
-func WithExclude(c Cond) SpecOption { return func(s *Spec) { s.exclude = c } }
-
-// NewSpec returns the Spec of a table. WithEntity is required, and so are WithID and
-// WithCreatedAt, or WithKey for a row that is not an entity.
-func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
-	s := &Spec{table: table, maxLimit: DefaultMaxLimit}
-	for _, o := range opts {
-		o(s)
+	if len(o.Key) > 0 {
+		s.key = slices.Clone(o.Key)
+	}
+	if s.maxLimit == 0 {
+		s.maxLimit = DefaultMaxLimit
 	}
 	switch {
 	case table == "":
 		return nil, errors.New("search spec: table is required")
 	case s.entity == "":
-		return nil, errors.New("search spec: WithEntity is required")
-	case s.keyed && (s.id != nil || s.createdAt != nil):
-		return nil, errors.New("search spec: WithKey excludes WithID and WithCreatedAt")
-	case s.keyed && len(s.key) == 0:
-		return nil, errors.New("search spec: WithKey needs a column")
-	case !s.keyed && s.id == nil:
-		return nil, errors.New("search spec: WithID is required")
-	case !s.keyed && s.createdAt == nil:
-		return nil, errors.New("search spec: WithCreatedAt is required")
+		return nil, errors.New("search spec: Entity is required")
+	case s.key != nil && (s.id != nil || s.createdAt != nil):
+		return nil, errors.New("search spec: Key excludes ID and CreatedAt")
+	case s.key == nil && s.id == nil:
+		return nil, errors.New("search spec: ID is required")
+	case s.key == nil && s.createdAt == nil:
+		return nil, errors.New("search spec: CreatedAt is required")
 	case s.maxGroupBy < 0:
 		return nil, fmt.Errorf("search spec: max group by must not be negative: %d", s.maxGroupBy)
 	case s.maxLimit < 1:
@@ -143,7 +135,7 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 		return nil, fmt.Errorf("search spec: settle window must not be negative: %s", s.settle)
 	}
 	own := slices.Clone(s.key)
-	if !s.keyed {
+	if s.key == nil {
 		own = []schema.AnyCol{s.id, s.createdAt}
 	}
 	for _, c := range s.scopes {
@@ -174,7 +166,7 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 // Table returns the table of the Spec.
 func (s *Spec) Table() schema.Table { return s.table }
 
-// IDColumn returns the id column, or the first key column of a Spec with WithKey.
+// IDColumn returns the id column, or the first key column of a Spec with Key.
 func (s *Spec) IDColumn() schema.AnyCol {
 	if s.key != nil {
 		return s.key[0]

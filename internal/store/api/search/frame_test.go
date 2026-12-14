@@ -2,7 +2,6 @@ package search_test
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -15,26 +14,40 @@ import (
 
 // The tests below run no SQL: the frame rejects the query before it reaches the database.
 
+// entityOptions are the required options of the Spec of the item table.
+func entityOptions() search.SpecOptions {
+	return search.SpecOptions{Table: items, Entity: itemEntity, ID: colID, CreatedAt: colCreated}
+}
+
 func TestNewSpecRequiresOptions(t *testing.T) {
-	full := []search.SpecOption{
-		search.WithEntity(itemEntity), search.WithID(colID), search.WithCreatedAt(colCreated),
-	}
-	cases := map[string]struct {
-		table string
-		opts  []search.SpecOption
-	}{
-		"no entity":          {"search_items", full[1:]},
-		"no id":              {"search_items", []search.SpecOption{full[0], full[2]}},
-		"no created at":      {"search_items", full[:2]},
-		"no table":           {"", full},
-		"zero max limit":     {"search_items", append(slices.Clone(full), search.WithMaxLimit(0))},
-		"join of the table":  {"search_items", append(slices.Clone(full), search.WithJoin(search.Join{Local: colGroup, Remote: colID}))},
-		"join without cols":  {"search_items", append(slices.Clone(full), search.WithJoin(search.Join{}))},
-		"exclude with error": {"search_items", append(slices.Clone(full), search.WithExclude(search.Not(search.Cond{})))},
-	}
+	cases := map[string]search.SpecOptions{}
+	o := entityOptions()
+	o.Entity = ""
+	cases["no entity"] = o
+	o = entityOptions()
+	o.ID = nil
+	cases["no id"] = o
+	o = entityOptions()
+	o.CreatedAt = nil
+	cases["no created at"] = o
+	o = entityOptions()
+	o.Table = ""
+	cases["no table"] = o
+	o = entityOptions()
+	o.MaxLimit = -1
+	cases["negative max limit"] = o
+	o = entityOptions()
+	o.Joins = []search.Join{{Local: colGroup, Remote: colID}}
+	cases["join of the table"] = o
+	o = entityOptions()
+	o.Joins = []search.Join{{}}
+	cases["join without cols"] = o
+	o = entityOptions()
+	o.Exclude = search.Not(search.Cond{})
+	cases["exclude with error"] = o
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := search.NewSpec(schema.Table(c.table), c.opts...); err == nil {
+			if _, err := search.NewSpec(c); err == nil {
 				t.Fatal("expected an error")
 			}
 		})
@@ -42,7 +55,9 @@ func TestNewSpecRequiresOptions(t *testing.T) {
 }
 
 func TestRejections(t *testing.T) {
-	s := newSpec(t, search.WithMaxLimit(50))
+	o := baseOptions()
+	o.MaxLimit = 50
+	s := newSpecWith(t, o)
 	scopeOf := entity.RuntimeID{Type: ownerEntity}
 	cases := []struct {
 		name string
@@ -63,20 +78,20 @@ func TestRejections(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := s.Statement(c.q)
 			wantKind(t, err, c.kind)
-			_, err = search.New(s, scanItem).Global(t.Context(), nil, c.q)
+			_, err = search.New(s, itemScanner{}).Global(t.Context(), nil, c.q)
 			wantKind(t, err, c.kind)
 		})
 	}
 
 	t.Run("no columns", func(t *testing.T) {
-		_, err := search.New(s, scanItem).Global(t.Context(), nil, search.Query{})
+		_, err := search.New(s, itemScanner{}).Global(t.Context(), nil, search.Query{})
 		if err != search.ErrColumnsMissing {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("scoped search without a scope", func(t *testing.T) {
 		for _, scopes := range [][]entity.RuntimeID{nil, {}} {
-			_, err := search.New(s, scanItem).Scoped(t.Context(), nil, scopes, search.Query{Columns: itemColumns()})
+			_, err := search.New(s, itemScanner{}).Scoped(t.Context(), nil, scopes, search.Query{Columns: itemColumns()})
 			if err != search.ErrScopeMissing {
 				t.Fatalf("scopes %v: err = %v", scopes, err)
 			}
@@ -84,7 +99,7 @@ func TestRejections(t *testing.T) {
 	})
 	t.Run("scoped search of an unsupported scope type", func(t *testing.T) {
 		bad := []entity.RuntimeID{scopeOf, {Type: "project"}}
-		_, err := search.New(s, scanItem).Scoped(t.Context(), nil, bad, search.Query{Columns: itemColumns()})
+		_, err := search.New(s, itemScanner{}).Scoped(t.Context(), nil, bad, search.Query{Columns: itemColumns()})
 		if err == nil || !strings.Contains(err.Error(), "project") {
 			t.Fatalf("err = %v", err)
 		}
@@ -107,13 +122,14 @@ func TestRejections(t *testing.T) {
 			q := search.Query{Columns: itemColumns(), Where: cond}
 			_, err := s.Statement(q)
 			wantKind(t, err, errcode.InvalidInput)
-			_, err = search.New(s, scanItem).Global(t.Context(), nil, q)
+			_, err = search.New(s, itemScanner{}).Global(t.Context(), nil, q)
 			wantKind(t, err, errcode.InvalidInput)
 		})
 	}
 	t.Run("invalid exclude fails NewSpec", func(t *testing.T) {
-		_, err := search.NewSpec(items, search.WithEntity(itemEntity), search.WithID(colID),
-			search.WithCreatedAt(colCreated), search.WithExclude(search.Or()))
+		_, err := search.NewSpec(search.SpecOptions{
+			Table: items, Entity: itemEntity, ID: colID, CreatedAt: colCreated, Exclude: search.Or(),
+		})
 		if err == nil {
 			t.Fatal("expected an error")
 		}
@@ -146,25 +162,32 @@ func TestForeignColumnsFailBeforeTheQuery(t *testing.T) {
 			if _, err := s.Statement(q); !errors.Is(err, search.ErrForeignColumn) {
 				t.Fatalf("Statement: err = %v", err)
 			}
-			if _, err := search.New(s, scanItem).Global(t.Context(), nil, q); !errors.Is(err, search.ErrForeignColumn) {
+			if _, err := search.New(s, itemScanner{}).Global(t.Context(), nil, q); !errors.Is(err, search.ErrForeignColumn) {
 				t.Fatalf("Global: err = %v", err)
 			}
-			if _, err := search.New(s, scanItem).Scoped(t.Context(), nil, []entity.RuntimeID{{Type: ownerEntity}}, q); !errors.Is(err, search.ErrForeignColumn) {
+			if _, err := search.New(s, itemScanner{}).Scoped(t.Context(), nil, []entity.RuntimeID{{Type: ownerEntity}}, q); !errors.Is(err, search.ErrForeignColumn) {
 				t.Fatalf("Scoped: err = %v", err)
 			}
 		})
 	}
 
-	base := []search.SpecOption{search.WithEntity(itemEntity), search.WithID(colID), search.WithCreatedAt(colCreated)}
-	specs := map[string]search.SpecOption{
-		"id":         search.WithID(colGroupID),
-		"created at": search.WithCreatedAt(colLabel),
-		"scope":      search.WithScope(ownerEntity, colGroupID),
-		"join local": search.WithJoin(search.Join{Local: colGroupID, Remote: colGroupID}),
-	}
+	base := entityOptions()
+	specs := map[string]search.SpecOptions{}
+	o := base
+	o.ID = colGroupID
+	specs["id"] = o
+	o = base
+	o.CreatedAt = colLabel
+	specs["created at"] = o
+	o = base
+	o.Scopes = map[entity.Type]schema.AnyCol{ownerEntity: colGroupID}
+	specs["scope"] = o
+	o = base
+	o.Joins = []search.Join{{Local: colGroupID, Remote: colGroupID}}
+	specs["join local"] = o
 	for name, opt := range specs {
 		t.Run("spec "+name, func(t *testing.T) {
-			_, err := search.NewSpec(items, append(slices.Clone(base), opt)...)
+			_, err := search.NewSpec(opt)
 			if !errors.Is(err, search.ErrForeignColumn) {
 				t.Fatalf("err = %v", err)
 			}

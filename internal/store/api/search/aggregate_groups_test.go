@@ -101,11 +101,14 @@ func seedNums(t *testing.T) (*pgxpool.Pool, []numRow) {
 	return pool, rows
 }
 
-func numSpec(t *testing.T, opts ...search.SpecOption) *search.Spec {
+func numSpec(t *testing.T, extra ...search.SpecOptions) *search.Spec {
 	t.Helper()
-	s, err := search.NewSpec(nums, append([]search.SpecOption{
-		search.WithEntity(itemEntity), search.WithID(numID), search.WithCreatedAt(numAt),
-	}, opts...)...)
+	var o search.SpecOptions
+	if len(extra) > 0 {
+		o = extra[0]
+	}
+	o.Table, o.Entity, o.ID, o.CreatedAt = nums, itemEntity, numID, numAt
+	s, err := search.NewSpec(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +482,7 @@ func TestAggregateRejectsABadToManyGroup(t *testing.T) {
 		}
 	})
 	t.Run("a Spec with a composite key", func(t *testing.T) {
-		spec, err := search.NewSpec(numKids, search.WithEntity(itemEntity), search.WithKey(kidParent, kidTag))
+		spec, err := search.NewSpec(search.SpecOptions{Table: numKids, Entity: itemEntity, Key: []schema.AnyCol{kidParent, kidTag}})
 		if err != nil {
 			t.Fatal(err)
 		}

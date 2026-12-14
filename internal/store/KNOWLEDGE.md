@@ -142,6 +142,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 | Package | Interfaces | Called by |
 |---|---|---|
 | `store/api/standard` | `Rows` (read by id), `Lifetime` (soft delete, restore, purge request), `Edit` (update), `Searchable` (search spec, input → condition) | The common operations of standard |
+| `store/api/search` | `Scanner` (row → value), `ParentKey` (the parent of a row of a partitioned search) | `Searcher`, `Partitioned` |
 | `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | entity store (api, Create), worker store |
 
 ```go

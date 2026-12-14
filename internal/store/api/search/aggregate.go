@@ -16,7 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// DefaultMaxGroupBy is the number of group fields of a Spec that sets no WithMaxGroupBy.
+// DefaultMaxGroupBy is the number of group fields of a Spec that sets no MaxGroupBy.
 const DefaultMaxGroupBy = 2
 
 type groupKind int
@@ -112,10 +112,6 @@ type AggregateQuery struct {
 	Limit    *int
 }
 
-// WithMaxGroupBy sets the number of group fields an aggregate takes. The default is
-// DefaultMaxGroupBy.
-func WithMaxGroupBy(n int) SpecOption { return func(s *Spec) { s.maxGroupBy = n } }
-
 // intervalUnit is the date_trunc unit of an interval.
 func intervalUnit(i query.Interval) (string, bool) {
 	switch i {
@@ -205,31 +201,14 @@ func (s *Spec) buildAggregate(q AggregateQuery) (aggregateStatement, error) {
 		return st, err
 	}
 
-	// items lists the select items of a branch: the keys by their SQL, the count and the
-	// measures. keys is the SQL of each group key.
-	items := func(keys []string) (sel, aliases []string) {
-		for i, e := range keys {
-			alias := "k" + strconv.Itoa(i)
-			sel = append(sel, e+" AS "+alias)
-			aliases = append(aliases, alias)
-		}
-		sel = append(sel, "count(*) AS n")
-		aliases = append(aliases, "n")
-		for j, m := range q.Measures {
-			for _, item := range measureSQL(j, m) {
-				sel = append(sel, item.sql+" AS "+item.alias)
-				aliases = append(aliases, item.alias)
-			}
-		}
-		return sel, aliases
-	}
+	items := selectItems{measures: q.Measures}
 	whereSQL := ""
 	if len(where) > 0 {
 		whereSQL = " WHERE " + strings.Join(where, " AND ")
 	}
 	table := tableIdent(s.table)
 	if len(exprs) == 0 {
-		sel, _ := items(nil)
+		sel, _ := items.of(nil)
 		st.sql = "SELECT " + strings.Join(sel, ", ") + ", 0 AS g FROM " + table + whereSQL
 		st.args = b.args
 		return st, nil
@@ -238,7 +217,7 @@ func (s *Spec) buildAggregate(q AggregateQuery) (aggregateStatement, error) {
 	var cte string
 	var aliases []string
 	if gs.joins == nil {
-		sel, al := items(exprs)
+		sel, al := items.of(exprs)
 		aliases = al
 		sel = append(sel, "GROUPING("+strings.Join(exprs, ", ")+") AS g")
 		cte = "SELECT " + strings.Join(sel, ", ") + " FROM " + table + whereSQL +
@@ -287,33 +266,36 @@ func (s *Spec) toManyStatement(gs groupSQL, p aggregateParts) (string, []string)
 	rootKey := ident(s.table, s.rootKey())
 	src := "(SELECT DISTINCT ON (" + rootKey + ", " + strings.Join(distinct, ", ") + ") " + strings.Join(p.cols, ", ") + ", " +
 		strings.Join(inner, ", ") + " FROM " + table + strings.Join(joins, "") + whereSQL + ") AS " + table
-	sel, aliases := items(keys)
+	sel, aliases := items.of(keys)
 	groups := "SELECT " + strings.Join(sel, ", ") + ", 0 AS g FROM " + src + " GROUP BY " + strings.Join(keys, ", ")
 	nulls := make([]string, len(exprs))
 	for i := range nulls {
 		nulls[i] = "NULL"
 	}
-	tsel, _ := items(nulls)
+	tsel, _ := items.of(nulls)
 	total := "SELECT " + strings.Join(tsel, ", ") + ", " + strconv.Itoa(mask) + " AS g FROM " + table + whereSQL
 	return groups + " UNION ALL " + total, aliases
+}
+
+// appendColumn appends the identifier of c to cols when cols does not hold it.
+func appendColumn(cols []string, c schema.AnyCol) []string {
+	if id := ident(c.Table(), c.Name()); !slices.Contains(cols, id) {
+		cols = append(cols, id)
+	}
+	return cols
 }
 
 // readColumns returns the columns of the Spec table a to-many statement selects: the row key,
 // the measure columns and the columns of the groups that are not to-many.
 func (s *Spec) readColumns(q AggregateQuery) []string {
 	cols := []string{ident(s.table, s.rootKey())}
-	add := func(c schema.AnyCol) {
-		if id := ident(c.Table(), c.Name()); !slices.Contains(cols, id) {
-			cols = append(cols, id)
-		}
-	}
 	for _, g := range q.Groups {
 		if g.join == nil {
-			add(g.col)
+			cols = appendColumn(cols, g.col)
 		}
 	}
 	for _, m := range q.Measures {
-		add(m.col)
+		cols = appendColumn(cols, m.col)
 	}
 	return cols
 }
@@ -356,10 +338,32 @@ type groupSQL struct {
 	joins map[int]string
 }
 
+// selectItems lists the select items of a branch of an aggregate.
+type selectItems struct{ measures []Measure }
+
+// of returns the select items and their aliases: the keys by their SQL, the count and the
+// measures. keys is the SQL of each group key.
+func (si selectItems) of(keys []string) (sel, aliases []string) {
+	for i, e := range keys {
+		alias := "k" + strconv.Itoa(i)
+		sel = append(sel, e+" AS "+alias)
+		aliases = append(aliases, alias)
+	}
+	sel = append(sel, "count(*) AS n")
+	aliases = append(aliases, "n")
+	for j, m := range si.measures {
+		for _, item := range measureSQL(j, m) {
+			sel = append(sel, item.sql+" AS "+item.alias)
+			aliases = append(aliases, item.alias)
+		}
+	}
+	return sel, aliases
+}
+
 // aggregateParts are the pieces of the statement a to-many CTE reuses: the select items of a
 // branch, the WHERE clause and the grouping bits of the total.
 type aggregateParts struct {
-	items func([]string) ([]string, []string)
+	items selectItems
 	where string
 	mask  int
 	cols  []string // the columns of the table the groups and the measures read

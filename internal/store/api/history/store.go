@@ -58,12 +58,13 @@ func New(d Deps) (*Store, error) {
 	if settle == 0 {
 		settle = DefaultSettle
 	}
-	spec, err := search.NewSpec(schema.TransitionHistory,
-		search.WithEntity(history.TypeOfRecord()),
-		search.WithID(schema.TransitionHistoryID),
-		search.WithCreatedAt(schema.TransitionHistoryCreatedAt),
-		search.WithSettle(settle),
-	)
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.TransitionHistory,
+		Entity:    history.TypeOfRecord(),
+		ID:        schema.TransitionHistoryID,
+		CreatedAt: schema.TransitionHistoryCreatedAt,
+		Settle:    settle,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +72,6 @@ func New(d Deps) (*Store, error) {
 		// A read records no audit entry, so the env has no recorder.
 		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Positions: d.Positions},
 		spec:     spec,
-		searcher: search.New(spec, scanRecord),
+		searcher: search.New(spec, recordScanner{}),
 	}, nil
 }

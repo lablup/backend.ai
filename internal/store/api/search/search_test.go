@@ -66,16 +66,27 @@ func orderMap() search.OrderMap[orderField] {
 	}
 }
 
-func newSpec(t testing.TB, opts ...search.SpecOption) *search.Spec {
-	t.Helper()
-	base := []search.SpecOption{
-		search.WithEntity(itemEntity),
-		search.WithID(colID),
-		search.WithCreatedAt(colCreated),
-		search.WithScope(ownerEntity, colOwner),
-		search.WithJoin(search.Join{Local: colGroup, Remote: colGroupID}),
+// baseOptions are the options of the Spec of the item table.
+func baseOptions() search.SpecOptions {
+	return search.SpecOptions{
+		Table:     items,
+		Entity:    itemEntity,
+		ID:        colID,
+		CreatedAt: colCreated,
+		Scopes:    map[entity.Type]schema.AnyCol{ownerEntity: colOwner},
+		Joins:     []search.Join{{Local: colGroup, Remote: colGroupID}},
 	}
-	s, err := search.NewSpec(items, append(base, opts...)...)
+}
+
+func newSpec(t testing.TB) *search.Spec {
+	t.Helper()
+	return newSpecWith(t, baseOptions())
+}
+
+// newSpecWith returns the Spec of o. Start o from baseOptions.
+func newSpecWith(t testing.TB, o search.SpecOptions) *search.Spec {
+	t.Helper()
+	s, err := search.NewSpec(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +99,9 @@ type item struct {
 	Rank int
 }
 
-func scanItem(r search.Row) (item, error) {
+type itemScanner struct{}
+
+func (itemScanner) Scan(r search.Row) (item, error) {
 	var it item
 	err := r.Scan(&it.ID, &it.Name, &it.Rank)
 	return it, err
@@ -224,7 +237,7 @@ func TestOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.New(s, scanItem).Global(t.Context(), pool, globalQuery(c.order, query.Page{Limit: new(20)}, search.Cond{}))
+			res, err := search.New(s, itemScanner{}).Global(t.Context(), pool, globalQuery(c.order, query.Page{Limit: new(20)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -257,7 +270,7 @@ func TestOffsetPage(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.New(s, scanItem).Global(t.Context(), pool, globalQuery(nil, c.page, search.Cond{}))
+			res, err := search.New(s, itemScanner{}).Global(t.Context(), pool, globalQuery(nil, c.page, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -274,7 +287,7 @@ func TestOffsetPage(t *testing.T) {
 func TestNoMatchingRow(t *testing.T) {
 	pool := seed(t)
 	s := newSpec(t)
-	res, err := search.New(s, scanItem).Global(t.Context(), pool, globalQuery(nil, query.Page{}, search.Match(colName, query.StringFilter{Contains: new("zzz")})))
+	res, err := search.New(s, itemScanner{}).Global(t.Context(), pool, globalQuery(nil, query.Page{}, search.Match(colName, query.StringFilter{Contains: new("zzz")})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,14 +326,14 @@ func TestNullableOrderPutsNullsLast(t *testing.T) {
 			if !strings.Contains(sql, `"search_items"."note" `+map[query.Direction]string{query.Asc: "ASC", query.Desc: "DESC"}[c.dir]+` NULLS LAST, "search_items"."id"`) {
 				t.Errorf("order clause: %s", sql)
 			}
-			res, err := search.New(s, scanItem).Global(ctx, pool, q)
+			res, err := search.New(s, itemScanner{}).Global(ctx, pool, q)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := ordinals(res.Items); !slices.Equal(got, c.want) {
 				t.Errorf("order = %v, want %v", got, c.want)
 			}
-			paged, err := search.New(s, scanItem).Global(ctx, pool, globalQuery(q.Order, query.Page{Limit: new(3), Offset: new(2)}, search.Cond{}))
+			paged, err := search.New(s, itemScanner{}).Global(ctx, pool, globalQuery(q.Order, query.Page{Limit: new(3), Offset: new(2)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -349,6 +362,8 @@ func TestFilters(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	t1, t3 := t0.Add(time.Hour), t0.Add(3*time.Hour)
 	deleted := search.Eq(colStatus, "deleted")
+	excluding := baseOptions()
+	excluding.Exclude = search.Not(deleted)
 	cases := []struct {
 		name string
 		spec *search.Spec
@@ -377,13 +392,13 @@ func TestFilters(t *testing.T) {
 		{"exists", s, search.Exists(colTagItem, search.Eq(colLabel, "red")), []int{3, 1}},
 		{"exists without where", s, search.Exists(colTagItem, search.Cond{}), []int{5, 3, 1}},
 		{"not exists", s, search.Not(search.Exists(colTagItem, search.Cond{})), []int{7, 6, 4, 2}},
-		{"exclude", newSpec(t, search.WithExclude(search.Not(deleted))), search.Cond{}, []int{7, 6, 5, 3, 2, 1}},
-		{"exclude and condition", newSpec(t, search.WithExclude(search.Not(deleted))), search.Eq(colRank, 2), []int{3}},
+		{"exclude", newSpecWith(t, excluding), search.Cond{}, []int{7, 6, 5, 3, 2, 1}},
+		{"exclude and condition", newSpecWith(t, excluding), search.Eq(colRank, 2), []int{3}},
 		{"value is a bind argument", s, search.Eq(colName, "x' OR '1'='1"), []int{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.New(c.spec, scanItem).Global(t.Context(), pool, globalQuery(nil, query.Page{Limit: new(20)}, c.cond))
+			res, err := search.New(c.spec, itemScanner{}).Global(t.Context(), pool, globalQuery(nil, query.Page{Limit: new(20)}, c.cond))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -402,7 +417,7 @@ func TestEqWithATypedID(t *testing.T) {
 	pool := seed(t)
 	s := newSpec(t)
 	owner := entity.NewID[entity.UserKind](uid(101))
-	res, err := search.New(s, scanItem).Global(t.Context(), pool, globalQuery(nil, query.Page{Limit: new(20)}, search.Eq(colOwnerID, owner)))
+	res, err := search.New(s, itemScanner{}).Global(t.Context(), pool, globalQuery(nil, query.Page{Limit: new(20)}, search.Eq(colOwnerID, owner)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +443,7 @@ func TestScopedSearch(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.New(s, scanItem).Scoped(t.Context(), pool, c.scopes, globalQuery(nil, query.Page{}, c.cond))
+			res, err := search.New(s, itemScanner{}).Scoped(t.Context(), pool, c.scopes, globalQuery(nil, query.Page{}, c.cond))
 			if err != nil {
 				t.Fatal(err)
 			}

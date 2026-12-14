@@ -16,9 +16,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// ErrCursorUnsupported is returned by a cursor search of a Spec without WithID and
-// WithCreatedAt. It is not caused by a request.
-var ErrCursorUnsupported = errors.New("cursor search needs a Spec with WithID and WithCreatedAt")
+// ErrCursorUnsupported is returned by a cursor search of a Spec without ID and
+// CreatedAt. It is not caused by a request.
+var ErrCursorUnsupported = errors.New("cursor search needs a Spec with ID and CreatedAt")
 
 const cursorVersion = 1
 
@@ -66,7 +66,7 @@ type CursorQuery struct {
 	Now     time.Time
 	Columns []schema.AnyCol
 	// Skip leaves out the rows (Items) or the cursors and HasNext (Cursors) of the answer.
-	// With Items skipped the statement selects the cursor columns only and the scan function
+	// With Items skipped the statement selects the cursor columns only and the Scanner
 	// is not called. A search that skips both runs no statement. Total has no meaning here.
 	Skip query.Skip
 }
@@ -81,8 +81,8 @@ type CursorResult[T any] struct {
 	HasNext bool
 }
 
-// GlobalCursor reads the rows of the whole table after a cursor. The Spec needs WithID and
-// WithCreatedAt. A row created within the settle window of WithSettle before Now is left out;
+// GlobalCursor reads the rows of the whole table after a cursor. The Spec needs ID and
+// CreatedAt. A row created within the settle window of Settle before Now is left out;
 // a zero Now is the time of the call.
 func (r *Searcher[T]) GlobalCursor(ctx context.Context, db DB, q CursorQuery) (CursorResult[T], error) {
 	st, err := r.spec.buildCursor(q, nil, false)
@@ -122,12 +122,12 @@ func (r *Searcher[T]) fetchCursor(ctx context.Context, db DB, st statement) (Cur
 		items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
 			scanned := false
 			var cur Cursor
-			item, err := r.scan(Row{rows: row, tail: []any{&cur.CreatedAt, &cur.ID}, scanned: &scanned})
+			item, err := r.scanner.Scan(Row{rows: row, tail: []any{&cur.CreatedAt, &cur.ID}, scanned: &scanned})
 			if err != nil {
 				return item, err
 			}
 			if !scanned {
-				return item, errors.New("search: the scan function did not call Row.Scan")
+				return item, errors.New("search: the Scanner did not call Row.Scan")
 			}
 			cursors = append(cursors, cur)
 			return item, nil

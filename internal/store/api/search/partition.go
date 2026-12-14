@@ -15,13 +15,18 @@ import (
 
 // Partition is a search of the rows of several parents in one statement: Parents are the
 // ids of the parents, Column the column of the Spec table that holds a parent id, Query the
-// filter, order, page and skip that apply to each parent on its own, and Key the parent of
-// a scanned row. Query.Columns must hold Column.
+// filter, order, page and skip that apply to each parent on its own, and ParentKey names the
+// parent of a scanned row. Query.Columns must hold Column.
 type Partition[T any, K TypedID] struct {
-	Parents []K
-	Column  schema.Col[K]
-	Query   Query
-	Key     func(T) K
+	Parents   []K
+	Column    schema.Col[K]
+	Query     Query
+	ParentKey ParentKey[T, K]
+}
+
+// ParentKey names the parent of a row of a Partition.
+type ParentKey[T any, K TypedID] interface {
+	ParentOf(item T) K
 }
 
 // Partitioned reads one page of rows for each parent of p.Parents. The page, the order and
@@ -111,12 +116,12 @@ func Partitioned[T any, K TypedID](ctx context.Context, r *Searcher[T], db DB, p
 		if !st.skipTotal {
 			tail = []any{&total}
 		}
-		item, err := r.scan(Row{rows: row, tail: tail, scanned: &scanned})
+		item, err := r.scanner.Scan(Row{rows: row, tail: tail, scanned: &scanned})
 		if err != nil {
 			return partitionRow[T]{}, err
 		}
 		if !scanned {
-			return partitionRow[T]{}, errors.New("search: the scan function did not call Row.Scan")
+			return partitionRow[T]{}, errors.New("search: the Scanner did not call Row.Scan")
 		}
 		return partitionRow[T]{item: item, total: total}, nil
 	})
@@ -124,7 +129,7 @@ func Partitioned[T any, K TypedID](ctx context.Context, r *Searcher[T], db DB, p
 		return nil, s.translate(err)
 	}
 	for _, it := range items {
-		k := p.Key(it.item)
+		k := p.ParentKey.ParentOf(it.item)
 		res, ok := out[k]
 		if !ok {
 			res = query.Result[T]{Items: []T{}, Total: it.total, HasPrevious: st.offset > 0}

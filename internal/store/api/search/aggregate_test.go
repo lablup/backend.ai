@@ -67,11 +67,14 @@ func at(day, hour, minute int) *time.Time {
 
 func flag(v bool) *bool { return &v }
 
-func aggSpec(t *testing.T, opts ...search.SpecOption) *search.Spec {
+func aggSpec(t *testing.T, extra ...search.SpecOptions) *search.Spec {
 	t.Helper()
-	s, err := search.NewSpec(aggs, append([]search.SpecOption{
-		search.WithEntity(itemEntity), search.WithID(aggID), search.WithCreatedAt(aggCreated),
-	}, opts...)...)
+	var o search.SpecOptions
+	if len(extra) > 0 {
+		o = extra[0]
+	}
+	o.Table, o.Entity, o.ID, o.CreatedAt = aggs, itemEntity, aggID, aggCreated
+	s, err := search.NewSpec(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +228,7 @@ func TestAggregateRejectsABadRequest(t *testing.T) {
 		{"more group fields than the spec takes", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status, day, search.TextGroup(aggID)}}},
 		{"a group field twice", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status, status}}},
 		{"a negative limit", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status}, Limit: new(-1)}},
-		{"a limit over the maximum", aggSpec(t, search.WithMaxLimit(5)), search.AggregateQuery{Groups: []search.Group{status}, Limit: new(6)}},
+		{"a limit over the maximum", aggSpec(t, search.SpecOptions{MaxLimit: 5}), search.AggregateQuery{Groups: []search.Group{status}, Limit: new(6)}},
 		{"an empty order", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status}, Order: []query.AggregateOrder{}}},
 		{"an order by a key that is not requested", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status}, Order: []query.AggregateOrder{{By: query.ByKey, Index: 1}}}},
 		{"an order by a value that is not requested", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status}, Order: []query.AggregateOrder{{By: query.ByMax, Index: 0}}}},
@@ -248,10 +251,10 @@ func TestAggregateRejectsABadRequest(t *testing.T) {
 
 func TestAggregateSpecMaxGroupBy(t *testing.T) {
 	pool := seedAggs(t)
-	spec := aggSpec(t, search.WithMaxGroupBy(1))
+	spec := aggSpec(t, search.SpecOptions{MaxGroupBy: 1})
 	_, err := spec.Aggregate(t.Context(), pool, search.AggregateQuery{Groups: []search.Group{search.TextGroup(aggStatus), search.TimeGroup(aggAt, query.Day, "UTC")}})
 	wantKind(t, err, errcode.InvalidInput)
-	if _, err := search.NewSpec(aggs, search.WithEntity(entity.Type("x")), search.WithID(aggID), search.WithCreatedAt(aggCreated), search.WithMaxGroupBy(-1)); err == nil {
+	if _, err := search.NewSpec(search.SpecOptions{Table: aggs, Entity: entity.Type("x"), ID: aggID, CreatedAt: aggCreated, MaxGroupBy: -1}); err == nil {
 		t.Error("a negative max group by was accepted")
 	}
 }
