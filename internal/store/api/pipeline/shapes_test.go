@@ -188,7 +188,7 @@ func (h *harness) newUser(t *testing.T, name string) entity.UserID {
 	}
 	var id uuid.UUID
 	err = h.pool.QueryRow(ctx, `INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
-		VALUES ($1::text, $1::text||'@example.com', 'active', 'd-'||$1::text, $2, 'user', 'p-'||$1::text, false) RETURNING uuid`, name, domainID).Scan(&id)
+		VALUES ($1::text, $1::text||'@example.com', 'active', 'd-'||$1::text, $2, 'user', 'p-'||$1::text, false) RETURNING id`, name, domainID).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

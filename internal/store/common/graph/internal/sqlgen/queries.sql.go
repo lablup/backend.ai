@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 const deleteEmptyGraphShare = `-- name: DeleteEmptyGraphShare :exec
@@ -303,12 +304,12 @@ RETURNING id
 type InsertPresetRoleParams struct {
 	Name         string
 	AutoAssign   bool
-	RolePresetID uuid.NullUUID
+	RolePresetID *entity.RolePresetID
 	ScopeType    string
 	ScopeID      uuid.UUID
 }
 
-func (q *Queries) InsertPresetRole(ctx context.Context, db DBTX, arg InsertPresetRoleParams) (uuid.UUID, error) {
+func (q *Queries) InsertPresetRole(ctx context.Context, db DBTX, arg InsertPresetRoleParams) (entity.RoleID, error) {
 	row := db.QueryRow(ctx, insertPresetRole,
 		arg.Name,
 		arg.AutoAssign,
@@ -316,7 +317,7 @@ func (q *Queries) InsertPresetRole(ctx context.Context, db DBTX, arg InsertPrese
 		arg.ScopeType,
 		arg.ScopeID,
 	)
-	var id uuid.UUID
+	var id entity.RoleID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -331,7 +332,7 @@ ORDER BY entity_type, permission
 
 type InsertPresetRolePermissionsParams struct {
 	RoleID       uuid.UUID
-	RolePresetID uuid.UUID
+	RolePresetID entity.RolePresetID
 }
 
 func (q *Queries) InsertPresetRolePermissions(ctx context.Context, db DBTX, arg InsertPresetRolePermissionsParams) error {
@@ -427,15 +428,15 @@ type SelectRelatedShareIDsParams struct {
 	EntityID   uuid.UUID
 }
 
-func (q *Queries) SelectRelatedShareIDs(ctx context.Context, db DBTX, arg SelectRelatedShareIDsParams) ([]uuid.UUID, error) {
+func (q *Queries) SelectRelatedShareIDs(ctx context.Context, db DBTX, arg SelectRelatedShareIDsParams) ([]entity.EntityShareID, error) {
 	rows, err := db.Query(ctx, selectRelatedShareIDs, arg.EntityType, arg.EntityID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []entity.EntityShareID{}
 	for rows.Next() {
-		var id uuid.UUID
+		var id entity.EntityShareID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -462,7 +463,7 @@ type SelectRolePresetsParams struct {
 }
 
 type SelectRolePresetsRow struct {
-	ID               uuid.UUID
+	ID               entity.RolePresetID
 	Name             string
 	RoleNameTemplate pgtype.Text
 	AutoAssign       bool
@@ -504,15 +505,15 @@ type SelectScopedRoleIDsParams struct {
 	ScopeID   uuid.UUID
 }
 
-func (q *Queries) SelectScopedRoleIDs(ctx context.Context, db DBTX, arg SelectScopedRoleIDsParams) ([]uuid.UUID, error) {
+func (q *Queries) SelectScopedRoleIDs(ctx context.Context, db DBTX, arg SelectScopedRoleIDsParams) ([]entity.RoleID, error) {
 	rows, err := db.Query(ctx, selectScopedRoleIDs, arg.ScopeType, arg.ScopeID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []entity.RoleID{}
 	for rows.Next() {
-		var id uuid.UUID
+		var id entity.RoleID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

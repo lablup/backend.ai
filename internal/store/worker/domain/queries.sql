@@ -38,7 +38,7 @@ WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = '
         WHERE l.result = 'failure' AND l.from_state = d.state
             AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
     )
-    AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.domain_name = d.name)
+    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
     AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
     AND NOT EXISTS (SELECT 1 FROM vfolders v WHERE v.domain_name = d.name)
     AND NOT EXISTS (SELECT 1 FROM networks n WHERE n.domain_name = d.name)
@@ -63,7 +63,7 @@ SELECT d.id
 FROM domains d
 WHERE d.id = ANY(@ids::uuid[])
     AND (
-        EXISTS (SELECT 1 FROM groups g WHERE g.domain_name = d.name)
+        EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
         OR EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
         OR EXISTS (SELECT 1 FROM vfolders v WHERE v.domain_name = d.name)
         OR EXISTS (SELECT 1 FROM networks n WHERE n.domain_name = d.name)

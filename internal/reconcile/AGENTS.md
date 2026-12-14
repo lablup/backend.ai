@@ -10,7 +10,7 @@ In this order:
 2. The store of the Machine, `store/worker/<entity>`: the candidate query, the batch read of the current state and one operation per transition. An operation runs the lock of the rows of a batch, the precondition, the effect and the records of the successes and of the failures it was given (one `history.Writer.Record`) in one transaction, and returns the facts. It does not decide.
 3. The Machine, `worker/machines/<entity>`: defines the store operations it needs as its own interface and provides `Current` and `Steps`.
 4. A Step, `worker/machines/<entity>/<step>.go` (package `<entity>machine`): one file per transition. It declares the transition, looks up its candidates (`Candidates`), passes the failure content of each fact to the store operation and decides the result of each row (`Done`, `Stale`, `Retry`, `Wait`) from the facts it returns.
-5. The registration with `reconcile.Register` in `registerMachines` of `worker/app`. `TestEveryTableWithALifecycleHasARegisteredMachine` (`worker/app`, with a database) fails for a table with `state` and `desired_state` whose Machine is not registered; add the table to its `tableTypes` too.
+5. The registration with `reconcile.Register` in `registerMachines` of `worker/app`. `TestEveryTableWithALifecycleHasARegisteredMachine` (`worker/app`, with a database) fails for a table with `state` and `desired_state` whose Machine is not registered; add the table to its `tableTypes` too. A table whose Machine is not written yet goes in `withoutMachineYet` of the same test, which fails once its Machine is registered so the entry is removed.
 
 ## Change the contract
 

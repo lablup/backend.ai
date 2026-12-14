@@ -28,7 +28,7 @@ func newUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
 	}
 	var id uuid.UUID
 	err = pool.QueryRow(ctx, `INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
-		VALUES ($1::text, $1::text||'@example.com', 'active', 'd-'||$1::text, $2, 'user', 'p-'||$1::text, false) RETURNING uuid`, name, domainID).Scan(&id)
+		VALUES ($1::text, $1::text||'@example.com', 'active', 'd-'||$1::text, $2, 'user', 'p-'||$1::text, false) RETURNING id`, name, domainID).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestUserPositionIsRemovedWithTheUser(t *testing.T) {
 	if err := w.RecordUser(ctx, pool, user, 10); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE uuid = $1`, user); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, user); err != nil {
 		t.Fatal(err)
 	}
 	var n int

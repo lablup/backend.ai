@@ -2,20 +2,23 @@ package main
 
 import (
 	"io/fs"
+	"slices"
 
 	pg "github.com/pganalyze/pg_query_go/v6"
 )
 
-// foreignKey is a column that refers to a column of another table.
+// foreignKey is a column that refers to a column of another table. Name is the name of its
+// constraint, empty for an inline REFERENCES.
 type foreignKey struct {
 	Table, Column       string
 	RefTable, RefColumn string
+	Name                string
 }
 
 // constraints is what the migrations say about the foreign keys and the nullability of a
-// column. It follows CREATE TABLE and ALTER TABLE (ADD COLUMN, ADD CONSTRAINT, ALTER COLUMN
-// SET and DROP NOT NULL) and ignores a rename and a drop of a column or a table, so it is
-// read next to `tables`, not instead of it.
+// column. It follows CREATE TABLE, DROP TABLE and ALTER TABLE (ADD and DROP COLUMN, ADD and
+// DROP CONSTRAINT, ALTER COLUMN SET and DROP NOT NULL, RENAME of a table, a column and a
+// constraint).
 type constraints struct {
 	foreignKeys []foreignKey
 	notNull     map[string]map[string]bool // table -> column -> NOT NULL
@@ -33,6 +36,14 @@ func parseConstraints(fsys fs.FS) (*constraints, error) {
 
 func (c *constraints) apply(stmt *pg.Node) {
 	switch s := stmt.GetNode().(type) {
+	case *pg.Node_DropStmt:
+		if s.DropStmt.GetRemoveType() == pg.ObjectType_OBJECT_TABLE {
+			for _, object := range s.DropStmt.GetObjects() {
+				c.dropTable(qualifiedName(names(object.GetList().GetItems())))
+			}
+		}
+	case *pg.Node_RenameStmt:
+		c.rename(s.RenameStmt)
 	case *pg.Node_CreateStmt:
 		table, ok := tableName(s.CreateStmt.GetRelation())
 		if !ok || s.CreateStmt.GetPartbound() != nil || s.CreateStmt.GetOfTypename() != nil {
@@ -62,6 +73,74 @@ func (c *constraints) apply(stmt *pg.Node) {
 				c.column(table, cmd.GetDef().GetColumnDef())
 			case pg.AlterTableType_AT_AddConstraint:
 				c.constraint(table, cmd.GetDef().GetConstraint())
+			case pg.AlterTableType_AT_DropConstraint:
+				c.dropConstraint(table, cmd.GetName())
+			case pg.AlterTableType_AT_DropColumn:
+				c.dropColumn(table, cmd.GetName())
+			}
+		}
+	}
+}
+
+// dropTable removes the table and the foreign keys of and to it.
+func (c *constraints) dropTable(table string) {
+	delete(c.notNull, table)
+	c.foreignKeys = slices.DeleteFunc(c.foreignKeys, func(fk foreignKey) bool {
+		return fk.Table == table || fk.RefTable == table
+	})
+}
+
+// dropConstraint removes the foreign key constraint name of the table.
+func (c *constraints) dropConstraint(table, name string) {
+	c.foreignKeys = slices.DeleteFunc(c.foreignKeys, func(fk foreignKey) bool {
+		return fk.Table == table && fk.Name == name
+	})
+}
+
+// dropColumn removes the column and the foreign keys of and to it.
+func (c *constraints) dropColumn(table, column string) {
+	delete(c.notNull[table], column)
+	c.foreignKeys = slices.DeleteFunc(c.foreignKeys, func(fk foreignKey) bool {
+		return fk.Table == table && fk.Column == column || fk.RefTable == table && fk.RefColumn == column
+	})
+}
+
+// rename follows RENAME of a table, a column and a table constraint.
+func (c *constraints) rename(stmt *pg.RenameStmt) {
+	table, ok := tableName(stmt.GetRelation())
+	if !ok {
+		return
+	}
+	old, renamed := stmt.GetSubname(), stmt.GetNewname()
+	switch stmt.GetRenameType() {
+	case pg.ObjectType_OBJECT_TABLE:
+		c.notNull[renamed] = c.notNull[table]
+		delete(c.notNull, table)
+		for i := range c.foreignKeys {
+			if c.foreignKeys[i].Table == table {
+				c.foreignKeys[i].Table = renamed
+			}
+			if c.foreignKeys[i].RefTable == table {
+				c.foreignKeys[i].RefTable = renamed
+			}
+		}
+	case pg.ObjectType_OBJECT_COLUMN:
+		if nn, exists := c.notNull[table][old]; exists {
+			delete(c.notNull[table], old)
+			c.notNull[table][renamed] = nn
+		}
+		for i := range c.foreignKeys {
+			if c.foreignKeys[i].Table == table && c.foreignKeys[i].Column == old {
+				c.foreignKeys[i].Column = renamed
+			}
+			if c.foreignKeys[i].RefTable == table && c.foreignKeys[i].RefColumn == old {
+				c.foreignKeys[i].RefColumn = renamed
+			}
+		}
+	case pg.ObjectType_OBJECT_TABCONSTRAINT:
+		for i := range c.foreignKeys {
+			if c.foreignKeys[i].Table == table && c.foreignKeys[i].Name == old {
+				c.foreignKeys[i].Name = renamed
 			}
 		}
 	}
@@ -103,6 +182,6 @@ func (c *constraints) references(table string, cols []string, con *pg.Constraint
 		return
 	}
 	for i, col := range cols {
-		c.foreignKeys = append(c.foreignKeys, foreignKey{table, col, refTable, refs[i]})
+		c.foreignKeys = append(c.foreignKeys, foreignKey{table, col, refTable, refs[i], con.GetConname()})
 	}
 }

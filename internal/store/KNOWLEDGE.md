@@ -59,6 +59,9 @@ The store is split by the server that uses it. A package only the Manager api us
 - `row`, `graph` and `history` run in the transaction of the caller. They do not open a transaction. `wakeup` sends after the commit, on its own connection of the primary pool.
 - The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query. The singleton load at startup, the write position read and the record after a commit, the wakeup sender, and the load of the entity extension states (`entityextstore.Store.Reload`, at startup and on the listener loop, each bounded by a timeout) with its sender (a `wakeup.Notifier` of the channel `entity_extensions`) are exceptions that run sqlc queries on the pool.
 - Inside common, only `row` calls `graph`.
+- The column constants of `schema` and the id types of sqlc come from the migrations. The primary key of an entity table is the UUID `id` (except the three policy tables), and a foreign key column that refers to that id has the same entity type (`sqlc.yaml`).
+- `runtime_objects` and `runtime_observations` hold the observations of the external execution environments (BEP-1087). `runtime_observations` refers by the composite foreign key `(runtime_object_id, target_type, target_id)`, so a row points only at a `runtime_objects` row of the same target.
+- A database built by alembic and one built from `0001_initial_schema.sql` differ in constraints and indexes, and the former has the column `endpoints.scaling_group`. `migrations/0012_align_alembic_names.sql` aligns them and drops that column.
 
 ## pipeline runs steps before and after the body
 

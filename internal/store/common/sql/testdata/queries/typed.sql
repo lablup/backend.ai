@@ -9,11 +9,11 @@ FROM domains
 WHERE id = ANY(@ids::uuid[]);
 
 -- name: GetUser :one
-SELECT uuid, domain_id, domain_name
+SELECT id, domain_id, domain_name
 FROM users
-WHERE uuid = @id;
+WHERE id = @id;
 
--- name: GetGroupCreator :one
+-- name: GetProjectCreator :one
 SELECT id, creator_id, domain_name
-FROM groups
+FROM projects
 WHERE id = @id;
