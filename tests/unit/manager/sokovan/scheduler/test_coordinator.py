@@ -1134,6 +1134,63 @@ class TestScheduleCoordinatorStatusTransition:
         assert isinstance(updater, SessionStatusBatchUpdater)
         assert set(updater.only_statuses) == {SessionStatus.DEPRIORITIZING}
 
+    async def test_apply_transition_returns_only_moved_sessions(
+        self,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """A session the update skipped (cancelled meanwhile) is not returned."""
+        moved = _create_session_transition_info(session_id=SessionId(uuid4()))
+        skipped = _create_session_transition_info(session_id=SessionId(uuid4()))
+        transition = DeprioritizeSessionsLifecycleHandler.status_transitions().success
+        assert transition is not None
+        mock_coordinator._repository.update_with_history = AsyncMock(
+            return_value=[
+                SessionStatusTransition(
+                    session_id=moved.session_id,
+                    from_status=SessionStatus.DEPRIORITIZING,
+                    to_status=SessionStatus.PENDING,
+                )
+            ]
+        )
+
+        result = await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="deprioritize-sessions",
+            session_infos=[moved, skipped],
+            transition=transition,
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+        )
+
+        assert result == [moved]
+
+    async def test_success_events_broadcast_only_for_moved_sessions(
+        self,
+        mock_coordinator: MagicMock,
+        status_transitions_with_all_outcomes: StatusTransitions,
+    ) -> None:
+        """Events go out only for the sessions the transition actually moved."""
+        mock_handler = MagicMock()
+        mock_handler.name.return_value = "test_handler"
+        mock_handler.status_transitions.return_value = status_transitions_with_all_outcomes
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        result = SessionExecutionResult(successes=[session_info], failures=[], skipped=[])
+        mock_coordinator._apply_transition = AsyncMock(return_value=[])
+        mock_coordinator._broadcast_transition_events = AsyncMock()
+
+        await ScheduleCoordinator._handle_result(
+            mock_coordinator,
+            handler=mock_handler,
+            result=result,
+            records={},
+            sessions=[_create_session_with_kernels(session_id=session_info.session_id)],
+        )
+
+        mock_coordinator._broadcast_transition_events.assert_awaited_once_with(
+            [], SessionStatus.SCHEDULED
+        )
+
     async def test_post_transition_hooks_receive_changed_transitions(
         self,
         mock_coordinator: MagicMock,

@@ -354,7 +354,8 @@ class TestUpdateWithHistory:
         db_with_cleanup: ExtendedAsyncSAEngine,
         cancelled_session_id: SessionId,
     ) -> None:
-        """A session cancelled after the deprioritize handler read it stays CANCELLED."""
+        """A session cancelled after the deprioritize handler read it stays CANCELLED,
+        and no history of the skipped transition is recorded."""
         db_source = ScheduleDBSource(
             db_with_cleanup,
             ReconcileOpsProvider(db_with_cleanup),
@@ -366,15 +367,33 @@ class TestUpdateWithHistory:
             status_changed_at=datetime.now(tzutc()),
             only_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
         )
+        histories = [
+            SessionHistoryToCreate(
+                session_id=SessionID(cancelled_session_id),
+                creator=SessionSchedulingHistoryCreator(
+                    phase="deprioritize-sessions",
+                    result=SchedulingResult.SUCCESS,
+                    message="deprioritize-sessions success",
+                    from_status=SessionStatus.DEPRIORITIZING,
+                    to_status=SessionStatus.PENDING,
+                ),
+            )
+        ]
 
-        updated = await db_source.update_with_history(updater, [])
+        updated = await db_source.update_with_history(updater, histories)
 
         assert updated == []
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             status = await db_sess.scalar(
                 sa.select(SessionRow.status).where(SessionRow.id == cancelled_session_id)
             )
+            history_count = await db_sess.scalar(
+                sa.select(sa.func.count())
+                .select_from(SessionSchedulingHistoryRow)
+                .where(SessionSchedulingHistoryRow.session_id == cancelled_session_id)
+            )
         assert status == SessionStatus.CANCELLED
+        assert history_count == 0
 
     async def test_update_with_history_success(
         self,
@@ -667,8 +686,7 @@ class TestUpdateWithHistory:
         # Execute - should not fail, but update count should be 0
         updated = await db_source.update_with_history(updater, histories)
 
-        # Verify - no sessions updated, but history record is still created
-        # (This matches the current behavior where history is always created)
+        # Verify - no sessions updated, so no history is recorded either
         assert len(updated) == 0
 
     async def test_update_with_history_empty_histories(
