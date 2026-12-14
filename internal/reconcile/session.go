@@ -48,21 +48,15 @@ func (t *typeSession) wakeUp() {
 	}
 }
 
-// scanLoop is the scan routine of a typeSession. It scans once ready is closed, then after a
-// wake-up or Options.PollInterval and a further Options.ScanGap.
+// scanLoop is the scan routine of a typeSession. It scans at once, then after a wake-up or
+// Options.PollInterval and a further Options.ScanGap.
 type scanLoop struct {
-	t     *typeSession
-	ready <-chan struct{}
+	t *typeSession
 }
 
 func (s scanLoop) Name() string { return "scan " + string(s.t.run.entityType()) }
 
 func (s scanLoop) Run(ctx context.Context) error {
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-s.ready:
-	}
 	for {
 		s.t.scan(ctx)
 		if !s.t.waitScan(ctx) {

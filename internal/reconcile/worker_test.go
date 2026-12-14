@@ -12,26 +12,10 @@ import (
 )
 
 const (
-	testPoll  = 5 * time.Second
-	testGap   = time.Second
-	testRetry = 2 * time.Second
-	testBase  = 10 * time.Second
+	testPoll = 5 * time.Second
+	testGap  = time.Second
+	testBase = 10 * time.Second
 )
-
-// fakeListener hands out a new channel on each Listen and sends it on listens.
-type fakeListener struct {
-	listens chan chan worker.Notification
-}
-
-func newFakeListener() *fakeListener {
-	return &fakeListener{listens: make(chan chan worker.Notification, 8)}
-}
-
-func (f *fakeListener) Listen(context.Context) (<-chan worker.Notification, error) {
-	ch := make(chan worker.Notification, 8)
-	f.listens <- ch
-	return ch, nil
-}
 
 // fakeFailures is a FailureStore that counts the attempts of a target as the failure row
 // does and computes the next attempt time from the time of the last record.
@@ -227,24 +211,24 @@ func (s recStep) Apply(_ context.Context, row worker.Row[string, string]) (Resul
 
 type loopFixture struct {
 	clock    *fakeClock
-	listener *fakeListener
+	notes    chan worker.Notification
 	failures *fakeFailures
 }
 
 func newLoopFixture() *loopFixture {
 	c := newFakeClock()
-	return &loopFixture{clock: c, listener: newFakeListener(), failures: newFakeFailures(c)}
+	return &loopFixture{clock: c, notes: make(chan worker.Notification, 8), failures: newFakeFailures(c)}
 }
 
 // start runs the machines of rec, as the lease job runs them, until the test ends.
 func (f *loopFixture) start(t *testing.T, rec *fakeRec) {
 	t.Helper()
-	deps := Deps{Listener: f.listener, Failures: f.failures, Clock: f.clock}
+	deps := Deps{Notifications: f.notes, Failures: f.failures, Clock: f.clock}
 	r, err := newMachineRunner[string, string](rec, testOptions())
 	if err != nil {
 		t.Fatalf("newMachineRunner: %v", err)
 	}
-	run := startRun(t, &machines{deps: deps, listenRetry: testRetry, all: []runner{r}})
+	run := startRun(t, &machines{deps: deps, all: []runner{r}})
 	t.Cleanup(func() {
 		if err := run.Stop(); err != nil {
 			t.Errorf("machines = %v, want nil", err)
@@ -299,10 +283,9 @@ func TestMachinesHandleATargetFoundDuringItsHandlingAgain(t *testing.T) {
 	rec.holdFirst = make(chan struct{}, 1)
 	rec.stayFirst = true
 	f.start(t, rec)
-	ch := recv(t, f.listener.listens)
 
 	recv(t, rec.scans)
-	ch <- worker.Notification{Type: thingType}
+	f.notes <- worker.Notification{Type: thingType}
 	f.afterWake(t)
 	recv(t, rec.scans)
 	f.clock.awaitTimer(t)
@@ -326,10 +309,9 @@ func TestMachinesHandleATargetFoundDuringAHandlingWithoutAStep(t *testing.T) {
 	rec := newFakeRec(f.clock, f.failures, thingID(1))
 	rec.emptyFirst = make(chan struct{}, 1)
 	f.start(t, rec)
-	ch := recv(t, f.listener.listens)
 
 	recv(t, rec.scans)
-	ch <- worker.Notification{Type: thingType}
+	f.notes <- worker.Notification{Type: thingType}
 	f.afterWake(t)
 	recv(t, rec.scans)
 	f.clock.awaitTimer(t)
@@ -385,7 +367,7 @@ func TestMachinesKeepRunningAfterAFailedScanAndAPanickingStep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newMachineRunner: %v", err)
 	}
-	run := startRun(t, &machines{deps: Deps{Listener: g.listener, Failures: g.failures, Clock: g.clock}, listenRetry: testRetry, all: []runner{r}})
+	run := startRun(t, &machines{deps: Deps{Notifications: g.notes, Failures: g.failures, Clock: g.clock}, all: []runner{r}})
 	if r := recv(t, g.failures.recorded); !strings.Contains(r.Failure.Message, "step panicked") || r.Failure.State != "s" {
 		t.Fatalf("recorded %+v, want the panic in state s", r)
 	}
@@ -398,24 +380,34 @@ func TestMachinesKeepRunningAfterAFailedScanAndAPanickingStep(t *testing.T) {
 	}
 }
 
-func TestMachinesListenAgainAndScanEveryType(t *testing.T) {
+func TestMachinesScanEveryTypeWhenTheListenerConnects(t *testing.T) {
 	f := newLoopFixture()
 	rec := newFakeRec(f.clock, f.failures)
 	f.start(t, rec)
-	ch := recv(t, f.listener.listens)
 	recv(t, rec.scans)
 
 	rec.add(thingID(1))
-	close(ch)
-	f.clock.awaitTimer(t) // the poll of the scan
-	f.clock.awaitTimer(t) // the retry of the listen
-	f.clock.Advance(testRetry)
-	recv(t, f.listener.listens)
-	// The wake-up of listening again ends the wait whose poll timer is armed; the gap follows.
+	// The wake-up of the connect ends the wait whose poll timer is armed; the gap follows.
+	f.clock.awaitTimer(t)
+	f.notes <- worker.Notification{Connected: true}
 	f.clock.awaitTimer(t)
 	f.clock.Advance(testGap)
 	if p := recv(t, rec.calls); p != "first" {
-		t.Fatalf("applied %s after listening again, want first", p)
+		t.Fatalf("applied %s after the listener connected, want first", p)
+	}
+}
+
+func TestMachinesScanOnThePollAfterTheNotificationsClose(t *testing.T) {
+	f := newLoopFixture()
+	rec := newFakeRec(f.clock, f.failures)
+	f.start(t, rec)
+	recv(t, rec.scans)
+
+	close(f.notes)
+	rec.add(thingID(1))
+	f.afterPoll(t)
+	if p := recv(t, rec.calls); p != "first" {
+		t.Fatalf("applied %s on the poll, want first", p)
 	}
 }
 
@@ -444,9 +436,9 @@ func TestDispatcherWakes(t *testing.T) {
 	if n := woken(); n != 0 {
 		t.Fatalf("woke %d sessions for an unknown type, want 0", n)
 	}
-	d.wake(worker.Notification{Reconnected: true})
+	d.wake(worker.Notification{Connected: true})
 	if n := woken(); n != 2 {
-		t.Fatalf("woke %d sessions on reconnect, want 2", n)
+		t.Fatalf("woke %d sessions on connect, want 2", n)
 	}
 }
 
@@ -455,8 +447,8 @@ func TestWorkerRunsTheMachinesWhileItHoldsTheLease(t *testing.T) {
 	leases := newScriptedLeases()
 	failures := newFakeFailures(c)
 	w, err := NewWorker(
-		Config{Holder: "worker-1", LeaseTTL: leaseTTL, ListenRetry: testRetry},
-		Deps{Leases: leases, Listener: newFakeListener(), Failures: failures, Clock: c},
+		Config{Holder: "worker-1", LeaseTTL: leaseTTL},
+		Deps{Leases: leases, Notifications: make(chan worker.Notification), Failures: failures, Clock: c},
 	)
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)

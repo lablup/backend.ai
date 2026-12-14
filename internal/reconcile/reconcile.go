@@ -59,13 +59,6 @@ type LeaseStore interface {
 	Release(ctx context.Context, l worker.Lease) error
 }
 
-// Listener receives the wake-up notifications.
-type Listener interface {
-	// Listen uses a direct connection apart from the pool and sends a Notification with
-	// Reconnected set after it connects again.
-	Listen(ctx context.Context) (<-chan worker.Notification, error)
-}
-
 // FailureStore records the failures of the targets.
 type FailureStore interface {
 	// RecordFailure writes the failure row of the target in its own transaction. A repeated
@@ -92,16 +85,16 @@ type Options struct {
 
 // Deps are the shared dependencies of the worker.
 type Deps struct {
-	Leases   LeaseStore
-	Listener Listener
-	Failures FailureStore
-	Clock    Clock
+	Leases LeaseStore
+	// Notifications are the wake-up notifications. The listener that sends them runs apart
+	// from the Worker and keeps sending while the lease is held by another server.
+	Notifications <-chan worker.Notification
+	Failures      FailureStore
+	Clock         Clock
 }
 
 // Config is the setting of the whole worker.
 type Config struct {
 	Holder   string
 	LeaseTTL time.Duration
-	// ListenRetry is the wait before Listen runs again after it failed or its channel closed.
-	ListenRetry time.Duration
 }

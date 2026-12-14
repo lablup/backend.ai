@@ -243,6 +243,8 @@ func TestSiblingImport(t *testing.T) {
 			stubs: stub("internal/store/api/pipeline")},
 		{name: "shared api store package imports an entity package", file: "internal/store/api/pipeline/o.go", src: imp("internal/store/api/domain"),
 			stubs: stub("internal/store/api/domain")},
+		{name: "shared worker store package", file: "internal/store/worker/domain/d.go", src: imp("internal/store/worker/history"),
+			stubs: stub("internal/store/worker/history")},
 		{name: "own subpackage", file: "internal/store/api/domain/d.go", src: imp("internal/store/api/domain/internal/x"),
 			stubs: stub("internal/store/api/domain/internal/x")},
 		{name: "other group", file: "internal/store/api/domain/d.go", src: imp("internal/store/worker/agent"),
