@@ -29,20 +29,20 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 |---|---|
 | It reads and writes with its own sqlc queries. It calls `common/row` for a create or a purge and `common/history` for a transition record | review, tests |
 | It writes the conditional update or delete and the transition record in one transaction | tests |
-| A repeated failure raises `attempts` instead of adding a row, and the retry count is read from it | tests |
+| It does not decide. A Step of `worker/machines/<entity>` decides the result (`Done`, `Stale`, `Retry`) and the failure content, and the store returns a fact. The precondition check and the effect are in the same transaction | review, tests |
+| Only `store/worker/history` (`reconcile.FailureStore`) records a failure. An entity store records only a successful transition | review |
+| A write transaction checks the term with `lease.CheckTerm`. Only `store/worker/lease` reads and writes the `leases` table | review, tests |
 
 ### Worker store packages
 
-The worker's store packages are under `store/worker/` and implement the interfaces of `internal/reconcile`.
+The worker's store packages are under `store/worker/`. `lease`, `listen` and `history` are shared packages that an entity store may import; `siblingimport` treats them like the shared packages of `store/api` (added by BAI-2199).
 
 | Package | Implements | Table |
 |---|---|---|
-| `worker/lease` | `reconcile.LeaseStore` | `leases` |
-| `worker/retry` | `reconcile.RetryStore` | `reconcile_retries` |
-| `store/worker/<entity>` | the `reconcile.Machine` of an entity (`Apply` runs one transition in one transaction) | the entity tables |
-
-- `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the transaction of the `Removes` transition of the target deletes its row.
-- `RecordFailure`, `Clear` and `Apply` write with the lease term in the condition.
+| `worker/lease` | `reconcile.LeaseStore`, and the fencing check `CheckTerm(tx, Lease)`, which locks the lease row `FOR SHARE` until the commit | `leases` |
+| `worker/listen` | `reconcile.Listener` | none (a LISTEN connection) |
+| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure with the lease term as the condition. A repeated failure raises `attempts` of the last failure row instead of adding a row | `transition_history` |
+| `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 
 ## common
 
