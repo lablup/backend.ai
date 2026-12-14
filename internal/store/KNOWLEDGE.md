@@ -30,7 +30,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/api/pipeline` | Read and write middleware | `standard`, `store/api/<entity>` |
 | `store/api/search` | Search by condition, aggregate | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
-| `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
+| `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload. `manager/app` builds the registry of each kind (the container registry is the first) | `manager/app` |
 | `store/worker/<entity>` | Worker store | `worker/app` |
 | `store/worker/lease`, `listen`, `history` | Lease, wake-up notification receiver and failure records shared by the worker | `worker/app` |
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |

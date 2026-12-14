@@ -33,6 +33,7 @@ Read the `AGENTS.md` of a package before you work in it.
 | `domain/rbac/AGENTS.md` | `rbac.Operation.ActionName` |
 | `domain/requestctx/AGENTS.md` | The request id and the client address in the context |
 | `domain/entityext/AGENTS.md` | Entity extensions of an entity kind (BEP-1096): `settings`, the registry, the enabled state, query keys, and `domain/secret` |
+| `domain/containerregistry/KNOWLEDGE.md` | The container registry entity extensions (BEP-1096): columns, settings and namespace rule per entity extension, the credential, the webhook secret hash, the move rules of rows of `main` |
 
 ## Assembly
 

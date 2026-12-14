@@ -46,6 +46,8 @@ container registry 는 docker, harbor, github, ecr 처럼 entity extension 마�
 - `ecr` 와 `ecr-public` 은 같은 settings 모양을 이름 두 개로 등록한다. 일치 방식만 다르다.
 - `harbor`(API v1)는 이전 대상 row 가 있을 수 있어 entity extension 으로 남긴다. 제거는 사용 현황을 확인한 후 정한다.
 - main 의 `extra.entity_type` 은 v2 RBAC 의 entity type 과 겹쳐 `owner_kind` 로 이름을 변경했다.
+- entity extension 선언은 `Register`(`extensions.go`)가 하고 `internal/manager/app` 이 container registry 의 `entityext.Registry` 에 등록해 enabled 상태를 적재한다. 쓰기 검사는 `Validate` 가 한다. `Spec` 은 자격증명 종류, namespace 규칙, webhook 수신 여부를 담은 데이터다.
+- 운영자가 끈 entity extension 은 목록에서 빠지고 새 registry 를 만들 수 없다. 이미 있는 row 는 남는다.
 
 ## webhook 확인 값은 hash 로만 저장한다
 

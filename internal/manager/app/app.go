@@ -128,6 +128,8 @@ type Server struct {
 	// servers in step; Start builds them and runs them in the group.
 	entityExtNotifier *wakeup.Notifier
 	entityExtListener *entityextstore.Listener
+	// regs are the entity extension registries; Start builds them and the entity APIs read them.
+	regs registries
 	// reader reads the write positions for the middleware; nil without a standby.
 	reader  middleware.PositionReader
 	gate    *rbacstore.Gate
@@ -209,13 +211,13 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension notifier: %w", err)
 	}
-	regs, err := newRegistries()
+	s.regs, err = newRegistries()
 	if err != nil {
 		return fmt.Errorf("build the entity extension registries: %w", err)
 	}
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
-		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
+		registries: s.regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

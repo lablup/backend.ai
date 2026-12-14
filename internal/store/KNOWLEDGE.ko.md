@@ -30,7 +30,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/api/pipeline` | read, write middleware | `standard`, `store/api/<entity>` |
 | `store/api/search` | 조건 조회, 집계 | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
-| `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기 | `manager/app` |
+| `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기. `manager/app` 이 종류별 registry 를 만든다(container registry 가 처음) | `manager/app` |
 | `store/worker/<entity>` | worker store | `worker/app` |
 | `store/worker/lease`, `listen`, `history` | worker 가 같이 쓰는 lease, 깨우기 알림 수신, 실패 기록 | `worker/app` |
 | `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |

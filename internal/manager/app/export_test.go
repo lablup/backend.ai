@@ -15,6 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 )
 
@@ -103,4 +105,10 @@ func NodeWait(s *Server) time.Duration { return s.nodeWait }
 // ParseOptions is parseOptions for the tests.
 func ParseOptions(args []string) (Options, error) {
 	return parseOptions(args, func(string) string { return "" }, io.Discard)
+}
+
+// ContainerRegistryExtensions returns the entity extension registry of the container
+// registry the server built at Start; it is nil before.
+func ContainerRegistryExtensions(s *Server) *entityext.Registry[containerregistry.Spec] {
+	return s.regs.containerRegistry
 }

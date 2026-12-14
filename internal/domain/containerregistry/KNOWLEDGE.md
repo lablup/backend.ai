@@ -65,6 +65,8 @@ A container registry differs per entity extension (docker, harbor, github, ecr) 
 - `ecr` and `ecr-public` register one settings shape under two names. Only the match differs.
 - `harbor` (API v1) stays an entity extension because rows may still use it. Removal is decided after checking the usage.
 - The `extra.entity_type` of main is renamed `owner_kind`, because it collides with the entity type of v2 RBAC.
+- `Register` (`extensions.go`) declares the entity extensions, `internal/manager/app` registers them on the `entityext.Registry` of the container registry and loads the enabled states, and `Validate` checks a write. `Spec` is the data of an entity extension: the credential type, the namespace rule and whether it receives webhooks.
+- An entity extension an operator disabled is left out of the list and a new registry cannot use it. Existing rows stay.
 
 ## The webhook secret is stored only as a hash
 
