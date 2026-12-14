@@ -17,7 +17,6 @@ from ai.backend.manager.data.deployment.types import (
     DeploymentTargetStatuses,
     ReplicaGroupData,
     ReplicaGroupLifecycle,
-    ReplicaGroupScalingStatus,
 )
 from ai.backend.manager.data.model_serving.types import EndpointLifecycle
 from ai.backend.manager.defs import LockID
@@ -168,16 +167,10 @@ class DeployingRollingBackHandler(DeploymentHandler):
                     ),
                 ):
                     group_updaters.append(
-                        ReplicaGroupLifecycleUpdater(
-                            replica_group_id=target.group_id,
-                            lifecycle=OptionalState.update(ReplicaGroupLifecycle.STABLE),
-                            desired_current_replica_count=OptionalState.update(
-                                info.replica.target_replica_count
-                            ),
-                            desired_target_replica_count=OptionalState.update(0),
-                            scaling_status=OptionalState.update(ReplicaGroupScalingStatus.SCALING),
-                            current_revision_id=TriState.update(revision_id),
-                            target_revision_id=TriState.nullify(),
+                        ReplicaGroupLifecycleUpdater.for_ended_rollout(
+                            target.group_id,
+                            desired_replica_count=info.replica.target_replica_count,
+                            current_revision_id=revision_id,
                         )
                     )
                     primary_group_id = info.primary_replica_group_id
@@ -217,15 +210,9 @@ class DeployingRollingBackHandler(DeploymentHandler):
                 if target_group_id == info.primary_replica_group_id:
                     # Rolling: drop the in-place target and refill the current revision to the goal.
                     group_updaters.append(
-                        ReplicaGroupLifecycleUpdater(
-                            replica_group_id=target_group_id,
-                            lifecycle=OptionalState.update(ReplicaGroupLifecycle.STABLE),
-                            desired_current_replica_count=OptionalState.update(
-                                info.replica.target_replica_count
-                            ),
-                            desired_target_replica_count=OptionalState.update(0),
-                            scaling_status=OptionalState.update(ReplicaGroupScalingStatus.SCALING),
-                            target_revision_id=TriState.nullify(),
+                        ReplicaGroupLifecycleUpdater.for_ended_rollout(
+                            target_group_id,
+                            desired_replica_count=info.replica.target_replica_count,
                         )
                     )
                 else:

@@ -187,6 +187,36 @@ class TestDeployingRollingBackHandler:
         })
         mock_replica_group_repo.search_serving_views.assert_not_awaited()
 
+    async def test_rolling_redeploy_drops_the_target_and_refills_the_current_revision(
+        self,
+        handler: DeployingRollingBackHandler,
+        mock_replica_group_repo: AsyncMock,
+    ) -> None:
+        group_id = ReplicaGroupID(uuid4())
+        deployment = _build_deployment(
+            has_current_revision=True,
+            primary_replica_group_id=group_id,
+            target_replica_group_id=group_id,
+            replica_count=3,
+        )
+
+        result = await handler.execute([deployment])
+
+        assert result.successes == [deployment]
+        # The current revision is not written: the group stays on the one it had.
+        assert _group_writes(mock_replica_group_repo) == {
+            group_id: {
+                "lifecycle": ReplicaGroupLifecycle.STABLE,
+                "desired_current_replica_count": 3,
+                "desired_target_replica_count": 0,
+                "scaling_status": ReplicaGroupScalingStatus.SCALING,
+                "target_revision_id": None,
+            }
+        }
+        assert _endpoint_writes(mock_replica_group_repo) == {
+            deployment.deployment_info.id: {"target_replica_group_id": None}
+        }
+
     async def test_without_current_revision_is_failure(
         self,
         handler: DeployingRollingBackHandler,
