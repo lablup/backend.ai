@@ -1539,14 +1539,17 @@ class ScheduleDBSource:
     async def _cancel_pending_sessions(
         self, db_sess: SASession, session_ids: list[SessionId], reason: str, now: datetime
     ) -> list[SessionStatusTransition]:
-        """Cancel PENDING sessions and their kernels, and free the kernels'
+        """Cancel PENDING and DEPRIORITIZING sessions and their kernels, and free the kernels'
         ``resource_allocations`` rows in the same transaction.
         """
         # Lock the rows and capture from_statuses before update
         status_query = (
             sa.select(SessionRow.id, SessionRow.status)
             .where(
-                sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
+                sa.and_(
+                    SessionRow.id.in_(session_ids),
+                    SessionRow.status.in_(SessionStatus.cancellable_statuses()),
+                )
             )
             .with_for_update()
         )
@@ -1568,7 +1571,10 @@ class ScheduleDBSource:
                 ),
             )
             .where(
-                sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
+                sa.and_(
+                    SessionRow.id.in_(session_ids),
+                    SessionRow.status.in_(SessionStatus.cancellable_statuses()),
+                )
             )
             .returning(SessionRow.id)
         )
