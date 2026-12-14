@@ -285,6 +285,8 @@ def bootstrap_config_path(
     # The manager reads the Redis config only from the local config file, not from etcd.
     redis_addr = redis_container[1]
     data["redis"] = {"addr": f"{redis_addr.host}:{redis_addr.port}"}
+    # The signup scenarios need the manager's signup API on.
+    data["auth"] = {"enable-signup": True}
     config_dir = tmp_path_factory.mktemp("config")
     config_path = config_dir / "manager.toml"
     with open(config_path, "wb") as f:
