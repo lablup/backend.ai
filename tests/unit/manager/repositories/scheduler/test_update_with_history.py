@@ -349,27 +349,69 @@ class TestUpdateWithHistory:
             )
         return test_session_id
 
+    @pytest.fixture
+    async def deprioritizing_session_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain_id: DomainID,
+        test_domain: DomainFixtureData,
+        test_scaling_group_id: ResourceGroupID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+    ) -> SessionId:
+        """A session still DEPRIORITIZING, as the deprioritize handler read it."""
+        session_id = SessionId(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                SessionRow(
+                    id=session_id,
+                    creation_id=f"creation-{uuid.uuid4().hex[:8]}",
+                    name=f"test-session-{uuid.uuid4().hex[:8]}",
+                    session_type=SessionTypes.INTERACTIVE,
+                    domain_id=test_domain_id,
+                    domain_name=test_domain.domain_name,
+                    group_id=test_group_id,
+                    user_uuid=test_user_uuid,
+                    resource_group_id=test_scaling_group_id,
+                    scaling_group_name=test_scaling_group_name,
+                    status=SessionStatus.DEPRIORITIZING,
+                    status_info="deprioritizing",
+                    result=SessionResult.UNDEFINED,
+                    cluster_mode=ClusterMode.SINGLE_NODE,
+                    cluster_size=1,
+                    vfolder_mounts={},
+                    environ={},
+                    priority=0,
+                    created_at=datetime.now(tzutc()),
+                    num_queries=0,
+                    use_host_network=False,
+                )
+            )
+        return session_id
+
     async def test_only_statuses_leaves_a_session_that_left_them(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         cancelled_session_id: SessionId,
+        deprioritizing_session_id: SessionId,
     ) -> None:
-        """A session cancelled after the deprioritize handler read it stays CANCELLED,
-        and no history of the skipped transition is recorded."""
+        """A session cancelled after the deprioritize handler read it stays CANCELLED
+        with no history of the skipped transition; one still DEPRIORITIZING moves."""
         db_source = ScheduleDBSource(
             db_with_cleanup,
             ReconcileOpsProvider(db_with_cleanup),
             KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         )
         updater = SessionStatusBatchUpdater(
-            session_ids=[cancelled_session_id],
+            session_ids=[cancelled_session_id, deprioritizing_session_id],
             to_status=SessionStatus.PENDING,
             status_changed_at=datetime.now(tzutc()),
             only_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
         )
         histories = [
             SessionHistoryToCreate(
-                session_id=SessionID(cancelled_session_id),
+                session_id=SessionID(sid),
                 creator=SessionSchedulingHistoryCreator(
                     phase="deprioritize-sessions",
                     result=SchedulingResult.SUCCESS,
@@ -378,22 +420,41 @@ class TestUpdateWithHistory:
                     to_status=SessionStatus.PENDING,
                 ),
             )
+            for sid in (cancelled_session_id, deprioritizing_session_id)
         ]
 
         updated = await db_source.update_with_history(updater, histories)
 
-        assert updated == []
+        assert updated == [
+            SessionStatusTransition(
+                session_id=deprioritizing_session_id,
+                from_status=SessionStatus.DEPRIORITIZING,
+                to_status=SessionStatus.PENDING,
+            )
+        ]
         async with db_with_cleanup.begin_readonly_session() as db_sess:
-            status = await db_sess.scalar(
-                sa.select(SessionRow.status).where(SessionRow.id == cancelled_session_id)
+            statuses = dict(
+                (
+                    await db_sess.execute(
+                        sa.select(SessionRow.id, SessionRow.status).where(
+                            SessionRow.id.in_([cancelled_session_id, deprioritizing_session_id])
+                        )
+                    )
+                ).all()
             )
-            history_count = await db_sess.scalar(
-                sa.select(sa.func.count())
-                .select_from(SessionSchedulingHistoryRow)
-                .where(SessionSchedulingHistoryRow.session_id == cancelled_session_id)
-            )
-        assert status == SessionStatus.CANCELLED
-        assert history_count == 0
+            history_owners = (
+                await db_sess.scalars(
+                    sa.select(SessionSchedulingHistoryRow.session_id).where(
+                        SessionSchedulingHistoryRow.session_id.in_([
+                            cancelled_session_id,
+                            deprioritizing_session_id,
+                        ])
+                    )
+                )
+            ).all()
+        assert statuses[cancelled_session_id] == SessionStatus.CANCELLED
+        assert statuses[deprioritizing_session_id] == SessionStatus.PENDING
+        assert list(history_owners) == [deprioritizing_session_id]
 
     async def test_update_with_history_success(
         self,

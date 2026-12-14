@@ -901,17 +901,18 @@ class ScheduleCoordinator:
         if sessions_to_transition:
             # Create TransitionStatus with kernel=None (promotion doesn't change kernel status)
             transition = TransitionStatus(session=to_status, kernel=None)
-            await self._apply_transition(
+            promoted = await self._apply_transition(
                 spec.name,
                 sessions_to_transition,
                 transition,
                 SchedulingResult.SUCCESS,
                 records,
                 current_time,
+                from_statuses=spec.target_statuses,
             )
 
             # Broadcast events for successful transitions
-            await self._broadcast_transition_events(sessions_to_transition, to_status)
+            await self._broadcast_transition_events(promoted, to_status)
 
     async def _execute_transition_hooks(
         self,
@@ -1104,6 +1105,7 @@ class ScheduleCoordinator:
                 SchedulingResult.SUCCESS,
                 records,
                 current_time,
+                from_statuses=handler.target_statuses(),
             )
             # Broadcast events for successful transitions
             if transitions.success.session:
@@ -1128,6 +1130,7 @@ class ScheduleCoordinator:
                         SchedulingResult.GIVE_UP,
                         records,
                         current_time,
+                        from_statuses=handler.target_statuses(),
                     )
                 else:
                     await self._record_history_without_transition(
@@ -1143,6 +1146,7 @@ class ScheduleCoordinator:
                         SchedulingResult.EXPIRED,
                         records,
                         current_time,
+                        from_statuses=handler.target_statuses(),
                     )
                 else:
                     await self._record_history_without_transition(
@@ -1158,6 +1162,7 @@ class ScheduleCoordinator:
                         SchedulingResult.NEED_RETRY,
                         records,
                         current_time,
+                        from_statuses=handler.target_statuses(),
                     )
                 else:
                     await self._record_history_without_transition(
@@ -1256,11 +1261,14 @@ class ScheduleCoordinator:
         scheduling_result: SchedulingResult,
         records: Mapping[SessionId, ExecutionRecord],
         status_changed_at: datetime,
+        *,
+        from_statuses: list[SessionStatus],
     ) -> list[SessionTransitionInfo]:
         """Apply a single transition type to sessions (BEP-1030).
 
-        Returns the session infos the update moved: a session that left
-        ``transition.from_statuses`` meanwhile is left out.
+        Compare-and-set: only sessions still in ``from_statuses``, the statuses
+        they were read in, move. Returns the session infos that moved; history,
+        events and kernel resets follow only those.
 
         Args:
             handler_name: Name of the handler for history
@@ -1269,6 +1277,7 @@ class ScheduleCoordinator:
             scheduling_result: Result type for history recording
             records: Mapping of session IDs to their execution records
             status_changed_at: Database timestamp for status change
+            from_statuses: Statuses the sessions were read in
         """
         if not session_infos:
             return []
@@ -1281,7 +1290,7 @@ class ScheduleCoordinator:
                 session_ids=session_ids,
                 to_status=transition.session,
                 status_changed_at=status_changed_at,
-                only_statuses=transition.from_statuses,
+                only_statuses=from_statuses,
             )
             histories = [
                 SessionHistoryToCreate(
@@ -1313,7 +1322,7 @@ class ScheduleCoordinator:
 
         # Kernel status reset if transitioning to PENDING
         if transition.kernel == KernelStatus.PENDING:
-            await self._apply_kernel_pending_resets(session_ids)
+            await self._apply_kernel_pending_resets([s.session_id for s in moved])
         return moved
 
     async def _apply_kernel_pending_resets(

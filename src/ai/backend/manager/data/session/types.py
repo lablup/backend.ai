@@ -528,12 +528,10 @@ class TransitionStatus:
     Attributes:
         session: Target session status, None means no change
         kernel: Target kernel status, None means no change
-        from_statuses: Move only the sessions still in one of these; empty means any
     """
 
     session: SessionStatus | None = None
     kernel: KernelStatus | None = None
-    from_statuses: frozenset[SessionStatus] = frozenset()
 
 
 @dataclass(frozen=True)
