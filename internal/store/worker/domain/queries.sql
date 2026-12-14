@@ -1,0 +1,74 @@
+-- name: Current :many
+SELECT d.id, d.state, COALESCE(d.desired_state, '')::text AS desired_state
+FROM domains d
+WHERE d.id = ANY(@ids::uuid[]);
+
+-- name: BeginPurgeCandidates :many
+SELECT d.id
+FROM domains d
+WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = 'deleted'
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'domain' AND h.category = 'state'
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: PurgeCandidates :many
+SELECT d.id
+FROM domains d
+WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = 'purging'
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'domain' AND h.category = 'state'
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+    AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.domain_name = d.name)
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
+    AND NOT EXISTS (SELECT 1 FROM vfolders v WHERE v.domain_name = d.name)
+    AND NOT EXISTS (SELECT 1 FROM networks n WHERE n.domain_name = d.name)
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: BeginPurge :many
+UPDATE domains d
+SET state = 'purging', updated_at = now()
+WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'deleted' AND d.desired_state = 'purged'
+RETURNING d.id;
+
+-- name: LockPurging :many
+SELECT d.id
+FROM domains d
+WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'purging' AND d.desired_state = 'purged'
+ORDER BY d.id
+FOR UPDATE;
+
+-- name: WithChildren :many
+SELECT d.id
+FROM domains d
+WHERE d.id = ANY(@ids::uuid[])
+    AND (
+        EXISTS (SELECT 1 FROM groups g WHERE g.domain_name = d.name)
+        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
+        OR EXISTS (SELECT 1 FROM vfolders v WHERE v.domain_name = d.name)
+        OR EXISTS (SELECT 1 FROM networks n WHERE n.domain_name = d.name)
+    );
+
+-- name: DeleteDomain :execrows
+DELETE FROM domains
+WHERE id = @id;

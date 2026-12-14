@@ -106,4 +106,4 @@ For each Step, the scan finds the candidates of the Step and splits them into ba
 
 | Entity | Machine | Store | Transition table |
 |---|---|---|---|
-| domain | `worker/machines/domain` (Steps: `begin_purge`, `purge`) | `store/worker/domain` (`BeginPurge`, `Purge`) | `lifecycle.Transitions`. When `Purge` returns that child projects or users remain, the `purge` Step returns `Wait` |
+| domain | `worker/machines/domain` (Steps: `begin_purge`, `purge`) | `store/worker/domain` (`BeginPurge`, `Purge`) | `lifecycle.Transitions`. `PurgeCandidates` leaves out a domain that a project, a user, a vfolder or a network still names; when a child appears after the lookup and `Purge` returns that children remain, the `purge` Step returns `Wait` |
