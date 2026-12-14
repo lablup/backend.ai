@@ -901,7 +901,7 @@ class ScheduleCoordinator:
         if sessions_to_transition:
             # Create TransitionStatus with kernel=None (promotion doesn't change kernel status)
             transition = TransitionStatus(session=to_status, kernel=None)
-            sessions_to_transition = await self._apply_transition(
+            await self._apply_transition(
                 spec.name,
                 sessions_to_transition,
                 transition,
@@ -1097,7 +1097,7 @@ class ScheduleCoordinator:
 
         # SUCCESS transitions
         if transitions.success and result.successes:
-            moved = await self._apply_transition(
+            moved_successes = await self._apply_transition(
                 handler_name,
                 result.successes,
                 transitions.success,
@@ -1107,7 +1107,9 @@ class ScheduleCoordinator:
             )
             # Broadcast events for successful transitions
             if transitions.success.session:
-                await self._broadcast_transition_events(moved, transitions.success.session)
+                await self._broadcast_transition_events(
+                    moved_successes, transitions.success.session
+                )
 
         # FAILURE transitions - Coordinator classifies failures into give_up/expired/need_retry.
         # A classification without a declared transition keeps the current status but
@@ -1249,7 +1251,7 @@ class ScheduleCoordinator:
     async def _apply_transition(
         self,
         handler_name: str,
-        session_infos: Sequence[SessionTransitionInfo],
+        session_infos: list[SessionTransitionInfo],
         transition: TransitionStatus,
         scheduling_result: SchedulingResult,
         records: Mapping[SessionId, ExecutionRecord],
@@ -1305,12 +1307,14 @@ class ScheduleCoordinator:
             )
             await self._post_transition_hooks.notify(updated)
             moved_ids = {t.session_id for t in updated}
-            session_infos = [s for s in session_infos if s.session_id in moved_ids]
+            moved = [s for s in session_infos if s.session_id in moved_ids]
+        else:
+            moved = session_infos
 
         # Kernel status reset if transitioning to PENDING
         if transition.kernel == KernelStatus.PENDING:
             await self._apply_kernel_pending_resets(session_ids)
-        return list(session_infos)
+        return moved
 
     async def _apply_kernel_pending_resets(
         self,
