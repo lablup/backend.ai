@@ -13,11 +13,11 @@
 <path class="ac" d="M505 76 L505 110"/>
 <polygon class="ah" points="499,104 511,104 505,110"/>
 <rect class="box" x="30" y="110" width="290" height="56" rx="10"/>
-<text class="t" x="175.0" y="134" text-anchor="middle">Children remain</text>
+<text class="t" x="175.0" y="134" text-anchor="middle">Unfinished children remain</text>
 <text class="s" x="175.0" y="152" text-anchor="middle">Changes desired_state of children</text>
 <rect class="box" x="360" y="110" width="290" height="56" rx="10"/>
-<text class="t" x="505.0" y="134" text-anchor="middle">No children</text>
-<text class="s" x="505.0" y="152" text-anchor="middle">Link rows, permissions, retry record, own row</text>
+<text class="t" x="505.0" y="134" text-anchor="middle">No unfinished children</text>
+<text class="s" x="505.0" y="152" text-anchor="middle">Finished children, link rows, permissions, own row</text>
 <path class="ac" d="M175 166 L175 200"/>
 <polygon class="ah" points="169,194 181,194 175,200"/>
 <path class="ac" d="M505 166 L505 200"/>
@@ -26,6 +26,6 @@
 <text class="t" x="175.0" y="224" text-anchor="middle">Check again</text>
 <text class="s" x="175.0" y="242" text-anchor="middle">A failed child retries with a growing interval</text>
 <rect class="acc" x="360" y="200" width="290" height="56" rx="10"/>
-<text class="t" x="505.0" y="224" text-anchor="middle">Deleted in one transaction</text>
-<text class="s" x="505.0" y="242" text-anchor="middle">Row deleted</text>
+<text class="t" x="505.0" y="224" text-anchor="middle">Delete in batches, then own row</text>
+<text class="s" x="505.0" y="242" text-anchor="middle">Own row in one transaction</text>
 </svg>

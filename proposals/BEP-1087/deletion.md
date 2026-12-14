@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1087 (v2 Worker)
-scope: Transitions of the deletion lifecycle, cleanup of children and row deletion on purge
+scope: Transitions of the deletion lifecycle, cleanup of children and row deletion on purge, handling of finished children and records
 depends-on: [execution.md]
 -->
 
@@ -52,18 +52,45 @@ Values independent of the deletion lifecycle are in other columns, so they stay 
 
 ![Cleanup order on purge](purging.svg)
 
-The worker transitions `state` to `purging`, and it does not delete children directly; it changes the `desired_state` of each child to `purged` or `terminated`. When no child is left, it deletes the link rows, the permission node and roles, the retry record and its own row in one transaction.
+The worker transitions `state` to `purging`, and it does not delete unfinished children directly; it changes the `desired_state` of each child to `purged` or `terminated`. When no unfinished child is left, it deletes the finished children with their permission nodes in batches, then the link rows, its own permission node and roles, the retry record and its own row in one transaction.
 
 | Entity | Cleanup order |
 |---|---|
-| User | Deployments, sessions, owned vfolders, personal project, link rows, own row |
-| project | Deployments, sessions, project vfolders, model cards and networks, link rows, own row |
-| domain | Projects, users, link rows, own row |
+| User | Deployments, sessions, session groups, owned vfolders, personal project, session templates, keypairs and error logs, link rows, own row |
+| project | Deployments, sessions and kernels, session groups, project vfolders, model cards and networks, session templates, link rows, own row |
+| domain | Projects, users, the deployments, sessions and kernels, session groups and session templates that reference the domain, link rows, own row |
 | vfolder | Waits until mounts end, then the files in storage, own row |
 
 | Failure and check | Rule |
 |---|---|
 | Failure of a child | The child retries and the parent waits |
-| Reference without FK | The worker checks the domain and project references of `vfolders` and `networks` directly |
+| Reference without FK | The worker checks directly the domain and project references of `vfolders` and `networks` and the user references of sessions and kernels, which are `ON DELETE SET NULL` |
 
 Rejected: the api rejects with 409 when children exist. The worker must check again, and a child can appear between the check and the cleanup.
+
+### Finished children and records
+
+An unfinished child is waited for until it ends, and a finished child is deleted by the purge of its parent. Purge does not delete records, except as below.
+
+| Target | Rule |
+|---|---|
+| Unfinished session | A session whose `state` is not `terminated` or `cancelled` (`pending` and `stopped` included). The parent changes its `desired_state` to `terminated` and waits until it ends |
+| Finished session, kernel | Deleted by the purge of the project it references. Every session and kernel references a project. The retention policy (`sessions` of BEP-1063) can delete it earlier |
+| User purge and sessions | The user reference of a session is `ON DELETE SET NULL`, so a user purge does not delete finished sessions; they stay until a project purge or the retention policy deletes them. The sessions of a personal project are deleted by the purge of the personal project that the user purge starts |
+| Deployment, session group | An unfinished deployment is asked to terminate and waited for, as a session is. The deletion order is deployments (routings by cascade), kernels, sessions, session groups. `routings.session` is RESTRICT and `kernels.session_id` has no cascade |
+| Session template | A user purge deletes the templates of the user, a project purge the templates of the project and a domain purge the remaining templates that reference the domain |
+| Child moved to another domain | Besides its projects and users, a domain purge cleans up the deployments, sessions, kernels, session groups and templates that reference the domain, by the rules of a project purge. The sessions of a moved project and the templates of a moved user still reference the old domain |
+| FK | The domain and project references of sessions, kernels, deployments, session groups and session templates keep their FK. When the cleanup order misses one, deleting the parent row fails with an FK violation |
+
+| Record | Rule |
+|---|---|
+| Transition history | Purge does not delete it. It stays without FK, by the id of the target, and its deletion follows the retention of BEP-1095 (automatic deletion is off by default). The transition history of a deleted entity is read with the global read permission |
+| Usage records, audit records | Purge does not delete them. They stay without FK, by the id or name of the target, and the retention policy (BEP-1063) deletes rows past their period |
+| Records deleted with the user | `login_history` and `login_sessions` by FK cascade, `error_logs` by the user purge |
+| Records and settings referenced by name (`domain_usage_buckets`, `domain_fair_shares` and others) | Not distinguished from the values of a new entity created with the same name |
+
+Rejected: changing the parent FKs of sessions and kernels to `ON DELETE CASCADE` or `SET NULL`. An unfinished session is deleted with its parent or loses its owner, and the FK no longer catches a missed step of the cleanup order.
+
+Rejected: keeping finished sessions and kernels as records. The FKs of the remaining rows prevent deleting the parent. The transition history and the usage records hold the state changes and the usage of a session. The Python implementation (`ProjectSessionPurger`, `ProjectKernelPurger`) also rejects deleting a project with a kernel that uses resources and deletes the other sessions and kernels with it, and Slurm rejects deleting an account with running jobs and keeps the job accounting records.
+
+Rejected: deleting all finished children with the own row in one transaction (the Python implementation). The number of children has no limit, so the transaction and its locks last long. The retention policy (BEP-1063) also commits in batches.
