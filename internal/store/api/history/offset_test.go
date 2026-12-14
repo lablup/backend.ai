@@ -93,40 +93,58 @@ func TestScopedOffsetSearch(t *testing.T) {
 	otherRecord := e.insert(t, row{target: other, at: ago(30 * time.Minute)})
 
 	t.Run("the owner reads its target with the total", func(t *testing.T) {
-		res, err := e.store.ScopedSearch(owner, history.ScopedSearchInput{Target: mine})
+		res, err := e.store.ScopedSearch(owner, []history.Target{mine}, history.SearchInput{})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{second, first}) || res.Total != 2 {
 			t.Fatalf("result = %v total %d, %v", recordIDs(res), res.Total, err)
 		}
 	})
 	t.Run("paging and the filter apply inside the target", func(t *testing.T) {
-		res, err := e.store.ScopedSearch(owner, history.ScopedSearchInput{Target: mine, SearchInput: history.SearchInput{Page: query.Page{Limit: new(1), Offset: new(1)}}})
+		res, err := e.store.ScopedSearch(owner, []history.Target{mine}, history.SearchInput{Page: query.Page{Limit: new(1), Offset: new(1)}})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{first}) || res.Total != 2 || !res.HasPrevious {
 			t.Fatalf("page = %v %+v, %v", recordIDs(res), res, err)
 		}
 		f := history.Filter{Category: &query.EnumFilter[history.Category]{Equals: new(history.CategoryDesiredState)}}
-		res, err = e.store.ScopedSearch(owner, history.ScopedSearchInput{Target: mine, SearchInput: history.SearchInput{Filter: f}})
+		res, err = e.store.ScopedSearch(owner, []history.Target{mine}, history.SearchInput{Filter: f})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{second}) || res.Total != 1 {
 			t.Fatalf("filtered = %v total %d, %v", recordIDs(res), res.Total, err)
 		}
 	})
 	t.Run("a superadmin and a monitor read any target", func(t *testing.T) {
-		res, err := e.store.ScopedSearch(e.admin, history.ScopedSearchInput{Target: other})
+		res, err := e.store.ScopedSearch(e.admin, []history.Target{other}, history.SearchInput{})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{otherRecord}) {
 			t.Errorf("admin = %v, %v", recordIDs(res), err)
 		}
-		res, err = e.store.ScopedSearch(e.monitor, history.ScopedSearchInput{Target: other})
+		res, err = e.store.ScopedSearch(e.monitor, []history.Target{other}, history.SearchInput{})
 		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{otherRecord}) {
 			t.Errorf("monitor = %v, %v", recordIDs(res), err)
 		}
 	})
 	t.Run("a target the caller cannot read is a bad request, like a missing one", func(t *testing.T) {
-		_, err := e.store.ScopedSearch(owner, history.ScopedSearchInput{Target: other})
+		_, err := e.store.ScopedSearch(owner, []history.Target{other}, history.SearchInput{})
 		wantCode(t, err, "domain_search_bad-request")
-		_, err = e.store.ScopedSearch(owner, history.ScopedSearchInput{Target: domainTarget()})
+		_, err = e.store.ScopedSearch(owner, []history.Target{domainTarget()}, history.SearchInput{})
 		wantCode(t, err, "domain_search_bad-request")
 	})
+	t.Run("several targets read the records of each", func(t *testing.T) {
+		res, err := e.store.ScopedSearch(e.admin, []history.Target{mine, other}, history.SearchInput{})
+		if err != nil || !slices.Equal(recordIDs(res), []uuid.UUID{otherRecord, second, first}) || res.Total != 3 {
+			t.Fatalf("result = %v total %d, %v", recordIDs(res), res.Total, err)
+		}
+	})
+	t.Run("every target must be readable", func(t *testing.T) {
+		_, err := e.store.ScopedSearch(owner, []history.Target{other, mine}, history.SearchInput{})
+		wantCode(t, err, "domain_search_bad-request")
+	})
+	t.Run("no target or an empty target is a bad request", func(t *testing.T) {
+		_, err := e.store.ScopedSearch(e.admin, nil, history.SearchInput{})
+		wantCode(t, err, "transition-history-target_search_bad-request")
+		_, err = e.store.ScopedSearch(e.admin, []history.Target{}, history.SearchInput{})
+		wantCode(t, err, "transition-history-target_search_bad-request")
+		_, err = e.store.ScopedSearch(e.admin, []history.Target{mine, {}}, history.SearchInput{})
+		wantCode(t, err, "transition-history-target_search_bad-request")
+	})
 	t.Run("the selection", func(t *testing.T) {
-		res, err := e.store.ScopedSearch(owner, history.ScopedSearchInput{Target: mine, SearchInput: history.SearchInput{Skip: query.Skip{Items: true}}})
+		res, err := e.store.ScopedSearch(owner, []history.Target{mine}, history.SearchInput{Skip: query.Skip{Items: true}})
 		if err != nil || len(res.Items) != 0 || res.Total != 2 {
 			t.Errorf("count only = %+v, %v", res, err)
 		}

@@ -1,7 +1,8 @@
 // Package capability holds the operation groups the API calls a store through. An API
 // interface of an entity embeds the groups the entity offers, and a relation has its own
 // store. An operation that names its targets by id has its single and partial bulk forms
-// in the same group.
+// in the same group. A scoped operation takes the scopes as an argument, and a global one
+// takes none.
 package capability
 
 import (
@@ -55,9 +56,9 @@ type GlobalOffsetSearcher[In query.OffsetInput, T any] interface {
 	GlobalSearch(ctx context.Context, in In) (query.Result[T], error)
 }
 
-// ScopedOffsetSearcher searches the rows within the scopes of the input by offset.
-type ScopedOffsetSearcher[In query.ScopedOffsetInput, T any] interface {
-	ScopedSearch(ctx context.Context, in In) (query.Result[T], error)
+// ScopedOffsetSearcher searches the rows within the scopes by offset.
+type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface {
+	ScopedSearch(ctx context.Context, scopes []S, in In) (query.Result[T], error)
 }
 
 // GlobalCursorSearcher searches every row after a cursor; P is the page.
@@ -65,9 +66,9 @@ type GlobalCursorSearcher[In query.CursorInput, P any] interface {
 	GlobalCursorSearch(ctx context.Context, in In) (P, error)
 }
 
-// ScopedCursorSearcher searches the rows within the scopes of the input after a cursor.
-type ScopedCursorSearcher[In query.ScopedCursorInput, P any] interface {
-	ScopedCursorSearch(ctx context.Context, in In) (P, error)
+// ScopedCursorSearcher searches the rows within the scopes after a cursor.
+type ScopedCursorSearcher[S query.Scope, In query.CursorInput, P any] interface {
+	ScopedCursorSearch(ctx context.Context, scopes []S, in In) (P, error)
 }
 
 // GlobalAggregator aggregates every row.
@@ -75,7 +76,7 @@ type GlobalAggregator[In any] interface {
 	GlobalAggregate(ctx context.Context, in In) (query.AggregateResult, error)
 }
 
-// ScopedAggregator aggregates the rows within the scopes of the input.
-type ScopedAggregator[In query.ScopedInput] interface {
-	ScopedAggregate(ctx context.Context, in In) (query.AggregateResult, error)
+// ScopedAggregator aggregates the rows within the scopes.
+type ScopedAggregator[S query.Scope, In any] interface {
+	ScopedAggregate(ctx context.Context, scopes []S, in In) (query.AggregateResult, error)
 }

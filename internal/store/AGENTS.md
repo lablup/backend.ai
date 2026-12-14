@@ -19,7 +19,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query. Test files and test support packages are out of the rule | forbidigo |
 | A public method of a BEP-1086 standard operation is one line that calls a function of `standard`. Only a non-standard operation calls `pipeline` directly | review |
 | Public methods are provided in `domain/capability` bundles. An operation that names its target by id has its single and Partial forms together | the bundle embedding of `api/<entity>api` and the assignment in `manager/app` (compile) |
-| A scoped operation runs with a `query.ScopedInput` input and a `ScopeRequirement`, and the scopes of its search condition come only from `Granted.Scopes` | the signature of `search.Scoped`, which takes `Granted` (compile) |
+| A scoped operation takes the scopes as its own argument (`query.Scope`) and runs with a `ScopeRequirement`, and the scopes of its search condition come only from `Granted.Scopes`. A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | the signature of `search.Scoped`, which takes `Granted` (compile) |
 | `standard` writes the transition record and the wakeup from `Updated[T].Change`. An entity store does not call `history.Writer` or `wakeup` | depguard |
 | A read writes no audit row and no write position | the read step list of `pipeline`, tests |
 

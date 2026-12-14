@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/historyapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -204,4 +205,9 @@ func historyStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
 		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
 	}, nil
+}
+
+// historyTargets returns the target of the request as the one scope of the store search.
+func historyTargets(t gen.TransitionHistoryTargetInput) []history.Target {
+	return []history.Target{{Type: entity.Type(t.Type), ID: t.ID}}
 }

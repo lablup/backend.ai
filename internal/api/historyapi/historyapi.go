@@ -10,12 +10,12 @@ import (
 )
 
 // Ops are the operations of the transition history the API calls: the offset and the cursor
-// searches of every target (a superadmin or a monitor) and of one target.
+// searches of every target (a superadmin or a monitor) and of the targets named.
 type Ops interface {
 	capability.GlobalOffsetSearcher[history.SearchInput, history.Record]
-	capability.ScopedOffsetSearcher[history.ScopedSearchInput, history.Record]
+	capability.ScopedOffsetSearcher[history.Target, history.SearchInput, history.Record]
 	capability.GlobalCursorSearcher[history.CursorSearchInput, history.CursorPage]
-	capability.ScopedCursorSearcher[history.ScopedCursorSearchInput, history.CursorPage]
+	capability.ScopedCursorSearcher[history.Target, history.CursorSearchInput, history.CursorPage]
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

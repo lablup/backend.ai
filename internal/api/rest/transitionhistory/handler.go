@@ -61,8 +61,7 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 // ScopedSearchTransitionHistoryCursor reads one page of the records of one target.
 func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req gen.ScopedSearchTransitionHistoryCursorRequestObject) (gen.ScopedSearchTransitionHistoryCursorResponseObject, error) {
 	b := req.Body
-	in := history.ScopedCursorSearchInput{Target: history.Target{Type: entity.Type(b.Target.Type), ID: b.Target.Id}}
-	in.After, in.Limit = b.After, b.Limit
+	in := history.CursorSearchInput{After: b.After, Limit: b.Limit}
 	if b.Filter != nil {
 		f, err := scopedFilter(*b.Filter)
 		if err != nil {
@@ -70,7 +69,7 @@ func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req g
 		}
 		in.Filter = f
 	}
-	page, err := h.ops.ScopedCursorSearch(ctx, in)
+	page, err := h.ops.ScopedCursorSearch(ctx, targets(b.Target), in)
 	if err != nil {
 		return nil, err
 	}
@@ -274,4 +273,9 @@ func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
 		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
 	}, nil
+}
+
+// targets returns the target of the request as the one scope of the store search.
+func targets(t gen.TransitionHistoryTargetInput) []history.Target {
+	return []history.Target{{Type: entity.Type(t.Type), ID: t.Id}}
 }

@@ -55,7 +55,7 @@ func TestScopedOffsetConvertsTheTarget(t *testing.T) {
 		t.Fatalf("errors = %+v", res.Errors)
 	}
 	in := ops.OffsetScoped
-	if in == nil || in.Target.Type != "domain" || *in.Page.Limit != 1 {
+	if in == nil || len(ops.Targets) != 1 || ops.Targets[0].Type != "domain" || *in.Page.Limit != 1 {
 		t.Errorf("input = %+v", in)
 	}
 }

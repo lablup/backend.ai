@@ -13,19 +13,8 @@ type CursorInput interface {
 	CursorAfter() *string
 }
 
-// ScopedInput names the scopes an operation runs in.
-type ScopedInput interface {
-	ScopeIDs() []entity.RuntimeID
-}
-
-// ScopedOffsetInput is the input of an offset search within scopes.
-type ScopedOffsetInput interface {
-	OffsetInput
-	ScopedInput
-}
-
-// ScopedCursorInput is the input of a cursor search within scopes.
-type ScopedCursorInput interface {
-	CursorInput
-	ScopedInput
+// Scope is a scope a scoped operation runs in: an entity id, or a target of the dangling
+// field rows.
+type Scope interface {
+	Runtime() entity.RuntimeID
 }

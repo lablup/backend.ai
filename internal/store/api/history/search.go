@@ -25,64 +25,69 @@ func (s *Store) GlobalSearch(ctx context.Context, in history.SearchInput) (query
 	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in})
 }
 
-// ScopedSearch reads one page of the records of one target by offset, with the total. The
+// ScopedSearch reads one page of the records of the targets by offset, with the total. The
 // gate is that of ScopedCursorSearch.
-func (s *Store) ScopedSearch(ctx context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error) {
-	if err := in.Target.Validate(); err != nil {
+func (s *Store) ScopedSearch(ctx context.Context, targets []history.Target, in history.SearchInput) (query.Result[history.Record], error) {
+	if err := history.ValidateTargets(targets); err != nil {
 		return query.Result[history.Record]{}, err
 	}
-	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in.SearchInput, target: &in.Target})
+	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in, targets: targets})
 }
 
-// offsetRead is the read of GlobalSearch, and of ScopedSearch when target is set.
+// offsetRead is the read of GlobalSearch, and of ScopedSearch when targets are set.
 type offsetRead struct {
-	s      *Store
-	in     history.SearchInput
-	target *history.Target
+	s       *Store
+	in      history.SearchInput
+	targets []history.Target
 }
 
-func (r offsetRead) Requirement() rbac.Requirement { return requirementOf(r.target) }
+func (r offsetRead) Requirement() rbac.Requirement { return requirementOf(r.targets) }
 
 func (offsetRead) ReadTarget() db.ReadTarget { return db.ReadStandbyPermissionOnly }
 
 func (r offsetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[history.Record], error) {
-	return r.s.offsetPage(ctx, tx, r.in, condOf(r.target))
+	return r.s.offsetPage(ctx, tx, r.in, condOf(r.targets))
 }
 
-// cursorRead is the read of GlobalCursorSearch, and of ScopedCursorSearch when target is set.
+// cursorRead is the read of GlobalCursorSearch, and of ScopedCursorSearch when targets are set.
 type cursorRead struct {
-	s      *Store
-	in     history.CursorSearchInput
-	target *history.Target
+	s       *Store
+	in      history.CursorSearchInput
+	targets []history.Target
 }
 
-func (r cursorRead) Requirement() rbac.Requirement { return requirementOf(r.target) }
+func (r cursorRead) Requirement() rbac.Requirement { return requirementOf(r.targets) }
 
 func (cursorRead) ReadTarget() db.ReadTarget { return db.ReadStandbyPermissionOnly }
 
 func (r cursorRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (history.CursorPage, error) {
-	return r.s.page(ctx, tx, r.in, condOf(r.target))
+	return r.s.page(ctx, tx, r.in, condOf(r.targets))
 }
 
-// requirementOf is the global READ of the records, or for a target the READ of the target,
+// requirementOf is the global READ of the records, or for targets the READ of every target,
 // which the global READ of the records passes as well, so the records of a purged target are
 // read through it.
-func requirementOf(target *history.Target) rbac.Requirement {
-	if target == nil {
+func requirementOf(targets []history.Target) rbac.Requirement {
+	if targets == nil {
 		return rbac.GlobalRequirement{Op: history.SearchOperation()}
 	}
-	return rbac.FieldRequirement{
-		Owners: []rbac.SingleRequirement{{Op: history.ScopedSearchOperation(target.Type), ID: target.Runtime()}},
-		Global: history.SearchOperation(),
+	owners := make([]rbac.SingleRequirement, len(targets))
+	for i, t := range targets {
+		owners[i] = rbac.SingleRequirement{Op: history.ScopedSearchOperation(t.Type), ID: t.Runtime()}
 	}
+	return rbac.FieldRequirement{Owners: owners, Global: history.SearchOperation()}
 }
 
-// condOf is the condition of the records of the target, or none.
-func condOf(target *history.Target) search.Cond {
-	if target == nil {
+// condOf is the condition of the records of any of the targets, or none.
+func condOf(targets []history.Target) search.Cond {
+	if targets == nil {
 		return search.Cond{}
 	}
-	return targetCond(*target)
+	conds := make([]search.Cond, len(targets))
+	for i, t := range targets {
+		conds[i] = targetCond(t)
+	}
+	return search.Or(conds...)
 }
 
 func (s *Store) offsetPage(ctx context.Context, conn search.DB, in history.SearchInput, fixed search.Cond) (query.Result[history.Record], error) {
@@ -99,15 +104,15 @@ func (s *Store) GlobalCursorSearch(ctx context.Context, in history.CursorSearchI
 	return pipeline.Read(ctx, s.env, cursorRead{s: s, in: in})
 }
 
-// ScopedCursorSearch reads the records of one target after a cursor, newest first. The caller
-// needs the READ of the target; the global READ of the records passes as well, so the
+// ScopedCursorSearch reads the records of the targets after a cursor, newest first. The caller
+// needs the READ of every target; the global READ of the records passes as well, so the
 // records of a target that was purged are read through it. A caller that passes neither
-// gets InvalidInput whether the target exists or not. The read target is as GlobalSearch's.
-func (s *Store) ScopedCursorSearch(ctx context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error) {
-	if err := in.Target.Validate(); err != nil {
+// gets InvalidInput whether the targets exist or not. The read target is as GlobalSearch's.
+func (s *Store) ScopedCursorSearch(ctx context.Context, targets []history.Target, in history.CursorSearchInput) (history.CursorPage, error) {
+	if err := history.ValidateTargets(targets); err != nil {
 		return history.CursorPage{}, err
 	}
-	return pipeline.Read(ctx, s.env, cursorRead{s: s, in: in.CursorSearchInput, target: &in.Target})
+	return pipeline.Read(ctx, s.env, cursorRead{s: s, in: in, targets: targets})
 }
 
 func (s *Store) page(ctx context.Context, conn search.DB, in history.CursorSearchInput, fixed search.Cond) (history.CursorPage, error) {

@@ -168,7 +168,7 @@ func TestScopedConnectionConvertsTheTarget(t *testing.T) {
 		t.Fatalf("errors = %+v", res.Errors)
 	}
 	in := ops.Scoped
-	if in == nil || in.Target.Type != entity.Type("domain") || in.Target.ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
+	if in == nil || len(ops.Targets) != 1 || ops.Targets[0].Type != entity.Type("domain") || ops.Targets[0].ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
 		t.Fatalf("input = %+v", in)
 	}
 	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryDesiredState {

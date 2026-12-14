@@ -6,8 +6,8 @@
 //
 //   - GlobalCursorSearch reads the records of every target. The gate is the global READ of the
 //     records (rbac.GlobalRequirement).
-//   - ScopedCursorSearch reads the records of one target. The gate is the READ of the target, or
-//     the global READ of the records when the target has no node left, as after its purge
+//   - ScopedCursorSearch reads the records of the targets. The gate is the READ of every target,
+//     or the global READ of the records when a target has no node left, as after its purge
 //     (rbac.FieldRequirement).
 //   - GlobalSearch and ScopedSearch are the offset forms of the two, with the total: the same
 //     gates and filter, a page by limit and offset in the same order, and no settle window

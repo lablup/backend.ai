@@ -1,6 +1,6 @@
 // Package history holds the types and the pure rules of the transition history search:
 // the record of transition_history as the layers see it, the filter and the inputs
-// of the offset and cursor searches of all records and of one target, and the operations the gate decides.
+// of the offset and cursor searches of all records and of the targets named, and the operations the gate decides.
 //
 // A record is a field row that outlives its target (BEP-1095): it stays after the target
 // is purged. It has no read of its own per entity; the searches (the offset searches

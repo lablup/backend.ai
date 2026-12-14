@@ -68,7 +68,7 @@ func TestScopedOffsetSearchConvertsTheTarget(t *testing.T) {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
 	in := ops.OffsetScoped
-	if in == nil || in.Target.Type != "domain" || in.Target.ID.String() != "0192f4a0-0000-7000-8000-00000000aaaa" || *in.Page.Offset != 1 {
+	if in == nil || len(ops.Targets) != 1 || ops.Targets[0].Type != "domain" || ops.Targets[0].ID.String() != "0192f4a0-0000-7000-8000-00000000aaaa" || *in.Page.Offset != 1 {
 		t.Errorf("input = %+v", in)
 	}
 }

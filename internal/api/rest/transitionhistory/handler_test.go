@@ -161,7 +161,7 @@ func TestScopedSearchConvertsTheTarget(t *testing.T) {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
 	in := ops.Scoped
-	if in == nil || in.Target.Type != "domain" || in.Target.ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
+	if in == nil || len(ops.Targets) != 1 || ops.Targets[0].Type != "domain" || ops.Targets[0].ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
 		t.Fatalf("input = %+v", in)
 	}
 	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryDesiredState {

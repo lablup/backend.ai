@@ -19,12 +19,14 @@ type Fake struct {
 	Err  error
 
 	Global *history.CursorSearchInput
-	Scoped *history.ScopedCursorSearchInput
+	Scoped *history.CursorSearchInput
+	// Targets are the targets of the last scoped search.
+	Targets []history.Target
 
 	// Offset is the answer of the offset searches, and OffsetGlobal and OffsetScoped their input.
 	Offset       query.Result[history.Record]
 	OffsetGlobal *history.SearchInput
-	OffsetScoped *history.ScopedSearchInput
+	OffsetScoped *history.SearchInput
 }
 
 // GlobalSearch records the input.
@@ -33,9 +35,9 @@ func (f *Fake) GlobalSearch(_ context.Context, in history.SearchInput) (query.Re
 	return f.Offset, f.Err
 }
 
-// ScopedSearch records the input.
-func (f *Fake) ScopedSearch(_ context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error) {
-	f.OffsetScoped = &in
+// ScopedSearch records the targets and the input.
+func (f *Fake) ScopedSearch(_ context.Context, targets []history.Target, in history.SearchInput) (query.Result[history.Record], error) {
+	f.Targets, f.OffsetScoped = targets, &in
 	return f.Offset, f.Err
 }
 
@@ -45,9 +47,9 @@ func (f *Fake) GlobalCursorSearch(_ context.Context, in history.CursorSearchInpu
 	return f.Page, f.Err
 }
 
-// ScopedCursorSearch records the input.
-func (f *Fake) ScopedCursorSearch(_ context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error) {
-	f.Scoped = &in
+// ScopedCursorSearch records the targets and the input.
+func (f *Fake) ScopedCursorSearch(_ context.Context, targets []history.Target, in history.CursorSearchInput) (history.CursorPage, error) {
+	f.Targets, f.Scoped = targets, &in
 	return f.Page, f.Err
 }
 

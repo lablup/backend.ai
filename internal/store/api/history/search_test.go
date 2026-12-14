@@ -409,7 +409,7 @@ func TestScopedSearchDecision(t *testing.T) {
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
 	read := func(ctx context.Context, target history.Target) ([]uuid.UUID, error) {
-		page, err := e.store.ScopedCursorSearch(ctx, history.ScopedCursorSearchInput{Target: target})
+		page, err := e.store.ScopedCursorSearch(ctx, []history.Target{target}, history.CursorSearchInput{})
 		return ids(page), err
 	}
 	want := func(t *testing.T, got []uuid.UUID, err error, wantIDs ...uuid.UUID) {
@@ -450,25 +450,16 @@ func TestScopedSearchDecision(t *testing.T) {
 	})
 	t.Run("the filter and the cursor apply inside the target", func(t *testing.T) {
 		later := e.insert(t, row{target: mine, category: "desired_state", to: "purged", at: ago(20 * time.Minute)})
-		page, err := e.store.ScopedCursorSearch(owner, history.ScopedCursorSearchInput{
-			Target:            mine,
-			CursorSearchInput: history.CursorSearchInput{Limit: new(1)},
-		})
+		page, err := e.store.ScopedCursorSearch(owner, []history.Target{mine}, history.CursorSearchInput{Limit: new(1)})
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{later}) || !page.HasNext {
 			t.Fatalf("first page = %v, HasNext %v, %v", ids(page), page.HasNext, err)
 		}
-		page, err = e.store.ScopedCursorSearch(owner, history.ScopedCursorSearchInput{
-			Target:            mine,
-			CursorSearchInput: history.CursorSearchInput{After: &page.Items[0].Cursor},
-		})
+		page, err = e.store.ScopedCursorSearch(owner, []history.Target{mine}, history.CursorSearchInput{After: &page.Items[0].Cursor})
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{mineRecord}) {
 			t.Errorf("second page = %v, %v; want the first record", ids(page), err)
 		}
 		req := history.CategoryDesiredState
-		page, err = e.store.ScopedCursorSearch(owner, history.ScopedCursorSearchInput{
-			Target:            mine,
-			CursorSearchInput: history.CursorSearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: &req}}},
-		})
+		page, err = e.store.ScopedCursorSearch(owner, []history.Target{mine}, history.CursorSearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: &req}}})
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{later}) {
 			t.Errorf("request records = %v, %v", ids(page), err)
 		}
@@ -492,7 +483,7 @@ func TestTheRecordsOfAPurgedTargetStayVisible(t *testing.T) {
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
 	read := func(ctx context.Context) ([]uuid.UUID, error) {
-		page, err := e.store.ScopedCursorSearch(ctx, history.ScopedCursorSearchInput{Target: target})
+		page, err := e.store.ScopedCursorSearch(ctx, []history.Target{target}, history.CursorSearchInput{})
 		return ids(page), err
 	}
 	if got, err := read(owner); err != nil || !slices.Equal(got, []uuid.UUID{record}) {
@@ -536,7 +527,7 @@ func TestReadsAreStandbyReadsOnThePermissionPosition(t *testing.T) {
 		return ids(page)
 	}
 	scoped := func(ctx context.Context) []uuid.UUID {
-		page, err := e.store.ScopedCursorSearch(ctx, history.ScopedCursorSearchInput{Target: target})
+		page, err := e.store.ScopedCursorSearch(ctx, []history.Target{target}, history.CursorSearchInput{})
 		if err != nil {
 			t.Fatal(err)
 		}

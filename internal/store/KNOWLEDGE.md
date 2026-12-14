@@ -122,13 +122,18 @@ type Writer[T any] interface {
 | `ScopedAggregator` | `ScopedAggregate` |
 
 ```go
-type ScopedOffsetSearcher[In query.ScopedOffsetInput, T any] interface {
-	ScopedSearch(ctx context.Context, in In) (query.Result[T], error)
+type GlobalOffsetSearcher[In query.OffsetInput, T any] interface {
+	GlobalSearch(ctx context.Context, in In) (query.Result[T], error)
+}
+
+type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface {
+	ScopedSearch(ctx context.Context, scopes []S, in In) (query.Result[T], error)
 }
 ```
 
-- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`, `ScopedInput`). standard builds the `ScopeRequirement` from `ScopeIDs()`.
-- Every scoped operation takes a list of scopes. A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
+- A scoped operation takes the list of scopes as its own argument, and a global operation takes none. The global and the scoped operations take the same input struct.
+- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`), and the scope type by `query.Scope` (`Runtime()`). standard builds the `ScopeRequirement` from the list of scopes, and `pipeline` rejects an empty list.
+- A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
 - The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 - Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
 
