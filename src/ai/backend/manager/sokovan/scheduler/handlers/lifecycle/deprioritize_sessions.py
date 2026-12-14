@@ -83,17 +83,22 @@ class DeprioritizeSessionsLifecycleHandler(SessionLifecycleHandler):
           repeatedly fails, leaving the session stuck in
           DEPRIORITIZING is worse than putting it back in the queue
           with whatever priority it currently has)
+
+        Both move only sessions still DEPRIORITIZING, so a session cancelled
+        meanwhile is not put back to PENDING.
         """
         return StatusTransitions(
             success=TransitionStatus(
                 session=SessionStatus.PENDING,
                 kernel=None,  # Kernel status unchanged
+                from_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
             ),
             need_retry=None,
             expired=None,
             give_up=TransitionStatus(
                 session=SessionStatus.PENDING,
                 kernel=None,
+                from_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
             ),
         )
 

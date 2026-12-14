@@ -40,6 +40,9 @@ from ai.backend.manager.sokovan.scheduler.coordinator import (
     HookExecutionResult,
     ScheduleCoordinator,
 )
+from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.deprioritize_sessions import (
+    DeprioritizeSessionsLifecycleHandler,
+)
 from ai.backend.manager.sokovan.scheduler.hooks.post_transition import PostTransitionHookRegistry
 from ai.backend.manager.sokovan.scheduler.post_processors.base import PostProcessorContext
 from ai.backend.manager.sokovan.scheduler.recorder.context import SessionRecorderContext
@@ -1100,6 +1103,36 @@ class TestScheduleCoordinatorStatusTransition:
         built = captured_updater.build_values()
         assert "status_info" in built
         assert built["status_info"] is None
+
+    async def test_deprioritize_transition_moves_only_deprioritizing_sessions(
+        self,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """The deprioritize transition must not put back a session cancelled meanwhile.
+
+        Given: The deprioritize handler's success transition
+        When: Apply transition is called
+        Then: The updater moves only sessions still DEPRIORITIZING
+        """
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        transition = DeprioritizeSessionsLifecycleHandler.status_transitions().success
+        assert transition is not None
+        mock_coordinator._repository.update_with_history = AsyncMock(return_value=[])
+        mock_coordinator._apply_kernel_pending_resets = AsyncMock()
+
+        await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="deprioritize-sessions",
+            session_infos=[session_info],
+            transition=transition,
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+        )
+
+        updater = mock_coordinator._repository.update_with_history.await_args.args[0]
+        assert isinstance(updater, SessionStatusBatchUpdater)
+        assert set(updater.only_statuses) == {SessionStatus.DEPRIORITIZING}
 
     async def test_post_transition_hooks_receive_changed_transitions(
         self,

@@ -29258,7 +29258,7 @@ input SystemSessionEnvironValueSourceFilter
 type TerminateSessionsPayload
   @join__type(graph: STRAWBERRY)
 {
-  """Sessions cancelled from PENDING."""
+  """Sessions cancelled from PENDING or DEPRIORITIZING."""
   cancelled: [ID!]!
 
   """Sessions marked TERMINATING."""

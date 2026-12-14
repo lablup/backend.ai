@@ -334,6 +334,48 @@ class TestUpdateWithHistory:
 
         yield session_id
 
+    @pytest.fixture
+    async def cancelled_session_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+    ) -> SessionId:
+        """The test session, cancelled by a termination request."""
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.update(SessionRow)
+                .where(SessionRow.id == test_session_id)
+                .values(status=SessionStatus.CANCELLED)
+            )
+        return test_session_id
+
+    async def test_only_statuses_leaves_a_session_that_left_them(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        cancelled_session_id: SessionId,
+    ) -> None:
+        """A session cancelled after the deprioritize handler read it stays CANCELLED."""
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        updater = SessionStatusBatchUpdater(
+            session_ids=[cancelled_session_id],
+            to_status=SessionStatus.PENDING,
+            status_changed_at=datetime.now(tzutc()),
+            only_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
+        )
+
+        updated = await db_source.update_with_history(updater, [])
+
+        assert updated == []
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            status = await db_sess.scalar(
+                sa.select(SessionRow.status).where(SessionRow.id == cancelled_session_id)
+            )
+        assert status == SessionStatus.CANCELLED
+
     async def test_update_with_history_success(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
