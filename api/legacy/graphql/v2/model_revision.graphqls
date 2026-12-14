@@ -184,13 +184,9 @@ type ModelRevision implements Node {
   """
   createdAt: DateTime!
   """
-  The image of this entity.
-  """
-  image: ImageNode @deprecated(reason: "Use image_v2 instead.")
-  """
   Added in 26.4.3. The container image used by this revision.
   """
-  imageV2: ImageV2
+  imageV2: Image
   """
   Added in 26.4.4. The deployment-level preset that produced this revision. ``None`` when the revision was created without a preset, when the originating preset row has since been deleted (SET NULL FK), or for legacy rows that predate this field.
   """

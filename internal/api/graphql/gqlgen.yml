@@ -19,6 +19,8 @@ models:
     model: github.com/99designs/gqlgen/graphql.UUID
   DateTime:
     model: github.com/99designs/gqlgen/graphql.Time
+  JSON:
+    model: github.com/99designs/gqlgen/graphql.Map
   Domain:
     fields:
       containerRegistries:

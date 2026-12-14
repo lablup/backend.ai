@@ -4,7 +4,7 @@
 
 | Path | Content |
 |---|---|
-| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `OrderDirection`, `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure`, `PageInfo`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`, `PageInfo` included (the first cursor search needs it in the files gqlgen reads; the legacy types that refer to it use this one in the merge) |
+| `api/graphql/common.graphqls` | The scalars `DateTime`, `UUID` and `JSON` (`JSON` is also in the legacy `common.graphqls`, identical, and maps to `graphql.Map`; a REST property of the type `object` pairs with it), `Node`, `OrderDirection`, `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure`, `PageInfo`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`, `PageInfo` included (the first cursor search needs it in the files gqlgen reads; the legacy types that refer to it use this one in the merge) |
 | `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `ProblemData`, `FieldError`, `PageInput`, `PageInfo`, `OrderDirection` (identical to the legacy one: `asc`, `desc`), `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure` |
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. `domain.graphqls` and `domains.yaml` are the first entity |
 | `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
@@ -67,6 +67,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
   - A to-one reference field reuses the by-id loader of its target.
   - A to-many field under a parent (`Domain.containerRegistries`) has a loader keyed by the parent id and the arguments (`requestLoaders.registries`, a `registryListLoader`). Its batch function (`Resolver.registryLists`) groups the keys by the arguments and calls one list of the ops per group, which pages each parent on its own.
   - A top-level search has no loader.
+- A field of a `Node` Object type that refers to one other `Node` Object type (`Image.registry`, not a list) has no REST property: REST carries the id (`registry_id`), and `apischema check` leaves the field out of the pair check.
 - A field with arguments on an Object type has no REST property, so `apischema check` leaves it out of the GraphQL and REST pair check. Map it to a resolver in `gqlgen.yml` (`models: <Type>: fields: <field>: resolver: true`).
 - A list under a parent has no `orderBy` when its row has no column to order by other than ids; it is read in the order of its key.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.

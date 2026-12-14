@@ -51,7 +51,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `history` | Writes transition records. A repeated failure raises `attempts` | Desired state request, soft delete, restore | Transition success, failure |
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
-| `schema` | Generated tables, column types | All | All |
+| `schema` | Generated tables, column types (a `settings` jsonb column is `entityext.Settings`) | All | All |
 | `migrate` | Apply migrations and their status. Only `dbtest` calls it now | None | None |
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |

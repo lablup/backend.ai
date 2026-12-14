@@ -159,7 +159,7 @@ type DeploymentRevisionPreset implements Node {
   """
   Added in 26.4.4. The container image used to run the inference server. None when the preset does not specify an image.
   """
-  image: ImageV2
+  image: Image
   """
   Added in 26.4.2. Resource slot allocations for this preset.
   """

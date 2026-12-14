@@ -284,7 +284,7 @@ func TestServerServesTheRegistryRelationLists(t *testing.T) {
 	registry := func(name string) string {
 		t.Helper()
 		var id uuid.UUID
-		if err := pool.QueryRow(t.Context(), `INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id); err != nil {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO container_registries (url, registry_name, type) VALUES ($1, $2, 'docker') RETURNING id`, "https://"+name+".example.com", name).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		tx, err := pool.Begin(t.Context())

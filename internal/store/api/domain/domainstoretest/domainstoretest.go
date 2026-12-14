@@ -93,7 +93,7 @@ func (e *Env) Registry(t *testing.T, name string) entity.ContainerRegistryID {
 	t.Helper()
 	var id uuid.UUID
 	err := e.Pool.QueryRow(t.Context(),
-		`INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id)
+		`INSERT INTO container_registries (url, registry_name, type) VALUES ($1, $2, 'docker') RETURNING id`, "https://"+name+".example.com", name).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

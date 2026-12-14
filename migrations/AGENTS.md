@@ -38,6 +38,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 - One GIN index serves every query key. Add no index per key. A key that needs a range, a sort or a uniqueness is a normal column.
 - Several entity extension slots in one row use `<slot>` and `<slot>_settings` and a CHECK and an index per slot.
 - `0009_entity_extensions.sql` creates `entity_extensions(kind, name, enabled, updated_at)`, the enabled state an operator set. It has no foreign key: the code registers the entity extensions, and a row of a name that is not registered is ignored.
+- `0012_container_registry_extensions.sql` moves the container registry to this pattern: `type` (no default), `namespace`, `settings`, `credential_id` (FK to `credentials`, `NULL` is anonymous) and `webhook_secret_hash`. It fails and names the rows when an `extra` key cannot move, and it drops a key that another type than the row's own uses (`internal/domain/containerregistry/KNOWLEDGE.md`).
 
 ## Seed rows
 

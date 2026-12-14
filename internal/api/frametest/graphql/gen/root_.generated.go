@@ -386,6 +386,11 @@ scalar DateTime
 scalar UUID
 
 """
+The ` + "`" + `JSON` + "`" + ` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
+"""
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
+
+"""
 Server only. Adds a struct tag to the Go field generated from the input field: ` + "`" + `@goTag(key: "validate", value: "min=1,max=64")` + "`" + `. The ` + "`" + `validate` + "`" + ` tag is the input rule the server checks.
 """
 directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION

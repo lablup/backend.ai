@@ -353,3 +353,53 @@ components:
 		t.Fatalf("pair rule: %v", err)
 	}
 }
+
+func TestGQLShapesLeaveOutAReferenceToAnEntity(t *testing.T) {
+	got := gqlShapesOf(t, `
+interface Node { id: ID! }
+type Registry implements Node { id: ID! name: String! }
+type Image implements Node {
+  id: ID!
+  registry: Registry
+  registries: [Registry!]!
+  label: String
+}
+`)
+	var names []string
+	for _, f := range got["Image"].Fields {
+		names = append(names, f.Name)
+	}
+	if want := "id registries label"; strings.Join(names, " ") != want {
+		t.Errorf("fields = %v, want %s", names, want)
+	}
+}
+
+func TestAJSONFieldIsAnObjectInREST(t *testing.T) {
+	gql := gqlShapesOf(t, `
+scalar JSON
+type Row { settings: JSON! extra: JSON }
+`)
+	for _, f := range gql["Row"].Fields {
+		if f.Type != "Object" {
+			t.Errorf("%s has the type %s, want Object", f.Name, f.Type)
+		}
+	}
+	rest := restShapesOf(t, `
+Row:
+  type: object
+  properties:
+    settings:
+      type: object
+      additionalProperties: true
+    extra:
+      type: object
+      nullable: true
+  required: [settings]
+`)
+	for i, f := range gql["Row"].Fields {
+		want := rest["Row"].Fields[1-i]
+		if msg := sameRestField(f, want); msg != "" {
+			t.Errorf("%s: %s", f.Name, msg)
+		}
+	}
+}
