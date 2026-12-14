@@ -20,6 +20,6 @@
 <polygon class="ah" points="144,194 144,206 150,200"/>
 <path class="ln" d="M550 94 L550 200 L530 200"/>
 <polygon class="al" points="536,194 536,206 530,200"/>
-<text class="s" x="30" y="290" text-anchor="start">Failed renewal before expiry stops only the reconcilers of that lease; other environments are unaffected</text>
-<text class="s" x="30" y="312" text-anchor="start">Acquiring is one conditional update that raises term, writes are conditional on a matching term</text>
+<text class="s" x="30" y="290" text-anchor="start">An expiry without a renewal stops only the reconcilers of that lease; other environments are unaffected</text>
+<text class="s" x="30" y="312" text-anchor="start">Acquiring is one conditional update that raises term, a transition applies once by the state condition, without term</text>
 </svg>

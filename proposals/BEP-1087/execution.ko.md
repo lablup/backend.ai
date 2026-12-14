@@ -13,15 +13,15 @@ depends-on: []
 
 ![lease 와 단일 실행](lease.ko.svg)
 
-`leases` table 의 `term` 으로 lease 마다 worker 하나만 실행합니다. DB 만 사용하는 reconciler(스케줄링, quota, 삭제 수명)는 전역 lease 하나를 사용하고, 실행 환경(사이트, 등록 클러스터)을 호출하는 reconciler 는 환경마다 lease 를 두어 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않게 합니다. 획득은 만료된 row 의 `term` 을 올리는 조건부 update 한 번이고, 갱신하지 못하면 만료 전에 그 lease 의 reconciler 만 멈추며, 상태를 기록하는 트랜잭션은 자기 `term` 이 현재 값인지 조건에 포함합니다.
+`leases` table 의 row 로 lease 마다 worker 하나만 실행합니다. DB 만 사용하는 reconciler(스케줄링, quota, 삭제 수명)는 전역 lease 하나를 사용하고, 실행 환경(사이트, 등록 클러스터)을 호출하는 reconciler 는 환경마다 lease 를 두어 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않게 합니다. 획득은 만료된 row 의 `term` 을 올리는 조건부 update 한 번이고, 갱신하지 못한 채 만료되면 그 lease 의 reconciler 만 멈춥니다.
 
 | 항목 | 규칙 |
 |---|---|
 | `leases` row | 이름, 보유자, `term`, 만료 시각 |
 | lease 범위 | 전역은 DB 만 사용하는 reconciler, 환경별은 사이트와 등록 클러스터마다 그 환경을 호출하는 reconciler |
 | 획득 | 만료된 row 에 대해 `term` 을 올리는 조건부 update |
-| 갱신 실패 | 만료 전에 그 lease 의 reconciler 를 멈춤 |
-| 기록 | 전이 함수의 조건에 `term` 일치를 포함 |
+| 갱신 실패 | 갱신하지 못한 채 만료되면 그 lease 의 reconciler 를 멈춤 |
+| 기록 | 전이의 조건에 `term` 을 넣지 않음(펜싱 없음). 전이는 `state = from` 조건의 row 잠금으로 한 번만 적용. `term` 은 갱신과 반납의 조건 |
 | 프로세스 | worker 프로세스는 Manager 네트워크 안에만 둠 |
 
 ### 깨우기
@@ -51,7 +51,7 @@ worker 는 전이, 트리거, 관측 세 단계를 반복합니다. 전이는 DB
 | 단계 | 규칙 |
 |---|---|
 | 후보 | 매번 현재 값으로 전이 조건을 다시 판단: 요청과 상태의 차이, 상태와 관측의 차이, 시간(timeout, 종료 유예, 다음 시도 시각). 전이마다 조건과 index 를 선언하고 상태별로 최대 100개를 조회 |
-| 전이 | 엔티티가 전이 표를 선언하고 store 가 전이 하나를 한 트랜잭션에서 적용: `WHERE state = from` 과 lease `term` 조건의 묶음 update(또는 삭제)와 바뀐 row 의 history. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
+| 전이 | 엔티티가 전이 표를 선언하고 store 가 전이 하나를 한 트랜잭션에서 적용: `WHERE state = from` 조건의 묶음 update(또는 삭제)와 바뀐 row 의 history. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
 | 트리거 | 맞는 전이가 없는 상태의 동작이 커밋한 후 병렬로 요청하고 접수 여부만 확인. 실행 환경마다 동시 호출 수를 제한 |
 | 트리거 실패 | `state` 를 유지하고 다음 시도 시각에 다시 요청. 포기할 오류는 저장하고 다음 전이가 읽음 |
 | 재시도 기록 | 전이 기록의 실패 row 의 `attempts`(BEP-1095). 처음 설계한 `reconcile_retries` table 은 사용하지 않는다(`internal/reconcile/KNOWLEDGE.md`) |

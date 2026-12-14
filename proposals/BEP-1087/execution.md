@@ -13,15 +13,15 @@ depends-on: []
 
 ![Lease and single execution](lease.svg)
 
-The `term` of the `leases` table lets only one worker run per lease, where reconcilers that use only the DB (scheduling, quota, deletion lifecycle) use one global lease and reconcilers that call a runtime environment (a site, a registered cluster) have one lease per environment so that a failure in one environment does not affect reconcile in the others. Acquiring is one conditional update that raises `term` on an expired row, and if renewal fails, only the reconcilers of that lease stop before expiry. A transaction that records state includes in its condition that its own `term` is the current value.
+A row of the `leases` table lets only one worker run per lease, where reconcilers that use only the DB (scheduling, quota, deletion lifecycle) use one global lease and reconcilers that call a runtime environment (a site, a registered cluster) have one lease per environment so that a failure in one environment does not affect reconcile in the others. Acquiring is one conditional update that raises `term` on an expired row, and when the lease expires without a renewal, only the reconcilers of that lease stop.
 
 | Item | Rule |
 |---|---|
 | `leases` row | Name, holder, `term`, expiry time |
 | lease scope | Global for reconcilers that use only the DB, per environment for reconcilers that call that environment, one per site and registered cluster |
 | Acquire | A conditional update that raises `term` on an expired row |
-| Renewal failure | Stops the reconcilers of that lease before expiry |
-| Recording | The condition of a transition function includes a matching `term` |
+| Renewal failure | Stops the reconcilers of that lease once it expires without a renewal |
+| Recording | The condition of a transition does not include `term` (no fencing). The row lock on `state = from` applies a transition once. `term` is the condition of renewal and release |
 | Process | The worker process stays inside the Manager network |
 
 ### Wake-up
@@ -51,7 +51,7 @@ The worker repeats three steps: transition, trigger and observation. A transitio
 | Step | Rule |
 |---|---|
 | Candidate | The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per state |
-| Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) on `WHERE state = from` and the lease `term`, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
+| Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) on `WHERE state = from`, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
 | Trigger | The action of a state with no matching transition requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
 | Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |
 | Retry record | `attempts` of the failure row of the transition record (BEP-1095). The `reconcile_retries` table of the first design is not used (`internal/reconcile/KNOWLEDGE.md`) |
