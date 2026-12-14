@@ -11,12 +11,12 @@
 <text class="s" x="120.0" y="78" text-anchor="middle">group, keep unique, reference</text>
 <rect class="acc" x="240" y="20" width="200" height="90" rx="10"/>
 <text class="t" x="340.0" y="42" text-anchor="middle">Name + settings</text>
-<text class="s" x="340.0" y="60" text-anchor="middle">jsonb, read by the implementation</text>
+<text class="s" x="340.0" y="60" text-anchor="middle">jsonb, read by its code</text>
 <text class="s" x="340.0" y="78" text-anchor="middle">One GIN index</text>
 <rect class="ext" x="460" y="20" width="200" height="90" rx="10"/>
 <text class="t" x="560.0" y="42" text-anchor="middle">secret (optional)</text>
 <text class="s" x="560.0" y="60" text-anchor="middle">Only entities with a</text>
-<text class="s" x="560.0" y="78" text-anchor="middle">secret-taking implementation, text</text>
+<text class="s" x="560.0" y="78" text-anchor="middle">secret-taking entity extension</text>
 <text class="h" x="20" y="140" text-anchor="start">Applied to container registry</text>
 <rect class="box" x="20" y="152" width="420" height="118" rx="10"/>
 <text class="t" x="230.0" y="174" text-anchor="middle">container_registries</text>

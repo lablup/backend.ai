@@ -8,9 +8,9 @@
 <text class="h" x="20" y="32" text-anchor="start">쓰기</text>
 <rect class="acc" x="20" y="44" width="150" height="66" rx="10"/>
 <text class="t" x="95.0" y="66" text-anchor="middle">입력</text>
-<text class="s" x="95.0" y="84" text-anchor="middle">구현체 이름과 값</text>
+<text class="s" x="95.0" y="84" text-anchor="middle">entity extension 이름과 값</text>
 <rect class="box" x="195" y="44" width="150" height="66" rx="10"/>
-<text class="t" x="270.0" y="66" text-anchor="middle">구현체로 검증</text>
+<text class="t" x="270.0" y="66" text-anchor="middle">검증</text>
 <text class="s" x="270.0" y="84" text-anchor="middle">모양, 값 규칙</text>
 <rect class="box" x="370" y="44" width="150" height="66" rx="10"/>
 <text class="t" x="445.0" y="66" text-anchor="middle">secret 암호화</text>
@@ -36,5 +36,5 @@
 <path class="ln" d="M545 110 L320 180"/>
 <polygon class="al" points="326.8,181.7 324.7,174.8 320,180"/>
 <rect class="ext" x="20" y="240" width="640" height="44" rx="10"/>
-<text class="t" x="340.0" y="266.5" text-anchor="middle">모르는 필드는 오류, 구현체가 없는 row 는 구현체 없음으로 표시</text>
+<text class="t" x="340.0" y="266.5" text-anchor="middle">모르는 필드는 오류, entity extension 이 없는 row 는 entity extension 없음으로 표시</text>
 </svg>

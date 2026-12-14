@@ -36,5 +36,5 @@
 <path class="ln" d="M545 110 L320 180"/>
 <polygon class="al" points="326.8,181.7 324.7,174.8 320,180"/>
 <rect class="ext" x="20" y="240" width="640" height="44" rx="10"/>
-<text class="t" x="340.0" y="266.5" text-anchor="middle">An unknown field is an error; a row without its implementation shows none</text>
+<text class="t" x="340.0" y="266.5" text-anchor="middle">An unknown field is an error; a row without its entity extension shows none</text>
 </svg>
