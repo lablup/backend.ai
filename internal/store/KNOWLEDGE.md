@@ -63,6 +63,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - The column constants of `schema` and the id types of sqlc come from the migrations. The primary key of an entity table is the UUID `id` (except the three policy tables), and a foreign key column that refers to that id has the same entity type (`sqlc.yaml`).
 - `runtime_objects` and `runtime_observations` hold the observations of the external execution environments (BEP-1087). `runtime_observations` refers by the composite foreign key `(runtime_object_id, target_type, target_id)`, so a row points only at a `runtime_objects` row of the same target.
 - A database built by alembic and one built from `0001_initial_schema.sql` differ in constraints and indexes, and the former has the column `endpoints.scaling_group`. `migrations/0012_align_alembic_names.sql` aligns them and drops that column.
+- `entity_labels` has no foreign key to the graph node. A migration that deletes an entity deletes its labels and those of the roles and shares that go with it.
 
 ## pipeline runs steps before and after the body
 

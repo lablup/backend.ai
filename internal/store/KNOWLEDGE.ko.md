@@ -63,6 +63,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - `schema` 의 column 상수와 sqlc 의 id 타입은 migration 에서 만들어집니다. entity table 의 PK 는 UUID `id` 이고(정책 table 3개 제외), 그 id 를 참조하는 FK column 도 같은 entity 타입입니다(`sqlc.yaml`).
 - `runtime_objects` 와 `runtime_observations` 는 외부 실행 환경의 관측을 담습니다(BEP-1087). `runtime_observations` 는 `(runtime_object_id, target_type, target_id)` 복합 FK 로 대상이 같은 `runtime_objects` row 만 참조합니다.
 - alembic 으로 만든 DB 와 `0001_initial_schema.sql` 로 만든 DB 는 제약과 index 가 다르고, 앞의 DB 에는 column `endpoints.scaling_group` 이 있습니다. `migrations/0012_align_alembic_names.sql` 이 이를 맞추고 그 column 을 삭제합니다.
+- `entity_labels` 에는 graph node 를 참조하는 FK 가 없습니다. entity 를 삭제하는 migration 은 그 label 과, 함께 삭제되는 role, share 의 label 도 삭제합니다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 

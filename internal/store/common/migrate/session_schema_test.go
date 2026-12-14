@@ -323,6 +323,10 @@ INSERT INTO public.system_session_environ (value_source, key, scope_type, scope_
 	('value', 'DOM', 'domain', '` + sDomain + `', '2026-01-01 00:00:00+00'),
 	('access_key', 'AKEY', 'public', (SELECT id FROM public.global_entities WHERE name = 'public'), NULL),
 	('value', 'GONE', 'project', '0192a1b2-0000-7000-8000-0000000009bb', NULL);
+INSERT INTO public.virtual_entities (entity_type, entity_id) SELECT 'system_session_environ', id FROM public.system_session_environ WHERE key = 'AKEY';
+INSERT INTO public.roles (name, scope_type, scope_id) SELECT 'environ-role', 'system_session_environ', id FROM public.system_session_environ WHERE key = 'AKEY';
+INSERT INTO public.virtual_entities (entity_type, entity_id) SELECT 'role', id FROM public.roles WHERE name = 'environ-role';
+INSERT INTO public.entity_labels (entity_type, entity_id, key, value) SELECT 'role', id, 'k', 'environ-role' FROM public.roles WHERE name = 'environ-role';
 `
 
 func upgradedOthers(t *testing.T) *sql.DB {
@@ -393,15 +397,17 @@ func TestIdleCheckersAreConverted(t *testing.T) {
 func TestScriptsFilesAndEnvironAreConverted(t *testing.T) {
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
-		"script owner":             {`SELECT user_id::text FROM public.bootstrap_scripts WHERE id = '` + sScript + `'`, sUser},
-		"script of a missing user": {`SELECT count(*)::text FROM public.bootstrap_scripts`, "1"},
-		"default script kept":      {`SELECT count(*)::text FROM public.user_default_bootstrap_scripts`, "1"},
-		"environ scope renamed":    {`SELECT scope_type FROM public.system_session_environ WHERE key = 'PUB'`, "global"},
-		"environ state ready":      {`SELECT state FROM public.system_session_environ WHERE key = 'PUB'`, "ready"},
-		"environ state deleted":    {`SELECT state FROM public.system_session_environ WHERE key = 'DOM'`, "deleted"},
-		"access key rows deleted":  {`SELECT count(*)::text FROM public.system_session_environ WHERE value_source = 'access_key'`, "0"},
-		"rows of a missing scope":  {`SELECT count(*)::text FROM public.system_session_environ`, "2"},
-		"history imports table":    {`SELECT count(*)::text FROM public.transition_history_imports`, "0"},
+		"script owner":              {`SELECT user_id::text FROM public.bootstrap_scripts WHERE id = '` + sScript + `'`, sUser},
+		"script of a missing user":  {`SELECT count(*)::text FROM public.bootstrap_scripts`, "1"},
+		"default script kept":       {`SELECT count(*)::text FROM public.user_default_bootstrap_scripts`, "1"},
+		"environ scope renamed":     {`SELECT scope_type FROM public.system_session_environ WHERE key = 'PUB'`, "global"},
+		"environ state ready":       {`SELECT state FROM public.system_session_environ WHERE key = 'PUB'`, "ready"},
+		"environ state deleted":     {`SELECT state FROM public.system_session_environ WHERE key = 'DOM'`, "deleted"},
+		"access key rows deleted":   {`SELECT count(*)::text FROM public.system_session_environ WHERE value_source = 'access_key'`, "0"},
+		"role of a deleted environ": {`SELECT count(*)::text FROM public.roles WHERE name = 'environ-role'`, "0"},
+		"label of a deleted role":   {`SELECT count(*)::text FROM public.entity_labels WHERE value = 'environ-role'`, "0"},
+		"rows of a missing scope":   {`SELECT count(*)::text FROM public.system_session_environ`, "2"},
+		"history imports table":     {`SELECT count(*)::text FROM public.transition_history_imports`, "0"},
 	}
 	for name, c := range checks {
 		t.Run(name, func(t *testing.T) {

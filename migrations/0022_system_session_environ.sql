@@ -22,6 +22,13 @@ BEGIN
         RETURN;
     END IF;
 
+    DELETE FROM public.entity_labels l
+    WHERE (l.entity_type = 'role' AND l.entity_id IN (
+            SELECT r.id FROM public.roles r WHERE r.scope_type = 'system_session_environ' AND r.scope_id = ANY (doomed)))
+        OR (l.entity_type = 'entity_share' AND l.entity_id IN (
+            SELECT s.id FROM public.entity_shares s
+            WHERE (s.target_entity_type = 'system_session_environ' AND s.target_entity_id = ANY (doomed))
+                OR (s.recipient_entity_type = 'system_session_environ' AND s.recipient_entity_id = ANY (doomed))));
     DELETE FROM public.virtual_entities ve
     WHERE ve.entity_type = 'role' AND ve.entity_id IN (
         SELECT r.id FROM public.roles r WHERE r.scope_type = 'system_session_environ' AND r.scope_id = ANY (doomed));
