@@ -59,6 +59,7 @@ class EndpointUpdaterSpec(UpdaterSpec[EndpointRow]):
         self.resource_group.update_dict(to_update, "resource_group")
         self.desired_session_count.update_dict(to_update, "desired_session_count")
         self.replicas.update_dict(to_update, "replicas")
+        self.replicas.update_dict(to_update, "desired_replicas")
         return to_update
 
     def replica_count_modified(self) -> bool:
