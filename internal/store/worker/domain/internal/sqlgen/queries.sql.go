@@ -186,7 +186,6 @@ WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = '
     )
     AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
     AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
-    AND NOT EXISTS (SELECT 1 FROM vfolders v WHERE v.domain_name = d.name)
 ORDER BY d.id
 LIMIT $4
 `
@@ -230,7 +229,6 @@ WHERE d.id = ANY($1::uuid[])
     AND (
         EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
         OR EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
-        OR EXISTS (SELECT 1 FROM vfolders v WHERE v.domain_name = d.name)
     )
 `
 

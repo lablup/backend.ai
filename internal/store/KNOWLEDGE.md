@@ -65,6 +65,10 @@ The store is split by the server that uses it. A package only the Manager api us
 - A database built by alembic and one built from `0001_initial_schema.sql` differ in constraints and indexes, and the former has the column `endpoints.scaling_group`. `migrations/0012_align_alembic_names.sql` aligns them and drops that column.
 - A migration that writes a runtime object with an observed state writes its observed time too (BEP-1087: both are NULL before the first report).
 - `entity_labels` has no foreign key to the graph node. A migration that deletes an entity deletes its labels and those of the roles and shares that go with it.
+- `object_storage` and `vfs_storage` are one entity type, `artifact_storage`. A vfolder is owned by a project and has its location by the id of a storage volume (`migrations/AGENTS.md`).
+- A column that holds an entity id takes the Go type `entity.<Name>ID` in `schema/tables.go`, from the overrides of `sqlc.yaml`.
+- `sqlc.yaml` types the foreign key columns of the storage, vfolder and artifact tables by the entity of the table they refer to; `tools/dbschema` checks it.
+- A migration test seeds the rows in the shape of the schema before the migration, applies the rest, and reads the result; a row a migration cannot convert stops it with the rows listed (`internal/store/common/migrate`). A test seeds the rows in the shape of main, before the first migration of the session area (`migrationsBefore`), and applies every migration after it; the session tests stop at the last session migration, so a later area does not read their seed.
 
 ## pipeline runs steps before and after the body
 
