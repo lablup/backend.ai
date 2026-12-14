@@ -52,7 +52,7 @@ log = StructuredLogger(logging.getLogger(__name__))
 class DeployingRollingBackHandler(DeploymentHandler):
     """DEPLOYING / ROLLING_BACK: abandon the failed rollout, restore the current revision and go
     READY. An initial deploy has none to restore: it keeps the target revision while replicas of it
-    are serving, and goes to DESTROYING when none is (`manager/sokovan/deployment/KNOWLEDGE.md`)."""
+    are serving, and goes to DESTROYING when none is."""
 
     def __init__(
         self,

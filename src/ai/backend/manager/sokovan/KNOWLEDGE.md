@@ -13,7 +13,6 @@ status: stable
 
 > For the rules, see `AGENTS.md` in the same directory. For detailed architecture, see `README.md` (and `scheduler/README.md`,
 > `deployment/README.md`); for the design, see `proposals/BEP-1030` (status transitions) and `BEP-1033/*`.
-> Deployment rollback: [deployment/KNOWLEDGE.md](deployment/KNOWLEDGE.md).
 
 Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 

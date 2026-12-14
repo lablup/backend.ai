@@ -1,6 +1,6 @@
 # Manager Sokovan layer: 배경
 
-> 규칙은 같은 디렉터리의 `AGENTS.md` 에 있다. 상세 구조는 `README.md`(`scheduler/README.md`, `deployment/README.md`)에, 설계는 `proposals/BEP-1030`(상태 전이)과 `BEP-1033/*`(scheduler 구조)에 있다. 배포 롤백의 배경은 [deployment/KNOWLEDGE.ko.md](deployment/KNOWLEDGE.ko.md) 에 있다.
+> 규칙은 같은 디렉터리의 `AGENTS.md` 에 있다. 상세 구조는 `README.md`(`scheduler/README.md`, `deployment/README.md`)에, 설계는 `proposals/BEP-1030`(상태 전이)과 `BEP-1033/*`(scheduler 구조)에 있다.
 
 ## 동작 모델 (tick 기반 coordinator)
 
