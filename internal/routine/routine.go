@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
@@ -15,6 +16,8 @@ type Group struct {
 	cancel  context.CancelFunc
 	eg      *errgroup.Group
 	running atomic.Int32
+	done    chan struct{}
+	once    sync.Once
 }
 
 // NewGroup returns a group and the context its routines receive. The context ends
@@ -22,7 +25,7 @@ type Group struct {
 func NewGroup(ctx context.Context) (*Group, context.Context) {
 	base, cancel := context.WithCancel(ctx)
 	eg, ctx := errgroup.WithContext(base)
-	return &Group{ctx: ctx, cancel: cancel, eg: eg}, ctx
+	return &Group{ctx: ctx, cancel: cancel, eg: eg, done: make(chan struct{})}, ctx
 }
 
 // Routine is a task a Group runs in its own goroutine.
@@ -37,7 +40,7 @@ type Routine interface {
 func (g *Group) Go(r Routine) {
 	g.running.Add(1)
 	g.eg.Go(func() error {
-		defer g.running.Add(-1)
+		defer g.returned()
 		err := g.call(r)
 		if errors.Is(err, context.Canceled) && g.ctx.Err() != nil {
 			return nil
@@ -64,9 +67,17 @@ func (g *Group) Stop() {
 	g.cancel()
 }
 
-// Running reports whether any routine of the group has not returned.
-func (g *Group) Running() bool {
-	return g.running.Load() > 0
+// Done returns a channel that is closed when the routines started with Go have all
+// returned, a panic included. Start the routines before any of them can return; Done does
+// not reopen.
+func (g *Group) Done() <-chan struct{} {
+	return g.done
+}
+
+func (g *Group) returned() {
+	if g.running.Add(-1) == 0 {
+		g.once.Do(func() { close(g.done) })
+	}
 }
 
 // Wait blocks until every routine returns and returns the first error.

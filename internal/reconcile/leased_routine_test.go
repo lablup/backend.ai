@@ -64,9 +64,6 @@ func startLeasedRoutine(t *testing.T, s *scriptedLeases, j *blockingJob) (*fakeC
 	return c, startRun(t, &leasedRoutine{claim: newClaim(s, c), job: j})
 }
 
-// maxRounds bounds the rounds a test runs while it waits for a routine to return.
-const maxRounds = 10
-
 // nextRound fires the wait between two rounds.
 func nextRound(t *testing.T, c *fakeClock) {
 	t.Helper()
@@ -131,18 +128,14 @@ func TestLeasedRoutineStopsTheJobWhenTheLeaseIsLost(t *testing.T) {
 	}
 }
 
-// waitRestart runs rounds until the job starts again and returns the number of the run.
+// waitRestart waits until the routine saw the job return and starts it again in the next
+// round, and returns the number of the run.
 func waitRestart(t *testing.T, c *fakeClock, j *blockingJob) int {
 	t.Helper()
-	// The job sends on stopped just before it returns; rounds run until one sees it returned.
+	// The first wait, then the wait armed again once the job returned.
 	c.awaitTimer(t)
-	for i := 0; len(j.started) == 0; i++ {
-		if i == maxRounds {
-			t.Fatalf("job not started again after %d rounds", maxRounds)
-		}
-		c.Advance(leaseTTL / 3)
-		c.awaitTimer(t)
-	}
+	c.awaitTimer(t)
+	c.Advance(leaseTTL / 3)
 	return recv(t, j.started)
 }
 

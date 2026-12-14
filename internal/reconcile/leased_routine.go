@@ -33,14 +33,27 @@ func (r *leasedRoutine) Name() string { return "lease " + r.claim.name }
 // Run holds the lease and runs the job until the context ends. It returns nil.
 func (r *leasedRoutine) Run(ctx context.Context) error {
 	defer r.stop(ctx)
+	r.recoveredRound(ctx)
 	for {
-		r.recoveredRound(ctx)
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-r.jobDone():
+			// The job returned or panicked under the held lease; the next round starts it again.
+			slog.ErrorContext(ctx, "job returned while the lease is held", "lease", r.claim.name, "job", r.job.Name())
+			r.stopJob(ctx)
 		case <-r.claim.clock.After(r.claim.ttl / 3):
+			r.recoveredRound(ctx)
 		}
 	}
+}
+
+// jobDone is closed when the running job returned. It is nil when no job runs.
+func (r *leasedRoutine) jobDone() <-chan struct{} {
+	if r.active == nil {
+		return nil
+	}
+	return r.active.Done()
 }
 
 // recoveredRound runs a round and logs its panic.
@@ -54,10 +67,6 @@ func (r *leasedRoutine) recoveredRound(ctx context.Context) {
 }
 
 func (r *leasedRoutine) round(ctx context.Context) {
-	if r.active != nil && !r.active.Running() {
-		slog.ErrorContext(ctx, "job returned while the lease is held", "lease", r.claim.name, "job", r.job.Name())
-		r.stopJob(ctx)
-	}
 	held := r.claim.hold(ctx)
 	switch {
 	case held && r.active == nil:

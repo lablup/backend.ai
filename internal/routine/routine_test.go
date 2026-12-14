@@ -155,21 +155,37 @@ func TestStopEndsTheContextWithoutWaiting(t *testing.T) {
 	}))
 	g.Stop()
 	<-ctx.Done()
-	if !g.Running() {
-		t.Error("Running() = false before the routine returned")
+	select {
+	case <-g.Done():
+		t.Error("Done closed before the routine returned")
+	default:
 	}
 	close(release)
 	if err := g.Wait(); err != nil {
 		t.Errorf("Wait() error = %v, want nil", err)
 	}
-	if g.Running() {
-		t.Error("Running() = true after Wait")
-	}
 }
 
-func TestRunningIsFalseWithoutRoutines(t *testing.T) {
+func TestDoneClosesWhenEveryRoutineReturned(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
-	if g.Running() {
-		t.Error("Running() = true without routines")
+	first, second := make(chan struct{}), make(chan struct{})
+	g.Go(fn("first", func(context.Context) error {
+		<-first
+		return nil
+	}))
+	g.Go(fn("second", func(context.Context) error {
+		<-second
+		panic("second panicked")
+	}))
+	close(first)
+	select {
+	case <-g.Done():
+		t.Fatal("Done closed while a routine runs")
+	default:
+	}
+	close(second)
+	<-g.Done()
+	if err := g.Wait(); err == nil {
+		t.Error("Wait() error = nil, want the panic")
 	}
 }
