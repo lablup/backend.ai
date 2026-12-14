@@ -33,7 +33,7 @@ container registry 는 docker, harbor, github, ecr 처럼 entity extension 마�
 
 | entity extension | `settings` | 조회 키 | 자격증명 | namespace 일치 | webhook |
 |---|---|---|---|---|---|
-| `docker` | 없음 | 없음 | `basic` | 앞부분. Docker Hub 은 username 으로 정확히 | 없음 |
+| `docker` | 없음 | 없음 | `basic` | 앞부분(선언은 하나). Docker Hub 은 main 이 username 의 저장소를 나열하고, migration 이 그 값을 namespace 에 넣는다 | 없음 |
 | `harbor` (API v1) | 없음 | 없음 | `basic` | 정확히, 형식 `^[a-z0-9]+(?:[._-][a-z0-9]+)*$`, 255바이트 이하 | 없음 |
 | `harbor2` | 없음 | 없음 | `basic` | `harbor` 와 같음 | 수신. quota 관리 지원 |
 | `github` | `owner_kind`(`users`, `orgs`) 필수 | `owner_kind` | `token` | 정확히(owner) | 없음 |
@@ -66,6 +66,9 @@ container registry 는 docker, harbor, github, ecr 처럼 entity extension 마�
 | Docker Hub(`*.docker.io` 호스트의 `docker`) 의 `project` 가 비어 있음 | `username` 을 `namespace` 에 넣는다. main 은 자격증명의 username 으로 찾았다 |
 | `password` 가 있는 `username`, `password` | 자격증명 하나. `github`, `gitlab` 은 `token`, 그 밖은 `basic`. 값은 표식 없는 평문으로 옮기고 BEP-1065 재암호화가 변경한다 |
 | `password` 없이 `username` 만 있음 | 로그인이 아니라 익명으로 둔다 |
+| `ecr`, `ecr-public` 의 `username` 이나 `password`(AWS 키 유무와 관계없음) | migration 이 실패하고 registry 를 알린다. main 은 이 로그인을 스캔에 보낸다(`container_registry/base.py:213-218`, `387-392`). v2 의 로그인은 `extra` 의 AWS 키 하나다 |
+| `local` 의 `project` | migration 이 실패하고 registry 를 알린다. main 은 `project` 를 이미지 이름에 쓴다(`container_registry/base.py:293-317`, `common/docker.py` `ImageRef.from_image_str`). v2 의 `local` 은 namespace 를 받지 않는다 |
+| `local` 의 `username`, `password` | 버린다. main 의 `local` 은 이 값을 쓰지 않는다(`container_registry/local.py` 의 `prepare_client_session`, `_scan_image`) |
 | `ecr`, `ecr-public` 의 `extra.access_key`, `extra.secret_access_key` | 자격증명(`aws_key`). 둘 중 하나만 있으면 실패 |
 | `extra.region`, `extra.entity_type`, `extra.api_endpoint` | `settings` 의 `region`, `owner_kind`, `api_endpoint`. 그 entity extension 이 쓰는 키만 옮기고, main 이 읽지 않는 entity extension 의 키는 버린다 |
 | `harbor2` 의 `extra.webhook_auth_header` | SHA-256 hash 로 `webhook_secret_hash` |

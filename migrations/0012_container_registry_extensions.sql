@@ -73,6 +73,28 @@ BEGIN
     IF FOUND THEN
         RAISE EXCEPTION 'container_registries.extra of the registry % (%) has only one of access_key and secret_access_key', bad.registry_name, bad.id;
     END IF;
+    -- main sends the username and the password of an ecr registry in the scan, and v2 takes the
+    -- AWS keys of extra only.
+    SELECT r.registry_name, r.id INTO bad
+    FROM public.container_registries r
+    WHERE r.type IN ('ecr', 'ecr-public')
+      AND (COALESCE(r.username, '') <> '' OR COALESCE(r.password, '') <> '')
+    LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'container_registries of the registry % (%) is an ecr registry with a username or a password, which v2 has no place for: its login is the AWS keys of extra; remove them and run the migration again',
+            bad.registry_name, bad.id;
+    END IF;
+
+    -- main reads the project of a local registry (the name of its images), and v2 takes no
+    -- namespace there. Its username and password are not used by main and are dropped.
+    SELECT r.registry_name, r.id INTO bad
+    FROM public.container_registries r
+    WHERE r.type = 'local' AND COALESCE(r.namespace, '') <> ''
+    LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'container_registries.project of the local registry % (%) is set, which v2 has no place for: remove it and run the migration again',
+            bad.registry_name, bad.id;
+    END IF;
 END
 $$;
 -- +goose StatementEnd
@@ -95,6 +117,7 @@ WITH src AS MATERIALIZED (
            END AS principal,
            CASE
                WHEN r.type IN ('ecr', 'ecr-public') THEN r.extra::jsonb ->> 'secret_access_key'
+               WHEN r.type = 'local' THEN NULL
                ELSE r.password
            END AS secret
     FROM public.container_registries r

@@ -52,7 +52,7 @@ A container registry differs per entity extension (docker, harbor, github, ecr) 
 
 | Entity extension | `settings` | Query keys | Credential | Namespace match | Webhook |
 |---|---|---|---|---|---|
-| `docker` | none | none | `basic` | prefix. Docker Hub: exact, by the username | none |
+| `docker` | none | none | `basic` | prefix (one declaration). Docker Hub: main lists the repositories of the username, and the migration copies it into the namespace | none |
 | `harbor` (API v1) | none | none | `basic` | exact, format `^[a-z0-9]+(?:[._-][a-z0-9]+)*$`, at most 255 bytes | none |
 | `harbor2` | none | none | `basic` | same as `harbor` | receives. Supports quota management |
 | `github` | `owner_kind` (`users`, `orgs`), required | `owner_kind` | `token` | exact (owner) | none |
@@ -85,6 +85,9 @@ A container registry differs per entity extension (docker, harbor, github, ecr) 
 | An empty `project` of Docker Hub (a `docker` row on a `*.docker.io` host) | The `username` becomes the `namespace`. Main listed by the username of the credential |
 | `username` and `password`, with a `password` | One credential: `token` for `github` and `gitlab`, `basic` otherwise. The value moves as unmarked plaintext and the BEP-1065 re-encryption converts it |
 | A `username` without a `password` | Left anonymous: it is not a login |
+| A `username` or a `password` of `ecr` and `ecr-public` (with or without the AWS keys) | The migration fails and names the registry. Main sends this login in the scan (`container_registry/base.py:213-218`, `387-392`). The login in v2 is the one AWS key pair of `extra` |
+| A `project` of `local` | The migration fails and names the registry. Main uses the `project` in the image name (`container_registry/base.py:293-317`, `ImageRef.from_image_str` of `common/docker.py`). `local` takes no namespace in v2 |
+| A `username` and a `password` of `local` | Dropped. The `local` registry of main does not use them (`prepare_client_session` and `_scan_image` of `container_registry/local.py`) |
 | `extra.access_key` and `extra.secret_access_key` of `ecr` and `ecr-public` | A credential (`aws_key`). Only one of them fails the migration |
 | `extra.region`, `extra.entity_type`, `extra.api_endpoint` | `region`, `owner_kind`, `api_endpoint` of `settings`. Only the keys the entity extension uses move; a key of an entity extension that main does not read it for is dropped |
 | `extra.webhook_auth_header` of `harbor2` | SHA-256 hash in `webhook_secret_hash` |

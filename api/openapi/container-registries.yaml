@@ -70,11 +70,11 @@ components:
           nullable: true
           type: string
         settings:
-          description: The values only the entity extension reads, an object of at most 8192 bytes. Its fields are those of settings_schema of the entity extension. It holds no secret.
+          description: The values only the entity extension reads, an object of at most 8192 bytes. The entity extension rejects an unknown field. It holds no secret.
           type: object
           additionalProperties: true
         secret_fields:
-          description: The names of the secret fields the entity extension takes. Empty for every built-in entity extension, the login is the credential, not a secret of the registry.
+          description: The names of the secret fields that have a stored value in this registry. Always empty for a container registry, the login is the credential, not a secret of the registry.
           items:
             type: string
           type: array

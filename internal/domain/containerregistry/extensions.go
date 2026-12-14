@@ -35,9 +35,6 @@ const (
 	maxRegionLength = 32
 	harborPattern   = `^[a-z0-9]+(?:[._-][a-z0-9]+)*$`
 
-	ownerKindUsers = "users"
-	ownerKindOrgs  = "orgs"
-
 	pathNamespace  = "namespace"
 	pathCredential = "credential_id"
 )
@@ -91,7 +88,9 @@ type Spec struct {
 	Webhook bool
 }
 
-// Docker is the Docker registry API v2 and the Docker Hub.
+// Docker is the Docker registry API v2 and the Docker Hub. The namespace selects repositories
+// by prefix; on the Docker Hub main lists the repositories of the username, which 0012 copies
+// into the namespace.
 func Docker() Spec {
 	return Spec{Credential: CredentialBasic, Namespace: NamespaceRequired, Match: MatchPrefix}
 }
@@ -144,7 +143,7 @@ func OCP() Spec {
 	return Spec{Credential: CredentialBasic, Namespace: NamespaceRequired, Match: MatchPrefix}
 }
 
-// CheckNamespace applies the namespace rule of the entityext. A required namespace is
+// CheckNamespace applies the namespace rule of the entity extension. A required namespace is
 // non-empty, at most 255 bytes and matches the pattern; an entity extension with no namespace
 // rejects any value, an empty string included (send null). A message never holds the value.
 func (b Spec) CheckNamespace(ns *string) entityext.FieldErrors {
@@ -184,15 +183,7 @@ type NoSettings struct{}
 // GitHubSettings is the settings of a github registry.
 type GitHubSettings struct {
 	// OwnerKind says whether the namespace is the name of a user or of an organization.
-	OwnerKind string `json:"owner_kind" description:"users or orgs: whether the namespace is a user or an organization"`
-}
-
-// Rules checks the values.
-func (s GitHubSettings) Rules() entityext.FieldErrors {
-	if s.OwnerKind != ownerKindUsers && s.OwnerKind != ownerKindOrgs {
-		return entityext.FieldErrors{{Path: "owner_kind", Rule: "enum", Msg: "must be users or orgs"}}
-	}
-	return nil
+	OwnerKind string `json:"owner_kind" enum:"users,orgs" description:"Whether the namespace is the name of a user or of an organization"`
 }
 
 // GitLabSettings is the settings of a gitlab registry.
@@ -256,7 +247,7 @@ func Register(r *entityext.Registry[Spec]) error {
 	if err != nil {
 		return fmt.Errorf("the empty settings shape: %w", err)
 	}
-	github, err := entityext.NewShape(GitHubSettings.Rules)
+	github, err := entityext.NewShape[GitHubSettings](nil)
 	if err != nil {
 		return fmt.Errorf("the github settings shape: %w", err)
 	}

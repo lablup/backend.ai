@@ -59,3 +59,22 @@ func TestSettingsOfAWrongTypeAreInvalidInputWithThePath(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHubOwnerKindEnumIsInTheSchema(t *testing.T) {
+	r := newRegistry(t)
+	e, ok := r.Get(containerregistry.NameGitHub)
+	if !ok {
+		t.Fatal("github is not registered")
+	}
+	var doc struct {
+		Properties map[string]struct {
+			Enum []string `json:"enum"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(e.Settings.Schema(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Properties["owner_kind"].Enum; !slices.Equal(got, []string{"users", "orgs"}) {
+		t.Errorf("owner_kind enum = %v, want users and orgs", got)
+	}
+}

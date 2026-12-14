@@ -108,6 +108,11 @@ func mainRows() []mainRegistry {
 			wantNamespace: nil, wantSettings: `{}`,
 		},
 		{
+			// main does not use the login of a local registry.
+			name: "local-with-login", typ: "local", url: "http://localhost:5001", username: s("u"), password: s("w"),
+			wantNamespace: nil, wantSettings: `{}`,
+		},
+		{
 			name: "ocp", typ: "ocp", url: "https://ocp.example.com", project: s("p"), username: s("u"), password: s("w"),
 			wantNamespace: s("p"), wantSettings: `{}`, wantCredential: &wantCredential{"basic", "u", "w"},
 		},
@@ -509,4 +514,20 @@ func TestRegistryEntityExtensionConstraints(t *testing.T) {
 			t.Fatalf("MaxSettingsSize = %d, the CHECK says 8192", entityext.MaxSettingsSize)
 		}
 	})
+}
+
+func TestAnEcrRowWithAUsernameOrPasswordFailsTheMigration(t *testing.T) {
+	runFailing(t, []mainRegistry{
+		{name: "ecr-password-only", typ: "ecr", url: "https://a.example.com", project: s("a"), username: s("AWS"), password: s("token")},
+	}, "ecr-password-only", "username or a password")
+	runFailing(t, []mainRegistry{
+		{name: "ecr-pub-with-keys", typ: "ecr-public", url: "https://b.example.com", project: s("b"), password: s("token"),
+			extra: s(`{"access_key": "AK", "secret_access_key": "SK"}`)},
+	}, "ecr-pub-with-keys", "username or a password")
+}
+
+func TestALocalRowWithAProjectFailsTheMigration(t *testing.T) {
+	runFailing(t, []mainRegistry{
+		{name: "local-stable", typ: "local", url: "http://localhost:5000", project: s("stable")},
+	}, "local-stable", "project")
 }
