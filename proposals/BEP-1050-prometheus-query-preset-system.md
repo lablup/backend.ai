@@ -1,6 +1,7 @@
 ---
 Author: BoKeum Kim (bkkim@lablup.com)
-Status: Draft
+Status: Superseded
+Superseded-By: BEP-1097
 Created: 2025-02-20
 Created-Version: 26.3.0
 Target-Version: 26.3.0
@@ -8,6 +9,8 @@ Implemented-Version:
 ---
 
 # Prometheus Query Preset System
+
+Superseded by [BEP-1097](BEP-1097-v2-metrics.md) in v2.
 
 ## Related Issues
 

@@ -59,7 +59,7 @@ The node agent defines the interface and plugins implement it, and the way plugi
 | Slot | `available_slots`, `get_metadata` | Declares slot names and display metadata |
 | Allocation map | `create_alloc_map` | Allocation per device, the plugin chooses when topology is needed |
 | Attachment result | `generate_docker_args`, `generate_mounts`, `get_hooks` | A list of CDI device names, a list of device nodes for vendors without CDI |
-| Metrics | `gather_node_measures`, `gather_container_measures` | Exposes node and container metrics through Prometheus |
+| Metrics | `gather_node_measures`, `gather_container_measures` | Exposes node and container metrics through Prometheus. BEP-1097 covers the labels and the GPU metrics of Kubernetes |
 | Restore | `restore_from_container`, `get_attached_devices` | Restores allocations after an agent restart |
 
 Rejected alternative: keep the methods that build docker arguments and mounts. A CDI spec declares device nodes, mounts, environment variables and hooks, so they are removed from the responsibility of the plugin.

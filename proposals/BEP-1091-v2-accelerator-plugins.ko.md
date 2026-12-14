@@ -50,7 +50,7 @@ node agent 가 interface 를 정의하고 plugin 이 구현하며, plugin 을 �
 | slot | `available_slots`, `get_metadata` | slot 이름과 표시 메타데이터를 선언 |
 | 할당 맵 | `create_alloc_map` | 장치 단위 할당, 토폴로지가 필요하면 plugin 이 선택 |
 | 부착 결과 | `generate_docker_args`, `generate_mounts`, `get_hooks` | CDI 장치 이름 목록, CDI 가 없는 제조사는 장치 노드 목록 |
-| 지표 | `gather_node_measures`, `gather_container_measures` | 노드와 컨테이너 지표를 Prometheus 로 노출 |
+| 지표 | `gather_node_measures`, `gather_container_measures` | 노드와 컨테이너 지표를 Prometheus 로 노출. label 과 Kubernetes 의 GPU 지표는 BEP-1097 |
 | 복원 | `restore_from_container`, `get_attached_devices` | agent 재시작 후 할당을 복원 |
 
 기각한 대안: docker 인자와 마운트를 만드는 메서드를 유지. CDI spec 이 장치 노드, 마운트, 환경 변수, hook 을 선언하므로 plugin 의 책임에서 뺍니다.

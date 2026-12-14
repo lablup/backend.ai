@@ -1,6 +1,7 @@
 ---
 Author: HyeokJin Kim (hyeokjin@lablup.com)
-Status: Draft
+Status: Superseded
+Superseded-By: BEP-1097
 Created: 2026-07-07
 Created-Version:
 Target-Version:
@@ -8,6 +9,8 @@ Implemented-Version:
 ---
 
 # Scope-Linked Metric Catalog & Dashboards
+
+Superseded by [BEP-1097](BEP-1097-v2-metrics.md) in v2. BEP-1097 does not cover the dashboards.
 
 ## Related Issues
 
