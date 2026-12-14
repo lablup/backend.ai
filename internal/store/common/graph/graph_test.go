@@ -50,7 +50,7 @@ func mustTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) {
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy')`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy', 'metric_preset')`); err != nil {
 		t.Fatal(err)
 	}
 	return pool

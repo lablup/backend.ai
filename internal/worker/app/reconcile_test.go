@@ -33,6 +33,7 @@ func withoutMachineYet() map[string]entity.Type {
 		"container_registry_namespace_scans": "container_registry_namespace_scan",
 		"container_registry_namespaces":      entity.ContainerRegistryNamespaceKind{}.Type(),
 		"credentials":                        entity.CredentialKind{}.Type(),
+		"deployments":                        entity.DeploymentKind{}.Type(),
 		"images":                             entity.ImageKind{}.Type(),
 		"networks":                           entity.NetworkKind{}.Type(),
 		"sessions":                           entity.SessionKind{}.Type(),
