@@ -38,14 +38,17 @@ func (e TransitionHistoryActorType) Valid() bool {
 
 // Defines values for TransitionHistoryCategory.
 const (
-	DesiredState TransitionHistoryCategory = "desired_state"
-	State        TransitionHistoryCategory = "state"
+	DesiredState  TransitionHistoryCategory = "desired_state"
+	ObservedState TransitionHistoryCategory = "observed_state"
+	State         TransitionHistoryCategory = "state"
 )
 
 // Valid indicates whether the value is a known member of the TransitionHistoryCategory enum.
 func (e TransitionHistoryCategory) Valid() bool {
 	switch e {
 	case DesiredState:
+		return true
+	case ObservedState:
 		return true
 	case State:
 		return true
@@ -380,13 +383,13 @@ type StringFilter struct {
 
 // TransitionHistory A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
 type TransitionHistory struct {
-	// Actor Who made the change, told by type. A user actor has a user_id, a worker actor has none.
-	Actor TransitionHistoryActor `json:"actor"`
+	// Actor Who made the change, told by type. A user actor has a user_id, a worker actor has none. Absent for an observed_state record.
+	Actor *TransitionHistoryActor `json:"actor,omitempty"`
 
 	// Attempts Number of repeated failures merged into this record. At least 1.
 	Attempts int `json:"attempts"`
 
-	// Category Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
+	// Category Which field of the entity a record is about: desired_state (a change of its desiredState, a request), state (a change of its state) or observed_state (a change of a state observed from outside, with no requester). from_state and to_state hold values of that field.
 	Category TransitionHistoryCategory `json:"category"`
 
 	// CreatedAt Time the record was created. The records are ordered by it, newest first.
@@ -423,7 +426,7 @@ type TransitionHistory struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// TransitionHistoryActor Who made the change, told by type. A user actor has a user_id, a worker actor has none.
+// TransitionHistoryActor Who made the change, told by type. A user actor has a user_id, a worker actor has none. Absent for an observed_state record.
 type TransitionHistoryActor struct {
 	union json.RawMessage
 }
@@ -446,18 +449,18 @@ type TransitionHistoryActorTypeEnumFilter struct {
 	NotIn *[]TransitionHistoryActorType `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// TransitionHistoryCategory Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
+// TransitionHistoryCategory Which field of the entity a record is about: desired_state (a change of its desiredState, a request), state (a change of its state) or observed_state (a change of a state observed from outside, with no requester). from_state and to_state hold values of that field.
 type TransitionHistoryCategory string
 
 // TransitionHistoryCategoryEnumFilter Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
 type TransitionHistoryCategoryEnumFilter struct {
-	// Equals Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
+	// Equals Which field of the entity a record is about: desired_state (a change of its desiredState, a request), state (a change of its state) or observed_state (a change of a state observed from outside, with no requester). from_state and to_state hold values of that field.
 	Equals *TransitionHistoryCategory `json:"equals,omitempty"`
 
 	// In At least one value.
 	In *[]TransitionHistoryCategory `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
+	// NotEquals Which field of the entity a record is about: desired_state (a change of its desiredState, a request), state (a change of its state) or observed_state (a change of a state observed from outside, with no requester). from_state and to_state hold values of that field.
 	NotEquals *TransitionHistoryCategory `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.

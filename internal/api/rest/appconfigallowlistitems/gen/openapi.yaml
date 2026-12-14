@@ -1,0 +1,885 @@
+components:
+  schemas:
+    AdminAppConfigAllowListItemFilter:
+      allOf:
+        - $ref: '#/components/schemas/AppConfigAllowListItemFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAppConfigAllowListItemFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAppConfigAllowListItemFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAppConfigAllowListItemFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+          type: object
+      description: 'Filter for the top-level allow list item search: the fields of AppConfigAllowListItemFilter, labels, and AND, OR, NOT.'
+    AdminSearchAppConfigAllowListItemsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminAppConfigAllowListItemFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/AppConfigAllowListItemOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the app config allow list item search. The page arguments are those of PageInput.
+    AppConfigAllowListItem:
+      description: The permission to store a fragment of a definition at one kind of scope, with the place of the fragment in the merge.
+      properties:
+        created_at:
+          description: Time the item was created.
+          format: date-time
+          type: string
+        definition_id:
+          description: UUID of the definition.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the item.
+          format: uuid
+          type: string
+        rank:
+          description: 'The order of the merge: a fragment with a larger rank overrides the ones with a smaller rank.'
+          type: integer
+        scope_type:
+          $ref: '#/components/schemas/AppConfigScopeType'
+          description: The kind of scope. It does not change.
+        updated_at:
+          description: Time the item was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - definition_id
+        - scope_type
+        - rank
+        - created_at
+        - updated_at
+      type: object
+    AppConfigAllowListItemFilter:
+      description: Filter on the fields of an allow list item. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        definition_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        rank:
+          $ref: '#/components/schemas/IntFilter'
+        scope_type:
+          $ref: '#/components/schemas/AppConfigScopeTypeEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    AppConfigAllowListItemOrderBy:
+      description: Order of the allow list item search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      type: object
+    AppConfigAllowListItemPage:
+      description: One page of allow list items.
+      properties:
+        items:
+          description: The allow list items of the page.
+          items:
+            $ref: '#/components/schemas/AppConfigAllowListItem'
+          type: array
+        total_count:
+          description: Number of allow list items that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    AppConfigScopeType:
+      description: 'The kind of scope a fragment belongs to: PUBLIC, DOMAIN or USER.'
+      enum:
+        - public
+        - domain
+        - user
+      type: string
+    AppConfigScopeTypeEnumFilter:
+      description: 'Filter for AppConfigScopeType: equals, in, notEquals and notIn. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/AppConfigScopeType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AppConfigScopeType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/AppConfigScopeType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AppConfigScopeType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    CreateAppConfigAllowListItemInput:
+      description: Input for creating an allow list item.
+      properties:
+        definition_id:
+          description: UUID of the definition.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        rank:
+          description: The order of the merge. Left out, 100 for PUBLIC, 200 for DOMAIN and 300 for USER.
+          type: integer
+        scope_type:
+          $ref: '#/components/schemas/AppConfigScopeType'
+          description: The kind of scope. A pair of definition and scope type that has an item answers a conflict.
+      required:
+        - definition_id
+        - scope_type
+      type: object
+    DateTimeFilter:
+      description: Filter for datetime fields supporting range and equality operations.
+      properties:
+        after:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: After this datetime (exclusive)
+          title: After
+        before:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Before this datetime (exclusive)
+          title: Before
+        equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Exact datetime match
+          title: Equals
+        not_equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Not equal to this datetime
+          title: Not Equals
+      title: DateTimeFilter
+      type: object
+    EntityLabelFilter:
+      description: Filter on the fields of a label. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        entity_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        entity_type:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        key:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        value:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    EntityLabelRelationFilter:
+      description: Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+      properties:
+        every:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: Every labels of the parent matches. A parent with none satisfies it; use exists to ask for one.
+        exists:
+          description: true for a parent with labels, false for a parent with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: No labels of the parent matches.
+        some:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: The parent has labels that matches.
+      type: object
+    FieldError:
+      description: An input field that broke a rule.
+      properties:
+        field:
+          description: The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+          type: string
+        param:
+          description: The parameter of the rule, for example 64 for max.
+          type: string
+        rule:
+          description: The rule the field broke, for example min, max, email.
+          type: string
+      required:
+        - field
+        - rule
+      type: object
+    IntFilter:
+      description: Filter for integer fields supporting equality and comparison operations.
+      properties:
+        equals:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Exact match
+        greater_than:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Greater than this value
+        greater_than_or_equal:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Greater than or equal to this value
+        less_than:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Less than this value
+        less_than_or_equal:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Less than or equal to this value
+        not_equals:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Not equal to this value
+      type: object
+    OrderDirection:
+      description: Order direction for sorting.
+      enum:
+        - asc
+        - desc
+      title: OrderDirection
+      type: string
+    PageInput:
+      description: The page arguments of a search. With no argument the page is limit 10, offset 0.
+      properties:
+        limit:
+          description: The number of rows of the page.
+          minimum: 0
+          type: integer
+        offset:
+          description: The number of rows to skip.
+          minimum: 0
+          type: integer
+      type: object
+    PartialBulkAppConfigAllowListItemPayload:
+      description: 'Result of a partial bulk operation on app config allow list items. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The app config allow list items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The app config allow list items processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/AppConfigAllowListItem'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    PartialBulkFailure:
+      description: One entity a partial bulk operation named and did not process.
+      properties:
+        id:
+          description: ID of the entity the failed item named.
+          format: uuid
+          type: string
+        message:
+          description: Reason the item failed.
+          type: string
+      required:
+        - id
+        - message
+      type: object
+    PartialBulkPurgeAppConfigAllowListItemInput:
+      description: Input for the bulk purge of several app config allow list items, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the app config allow list items to process. At least one and at most 100, and a row at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkUpdateAppConfigAllowListItemInput:
+      description: Input for updating several app config allow list items, each answered for separately.
+      properties:
+        items:
+          description: The app config allow list items to update. At least one and at most 100, and a row at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateAppConfigAllowListItemItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+        - items
+      type: object
+    PartialBulkUpdateAppConfigAllowListItemItemInput:
+      description: One app config allow list item of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the app config allow list item to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateAppConfigAllowListItemInput'
+          description: Fields to update on the app config allow list item.
+          x-go-type: '*UpdateAppConfigAllowListItemInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - id
+        - input
+      type: object
+    Problem:
+      description: The body of an error response (application/problem+json).
+      properties:
+        data:
+          $ref: '#/components/schemas/ProblemData'
+        error_code:
+          description: '{domain}_{operation}_{detail}, for example domain_read_not-found.'
+          type: string
+        msg:
+          description: The reason. Present on a 4xx response only.
+          type: string
+        title:
+          description: The HTTP status text.
+          type: string
+        type:
+          description: A URI that names the problem.
+          type: string
+      required:
+        - type
+        - title
+        - error_code
+      type: object
+    ProblemData:
+      description: Extra data of a problem.
+      properties:
+        errors:
+          description: The fields that broke a rule, Present on an input validation error.
+          items:
+            $ref: '#/components/schemas/FieldError'
+          type: array
+      type: object
+    StringFilter:
+      description: |-
+        Comprehensive string field filter supporting multiple match operations.
+
+        Provides flexible string matching with four operation types (equals, contains,
+        starts_with, ends_with), each available in case-sensitive, case-insensitive,
+        and negated variants for complete filtering control.
+      properties:
+        contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-sensitive)
+          title: Contains
+        ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-sensitive)
+          title: Ends With
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-sensitive)
+          title: Equals
+        i_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-insensitive)
+          title: I Contains
+        i_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-insensitive)
+          title: I Ends With
+        i_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-insensitive)
+          title: I Equals
+        i_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-insensitive)
+          title: I In
+        i_not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-insensitive)
+          title: I Not Contains
+        i_not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-insensitive)
+          title: I Not Ends With
+        i_not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-insensitive)
+          title: I Not Equals
+        i_not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-insensitive)
+          title: I Not In
+        i_not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-insensitive)
+          title: I Not Starts With
+        i_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-insensitive)
+          title: I Starts With
+        in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-sensitive)
+          title: In
+        not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-sensitive)
+          title: Not Contains
+        not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-sensitive)
+          title: Not Ends With
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-sensitive)
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-sensitive)
+          title: Not In
+        not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-sensitive)
+          title: Not Starts With
+        starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-sensitive)
+          title: Starts With
+      title: StringFilter
+      type: object
+    UUIDFilter:
+      description: |-
+        Filter for UUID fields supporting equality and set operations.
+
+        Provides UUID matching with equals/not_equals and in/not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Exact UUID match
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is in list
+          title: In
+        not_equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Not equals UUID
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is not in list
+          title: Not In
+      title: UUIDFilter
+      type: object
+    UpdateAppConfigAllowListItemInput:
+      description: Input for changing the rank of an item.
+      properties:
+        rank:
+          description: The order of the merge.
+          type: integer
+      required:
+        - rank
+      type: object
+info:
+  title: app-config-allow-list-items
+  version: "0"
+openapi: 3.0.3
+paths:
+  /v2/app-config-allow-list-items:
+    post:
+      operationId: adminCreateAppConfigAllowListItem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppConfigAllowListItemInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfigAllowListItem'
+          description: The new app config allow list item.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request conflicts with the state of the row.
+      summary: Create an allow list item (a superadmin, or a role with the global create permission).
+      tags:
+        - app-config-allow-list-items
+  /v2/app-config-allow-list-items/{app_config_allow_list_item_id}:
+    get:
+      operationId: getAppConfigAllowListItem
+      parameters:
+        - in: path
+          name: app_config_allow_list_item_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfigAllowListItem'
+          description: The app config allow list item.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Get a app config allow list item.
+      tags:
+        - app-config-allow-list-items
+    patch:
+      operationId: updateAppConfigAllowListItem
+      parameters:
+        - in: path
+          name: app_config_allow_list_item_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAppConfigAllowListItemInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfigAllowListItem'
+          description: The updated app config allow list item.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request conflicts with the state of the row.
+      summary: Change the rank of an item. Only rank changes.
+      tags:
+        - app-config-allow-list-items
+  /v2/app-config-allow-list-items/{app_config_allow_list_item_id}/purge:
+    post:
+      operationId: purgeAppConfigAllowListItem
+      parameters:
+        - in: path
+          name: app_config_allow_list_item_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfigAllowListItem'
+          description: The item as it was before the deletion.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request conflicts with the state of the row.
+      summary: Delete an item. The fragments of its definition at its kind of scope and their nodes are deleted in the same transaction. The request does not wait for a worker.
+      tags:
+        - app-config-allow-list-items
+  /v2/app-config-allow-list-items/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeAppConfigAllowListItem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeAppConfigAllowListItemInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkAppConfigAllowListItemPayload'
+          description: The app config allow list items processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a row twice.
+      summary: Delete several items. Each item is answered for separately.
+      tags:
+        - app-config-allow-list-items
+  /v2/app-config-allow-list-items/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateAppConfigAllowListItem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateAppConfigAllowListItemInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkAppConfigAllowListItemPayload'
+          description: The app config allow list items updated and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a row is named twice.
+      summary: Update several allow list items. Each item is answered for separately.
+      tags:
+        - app-config-allow-list-items
+  /v2/app-config-allow-list-items/search:
+    post:
+      operationId: adminSearchAppConfigAllowListItems
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAppConfigAllowListItemsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfigAllowListItemPage'
+          description: A page of app config allow list items.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search allow list items (a superadmin, a monitor, or a role with the global read of items). With no limit the page has 10 rows.
+      tags:
+        - app-config-allow-list-items

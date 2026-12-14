@@ -258,3 +258,12 @@ func TestSearchesSkipNothing(t *testing.T) {
 		t.Errorf("skips = %+v %+v, want none", ops.Global, ops.Scoped)
 	}
 }
+
+// The observed_state records answer the error code the GraphQL search answers.
+func TestObservedStateCategoryIsNotImplemented(t *testing.T) {
+	ops := &historyapitest.Fake{}
+	rec := serve(ops, adminPath, `{"filter":{"category":{"in":["state","observed_state"]}}}`)
+	if rec.Code != http.StatusNotImplemented || decode(t, rec)["error_code"] != "transition-history_search_not-implemented" || ops.Global != nil {
+		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
+	}
+}

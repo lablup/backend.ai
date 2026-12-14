@@ -1,0 +1,6 @@
+package: gen
+output: gen/app-config-allow-list-items.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true

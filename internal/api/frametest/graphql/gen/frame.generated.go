@@ -266,6 +266,48 @@ func UnmarshalCreateFrameInput(ctx context.Context, raw any) (CreateFrameInput, 
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputDomainFilter(ctx context.Context, obj any) (DomainFilter, error) {
+	var it DomainFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐStringFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDomainFilter unmarshals raw into the DomainFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDomainFilter(ctx context.Context, raw any) (DomainFilter, error) {
+	var out DomainFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DomainFilter", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputFrameOwnerInput(ctx context.Context, obj any) (FrameOwnerInput, error) {
 	var it FrameOwnerInput
 	if obj == nil {
@@ -561,6 +603,14 @@ func (ec *executionContext) marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗa
 
 func (ec *executionContext) unmarshalNFramePartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePartInput(ctx context.Context, v any) (*FramePartInput, error) {
 	res, err := ec.unmarshalInputFramePartInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalODomainFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐDomainFilter(ctx context.Context, v any) (*DomainFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputDomainFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

@@ -48,6 +48,11 @@ type ComplexityRoot struct {
 		Sum   func(childComplexity int) int
 	}
 
+	BinarySizeInfo struct {
+		Display func(childComplexity int) int
+		Expr    func(childComplexity int) int
+	}
+
 	Frame struct {
 		ID   func(childComplexity int) int
 		Name func(childComplexity int) int
@@ -67,6 +72,11 @@ type ComplexityRoot struct {
 		HasNextPage     func(childComplexity int) int
 		HasPreviousPage func(childComplexity int) int
 		StartCursor     func(childComplexity int) int
+	}
+
+	PartialBulkCreateFailure struct {
+		Index   func(childComplexity int) int
+		Message func(childComplexity int) int
 	}
 
 	PartialBulkFailure struct {
@@ -159,6 +169,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AggregateDecimal.Sum(childComplexity), true
 
+	case "BinarySizeInfo.display":
+		if e.ComplexityRoot.BinarySizeInfo.Display == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BinarySizeInfo.Display(childComplexity), true
+	case "BinarySizeInfo.expr":
+		if e.ComplexityRoot.BinarySizeInfo.Expr == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BinarySizeInfo.Expr(childComplexity), true
+
 	case "Frame.id":
 		if e.ComplexityRoot.Frame.ID == nil {
 			break
@@ -221,6 +244,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PageInfo.StartCursor(childComplexity), true
+
+	case "PartialBulkCreateFailure.index":
+		if e.ComplexityRoot.PartialBulkCreateFailure.Index == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkCreateFailure.Index(childComplexity), true
+	case "PartialBulkCreateFailure.message":
+		if e.ComplexityRoot.PartialBulkCreateFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkCreateFailure.Message(childComplexity), true
 
 	case "PartialBulkFailure.id":
 		if e.ComplexityRoot.PartialBulkFailure.ID == nil {
@@ -290,13 +326,21 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("BigIntFilter", ec.unmarshalInputBigIntFilter),
+			graphql.NewInputUnmarshaler("BinarySizeInput", ec.unmarshalInputBinarySizeInput),
+			graphql.NewInputUnmarshaler("BooleanGroup", ec.unmarshalInputBooleanGroup),
 			graphql.NewInputUnmarshaler("CreateFrameInput", ec.unmarshalInputCreateFrameInput),
+			graphql.NewInputUnmarshaler("DateFilter", ec.unmarshalInputDateFilter),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
 			graphql.NewInputUnmarshaler("DateTimeGroup", ec.unmarshalInputDateTimeGroup),
+			graphql.NewInputUnmarshaler("DecimalFilter", ec.unmarshalInputDecimalFilter),
+			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
+			graphql.NewInputUnmarshaler("DomainRelationFilter", ec.unmarshalInputDomainRelationFilter),
 			graphql.NewInputUnmarshaler("EnumGroup", ec.unmarshalInputEnumGroup),
 			graphql.NewInputUnmarshaler("FrameOwnerInput", ec.unmarshalInputFrameOwnerInput),
 			graphql.NewInputUnmarshaler("FramePartInput", ec.unmarshalInputFramePartInput),
 			graphql.NewInputUnmarshaler("FrameTargetInput", ec.unmarshalInputFrameTargetInput),
+			graphql.NewInputUnmarshaler("IntFilter", ec.unmarshalInputIntFilter),
 			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
 			graphql.NewInputUnmarshaler("StringGroup", ec.unmarshalInputStringGroup),
 			graphql.NewInputUnmarshaler("ToManyGroup", ec.unmarshalInputToManyGroup),
@@ -384,6 +428,26 @@ Date with time (isoformat)
 scalar DateTime
 
 scalar UUID
+
+"""
+Added in 27.01.0. A 64-bit integer. The JSON number holds the whole range; a client that reads numbers as double precision floats must read it as a string or a big integer.
+"""
+scalar BigInt
+
+"""
+Added in 27.01.0. Date (isoformat, ` + "`" + `2026-01-31` + "`" + `)
+"""
+scalar Date
+
+"""
+Added in 27.01.0. Decimal (fixed-point), written as a string.
+"""
+scalar Decimal
+
+"""
+The ` + "`" + `JSON` + "`" + ` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
+"""
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
 
 """
 Server only. Adds a struct tag to the Go field generated from the input field: ` + "`" + `@goTag(key: "validate", value: "min=1,max=64")` + "`" + `. The ` + "`" + `validate` + "`" + ` tag is the input rule the server checks.
@@ -496,6 +560,90 @@ input DateTimeFilter {
   after: DateTime = null
   equals: DateTime = null
   notEquals: DateTime = null
+}
+
+"""
+Added in 27.01.0. Filter for integer fields supporting equality and comparison operations.
+"""
+input IntFilter {
+  equals: Int = null
+  notEquals: Int = null
+  greaterThan: Int = null
+  greaterThanOrEqual: Int = null
+  lessThan: Int = null
+  lessThanOrEqual: Int = null
+}
+
+"""
+Added in 27.01.0. Filter for 64-bit integer fields supporting equality and comparison operations.
+"""
+input BigIntFilter {
+  equals: BigInt = null
+  notEquals: BigInt = null
+  greaterThan: BigInt = null
+  greaterThanOrEqual: BigInt = null
+  lessThan: BigInt = null
+  lessThanOrEqual: BigInt = null
+}
+
+"""
+Added in 27.01.0. Filter for decimal fields supporting equality and comparison operations.
+"""
+input DecimalFilter {
+  equals: Decimal = null
+  notEquals: Decimal = null
+  greaterThan: Decimal = null
+  greaterThanOrEqual: Decimal = null
+  lessThan: Decimal = null
+  lessThanOrEqual: Decimal = null
+}
+
+"""
+Added in 27.01.0. Filter for date fields (not datetime) supporting range and equality operations.
+"""
+input DateFilter {
+  before: Date = null
+  after: Date = null
+  equals: Date = null
+  notEquals: Date = null
+}
+
+"""
+Added in 27.01.0. Binary size with both raw bytes and human-readable format.
+"""
+type BinarySizeInfo {
+  """
+  Exact size in bytes as a decimal string (e.g., '1073741824'); accepted as BinarySizeInput.expr.
+  """
+  expr: String!
+  """
+  Size in human-readable format (e.g., '1g', '512m').
+  """
+  display: String!
+}
+
+"""
+Added in 27.01.0. Binary size input accepting bytes integer or human-readable string.
+"""
+input BinarySizeInput {
+  """
+  Size as bytes integer or human-readable format (e.g., '536870912', '512m', '1g').
+  """
+  expr: String!
+}
+
+"""
+Added in 27.01.0. One item of a partial bulk create that was not created.
+"""
+type PartialBulkCreateFailure {
+  """
+  Zero-based position of the item in the request list.
+  """
+  index: Int!
+  """
+  Reason the item failed.
+  """
+  message: String!
 }
 
 """
@@ -626,6 +774,16 @@ input UUIDGroup {
 }
 
 """
+Added in 27.01.0. Group an aggregate by a Boolean field. The rows with no value are the group with a null key.
+"""
+input BooleanGroup {
+  """
+  Return the rows with no value as one group with a null key. ` + "`" + `false` + "`" + ` leaves that group out of the groups; the total still counts those rows. Default ` + "`" + `true` + "`" + `.
+  """
+  includeNull: Boolean! = true
+}
+
+"""
 Added in 27.01.0. Group an aggregate by a string field.
 """
 input StringGroup {
@@ -665,6 +823,28 @@ type AggregateDecimal {
   The largest value, or null when no row has a value (absent in REST).
   """
   max: String
+}
+
+"""
+Added in 27.01.0. Condition on the domain of a parent. The operators that are set apply together. ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DomainRelationFilter {
+  """
+  The parent has a domain that matches.
+  """
+  some: DomainFilter = null
+  """
+  Every domain of the parent matches. A parent with none satisfies it; use ` + "`" + `exists` + "`" + ` to ask for one.
+  """
+  every: DomainFilter = null
+  """
+  No domain of the parent matches.
+  """
+  none: DomainFilter = null
+  """
+  ` + "`" + `true` + "`" + ` for a parent with a domain, ` + "`" + `false` + "`" + ` for a parent with none.
+  """
+  exists: Boolean = null
 }
 `, BuiltIn: false},
 	{Name: "../schema/frame.graphqls", Input: `"""
@@ -709,6 +889,13 @@ input FrameOwnerInput {
 
 input FramePartInput {
   label: String! @goTag(key: "validate", value: "min=1,max=16")
+}
+
+"""
+Stands in for the domain filter that ` + "`" + `DomainRelationFilter` + "`" + ` of common.graphqls names.
+"""
+input DomainFilter {
+  name: StringFilter = null
 }
 `, BuiltIn: false},
 }

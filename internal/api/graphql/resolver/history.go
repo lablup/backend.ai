@@ -1,11 +1,13 @@
 package resolver
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/historyapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -143,6 +145,9 @@ func baseHistoryFilter(f gen.TransitionHistoryFilter) (history.Filter, error) {
 		out.ActorType = historyEnumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
 	}
 	if c := f.Category; c != nil {
+		if c.Equals != nil && *c.Equals == gen.TransitionHistoryCategoryObservedState || slices.Contains(c.In, gen.TransitionHistoryCategoryObservedState) {
+			return out, errcode.NewEntity(history.TypeOfRecord(), errcode.Search, errcode.NotImplemented).WithMsg("the observed_state records are not implemented")
+		}
 		out.Category = historyEnumFilter[gen.TransitionHistoryCategory, history.Category](c.Equals, c.NotEquals, c.In, c.NotIn)
 	}
 	if r := f.Result; r != nil {

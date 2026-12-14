@@ -1,0 +1,717 @@
+components:
+  schemas:
+    AdminAggregateUserUsageBucketsInput:
+      description: The filter, the group fields, the order and the group limit of the user usage bucket aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminUserUsageBucketFilter'
+        group_by:
+          $ref: '#/components/schemas/UserUsageBucketGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/UserUsageBucketAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminSearchUserUsageBucketsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminUserUsageBucketFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/UserUsageBucketOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the user usage bucket search. The page arguments are those of PageInput.
+    AdminUserUsageBucketFilter:
+      allOf:
+        - $ref: '#/components/schemas/UserUsageBucketFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminUserUsageBucketFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminUserUsageBucketFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminUserUsageBucketFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the top-level user usage bucket search: the properties of UserUsageBucketFilter, and AND, OR, NOT.'
+    AggregateDecimal:
+      description: The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.
+      properties:
+        count:
+          description: Number of rows whose value is not null.
+          type: integer
+        max:
+          description: The largest value. Absent when no row has a value.
+          type: string
+        min:
+          description: The smallest value. Absent when no row has a value.
+          type: string
+        sum:
+          description: The sum of the values. Absent when no row has a value.
+          type: string
+      required:
+        - count
+      type: object
+    AggregateInterval:
+      description: Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+      enum:
+        - hour
+        - day
+        - week
+        - month
+      type: string
+    Date:
+      description: Date (isoformat, 2026-01-31).
+      format: date
+      type: string
+    DateFilter:
+      description: Filter for date fields (not datetime) supporting range and equality operations.
+      properties:
+        after:
+          anyOf:
+            - $ref: '#/components/schemas/Date'
+            - type: "null"
+          default: null
+          description: After this date (exclusive)
+        before:
+          anyOf:
+            - $ref: '#/components/schemas/Date'
+            - type: "null"
+          default: null
+          description: Before this date (exclusive)
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/Date'
+            - type: "null"
+          default: null
+          description: Exact date match
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/Date'
+            - type: "null"
+          default: null
+          description: Not equal to this date
+      type: object
+    DateTimeGroup:
+      description: Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+      properties:
+        interval:
+          $ref: '#/components/schemas/AggregateInterval'
+          x-oapi-codegen-extra-tags:
+            validate: oneof=hour day week month
+        timezone:
+          description: IANA time zone name, such as UTC or Asia/Seoul, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+        - interval
+        - timezone
+      type: object
+    Decimal:
+      description: Decimal (fixed-point), written as a string.
+      pattern: ^-?[0-9]+(\.[0-9]+)?$
+      type: string
+    EnumGroup:
+      description: Group an aggregate by an enum field.
+      properties:
+        include_empty:
+          description: 'Reserved: also return the enum values with no rows. true is rejected until it is supported.'
+          type: boolean
+      type: object
+    FieldError:
+      description: An input field that broke a rule.
+      properties:
+        field:
+          description: The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+          type: string
+        param:
+          description: The parameter of the rule, for example 64 for max.
+          type: string
+        rule:
+          description: The rule the field broke, for example min, max, email.
+          type: string
+      required:
+        - field
+        - rule
+      type: object
+    OrderDirection:
+      description: Order direction for sorting.
+      enum:
+        - asc
+        - desc
+      title: OrderDirection
+      type: string
+    PageInput:
+      description: The page arguments of a search. With no argument the page is limit 10, offset 0.
+      properties:
+        limit:
+          description: The number of rows of the page.
+          minimum: 0
+          type: integer
+        offset:
+          description: The number of rows to skip.
+          minimum: 0
+          type: integer
+      type: object
+    Problem:
+      description: The body of an error response (application/problem+json).
+      properties:
+        data:
+          $ref: '#/components/schemas/ProblemData'
+        error_code:
+          description: '{domain}_{operation}_{detail}, for example domain_read_not-found.'
+          type: string
+        msg:
+          description: The reason. Present on a 4xx response only.
+          type: string
+        title:
+          description: The HTTP status text.
+          type: string
+        type:
+          description: A URI that names the problem.
+          type: string
+      required:
+        - type
+        - title
+        - error_code
+      type: object
+    ProblemData:
+      description: Extra data of a problem.
+      properties:
+        errors:
+          description: The fields that broke a rule, Present on an input validation error.
+          items:
+            $ref: '#/components/schemas/FieldError'
+          type: array
+      type: object
+    ResourceSlotQuantity:
+      description: An amount of one resource slot, such as cpu, mem or cuda.device.
+      properties:
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+          description: Amount of the slot, in the unit of its slot type.
+        slot_name:
+          description: Name of the resource slot, such as cpu, mem or cuda.device.
+          type: string
+      required:
+        - slot_name
+        - quantity
+      type: object
+    ScopedSearchUserUsageBucketsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedUserUsageBucketFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/UserUsageBucketOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            scope:
+              $ref: '#/components/schemas/UserUsageBucketScope'
+              x-oapi-codegen-extra-tags:
+                validate: required
+          required:
+            - scope
+          type: object
+      description: The scope, the filter, the order and the page of the scoped user usage bucket search. The page arguments are those of PageInput.
+    ScopedUserUsageBucketFilter:
+      allOf:
+        - $ref: '#/components/schemas/UserUsageBucketFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedUserUsageBucketFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedUserUsageBucketFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedUserUsageBucketFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the scoped user usage bucket search: the properties of UserUsageBucketFilter, and AND, OR, NOT.'
+    StringGroup:
+      description: Group an aggregate by a string field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    ToManyGroup:
+      description: Group an aggregate by a field of the child rows of a row. Set exactly one property, the group type of the target field. A row is in the group of each distinct value of its children and counts once in each group and once in the total. A row with no child is in the group with a null key.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        date_time:
+          $ref: '#/components/schemas/DateTimeGroup'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Enum String Uuid,excluded_with=Enum String Uuid
+        enum:
+          $ref: '#/components/schemas/EnumGroup'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DateTime String Uuid,excluded_with=DateTime String Uuid
+        string:
+          $ref: '#/components/schemas/StringGroup'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DateTime Enum Uuid,excluded_with=DateTime Enum Uuid
+        uuid:
+          $ref: '#/components/schemas/UUIDGroup'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DateTime Enum String,excluded_with=DateTime Enum String
+      type: object
+    UUIDFilter:
+      description: |-
+        Filter for UUID fields supporting equality and set operations.
+
+        Provides UUID matching with equals/not_equals and in/not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Exact UUID match
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is in list
+          title: In
+        not_equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Not equals UUID
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is not in list
+          title: Not In
+      title: UUIDFilter
+      type: object
+    UUIDGroup:
+      description: Group an aggregate by a UUID field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    UserUsageBucket:
+      description: The usage of a user in a resource group over a period, recorded by the worker. The row stays when the user or the resource group is deleted. It is read only.
+      properties:
+        average_daily_usage:
+          description: The usage of each slot per day, computed on read.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        capacity_snapshot:
+          description: The capacity of each slot when the bucket was written.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        created_at:
+          description: Time the user usage bucket was created.
+          format: date-time
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the usage bucket.
+          format: uuid
+          type: string
+        period_end:
+          $ref: '#/components/schemas/Date'
+          description: Last day of the bucket.
+        period_start:
+          $ref: '#/components/schemas/Date'
+          description: First day of the bucket.
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        resource_usage:
+          description: The usage of each slot, in the amount times seconds.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        updated_at:
+          description: Time the user usage bucket was last updated.
+          format: date-time
+          type: string
+        usage_capacity_ratio:
+          description: The usage divided by the capacity, computed on read. A slot with no capacity is left out.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+        - id
+        - resource_group_id
+        - domain_id
+        - user_id
+        - project_id
+        - period_start
+        - period_end
+        - resource_usage
+        - capacity_snapshot
+        - average_daily_usage
+        - usage_capacity_ratio
+        - created_at
+        - updated_at
+      type: object
+    UserUsageBucketAggregate:
+      description: The answer of the user usage bucket aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no groupBy.
+          items:
+            $ref: '#/components/schemas/UserUsageBucketAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/UserUsageBucketAggregateValues'
+          description: The values of every user usage bucket that matches the filter. A limit cuts the groups and not the total.
+      required:
+        - total
+        - groups
+      type: object
+    UserUsageBucketAggregateGroup:
+      description: A group of the user usage bucket aggregate, its key and the values of its user usage buckets.
+      properties:
+        count:
+          description: Number of user usage buckets of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/UserUsageBucketGroupKey'
+        resource_usage:
+          $ref: '#/components/schemas/AggregateDecimal'
+      required:
+        - key
+        - count
+        - resource_usage
+      type: object
+    UserUsageBucketAggregateOrderBy:
+      description: Order of the groups of the user usage bucket aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in groupBy is rejected), count by the number of user usage buckets of a group, and the others by the value of the field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserId,excluded_with=PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserId
+        period_start:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserId,excluded_with=Count ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserId
+        resource_usage_max:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count PeriodStart ResourceUsageMin ResourceUsageSum SlotName UserId,excluded_with=Count PeriodStart ResourceUsageMin ResourceUsageSum SlotName UserId
+        resource_usage_min:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageSum SlotName UserId,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageSum SlotName UserId
+        resource_usage_sum:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin SlotName UserId,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin SlotName UserId
+        slot_name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum UserId,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum UserId
+        user_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName
+      type: object
+    UserUsageBucketAggregateValues:
+      description: The values of the user usage buckets of the whole result.
+      properties:
+        count:
+          description: Number of user usage buckets. It equals the totalCount of adminUserUsageBuckets with the same filter.
+          type: integer
+        resource_usage:
+          $ref: '#/components/schemas/AggregateDecimal'
+      required:
+        - count
+        - resource_usage
+      type: object
+    UserUsageBucketFilter:
+      description: Filter on the fields of an user usage bucket. The conditions that are set apply together.
+      properties:
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        period_end:
+          $ref: '#/components/schemas/DateFilter'
+        period_start:
+          $ref: '#/components/schemas/DateFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        user_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    UserUsageBucketGroupBy:
+      description: The fields the user usage bucket aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order period_start, slot_name, user_id.
+      properties:
+        period_start:
+          $ref: '#/components/schemas/DateTimeGroup'
+        slot_name:
+          $ref: '#/components/schemas/ToManyGroup'
+        user_id:
+          $ref: '#/components/schemas/UUIDGroup'
+      type: object
+    UserUsageBucketGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        period_start:
+          format: date-time
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        slot_name:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        user_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    UserUsageBucketOrderBy:
+      description: Order of the user usage bucket search. Set exactly one field. In a list of these, the list order is the priority. The default order is periodStart descending.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=PeriodStart,excluded_with=PeriodStart
+        period_start:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    UserUsageBucketPage:
+      description: One page of user usage buckets.
+      properties:
+        items:
+          description: The user usage buckets of the page.
+          items:
+            $ref: '#/components/schemas/UserUsageBucket'
+          type: array
+        total_count:
+          description: Number of user usage buckets that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    UserUsageBucketScope:
+      description: Scope of the scoped user usage bucket search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+      properties:
+        resource_group_ids:
+          description: The resource groups whose user usage buckets are read. At least one and at most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100
+      required:
+        - resource_group_ids
+      type: object
+info:
+  title: user-usage-buckets
+  version: "0"
+openapi: 3.0.3
+paths:
+  /v2/user-usage-buckets/aggregate:
+    post:
+      operationId: adminAggregateUserUsageBuckets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateUserUsageBucketsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserUsageBucketAggregate'
+          description: The total and the groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Aggregate user usage buckets in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+        - user-usage-buckets
+  /v2/user-usage-buckets/scoped/search:
+    post:
+      operationId: scopedSearchUserUsageBuckets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchUserUsageBucketsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserUsageBucketPage'
+          description: A page of user usage buckets.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the resource groups named.
+      summary: Search the user usage buckets the named resource groups reaches, combined with OR. With no limit the page has 10 user usage buckets.
+      tags:
+        - user-usage-buckets
+  /v2/user-usage-buckets/search:
+    post:
+      operationId: adminSearchUserUsageBuckets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchUserUsageBucketsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserUsageBucketPage'
+          description: A page of user usage buckets.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search user usage buckets (a superadmin or a monitor). With no limit the page has 10 user usage buckets.
+      tags:
+        - user-usage-buckets

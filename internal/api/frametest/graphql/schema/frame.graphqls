@@ -41,3 +41,10 @@ input FrameOwnerInput {
 input FramePartInput {
   label: String! @goTag(key: "validate", value: "min=1,max=16")
 }
+
+"""
+Stands in for the domain filter that `DomainRelationFilter` of common.graphqls names.
+"""
+input DomainFilter {
+  name: StringFilter = null
+}

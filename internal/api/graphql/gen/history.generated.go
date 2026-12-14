@@ -177,10 +177,10 @@ func (ec *executionContext) _TransitionHistory_actor(ctx context.Context, field 
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v TransitionHistoryActor) graphql.Marshaler {
-			return ec.marshalNTransitionHistoryActor2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActor(ctx, selections, v)
+			return ec.marshalOTransitionHistoryActor2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActor(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_TransitionHistory_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -1256,7 +1256,7 @@ func (ec *executionContext) _TransitionHistory(ctx context.Context, sel ast.Sele
 			}
 		case "actor":
 			out.Values[i] = ec._TransitionHistory_actor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "phase":
@@ -1534,14 +1534,6 @@ func (ec *executionContext) marshalNTransitionHistory2ᚖgithubᚗcomᚋlablup�
 	return ec._TransitionHistory(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNTransitionHistoryActor2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActor(ctx context.Context, sel ast.SelectionSet, v TransitionHistoryActor) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "TransitionHistoryActor!")
-		return graphql.Null
-	}
-	return ec._TransitionHistoryActor(ctx, sel, v)
-}
-
 func (ec *executionContext) unmarshalNTransitionHistoryActorType2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx context.Context, v any) (TransitionHistoryActorType, error) {
 	var res TransitionHistoryActorType
 	err := res.UnmarshalGQL(v)
@@ -1665,6 +1657,13 @@ func (ec *executionContext) unmarshalOScopedTransitionHistoryFilter2ᚖgithubᚗ
 	}
 	res, err := ec.unmarshalInputScopedTransitionHistoryFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTransitionHistoryActor2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActor(ctx context.Context, sel ast.SelectionSet, v TransitionHistoryActor) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._TransitionHistoryActor(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOTransitionHistoryActorType2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeᚄ(ctx context.Context, v any) ([]TransitionHistoryActorType, error) {
