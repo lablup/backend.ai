@@ -84,6 +84,20 @@ class AuthUserFixtureData:
 
 
 @pytest.fixture()
+def config_provider(config_provider: ManagerConfigProvider) -> ManagerConfigProvider:
+    """Turn signup on: the auth tests call the signup API."""
+    auth = config_provider.config.auth
+    config_provider.config.auth = auth.model_copy(update={"enable_signup": True})
+    return config_provider
+
+
+@pytest.fixture()
+def signup_disabled(config_provider: ManagerConfigProvider) -> None:
+    auth = config_provider.config.auth
+    config_provider.config.auth = auth.model_copy(update={"enable_signup": False})
+
+
+@pytest.fixture()
 def server_module_registries(
     route_deps: RouteDeps, auth_processors: AuthProcessors
 ) -> list[RouteRegistry]:
