@@ -17,7 +17,7 @@ depends-on: [requests.ko.md, webhook.ko.md]
 
 | 경로 | 인증 |
 |---|---|
-| gateway → api 의 터널 연결과 터널로 오는 보고 | 컴포넌트 토큰 |
+| gateway → api 의 터널 연결과 터널로 오는 보고, Prometheus 와 Prometheus agent → api 의 지표 수집 대상 목록(BEP-1097) | 컴포넌트 토큰 |
 | worker → api(터널 요청 중계) | Manager 네트워크 안의 내부 HTTP |
 | worker → Storage Proxy, Storage Proxy → api 의 보고 | 컴포넌트 토큰(세부는 나중에 추가할 v2 Storage Proxy BEP) |
 | Envoy → api 의 ext_authz | 컴포넌트 토큰을 요청 헤더로 보냄 |
@@ -56,6 +56,6 @@ depends-on: [requests.ko.md, webhook.ko.md]
 
 | 구분 | 내용 |
 |---|---|
-| chart 가 설치 | namespace, ServiceAccount, namespace 범위 RBAC, cluster gateway |
+| chart 가 설치 | namespace, ServiceAccount, namespace 범위 RBAC, cluster gateway. 지표의 Collector 를 켠 경우 클러스터 범위의 `nodes/stats` 읽기 권한(BEP-1097) |
 | 등록 | 가입 토큰 등록 |
 | 미리 있어야 함 | Envoy Gateway, DRA driver(없으면 device plugin), vfolder 용 storage |

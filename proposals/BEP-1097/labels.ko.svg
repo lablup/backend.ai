@@ -10,12 +10,14 @@
 <text class="s" x="85.0" y="134.5" text-anchor="middle">커널 생성 때 값을 정함</text>
 <rect class="box" x="190" y="30" width="180" height="62" rx="10"/>
 <text class="t" x="280.0" y="56.5" text-anchor="middle">bare-metal</text>
-<text class="s" x="280.0" y="74.5" text-anchor="middle">node agent, 컨테이너 label</text>
+<text class="s" x="280.0" y="74.5" text-anchor="middle">컨테이너 label</text>
 <rect class="box" x="190" y="150" width="180" height="62" rx="10"/>
 <text class="t" x="280.0" y="176.5" text-anchor="middle">Kubernetes</text>
 <text class="s" x="280.0" y="194.5" text-anchor="middle">Pod label, Node label</text>
 <rect class="box" x="400" y="30" width="140" height="62" rx="10"/>
-<text class="t" x="470.0" y="65.5" text-anchor="middle">service discovery</text>
+<text class="t" x="470.0" y="47.5" text-anchor="middle">label 추가</text>
+<text class="s" x="470.0" y="65.5" text-anchor="middle">service discovery,</text>
+<text class="s" x="470.0" y="83.5" text-anchor="middle">node agent</text>
 <rect class="box" x="400" y="150" width="140" height="62" rx="10"/>
 <text class="t" x="470.0" y="176.5" text-anchor="middle">relabel</text>
 <text class="s" x="470.0" y="194.5" text-anchor="middle">수집할 때 옮김</text>

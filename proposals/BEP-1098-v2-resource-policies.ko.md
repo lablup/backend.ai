@@ -26,17 +26,19 @@
 
 ![정책과 프로필의 구분](BEP-1098/kinds.ko.svg)
 
-정책은 넘을 수 없는 한도와 허용 범위이고, 프로필은 생성할 때 적용할 값입니다. 다섯 종류 모두 소유자가 없는 entity 이고 superadmin 만 변경합니다. 한도의 제한 없음은 null 하나로 나타냅니다.
+정책은 넘을 수 없는 한도와 허용 범위이고, 프로필은 생성할 때 적용할 값입니다. 다섯 종류 모두 소유자가 없는 entity 이고, 내용의 변경과 대상, 그룹에 연결하는 일은 superadmin 만 합니다. 한도의 제한 없음은 null 하나로 나타냅니다.
 
 | entity | 내용 | 연결하는 곳 |
 |---|---|---|
-| `ResourcePolicy` | 자원 한도, 동시 세션 수, 세션 수명, sudo 허용, uid 범위 | 사용자, project, domain |
+| `ResourcePolicy` | 자원 한도, 동시 세션 수, tier, sudo 허용, uid 범위 | 사용자, project, domain |
 | `StoragePolicy` | vfolder 수, 용량, 허용 동작 | 사용자, project, domain |
 | `SessionProfile` | 실행 계정, image, 자원, 환경 변수, mount 의 기본값 | 사용자, project, domain, resource group |
 | `StorageProfile` | 기본 volume, 기본 mount 권한 | 사용자, project, domain |
 | `SchedulingProfile` | scheduler, agent 선택, 선점, fair share, 배포의 기본값 | resource group |
 
 기각한 대안: scheduler, 선점, fair share 를 entity 셋으로 나눔. 선점은 scheduler 의 순서를 이어받고 fair share 는 scheduler 의 입력이라, 맞지 않는 조합을 따로 거부해야 합니다.
+
+기각한 대안: 유휴 시간과 세션 수명을 자원 정책에도 유지. BEP-1054 가 두 값을 idle checker 에서만 읽기로 했습니다.
 
 기각한 대안: keypair 에 자원 정책을 유지. 한도를 사용자마다 세므로 키마다 다른 정책을 둘 곳이 없습니다.
 
@@ -59,21 +61,23 @@
 
 ![한도의 검사 범위](BEP-1098/limits.ko.svg)
 
-직접 연결한 정책은 모든 그룹을 합친 사용량에, 그룹별 정책은 그 그룹 안의 사용량에 적용합니다. 세션은 사용자, project, domain 의 정책을 모두 통과해야 합니다. vfolder는 소유한 project 와 domain 의 정책으로 검사하고, 개인 project 는 사용자의 정책을 씁니다.
+직접 연결한 정책은 모든 그룹을 합친 사용량에, 그룹별 정책은 그 그룹 안의 사용량에 적용합니다. 세션은 사용자, project, domain 의 정책을 모두 통과해야 합니다. vfolder 수와 용량은 소유한 project 와 domain 의 정책으로 검사하고, 개인 project 는 사용자의 정책을 씁니다.
 
 | 값 | 여러 정책이 해당할 때 |
 |---|---|
-| 자원 한도, 동시 세션 수, vfolder 수, 용량 | 모두 통과해야 함 |
-| 세션 하나의 값(수명, 유휴 시간, tier, 컨테이너 수) | 가장 작은 값 |
+| 자원 한도, 동시 세션 수 | 모두 통과해야 함. 넘는 세션은 `pending` 에서 기다림 |
+| vfolder 수, 용량 | 모두 통과해야 함. 넘으면 거부 |
+| 세션 하나의 값(tier, 컨테이너 수) | 가장 작은 값. 넘으면 생성을 거부 |
 | sudo 허용 | 하나라도 금지하면 거부 |
 | uid 범위 | 모든 범위 안이어야 함 |
-| vfolder의 허용 동작 | 사용자, project, domain 의 합집합. 어디에도 없으면 거부 |
+| vfolder의 허용 동작 | 요청한 사용자, project, domain 의 직접 연결과 그룹별 연결을 모두 합침. 어디에도 없으면 거부 |
+| 한도가 없는 대상, 정책에 없는 slot | 정책이 없는 대상은 검사하지 않음. 정책에 없는 slot 은 그 정책의 설정에 따라 0 또는 제한 없음 |
 
 ### 값을 정하는 순서
 
 ![세션의 값을 정하는 순서](BEP-1098/resolve.ko.svg)
 
-세션을 생성할 때 값을 정해 저장하며, 이후 프로필을 변경해도 실행 중인 세션은 바뀌지 않습니다. 대상마다 그룹별 프로필을 먼저 보고 없으면 직접 연결한 프로필을 봅니다. 정한 값이 정책을 벗어나면 생성을 거부합니다.
+세션을 생성할 때 값을 정해 저장하며, 이후 프로필을 변경해도 실행 중인 세션은 바뀌지 않습니다. 대상마다 그룹별 프로필을 먼저 보고 없으면 직접 연결한 프로필을 봅니다. 정한 값이 tier, 컨테이너 수, sudo, uid 의 정책을 벗어나면 생성을 거부합니다.
 
 | 값 | 순서 |
 |---|---|
@@ -81,18 +85,19 @@
 | uid, 기본 gid | project, 사용자의 개인 값, 사용자, domain, resource group, agent 의 기본값 |
 | 추가 gid | project, 사용자, domain, resource group 의 값을 모두 합침 |
 | sudo | project, 사용자, domain, resource group 중 처음 정한 값 |
-| 기본 volume | project, domain, 서버 설정. 직접 연결한 프로필만 봄 |
-| 기본 mount 권한 | project, domain 의 순서로 storage group 별 프로필, 직접 연결한 프로필 |
+| 기본 volume | project(개인 project 는 사용자), domain, 서버 설정. 직접 연결한 프로필만 봄 |
+| 기본 mount 권한 | project(개인 project 는 사용자), domain 의 순서로 storage group 별 프로필, 직접 연결한 프로필 |
 
 기각한 대안: 자원과 mount 목록을 여러 프로필에서 합침. 값 하나를 빼려면 모든 프로필을 수정해야 하므로 비어 있지 않은 첫 목록을 씁니다.
 
 ## 영향
 
-- API: keypair, user, project resource policy 가 `ResourcePolicy` 하나가 됩니다.
-- keypair: 자원 정책이 사용자로 옮겨집니다.
+- API: 기존 정책 세 종류가 `ResourcePolicy` 와 `StoragePolicy` 로 바뀝니다.
+- keypair: 사용자의 기본 keypair 의 자원 정책이 사용자로 옮겨집니다.
 - resource group: 스케줄링 설정과 세션 기본값이 프로필로 옮겨집니다.
 - 이관: 쓰고 있는 정책의 조합마다 새 정책 하나를 만들어 지금의 한도를 유지합니다.
-- 이관: 0, 음수, 무한대로 적은 제한 없음을 null 로 변경합니다. 유휴 시간은 0 을 유지합니다.
+- 이관: 0, 음수, 무한대로 적은 제한 없음을 null 로 변경합니다.
+- 이관: 유휴 시간과 세션 수명은 idle checker 와 사용자의 연결로 옮깁니다.
 - 이관: volume 마다 storage group 하나를 만들어 지금의 허용 동작을 유지합니다.
 
 ## 구현 순서
@@ -105,6 +110,8 @@
 ## 참고
 
 - [BEP-1026](BEP-1026-fair-share-scheduler.ko.md): fair share 의 계산
+- [BEP-1015](BEP-1015-keypair-user-project-resource-policy-reorg.ko.md): 대체됨
+- [BEP-1054](BEP-1054-reconciler-based-idle-checker.ko.md): 유휴 시간과 세션 수명
 - [BEP-1055](BEP-1055-preemption-scheduler-mechanics.ko.md): 세션의 우선순위와 선점
 - [BEP-1077](BEP-1077-project-scoped-ownership.ko.md): vfolder의 project 소유
 - [BEP-1093](BEP-1093-v2-credentials.ko.md): 사용자의 자격 증명

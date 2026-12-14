@@ -17,7 +17,7 @@ In the first release, connections between components authenticate with a compone
 
 | Path | Authentication |
 |---|---|
-| Tunnel connection from gateway to api and reports over the tunnel | Component token |
+| Tunnel connection from gateway to api and reports over the tunnel, Prometheus and Prometheus agent → api for the list of scrape targets (BEP-1097) | Component token |
 | worker → api (tunnel request relay) | Internal HTTP inside the Manager network |
 | worker → Storage Proxy, report from Storage Proxy → api | Component token (details in a v2 Storage Proxy BEP to be added later) |
 | ext_authz from Envoy → api | The component token is sent as a request header |
@@ -56,6 +56,6 @@ One chart (namespace, ServiceAccount, namespace-scoped RBAC, cluster gateway) is
 
 | Item | Content |
 |---|---|
-| Installed by the chart | namespace, ServiceAccount, namespace-scoped RBAC, cluster gateway |
+| Installed by the chart | namespace, ServiceAccount, namespace-scoped RBAC, cluster gateway. With the metrics Collector on, the cluster-wide read permission on `nodes/stats` (BEP-1097) |
 | Registration | Register the join token |
 | Must exist beforehand | Envoy Gateway, DRA driver (device plugin if absent), storage for vfolders |

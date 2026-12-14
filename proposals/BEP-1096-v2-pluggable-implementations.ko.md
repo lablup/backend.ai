@@ -84,7 +84,7 @@
 | notification channel, idle checker | webhook, email. session lifetime, network, utilization |
 | 배포 전략 | rolling, blue green |
 | 인증 provider, 인증 hook | 로컬 비밀번호, OIDC, SAML, LDAP, webhook. hook 은 호출 지점과 순서가 공통 column |
-| resource group | scheduler, agent selector |
+| scheduling profile | scheduler, agent selector(BEP-1098) |
 
 기각한 대안: entity extension 마다 1:1 테이블(main 의 artifact registry). entity extension 을 더할 때마다 테이블과 조인이 늘고 plugin entity extension 은 테이블을 만들 수 없습니다.
 

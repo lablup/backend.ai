@@ -13,9 +13,9 @@ Implemented-Version:
 
 A user reads the metrics of the sessions and nodes they may see by scope, and auto scaling and the idle checker read the same metrics.
 
-| Goal | Current state | Completion criterion | Related issue |
+| Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Metric reads by scope | Only superadmin and monitor can run a preset (`services/prometheus_query_preset/processors.py` of main) | Only the metrics of a project with session READ are returned | (issue pending) |
+| Metric reads by scope | Only superadmin and monitor can run a preset (`services/prometheus_query_preset/processors.py` of main) | Only the metrics of a project whose session metrics the caller may read are returned | (issue pending) |
 | Common labels | Container and model service metrics have different label names (`agent/metrics/metric.py` of main) | Both are read by the same labels | (issue pending) |
 | Kubernetes session metrics | Nothing collects them per session (`internal/`) | Read by the same metric names as on bare metal | (issue pending) |
 | Metric-based auto scaling | Three kinds of source, two of them read Valkey (`metric_source` of `migrations/0001_initial_schema.sql`) | One metric preset is read by deployment id | (issue pending) |
@@ -26,7 +26,8 @@ A user reads the metrics of the sessions and nodes they may see by scope, and au
 - Usage for billing and fair share: it is computed from allocated resources, not from metrics.
 - How an accelerator plugin reads a value: BEP-1091 covers it.
 - Registration and the report format of the node agent: BEP-1089 covers them.
-- Long-term retention and redundancy of the metric store
+- Long-term retention, redundancy and remote write authentication of the metric store
+- Kubernetes metrics of accelerators other than NVIDIA
 
 ## Design
 
@@ -34,25 +35,30 @@ A user reads the metrics of the sessions and nodes they may see by scope, and au
 
 ![Reading a metric preset by scope](BEP-1097/scope-read.svg)
 
-A metric preset is a PromQL template an administrator stores, and it has a target (`target_type`): a session (`session`) or a node (`agent`). The server checks the permission on the scope, parses the PromQL and adds the label of that scope to every series selector; a PromQL it cannot parse is not run. An instant read and a range read use the same preset and differ only in the time range of the request.
+A metric preset is a PromQL template an administrator stores, and it has a target (`target_type`): a session (`session`) or a node (`agent`). Two permission types, `session_metric` and `agent_metric`, are added with READ only. The server checks that READ on the scope, parses the PromQL and adds the label of that scope to every series selector; a PromQL it cannot parse is not run.
 
 | Scope | Permission for a session metric | Permission for a node metric |
 |---|---|---|
 | session, deployment | READ of that session or deployment | Not readable |
-| user, project, domain | session READ in that scope | Not readable |
-| agent | session READ in that agent scope | READ of that agent |
-| resource group | session READ in that resource group scope | agent READ in that resource group scope |
-| global | Global session READ | Global agent READ |
+| user, project, domain | `session_metric` READ in that scope | Not readable |
+| agent, resource group | Global `session_metric` READ | `agent_metric` READ in that scope |
+| global | Global `session_metric` READ | Global `agent_metric` READ |
+| Default roles | The user, project admin, domain admin | The same and project member |
 
 | Item | Rule |
 |---|---|
 | Name | Replaces the Prometheus query preset of main. The name does not contain the kind of store |
 | Preset without a target | Global reads only. For metrics without the labels (PostgreSQL and others) |
+| Template variables | `${{labels}}`, `${{window}}`, `${{group_by}}`. Parsed after the values are filled in. An instant read and a range read use the same template |
 | Existing matchers | Kept, and the condition is added. Naming the id of another scope gives an empty result |
-| Result of a node metric | The labels of the session, kernel, user and others are removed |
+| Node metric, preset without a target | `backendai_session_id=""` is added to every series selector. Session metrics, and metrics a user container exposes under the same name, are not returned |
 | Shared session | Read by the session id. A user or project read contains only those of the original owner |
 
-Rejected: checking the READ of the scope itself. The default role project_member has project READ and no session READ, so a member would see the session metrics of other members.
+Rejected: checking the READ of the scope itself. The default role project_member has project READ, so a member would see the session metrics of other members.
+
+Rejected: reading session metrics by the `session_metric` READ in the resource group scope. Linking a project to a resource group makes the roles of the project apply to that resource group, so they would see the metrics of other projects that use it.
+
+Rejected: checking session READ for session metrics. The permission on the session list and the permission on metrics could not be granted separately.
 
 Rejected: a table that links scope types to metrics (BEP-1056). The target of the metric decides the readable scopes, so there is no separate value to store.
 
@@ -103,8 +109,8 @@ Metrics are only in a store that provides the Prometheus query API (`/api/v1/que
 | Feature | Read | Without a store or a result |
 |---|---|---|
 | Metric read, utilization screen | Instant or range | An error without a store, an empty list without a result |
-| Auto scaling | Instant read of the metric preset of the rule by deployment id | No decision. The replica count stays |
-| Utilization idle checker | Instant read of the metric preset by session id | No decision. The session is not terminated |
+| Auto scaling | Instant read of the metric preset of the rule (session target only) by deployment id, using the first value | No decision. The replica count stays |
+| Utilization idle checker | Instant read of the metric preset (session target only) by session id | No decision. The session is not terminated |
 
 Rejected: also storing the current utilization in Valkey (main). v2 has no Valkey (BEP-1084), and the same value would be kept in two places.
 
@@ -113,16 +119,16 @@ Rejected: also storing the current utilization in Valkey (main). v2 has no Valke
 - API: `prometheus-query-presets` becomes `metric-presets`.
 - Auto scaling: the `KERNEL` and `INFERENCE_FRAMEWORK` sources and the metric name input are removed.
 - Migration: `KERNEL` rules on CPU, memory and GPU move to default presets and keep their thresholds.
-- Migration: the other rules are not moved, and their deployment and metric name are logged.
-- Labels: dashboards and templates that use the previous label names must change to the new names.
-- Operators: without a store, the current utilization is not available either.
+- Migration: `PROMETHEUS` rules with a preset move as they are. The others are only logged.
+- Migration: the permitted labels decide the target of a preset. It stays empty otherwise.
+- Operators: without a store, there is no current utilization. Dashboards need the new label names.
 - Permission: the Collector needs the cluster-wide read permission on `nodes/stats`.
 
-## Implementation order
+## Implementation Order
 
 1. Metric preset: the API and table under the new name, and the target of a metric
 2. Reads by scope: the permission check, adding the labels, and the reads of auto scaling
-3. Bare-metal collection: the labels of the node agent, service discovery
+3. Bare-metal collection: the labels of the node agent, service discovery and its authentication
 4. Kubernetes collection: the Collector, the conversion of GPU metrics, the chart
 
 ## References
