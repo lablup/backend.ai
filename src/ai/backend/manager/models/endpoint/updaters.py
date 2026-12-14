@@ -194,6 +194,7 @@ class LegacyEndpointUpdater(DataUpdater[EndpointRow, DeploymentInfo]):
         to_update: dict[str, Any] = {}
         self.resource_group.update_dict(to_update, "resource_group")
         self.replicas.update_dict(to_update, "replicas")
+        self.replicas.update_dict(to_update, "desired_replicas")
         return to_update
 
     @override
