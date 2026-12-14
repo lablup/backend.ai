@@ -319,7 +319,9 @@ class TestInitialDeployRollback:
             target_replica_group_id=group_id,
         )
         mock_replica_group_repo.search_serving_views.return_value = [
-            _target_group(deployment, group_id=group_id, serving=1, has_revision=False)
+            _target_group(
+                deployment, group_id=group_id, serving=1, converged=True, has_revision=False
+            )
         ]
 
         result = await _execute(handler, [deployment])

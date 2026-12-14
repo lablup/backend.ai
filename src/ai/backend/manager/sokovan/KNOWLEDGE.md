@@ -1,15 +1,12 @@
 ---
 name: sokovan-coordinator-model
 type: design-rationale
-description: tick-based coordinator operating model (schedule, deployment, replica, idle check), handler vs coordinator responsibility split, replica-over-route terminology, declarative status_transitions rationale, why a rolled-back initial deploy is kept while replicas serve and destroyed when none does, reconcile/stages direction
+description: tick-based coordinator operating model (schedule, deployment, replica, idle check), handler vs coordinator responsibility split, replica-over-route terminology, declarative status_transitions rationale, reconcile/stages direction
 scope: src/ai/backend/manager/sokovan
-keywords: [coordinator, handler, tick, status_transitions, retry, reconcile, rollback, initial deploy, DeployingRollingBackHandler, serving replica]
+keywords: [coordinator, handler, tick, status_transitions, retry, reconcile]
 generated:
   by: claude-code/fable-5
   at: 2026-08-10
-updated:
-  by: claude-code/fable-5
-  at: 2026-12-14
 status: stable
 ---
 # Manager Sokovan layer: Knowledge
@@ -35,16 +32,6 @@ Rationale for the guardrails:
 - Why `status_transitions()` is declarative: the target status per result must be visible in the code so the coordinator can
   apply transitions consistently and leave an audit trail.
 - Why responsibility is split: history-based retry/timeout/give_up is not duplicated across handlers; the coordinator handles it centrally.
-
-## A rolled-back initial deploy is kept while replicas of it serve
-
-- Rolling back restores the current revision, and an initial deploy has none to restore.
-- With no replica serving it goes to DESTROYING, because it would otherwise stay a READY
-  deployment that serves nothing.
-- With at least one replica of the deploying revision serving it ends the rollout on that
-  revision and goes READY, because destroying it would terminate replicas that take traffic.
-- The desired replica count stays as requested, so a replica still coming up counts toward it
-  and the scaling reconcile replaces it only after its session ends.
 
 ## Forward direction
 
