@@ -48,6 +48,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | link of an already joined pair is a conflict (409) for a single request and for partialBulk | `internal/store/api/domain/relations.go` |
 | The operations of a relation run in a store of that relation. The entity store returns the relation store (`Store.Registries`), and the API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
 | The Node id of a relation is a composite key of both end ids (`compat.EncodePairID`). `node` returns it only when READ on both ends exists and the pair is joined, otherwise null | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
+| A write whose target is a name and not an entity id (enable and disable of an entity extension) adds the name to the description of its audit entries through `pipeline.AuditDetailer` | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
 | The default registry is the `is_default` of the relation between a project and a registry (`association_container_registries_groups`), as in main. A change is `update<Relation>`, implemented when the project moves to v2 | `migrations/0001_initial_schema.sql` (`uq_project_default_registry`) |
 | The relation between a domain and a registry has only the two id columns. It has no enable, disable or update | `migrations/0001_initial_schema.sql` (`domain_container_registry_relations`) |
 

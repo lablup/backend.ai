@@ -41,6 +41,9 @@ type Options struct {
 	// WakeupInterval is the tick of the wake-up notification: each tick sends one NOTIFY for
 	// each entity type marked since the last tick. Zero means 50ms.
 	WakeupInterval time.Duration
+	// EntityExtensionReloadInterval is the period of the reload of the entity extension
+	// states that does not wait for a notification. Zero means 30s.
+	EntityExtensionReloadInterval time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.
 	Authenticator middleware.Authenticator
@@ -54,6 +57,7 @@ type Completed struct {
 	readHeaderTimeout time.Duration
 	nodeWait          time.Duration
 	wakeupInterval    time.Duration
+	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
 }
 
@@ -86,6 +90,9 @@ func (o Options) Complete() (Completed, error) {
 	if o.WakeupInterval < 0 {
 		return Completed{}, fmt.Errorf("wakeup interval must not be negative: %s", o.WakeupInterval)
 	}
+	if o.EntityExtensionReloadInterval < 0 {
+		return Completed{}, fmt.Errorf("entity extension reload interval must not be negative: %s", o.EntityExtensionReloadInterval)
+	}
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
@@ -100,6 +107,7 @@ func (o Options) Complete() (Completed, error) {
 		readHeaderTimeout: o.ReadHeaderTimeout,
 		nodeWait:          o.NodeWait,
 		wakeupInterval:    o.WakeupInterval,
+		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
 	}, nil
 }
@@ -111,12 +119,14 @@ type Server struct {
 	positions *writepos.Recorder
 	// wakeupInterval is the collecting interval of the wake-up notification.
 	wakeupInterval time.Duration
+	// extReloadInterval is the period of the reload of the entity extension states.
+	extReloadInterval time.Duration
 	// wakeup sends the wake-up notification after a commit; Start builds it and runs it in
 	// the group.
 	wakeup *wakeup.Notifier
 	// entityExtNotifier and entityExtListener keep the entity extension states of the API
 	// servers in step; Start builds them and runs them in the group.
-	entityExtNotifier *entityextstore.Notifier
+	entityExtNotifier *wakeup.Notifier
 	entityExtListener *entityextstore.Listener
 	// reader reads the write positions for the middleware; nil without a standby.
 	reader  middleware.PositionReader
@@ -146,15 +156,16 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 	}
 	writePositions := writepos.New()
 	return &Server{
-		pools:          pools,
-		postgres:       c.postgres,
-		positions:      writePositions,
-		wakeupInterval: c.wakeupInterval,
-		reader:         newPositionReader(pools, writePositions),
-		auth:           c.authenticator,
-		nodeWait:       c.nodeWait,
-		http:           &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
-		addr:           c.listenAddr,
+		pools:             pools,
+		postgres:          c.postgres,
+		positions:         writePositions,
+		wakeupInterval:    c.wakeupInterval,
+		extReloadInterval: c.extReloadInterval,
+		reader:            newPositionReader(pools, writePositions),
+		auth:              c.authenticator,
+		nodeWait:          c.nodeWait,
+		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
+		addr:              c.listenAddr,
 	}, nil
 }
 
@@ -195,7 +206,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the wake-up notifier: %w", err)
 	}
-	s.entityExtNotifier, err = entityextstore.NewNotifier(s.pools.Primary(), entityextstore.NotifierOptions{Interval: s.wakeupInterval})
+	s.entityExtNotifier, err = entityextstore.NewNotifier(s.pools.Primary(), s.wakeupInterval)
 	if err != nil {
 		return fmt.Errorf("build the entity extension notifier: %w", err)
 	}
@@ -213,7 +224,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err := s.stores.entityExt.Reload(ctx); err != nil {
 		return fmt.Errorf("load the entity extension states: %w", err)
 	}
-	s.entityExtListener, err = entityextstore.NewListener(s.stores.entityExt, s.postgres, entityextstore.ListenerOptions{})
+	s.entityExtListener, err = entityextstore.NewListener(s.stores.entityExt, s.postgres, entityextstore.ListenerOptions{ReloadInterval: s.extReloadInterval})
 	if err != nil {
 		return fmt.Errorf("build the entity extension listener: %w", err)
 	}

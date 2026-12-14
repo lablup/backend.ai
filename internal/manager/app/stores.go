@@ -52,7 +52,7 @@ type storeDeps struct {
 	wake      *wakeup.Notifier
 	// registries are the entity extension registries of the entity kinds.
 	registries        []entityext.Switchable
-	entityExtNotifier *entityextstore.Notifier
+	entityExtNotifier *wakeup.Notifier
 }
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit

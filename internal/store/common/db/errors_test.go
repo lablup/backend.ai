@@ -146,6 +146,8 @@ func TestTranslateErrorNUL(t *testing.T) {
 	}{
 		{"text", "INSERT INTO tr_nul (t) VALUES ($1)", "a\x00b", "22021"},
 		{"jsonb", "INSERT INTO tr_nul (j) VALUES ($1::jsonb)", `{"k":"a\u0000b"}`, "22P05"},
+		{"jsonb unpaired high surrogate", "INSERT INTO tr_nul (j) VALUES ($1::jsonb)", `{"k":"\ud800"}`, "22P02"},
+		{"jsonb unpaired low surrogate", "INSERT INTO tr_nul (j) VALUES ($1::jsonb)", `{"k":"\udc00"}`, "22P02"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

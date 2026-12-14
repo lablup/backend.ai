@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -16,6 +17,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -29,7 +31,7 @@ type Deps struct {
 	Registries []entityext.Switchable
 	// Notifier is told after the commit of a change of a state, so the other API servers
 	// reload the states.
-	Notifier *Notifier
+	Notifier *wakeup.Notifier
 }
 
 // Store reads the enabled states of the entity extensions and changes them. Build it with New.
@@ -39,7 +41,7 @@ type Store struct {
 	gate     *rbacstore.Gate
 	q        *sqlgen.Queries
 	regs     map[entityext.Kind]entityext.Switchable
-	notifier *Notifier
+	notifier *wakeup.Notifier
 }
 
 // New returns the Store. It fails when two registries have the same kind.
@@ -126,7 +128,7 @@ func (s *Store) set(ctx context.Context, kind entityext.Kind, name entityext.Nam
 		reg.Set(name, enabled)
 	}
 	if res.changed {
-		s.notifier.Notify(kind)
+		s.notifier.NotifyPayload(string(kind))
 	}
 	return res.state, nil
 }
@@ -147,6 +149,19 @@ type switchWrite struct {
 }
 
 func (w switchWrite) Requirement() rbac.Requirement { return rbac.GlobalRequirement{Op: w.op} }
+
+// maxDetail bounds the name of a request in the audit description: the name is input.
+const maxDetail = 140
+
+// AuditDetail names the kind and the name in the description of the audit entries, as the
+// pair is not an entity id (pipeline.AuditDetailer).
+func (w switchWrite) AuditDetail() string {
+	d := string(w.kind) + "/" + string(w.name)
+	if len(d) > maxDetail {
+		d = strings.ToValidUTF8(d[:maxDetail], "")
+	}
+	return d
+}
 
 func (w switchWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (switched, error) {
 	reg, ok := w.s.regs[w.kind]

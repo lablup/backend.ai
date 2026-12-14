@@ -1,6 +1,6 @@
 # store/common/wakeup: Guardrails
 
-`wakeup` is the wake-up of BEP-1087: after a write commits that a reconciler has to act on, the API server sends `NOTIFY` on `Channel` (`reconcile`) with an `entity.Type` as the payload. The worker listens on `Channel` (its own package imports the constant).
+`wakeup` is the wake-up of BEP-1087: after a write commits that a reconciler has to act on, the API server sends `NOTIFY` on `Channel` (`reconcile`) with an `entity.Type` as the payload. The worker listens on `Channel` (its own package imports the constant). `Options.Channel` names another channel and `Notifier.NotifyPayload(string)` marks a string payload, for a wake-up of the same shape (`store/api/entityext`).
 
 - A notification is a hint. The periodic check of the worker is the guarantee, so a lost one only delays the work.
 - `Notifier.Notify(t)` marks the type and returns at once. It never waits on the database.

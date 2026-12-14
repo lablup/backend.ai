@@ -17,8 +17,10 @@ const (
 	sqlstateForeignKey = "23503"
 	sqlstateUnique     = "23505"
 	sqlstateCheck      = "23514"
-	// A NUL character in a text value, and in a jsonb value.
+	// A NUL character in a text value, an invalid text representation (such as an unpaired
+	// surrogate in a jsonb value) and a NUL character in a jsonb value.
 	sqlstateInvalidByte    = "22021"
+	sqlstateInvalidText    = "22P02"
 	sqlstateUntranslatable = "22P05"
 )
 
@@ -76,7 +78,7 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 			e = e.WithMsg("settings must be a JSON object")
 		}
 		return e
-	case sqlstateNotNull, sqlstateInvalidByte, sqlstateUntranslatable:
+	case sqlstateNotNull, sqlstateInvalidByte, sqlstateInvalidText, sqlstateUntranslatable:
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err

@@ -48,6 +48,9 @@ func newSettings(op errcode.Operation, raw []byte) (Settings, error) {
 	if c := compact.Bytes(); len(c) == 0 || c[0] != '{' {
 		return Settings{}, invalidSettings(op, "type", "settings must be a JSON object")
 	}
+	if unstorableEscape(compact.Bytes()) {
+		return Settings{}, invalidSettings(op, "invalid", "settings has a character that cannot be stored")
+	}
 	n, err := jsonbTextSize(compact.Bytes())
 	if err != nil {
 		return Settings{}, invalidSettings(op, "invalid", "settings is not valid JSON")
@@ -101,6 +104,50 @@ func EncodeSettings[T any](v T) (Settings, error) {
 		return Settings{}, invalid(errcode.Update, "settings cannot be encoded: "+err.Error())
 	}
 	return NewSettings(buf.Bytes())
+}
+
+// unstorableEscape reports whether a string of the JSON text has a `\u` escape that jsonb
+// rejects: `\u0000`, a high surrogate with no low surrogate after it, or a lone low
+// surrogate. Go decodes such an escape to U+FFFD without an error, so the text is read as it is.
+func unstorableEscape(raw []byte) bool {
+	hex4 := func(i int) (rune, bool) {
+		if i+6 > len(raw) || raw[i] != '\\' || raw[i+1] != 'u' {
+			return 0, false
+		}
+		v, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 32)
+		return rune(v), err == nil
+	}
+	inString := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case !inString:
+			inString = c == '"'
+		case c == '"':
+			inString = false
+		case c == '\\':
+			if i+1 >= len(raw) || raw[i+1] != 'u' {
+				i++
+				continue
+			}
+			r, ok := hex4(i)
+			switch {
+			case !ok || r == 0:
+				return true
+			case r >= 0xdc00 && r <= 0xdfff:
+				return true
+			case r >= 0xd800 && r <= 0xdbff:
+				lo, ok := hex4(i + 6)
+				if !ok || lo < 0xdc00 || lo > 0xdfff {
+					return true
+				}
+				i += 11
+			default:
+				i += 5
+			}
+		}
+	}
+	return false
 }
 
 // jsonbTextSize is the length of the value in the text form of PostgreSQL jsonb: `: ` and

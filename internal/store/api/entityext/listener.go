@@ -7,24 +7,35 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-const defaultRetryInterval = time.Second
+const (
+	defaultRetryInterval  = time.Second
+	defaultReloadInterval = 30 * time.Second
+)
 
 // ListenerOptions is the input of NewListener.
 type ListenerOptions struct {
 	// RetryInterval is how long Run waits before it connects again after the connection
 	// failed. Zero means 1s.
 	RetryInterval time.Duration
+	// ReloadInterval is the period of the reload that does not wait for a notification: a
+	// change whose notification was lost is applied within this time. Zero means 30s.
+	ReloadInterval time.Duration
 }
 
 // Listener reloads the states into the registries when another API server changes one. Build
 // it with NewListener.
 type Listener struct {
-	store *Store
-	cfg   db.Config
-	retry time.Duration
+	store  *Store
+	cfg    db.Config
+	retry  time.Duration
+	reload time.Duration
+	// failing is true after a failed reload until the next success, so a failure is logged once.
+	failing bool
 }
 
 // NewListener returns a Listener that reloads through store. cfg is the completed
@@ -39,13 +50,19 @@ func NewListener(store *Store, cfg db.Config, o ListenerOptions) (*Listener, err
 	if o.RetryInterval == 0 {
 		o.RetryInterval = defaultRetryInterval
 	}
-	return &Listener{store: store, cfg: cfg, retry: o.RetryInterval}, nil
+	if o.ReloadInterval < 0 {
+		return nil, fmt.Errorf("entity extension listener: reload interval must not be negative: %s", o.ReloadInterval)
+	}
+	if o.ReloadInterval == 0 {
+		o.ReloadInterval = defaultReloadInterval
+	}
+	return &Listener{store: store, cfg: cfg, retry: o.RetryInterval, reload: o.ReloadInterval}, nil
 }
 
-// Run listens on Channel and reloads the states on each notification until ctx ends, then
-// returns nil. It reloads once after it listens, so a change committed while it was not
-// connected is not lost. A lost connection is logged as a warning and Run connects again
-// after RetryInterval; a notification is a hint, and that reload is the guarantee.
+// Run reloads the states until ctx ends, then returns nil. One loop reloads after it listens
+// (and again after each reconnect), on each notification and every ReloadInterval, so a lost
+// notification, a failed send and a failed reload delay a change by ReloadInterval at most. A
+// lost connection is logged as a warning and Run connects again after RetryInterval.
 func (l *Listener) Run(ctx context.Context) error {
 	for {
 		err := l.listen(ctx)
@@ -71,15 +88,49 @@ func (l *Listener) listen(ctx context.Context) error {
 	if _, err := conn.Exec(ctx, "LISTEN "+Channel); err != nil {
 		return fmt.Errorf("listen on %s: %w", Channel, err)
 	}
-	if err := l.store.Reload(ctx); err != nil {
-		slog.WarnContext(ctx, "entity extension reload failed", "error", err)
-	}
+	l.reloadStates(ctx)
+	// A wait ends at the next tick, as a ticker would: the loop has no goroutine.
+	next := time.Now().Add(l.reload)
 	for {
-		if _, err := conn.WaitForNotification(ctx); err != nil {
+		ticked, err := waitUntil(ctx, conn, next)
+		if err != nil {
 			return err
 		}
-		if err := l.store.Reload(ctx); err != nil {
-			slog.WarnContext(ctx, "entity extension reload failed", "error", err)
+		l.reloadStates(ctx)
+		if ticked {
+			next = next.Add(l.reload)
+			if now := time.Now(); next.Before(now) {
+				next = now.Add(l.reload)
+			}
 		}
+	}
+}
+
+// waitUntil waits for a notification until the deadline. It returns false for a notification
+// and true when the deadline passed; a failure of the connection or the end of ctx is the
+// error. A deadline does not close the connection.
+func waitUntil(ctx context.Context, conn *pgx.Conn, deadline time.Time) (bool, error) {
+	wctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	_, err := conn.WaitForNotification(wctx)
+	switch {
+	case err == nil:
+		return false, nil
+	case wctx.Err() != nil && ctx.Err() == nil:
+		return true, nil
+	}
+	return false, err
+}
+
+// reloadStates reloads and logs a failure once until the next success. It never stops the loop.
+func (l *Listener) reloadStates(ctx context.Context) {
+	err := l.store.Reload(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil && !l.failing:
+		slog.WarnContext(ctx, "entity extension reload failed; the next tick retries", "error", err)
+		l.failing = true
+	case err == nil && l.failing:
+		slog.InfoContext(ctx, "entity extension reload recovered")
+		l.failing = false
 	}
 }

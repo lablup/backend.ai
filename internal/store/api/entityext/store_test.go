@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
 const kind entityext.Kind = "container_registry"
@@ -38,8 +40,8 @@ func (recorder) Record(ctx context.Context, tx pgx.Tx, e audit.Entry) error {
 	if e.Err != nil {
 		msg = e.Err.Error()
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO audit_probe (action_name, kind, result, error) VALUES ($1, $2, $3, $4)`,
-		e.Operation.ActionName, string(e.Kind), int(e.Result), msg)
+	_, err := tx.Exec(ctx, `INSERT INTO audit_probe (action_name, kind, result, error, description) VALUES ($1, $2, $3, $4, $5)`,
+		e.Operation.ActionName, string(e.Kind), int(e.Result), msg, e.Description)
 	return err
 }
 
@@ -48,6 +50,7 @@ type auditRow struct {
 	kind   string
 	result audit.Result
 	err    string
+	desc   string
 }
 
 func newRegistry(t *testing.T) *entityext.Registry[spec] {
@@ -83,7 +86,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 type replica struct {
 	reg      *entityext.Registry[spec]
 	store    *entityextstore.Store
-	notifier *entityextstore.Notifier
+	notifier *wakeup.Notifier
 	cfg      db.Config
 }
 
@@ -99,7 +102,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	if _, err := pool.Exec(t.Context(), `CREATE TABLE audit_probe (
-		id bigserial PRIMARY KEY, action_name text NOT NULL, kind text NOT NULL, result int NOT NULL, error text NOT NULL)`); err != nil {
+		id bigserial PRIMARY KEY, action_name text NOT NULL, kind text NOT NULL, result int NOT NULL, error text NOT NULL, description text NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	return &env{
@@ -115,7 +118,7 @@ func (e *env) newReplica(t *testing.T) *replica {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notifier, err := entityextstore.NewNotifier(e.pool, entityextstore.NotifierOptions{Interval: 10 * time.Millisecond})
+	notifier, err := entityextstore.NewNotifier(e.pool, 10*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,10 +154,18 @@ func (r *replica) runNotifier(t *testing.T) {
 	})
 }
 
-// runListener runs the listener of r until the test ends.
+// runListener runs the listener of r until the test ends. The reload tick is long, so a
+// change in the test arrives through a notification.
 func (r *replica) runListener(t *testing.T) {
 	t.Helper()
-	l, err := entityextstore.NewListener(r.store, r.cfg, entityextstore.ListenerOptions{RetryInterval: 10 * time.Millisecond})
+	r.runListenerEvery(t, time.Hour)
+}
+
+// runListenerEvery runs the listener of r with a reload tick of every.
+func (r *replica) runListenerEvery(t *testing.T, every time.Duration) {
+	t.Helper()
+	l, err := entityextstore.NewListener(r.store, r.cfg, entityextstore.ListenerOptions{
+		RetryInterval: 10 * time.Millisecond, ReloadInterval: every})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +180,7 @@ func (r *replica) runListener(t *testing.T) {
 
 func (e *env) audits(t *testing.T) []auditRow {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(), `SELECT action_name, kind, result, error FROM audit_probe ORDER BY id`)
+	rows, err := e.pool.Query(t.Context(), `SELECT action_name, kind, result, error, description FROM audit_probe ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +189,7 @@ func (e *env) audits(t *testing.T) []auditRow {
 	for rows.Next() {
 		var r auditRow
 		var result int
-		if err := rows.Scan(&r.action, &r.kind, &result, &r.err); err != nil {
+		if err := rows.Scan(&r.action, &r.kind, &result, &r.err, &r.desc); err != nil {
 			t.Fatal(err)
 		}
 		r.result = audit.Result(result)
@@ -314,6 +325,9 @@ func TestDisableThenEnable(t *testing.T) {
 			t.Fatalf("audit row = %+v", a)
 		}
 	}
+	if got[0].desc != "Success (container_registry/harbor)" || got[2].desc != "Success (container_registry/docker)" {
+		t.Fatalf("audit descriptions = %q, %q", got[0].desc, got[2].desc)
+	}
 }
 
 // Enable and disable by anyone but a superadmin are Forbidden, change nothing and leave an
@@ -332,7 +346,7 @@ func TestAChangeByANonSuperadminIsForbiddenAndLeavesAnAuditRow(t *testing.T) {
 			t.Fatalf("%s: audit rows = %+v", name, got)
 		}
 		for _, a := range got[before:] {
-			if a.result != audit.Refused {
+			if a.result != audit.Refused || !strings.HasSuffix(a.desc, " (container_registry/harbor)") {
 				t.Errorf("%s: audit row = %+v", name, a)
 			}
 		}
@@ -352,7 +366,7 @@ func TestDisablingANonDisableableExtensionIsInvalidInput(t *testing.T) {
 		t.Fatalf("%d state rows after the rejection", n)
 	}
 	got := e.audits(t)
-	if len(got) != 1 || got[0].result != audit.Failed {
+	if len(got) != 1 || got[0].result != audit.Failed || !strings.HasSuffix(got[0].desc, " (container_registry/local)") {
 		t.Fatalf("audit rows = %+v", got)
 	}
 	// Enabling it is a repeat and goes through.
@@ -475,7 +489,7 @@ func TestAnotherReplicaPicksUpAChangeThroughNotify(t *testing.T) {
 func listeners(t *testing.T, e *env) int {
 	t.Helper()
 	var n int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE query = $1`, "LISTEN "+entityextstore.Channel).Scan(&n); err != nil {
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE query = $1 AND datname = current_database()`, "LISTEN "+entityextstore.Channel).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -526,14 +540,17 @@ func TestNewRejectsMissingDeps(t *testing.T) {
 	if _, err := entityextstore.New(entityextstore.Deps{}); err == nil {
 		t.Error("empty deps are accepted")
 	}
-	if _, err := entityextstore.NewNotifier(nil, entityextstore.NotifierOptions{}); err == nil {
+	if _, err := entityextstore.NewNotifier(nil, 0); err == nil {
 		t.Error("a nil db is accepted")
 	}
-	if _, err := entityextstore.NewNotifier(e.pool, entityextstore.NotifierOptions{Interval: -1}); err == nil {
+	if _, err := entityextstore.NewNotifier(e.pool, -1); err == nil {
 		t.Error("a negative interval is accepted")
 	}
 	if _, err := entityextstore.NewListener(nil, r.cfg, entityextstore.ListenerOptions{}); err == nil {
 		t.Error("a nil store is accepted")
+	}
+	if _, err := entityextstore.NewListener(r.store, r.cfg, entityextstore.ListenerOptions{ReloadInterval: -1}); err == nil {
+		t.Error("a negative reload interval is accepted")
 	}
 	two := entityextstore.Deps{
 		Pools:      db.NewPools(e.pool, nil, nil, ""),
@@ -546,4 +563,43 @@ func TestNewRejectsMissingDeps(t *testing.T) {
 	if _, err := entityextstore.New(two); err == nil {
 		t.Error("two registries of a kind are accepted")
 	}
+}
+
+// A change whose notification is never sent is applied by the reload of the next tick: the
+// notifier does not run, as when its Run stopped with the mark pending or its send failed.
+func TestAChangeWithoutANotificationIsAppliedOnTheNextTick(t *testing.T) {
+	e := newEnv(t)
+	a := e.newReplica(t)
+	b := e.newReplica(t)
+	b.runListenerEvery(t, 50*time.Millisecond)
+	eventually(t, "the listener of b listens", func() bool { return listeners(t, e) == 1 })
+
+	if _, err := a.store.Disable(e.admin, kind, "harbor"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "b sees harbor disabled", func() bool { return !b.reg.Enabled("harbor") })
+}
+
+// A reload that fails is retried on the next tick: the table is out of reach for the first
+// reloads, among them the one after the notification, and the state is applied once it is back.
+func TestAFailingReloadIsRetriedOnTheNextTick(t *testing.T) {
+	e := newEnv(t)
+	a := e.newReplica(t)
+	b := e.newReplica(t)
+	a.runNotifier(t)
+	if _, err := a.store.Disable(e.admin, kind, "harbor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE entity_extensions RENAME TO entity_extensions_away`); err != nil {
+		t.Fatal(err)
+	}
+	b.runListenerEvery(t, 50*time.Millisecond)
+	eventually(t, "the listener of b listens", func() bool { return listeners(t, e) == 1 })
+	if !b.reg.Enabled("harbor") {
+		t.Fatal("b applied a state it could not read")
+	}
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE entity_extensions_away RENAME TO entity_extensions`); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "b sees harbor disabled", func() bool { return !b.reg.Enabled("harbor") })
 }

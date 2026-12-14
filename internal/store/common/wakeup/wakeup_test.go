@@ -106,6 +106,42 @@ func TestRunSendsTheMarkAndEndsOnCancel(t *testing.T) {
 	}
 }
 
+// A notifier of another channel sends the payloads on that channel and none on the
+// reconcile channel.
+func TestAnotherChannelCarriesItsPayloads(t *testing.T) {
+	pool := dbtest.New(t)
+	n, err := wakeup.New(pool, wakeup.Options{Channel: "other_channel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconcile := listener(t, pool)
+	cfg, err := db.Options{URL: dbtest.URL(t, pool)}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.OpenListener(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close(context.WithoutCancel(t.Context())) })
+	if _, err := other.Exec(t.Context(), "LISTEN other_channel"); err != nil {
+		t.Fatal(err)
+	}
+
+	n.NotifyPayload("payload-1")
+	n.NotifyPayload("payload-1")
+	n.Flush(t.Context())
+	if note, err := wait(other, time.Second); err != nil || note != "payload-1" {
+		t.Fatalf("other channel: %q, %v", note, err)
+	}
+	if note, err := wait(other, 200*time.Millisecond); err == nil {
+		t.Errorf("an extra notification %q", note)
+	}
+	if note, err := wait(reconcile, 200*time.Millisecond); err == nil {
+		t.Errorf("the reconcile channel got %q", note)
+	}
+}
+
 func wait(conn *pgx.Conn, d time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()

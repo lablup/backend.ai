@@ -2,6 +2,7 @@ package entityext
 
 import (
 	"bytes"
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -264,8 +265,9 @@ func nodeOf(t reflect.Type) (*schemaNode, error) {
 }
 
 func nodeOfElem(t reflect.Type) (*schemaNode, error) {
-	if t.Implements(reflect.TypeFor[json.Marshaler]()) || t.Implements(reflect.TypeFor[json.Unmarshaler]()) ||
-		reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+	pt := reflect.PointerTo(t)
+	if t.Implements(reflect.TypeFor[json.Marshaler]()) || pt.Implements(reflect.TypeFor[json.Unmarshaler]()) ||
+		t.Implements(reflect.TypeFor[encoding.TextMarshaler]()) || pt.Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
 		return nil, fmt.Errorf("%v has its own JSON form, which a shape cannot describe", t)
 	}
 	switch t.Kind() {
@@ -317,6 +319,10 @@ func structNode(t reflect.Type) (*schemaNode, error) {
 		child.Description = f.desc
 		child.Default = f.def
 		child.Enum = f.enum
+		if f.enum != nil && f.typ.Kind() == reflect.Pointer {
+			// A pointer accepts null, so the enum lists it too.
+			child.Enum = append(slices.Clone(f.enum), json.RawMessage("null"))
+		}
 		n.Properties[f.name] = child
 		if !f.optional {
 			n.Required = append(n.Required, f.name)
@@ -420,6 +426,10 @@ func (w *walker) checkLeaf(path string, t reflect.Type, raw json.RawMessage, enu
 	v := reflect.New(t)
 	if err := json.Unmarshal(raw, v.Interface()); err != nil {
 		w.add(path, "type", "must be of the type "+schemaType(t))
+		return
+	}
+	if t.Kind() == reflect.String && unstorableEscape(raw) {
+		w.add(path, "invalid", "contains a character that cannot be stored")
 		return
 	}
 	if enum == nil {

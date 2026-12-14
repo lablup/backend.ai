@@ -30,10 +30,12 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/api/pipeline` | Read and write middleware | `standard`, `store/api/<entity>` |
 | `store/api/search` | Search by condition, aggregate | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
+| `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
 | `store/worker/<entity>` | Worker store | `worker/app` |
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |
 | `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
 | `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
+| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` | `store/api/<entity>` |
 
 - depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).
@@ -54,7 +56,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
 - `row`, `graph` and `history` run in the transaction of the caller. They do not open a transaction. `wakeup` sends after the commit, on its own connection of the primary pool.
-- The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query. The singleton load at startup, the write position read and the record after a commit, and the wakeup sender are exceptions that run sqlc queries on the pool.
+- The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query. The singleton load at startup, the write position read and the record after a commit, the wakeup sender, and the load of the entity extension states (`entityextstore.Store.Reload`, at startup and on the listener loop) with its sender (a `wakeup.Notifier` of the channel `entity_extensions`) are exceptions that run sqlc queries on the pool.
 - Inside common, only `row` calls `graph`.
 
 ## pipeline runs steps before and after the body
