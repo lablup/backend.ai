@@ -6,6 +6,9 @@
 //   - Create is an row.CreateWithRoles spec: the row, the permission graph node, the preset
 //     roles and the global scope that owns and governs the domain. It then records the first
 //     state (NULL to ready) in the transition history, in the same transaction.
+//   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
+//     forms and GlobalSearch are one line each that calls internal/store/api/standard with
+//     domainRows, the row interfaces of the domain table.
 //   - Get, BulkGet and GlobalSearch read after the gate and record no audit entry. Each
 //     declares its read target (BEP-1094): GlobalSearch is ReadStandby, and Get and BulkGet
 //     read the primary. RegistryStore.GlobalSearch and RegistryStore.List are ReadStandby, and
@@ -14,11 +17,11 @@
 //   - GlobalAggregate computes the values of the domains in total and by group (ReadStandby, the
 //     gate and the filter of GlobalSearch, so the count of the total is the total of a search
 //     with the same filter). The query is built by search.Spec.Aggregate.
-//   - Update is an row.Update spec with a guard that names a domain whose purge is
+//   - Update is a row.Update spec with a guard that names a domain whose purge is
 //     requested or under way a conflict.
-//   - SoftDelete and Restore are an row.Update spec that changes state (and deleted_at), and
-//     Purge is an row.RequestPurge spec that sets desired_state to purged on a deleted
-//     domain. Each has a guard that names the conflict, and records the change in
+//   - SoftDelete and Restore are a row.Update spec that changes state (and deleted_at), and
+//     Purge is a row.RequestPurge spec that sets desired_state to purged on a deleted
+//     domain. Each has a guard that names the conflict; standard records the change in
 //     transition_history (a lifecycle row for state, a request row for desired_state). A
 //     repeated request writes and records nothing. The worker sets state to purging and
 //     cleans up after a purge.
@@ -35,7 +38,7 @@
 //     link, and the unlink of a pair that is not related is not found.
 //   - RegistryStore.BulkGet is a pipeline.ReadBulk (rbac.BulkRelations) of the pairs a `node` asks: READ on both
 //     ends, a pair with a refused end or that is not related is in Failed, and no audit entry.
-//   - RegistryStore.GlobalSearch is a pipeline.Read (rbac.GlobalRequirement) search of the relation rows (a superadmin or a monitor).
+//   - RegistryStore.GlobalSearch is a standard.GlobalSearch (rbac.GlobalRequirement) of the relation rows with registryRows (a superadmin or a monitor).
 //   - RegistryStore.List is a pipeline.ReadNested: one page of the relations under each domain in one
 //     statement. READ on the domain, and a relation whose registry the acting user cannot read is
 //     left out before the page is cut. The relation filter of the domain search (some, every,

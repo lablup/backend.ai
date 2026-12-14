@@ -11,7 +11,12 @@
 | 5 | A write records the audit entry of a success, a refusal and a failure in the same transaction. Steps 1 to 4 run in a savepoint, so a refusal or a failure leaves no write and the audit entry commits. A read records none | `audit` (`audit/AGENTS.md`), `pipeline` |
 
 - The action name of an operation is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
-- An entity store method passes one type that implements a `pipeline` interface (`Writer`, `Reader`, `BulkWriter`, `BulkReader`, `NestedReader`) to `Write`, `Read`, `WriteBulk`, `ReadBulk` or `ReadNested`. It does not call `Gate` or `audit.Recorder`, and passes no function value.
+- An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch) is one line that calls `standard` with the row interfaces of the entity. Any other method passes one type that implements a `pipeline` interface (`Writer`, `Reader`, `BulkWriter`, `BulkReader`, `NestedReader`) to `Write`, `Read`, `WriteBulk`, `ReadBulk` or `ReadNested`. It does not call `Gate` or `audit.Recorder`, and passes no function value.
+
+## standard
+
+- An entity implements `standard.Rows`, `Lifetime`, `Edit` and `Searchable` with one unexported type, and a relation implements `Searchable` for its search. The statements are the entity's; `standard` runs them through `pipeline`.
+- `standard` maps `row.Missing` to NotFound, writes the transition record of a lifetime request that changed the row, and calls `Notify` of the wake-up after the commit of a purge request that changed `desired_state`.
 
 ## pipeline
 
@@ -42,7 +47,7 @@
 - Only `Forbidden` from the gate is a refusal (`denied`). Any other error of the gate or the body is a failure (`error`).
 - A bulk write with no item returns an empty result and records nothing; a bulk read with no item is `InvalidInput`. An item named twice is `InvalidInput` before the gate and records nothing.
 - After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `pipeline` passes to the body (`graph/AGENTS.md`).
-- After the commit, a request that changed the state a reconciler reads (the entity store, not `pipeline`) calls `Notify` of the wake-up (`wakeup/AGENTS.md`): the purge request of `store/api/domain` when it changed `desired_state`. A repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
+- After the commit, a request that changed the state a reconciler reads (`standard`, not `pipeline`) calls `Notify` of the wake-up (`wakeup/AGENTS.md`): `standard.Purge` when it changed `desired_state`. A repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read`, `ReadBulk`, `ReadNested`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is an `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is the first store built this way.
 - `FieldRequirement` reads the field rows of the owners named by the request. The rows outlive the owner (`transition_history`), so an owner needs no node: the global read of the rows passes when the owner was purged. `store/api/history` uses it with one owner.

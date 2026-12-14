@@ -142,17 +142,17 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 | Package | Interfaces | Called by |
 |---|---|---|
 | `store/api/standard` | `Rows` (read by id), `Lifetime` (soft delete, restore, purge request), `Edit` (update), `Searchable` (search spec, input → condition) | The common operations of standard |
-| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | standard (api), worker store |
+| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | entity store (api, Create), worker store |
 
 ```go
 func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return standard.SoftDelete(ctx, s.env, s.rows, id)
+	return standard.SoftDelete(ctx, s.std, s.rows, id)
 }
 ```
 
-- A public method of an entity store is one line that calls standard.
+- A public method of an entity store is one line that calls standard. Create and the aggregate still call `pipeline` and `row` from the entity store.
 - `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
-- standard writes the transition record when `Change` is `Changed`, and sends the wakeup in the transaction for a purge request. `Missing` is NotFound.
+- standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
 

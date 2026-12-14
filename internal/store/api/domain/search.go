@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -23,28 +24,7 @@ import (
 // It reads from the standby when the standby replayed the write positions of the request
 // (BEP-1094). A read records no audit entry.
 func (s *Store) GlobalSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
-	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in})
-}
-
-// searchRead is the read of GlobalSearch.
-type searchRead struct {
-	s  *Store
-	in domain.SearchInput
-}
-
-func (searchRead) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: domain.SearchOperation()}
-}
-
-func (searchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[domain.Domain], error) {
-	s, in := r.s, r.in
-	order, err := search.Resolve(s.spec, s.orders, in.Order)
-	if err != nil {
-		return query.Result[domain.Domain]{}, err
-	}
-	return s.searcher.Global(ctx, tx, search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip})
+	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
 // withDefaultState adds the condition state = ready to a filter that names no state, in
@@ -173,7 +153,7 @@ func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []s
 // the default ready state included, so the count of the total is the total of a search with
 // the same filter. One statement reads the total and the groups.
 func (s *Store) GlobalAggregate(ctx context.Context, in domain.AggregateInput) (query.AggregateResult, error) {
-	return pipeline.Read(ctx, s.env, aggregateRead{s: s, in: in})
+	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in})
 }
 
 // aggregateRead is the read of GlobalAggregate.

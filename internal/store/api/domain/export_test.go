@@ -18,7 +18,7 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[domain.OrderField]) { retur
 // domain in tx, without the guards, as the statement of a request does. found is false for
 // Missing.
 func (s *Store) UpdateLifetime(ctx context.Context, tx pgx.Tx, op string, id entity.DomainID) (domain.Domain, bool, error) {
-	specs := map[string]*lifetimeSpec{"delete": s.softDeleteSpec(id), "restore": s.restoreSpec(id), "purge": s.purgeRequestSpec(id)}
+	specs := map[string]row.Updater[domain.Domain]{"delete": s.rows.SoftDeleteRow(id), "restore": s.rows.RestoreRow(id), "purge": s.rows.RequestPurgeRow(id)}
 	u, err := specs[op].Update(ctx, tx)
 	return u.Value, u.Change != row.Missing, err
 }

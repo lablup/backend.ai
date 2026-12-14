@@ -14,6 +14,7 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -27,25 +28,7 @@ type RegistryLists = query.Partial[entity.DomainID, domain.RegistryList]
 // positions of the request (BEP-1094) and records no audit entry. The order is the domain id,
 // then the registry id.
 func (r *RegistryStore) GlobalSearch(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
-	return pipeline.Read(ctx, r.s.env, registrySearchRead{s: r.s, in: in})
-}
-
-// registrySearchRead is the read of RegistryStore.GlobalSearch.
-type registrySearchRead struct {
-	s  *Store
-	in domain.RegistrySearchInput
-}
-
-func (registrySearchRead) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: domain.SearchRegistriesOperation()}
-}
-
-func (registrySearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r registrySearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[domain.RegistryRelation], error) {
-	return r.s.registrySearcher.Global(ctx, tx, search.Query{
-		Where: registryFilterCond(r.in.Filter), Page: r.in.Page, Columns: registryColumns(), Skip: r.in.Skip,
-	})
+	return standard.GlobalSearch(ctx, r.s.std, registryRows{s: r.s}, in)
 }
 
 // List reads one page of the relations under each domain of in.Domains in one
@@ -56,7 +39,7 @@ func (r registrySearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 // The order is the registry id. It reads from the standby when the standby replayed the write
 // positions of the request and records no audit entry.
 func (r *RegistryStore) List(ctx context.Context, in domain.RegistryListInput) (RegistryLists, error) {
-	return pipeline.ReadNested(ctx, r.s.env, registryListRead{s: r.s, in: in})
+	return pipeline.ReadNested(ctx, r.s.std.Pipeline, registryListRead{s: r.s, in: in})
 }
 
 // registryListRead is the read of RegistryStore.List.

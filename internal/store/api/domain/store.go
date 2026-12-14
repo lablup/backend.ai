@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -30,21 +31,16 @@ type Deps struct {
 	// Positions records the write positions after the commit of a write.
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
-	Wakeup Waker
-}
-
-// Waker marks that the reconciler of an entity type has work. Notify returns at once.
-type Waker interface {
-	Notify(t entity.Type)
+	Wakeup standard.Waker
 }
 
 // Store runs the operations of the domain entity. Build it with New.
 type Store struct {
-	env      pipeline.Env
+	std      standard.Env
+	rows     domainRows
 	global   entity.RuntimeID
 	graph    *graph.Writer
 	history  *history.Writer
-	wakeup   Waker
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[domain.Domain]
@@ -86,13 +82,13 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{
+	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
+	s := &Store{
 		registrySearcher: search.New(registrySpec, scanRegistryRelation),
-		env:              pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		std:              standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:           d.Gate.GlobalID(),
 		graph:            d.Graph,
 		history:          d.History,
-		wakeup:           d.Wakeup,
 		q:                sqlgen.New(),
 		spec:             spec,
 		searcher:         search.New(spec, scanRow),
@@ -101,7 +97,9 @@ func New(d Deps) (*Store, error) {
 			domain.OrderUpdatedAt: search.Col(schema.DomainsUpdatedAt),
 			domain.OrderName:      search.Col(schema.DomainsName),
 		},
-	}, nil
+	}
+	s.rows = domainRows{s: s}
+	return s, nil
 }
 
 // toDomain converts a row of a query. The row types of the queries have the same fields.

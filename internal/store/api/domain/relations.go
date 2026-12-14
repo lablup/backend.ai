@@ -37,7 +37,7 @@ func (s *Store) Registries() *RegistryStore { return &RegistryStore{s: s} }
 // PartialBulkLink. A domain or a registry that does not exist is not found, and a
 // domain whose purge is requested or under way is a conflict, as for an update.
 func (r *RegistryStore) Link(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-	return pipeline.Write(ctx, r.s.env, relationWrite{s: r.s, item: item, change: relationLink})
+	return pipeline.Write(ctx, r.s.std.Pipeline, relationWrite{s: r.s, item: item, change: relationLink})
 }
 
 // relatedAlready is the conflict of a link of a pair that is related.
@@ -49,7 +49,7 @@ func relatedAlready(code errcode.Operation) error {
 // removed. The permission and the failures are those of Link, and a pair that is not
 // related is not found.
 func (r *RegistryStore) Unlink(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-	return pipeline.Write(ctx, r.s.env, relationWrite{s: r.s, item: item, change: relationUnlink})
+	return pipeline.Write(ctx, r.s.std.Pipeline, relationWrite{s: r.s, item: item, change: relationUnlink})
 }
 
 // relationChange is a link or an unlink of a pair.
@@ -124,7 +124,7 @@ func notRelated(code errcode.Operation) error {
 // Forbidden or NotFound; the other pairs are answered. It reads from the primary (`nodes`
 // reads the primary) and records no audit entry. At least one pair and each once.
 func (r *RegistryStore) BulkGet(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	return pipeline.ReadBulk(ctx, r.s.env, bulkGetRegistries{registryPairs: items, s: r.s})
+	return pipeline.ReadBulk(ctx, r.s.std.Pipeline, bulkGetRegistries{registryPairs: items, s: r.s})
 }
 
 // registryPairs is the items of a bulk operation on relations: each item is one pair, and
@@ -184,7 +184,7 @@ func (s *Store) relationBulk(ctx context.Context, w bulkRelations) (RegistryRela
 	if err := domain.ValidateRegistryRelations(w.Requirement().Op.CodeOperation, w.registryPairs); err != nil {
 		return RegistryRelations{}, err
 	}
-	return pipeline.WriteBulk(ctx, s.env, w)
+	return pipeline.WriteBulk(ctx, s.std.Pipeline, w)
 }
 
 // bulkRelations is the write of RegistryStore.PartialBulkLink and RegistryStore.PartialBulkUnlink.

@@ -142,17 +142,17 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 | 패키지 | interface | 호출하는 쪽 |
 |---|---|---|
 | `store/api/standard` | `Rows`(id 로 읽기), `Lifetime`(soft delete, restore, purge 요청), `Edit`(update), `Searchable`(search spec, 입력 → 조건) | standard 의 공통 동작 |
-| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | standard (api), worker store |
+| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | entity store (api, Create), worker store |
 
 ```go
 func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return standard.SoftDelete(ctx, s.env, s.rows, id)
+	return standard.SoftDelete(ctx, s.std, s.rows, id)
 }
 ```
 
-- entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다.
+- entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다. Create 와 집계는 아직 entity store 가 `pipeline` 과 `row` 를 직접 호출합니다.
 - `row.Update` 는 `Updated[T]{Value, Change}` 를 돌려주고, `Change` 는 `Changed`, `Unchanged`, `Missing` 중 하나입니다.
-- standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 트랜잭션 안에서 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
+- standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 커밋 후 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
 - entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
 

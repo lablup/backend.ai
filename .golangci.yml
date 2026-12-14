@@ -274,6 +274,7 @@ linters:
             - ${base-path}/internal/store/common/**
             - ${base-path}/internal/store/api/pipeline/**
             - ${base-path}/internal/store/api/search/**
+            - ${base-path}/internal/store/api/standard/**
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
