@@ -105,6 +105,19 @@ class SuperadminRequired(BackendAIError, web.HTTPForbidden):
         )
 
 
+class SignupDisabled(BackendAIError, web.HTTPForbidden):
+    error_type = "https://api.backend.ai/probs/signup-disabled"
+    error_title = "User signup is disabled."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.USER,
+            operation=ErrorOperation.CREATE,
+            error_detail=ErrorDetail.FORBIDDEN,
+        )
+
+
 class AuthenticationRequired(BackendAIError, web.HTTPUnauthorized):
     error_type = "https://api.backend.ai/probs/authentication-required"
     error_title = "Authentication is required."

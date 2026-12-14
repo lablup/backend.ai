@@ -202,6 +202,7 @@ from ai.backend.common.data.storage.types import ArtifactStorageImportStep, Name
 from ai.backend.common.defs import DEFAULT_FILE_IO_TIMEOUT
 from ai.backend.common.lock import EtcdLock, FileLock, RedisLock
 from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.typed_validators import (
     AutoDirectoryPath,
     CommaSeparatedStrList,
@@ -680,6 +681,23 @@ class AuthConfig(BaseConfigSchema):
             ),
             added_version="26.10.0",
             example=ConfigExample(local="0", prod="0"),
+        ),
+    ]
+    enable_signup: Annotated[
+        bool,
+        Field(
+            default=False,
+            validation_alias=AliasChoices("enable-signup", "enable_signup"),
+            serialization_alias="enable-signup",
+        ),
+        BackendAIConfigMeta(
+            description=(
+                "Allow user self-registration through the signup API. When disabled, the "
+                "signup API rejects every request and only administrators can create users. "
+                "Enable it together with the web server's `service.enable-signup`."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="false", prod="false"),
         ),
     ]
 
