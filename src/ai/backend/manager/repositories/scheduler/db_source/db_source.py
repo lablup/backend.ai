@@ -4377,9 +4377,9 @@ class ScheduleDBSource:
             updated_ids = {SessionID(change.current.id) for change in changes}
             await w.apply_batch_transition(
                 BatchReconcileTransition(
-                    histories=self._to_field_creations(
-                        [h for h in histories if h.session_id in updated_ids]
-                    ),
+                    histories=self._to_field_creations([
+                        h for h in histories if h.session_id in updated_ids
+                    ]),
                     owner_column=SessionSchedulingHistoryRow.session_id,
                 )
             )
