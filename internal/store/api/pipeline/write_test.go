@@ -166,3 +166,28 @@ func requestOnly() context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), testRequestID)
 	return requestctx.WithClientIP(ctx, netip.MustParseAddr(testClientIP))
 }
+
+// The detail of an AuditDetailer is in the description of a success, a refusal and a failure.
+func TestWriteAuditDetail(t *testing.T) {
+	for name, tc := range map[string]struct {
+		role     rbac.SystemRole
+		failBody bool
+		prefix   string
+	}{
+		"success": {role: rbac.Superadmin, prefix: "Success (kind/name)"},
+		"refused": {role: rbac.User, prefix: "domain_update_forbidden (kind/name)"},
+		"failed":  {role: rbac.Superadmin, failBody: true, prefix: "*errors.errorString (kind/name)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			req := rbac.GlobalRequirement{Op: rbac.GlobalOp{Operation: op()}}
+			w := detailedWriter[string]{testWriter: testWriter[string]{req: req, body: write("x", tc.failBody)}, detail: "kind/name"}
+			_, _ = pipeline.Write(ctxOf(tc.role), h.env, w)
+			rows := h.logs(t)
+			if len(rows) != 1 {
+				t.Fatalf("rows = %d", len(rows))
+			}
+			wantDescription(t, rows[0], tc.prefix)
+		})
+	}
+}

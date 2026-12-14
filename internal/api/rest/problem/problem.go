@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -82,11 +83,25 @@ func Of(err error) (int, Body) {
 	if status < http.StatusInternalServerError {
 		b.Msg = e.Msg
 		var invalid *validate.Error
-		if errors.As(err, &invalid) {
+		var fields entityext.FieldErrors
+		switch {
+		case errors.As(err, &invalid):
 			b.Data = &Data{Errors: invalid.Fields}
+		case errors.As(err, &fields):
+			b.Data = &Data{Errors: fieldsOf(fields)}
 		}
 	}
 	return status, b
+}
+
+// fieldsOf turns the invalid fields of an entity extension value into the fields of a
+// problem. The message of a field stays out of the response, as for a validation failure.
+func fieldsOf(fields entityext.FieldErrors) []validate.FieldError {
+	out := make([]validate.FieldError, len(fields))
+	for i, f := range fields {
+		out[i] = validate.FieldError{Field: f.Path, Rule: f.Rule}
+	}
+	return out
 }
 
 // Failure is a failed request to log.

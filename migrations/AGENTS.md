@@ -18,6 +18,27 @@
 - `internal/store/common/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
 - `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
 
+## Entity extension settings
+
+An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:
+
+```sql
+<entity extension name column> varchar NOT NULL,
+settings jsonb NOT NULL DEFAULT '{}',
+secret text NULL,  -- only on an entity that has an entity extension taking secrets
+CONSTRAINT ck_<table>_settings_object CHECK (jsonb_typeof(settings) = 'object'),
+CONSTRAINT ck_<table>_settings_size CHECK (octet_length(settings::text) <= 8192)
+
+CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_path_ops);
+```
+
+- The name column keeps the name of the entity (`type`, `driver`). The DB checks neither the name nor the shape of `settings`.
+- The size limit is `entityext.MaxSettingsSize`, counted in the jsonb text form. Do not write another number.
+- `db.TranslateError` gives the two CHECKs a message by the suffix of the constraint name (`_settings_object`, `_settings_size`).
+- One GIN index serves every query key. Add no index per key. A key that needs a range, a sort or a uniqueness is a normal column.
+- Several entity extension slots in one row use `<slot>` and `<slot>_settings` and a CHECK and an index per slot.
+- `0009_entity_extensions.sql` creates `entity_extensions(kind, name, enabled, updated_at)`, the enabled state an operator set. It has no foreign key: the code registers the entity extensions, and a row of a name that is not registered is ignored.
+
 ## Seed rows
 
 - `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.

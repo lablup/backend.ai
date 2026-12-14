@@ -37,6 +37,14 @@ type targetedWriter[T any] struct {
 
 func (w targetedWriter[T]) AuditTargets(v T) []entity.RuntimeID { return w.targets(v) }
 
+// detailedWriter is a testWriter that adds a detail to the description of its entries.
+type detailedWriter[T any] struct {
+	testWriter[T]
+	detail string
+}
+
+func (w detailedWriter[T]) AuditDetail() string { return w.detail }
+
 // testReader is a pipeline.Reader of a test case.
 type testReader[T any] struct {
 	req    rbac.Requirement

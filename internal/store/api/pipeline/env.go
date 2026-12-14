@@ -63,6 +63,13 @@ type AuditTargeter[T any] interface {
 	AuditTargets(v T) []entity.RuntimeID
 }
 
+// AuditDetailer is implemented by a Writer whose target is not an entity id, such as a
+// global operation on a name. The detail is added to the description of every entry of the
+// run: success, refusal and failure.
+type AuditDetailer interface {
+	AuditDetail() string
+}
+
 // Reader is one read: what it asks the gate, the pool it reads from and the body.
 type Reader[T any] interface {
 	Requirement() rbac.Requirement

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/routine"
+	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -40,6 +41,9 @@ type Options struct {
 	// WakeupInterval is the tick of the wake-up notification: each tick sends one NOTIFY for
 	// each entity type marked since the last tick. Zero means 50ms.
 	WakeupInterval time.Duration
+	// EntityExtensionReloadInterval is the period of the reload of the entity extension
+	// states that does not wait for a notification. Zero means 30s.
+	EntityExtensionReloadInterval time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.
 	Authenticator middleware.Authenticator
@@ -53,6 +57,7 @@ type Completed struct {
 	readHeaderTimeout time.Duration
 	nodeWait          time.Duration
 	wakeupInterval    time.Duration
+	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
 }
 
@@ -85,6 +90,9 @@ func (o Options) Complete() (Completed, error) {
 	if o.WakeupInterval < 0 {
 		return Completed{}, fmt.Errorf("wakeup interval must not be negative: %s", o.WakeupInterval)
 	}
+	if o.EntityExtensionReloadInterval < 0 {
+		return Completed{}, fmt.Errorf("entity extension reload interval must not be negative: %s", o.EntityExtensionReloadInterval)
+	}
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
@@ -99,6 +107,7 @@ func (o Options) Complete() (Completed, error) {
 		readHeaderTimeout: o.ReadHeaderTimeout,
 		nodeWait:          o.NodeWait,
 		wakeupInterval:    o.WakeupInterval,
+		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
 	}, nil
 }
@@ -106,12 +115,19 @@ func (o Options) Complete() (Completed, error) {
 // Server is the manager: the connection pools and an HTTP server.
 type Server struct {
 	pools     *db.Pools
+	postgres  db.Config
 	positions *writepos.Recorder
 	// wakeupInterval is the collecting interval of the wake-up notification.
 	wakeupInterval time.Duration
+	// extReloadInterval is the period of the reload of the entity extension states.
+	extReloadInterval time.Duration
 	// wakeup sends the wake-up notification after a commit; Start builds it and runs it in
 	// the group.
 	wakeup *wakeup.Notifier
+	// entityExtNotifier and entityExtListener keep the entity extension states of the API
+	// servers in step; Start builds them and runs them in the group.
+	entityExtNotifier *wakeup.Notifier
+	entityExtListener *entityextstore.Listener
 	// reader reads the write positions for the middleware; nil without a standby.
 	reader  middleware.PositionReader
 	gate    *rbacstore.Gate
@@ -140,14 +156,16 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 	}
 	writePositions := writepos.New()
 	return &Server{
-		pools:          pools,
-		positions:      writePositions,
-		wakeupInterval: c.wakeupInterval,
-		reader:         newPositionReader(pools, writePositions),
-		auth:           c.authenticator,
-		nodeWait:       c.nodeWait,
-		http:           &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
-		addr:           c.listenAddr,
+		pools:             pools,
+		postgres:          c.postgres,
+		positions:         writePositions,
+		wakeupInterval:    c.wakeupInterval,
+		extReloadInterval: c.extReloadInterval,
+		reader:            newPositionReader(pools, writePositions),
+		auth:              c.authenticator,
+		nodeWait:          c.nodeWait,
+		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
+		addr:              c.listenAddr,
 	}, nil
 }
 
@@ -188,9 +206,27 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the wake-up notifier: %w", err)
 	}
-	s.stores, err = newStores(s.pools, s.gate, s.positions, s.wakeup)
+	s.entityExtNotifier, err = entityextstore.NewNotifier(s.pools.Primary(), s.wakeupInterval)
+	if err != nil {
+		return fmt.Errorf("build the entity extension notifier: %w", err)
+	}
+	regs, err := newRegistries()
+	if err != nil {
+		return fmt.Errorf("build the entity extension registries: %w", err)
+	}
+	s.stores, err = newStores(storeDeps{
+		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
+		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
+	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)
+	}
+	if err := s.stores.entityExt.Reload(ctx); err != nil {
+		return fmt.Errorf("load the entity extension states: %w", err)
+	}
+	s.entityExtListener, err = entityextstore.NewListener(s.stores.entityExt, s.postgres, entityextstore.ListenerOptions{ReloadInterval: s.extReloadInterval})
+	if err != nil {
+		return fmt.Errorf("build the entity extension listener: %w", err)
 	}
 	s.handler, err = newHandler(s.stores, s.auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
 	if err != nil {
@@ -212,6 +248,8 @@ func (s *Server) Start(ctx context.Context) error {
 	group.Go("http-server", s.serve)
 	group.Go("standby-probe", s.pools.Watch)
 	group.Go("wakeup", s.wakeup.Run)
+	group.Go("entity-extension-notifier", s.entityExtNotifier.Run)
+	group.Go("entity-extension-listener", s.entityExtListener.Run)
 	return nil
 }
 

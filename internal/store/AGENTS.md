@@ -16,7 +16,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 
 | Rule | Check |
 |---|---|
-| The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query. Test files and test support packages are out of the rule. The exceptions are the singleton load at startup (`rbacstore.LoadSingletons`), the write position read of the middleware and the record after a commit (`writepos`), and the wakeup sender (`wakeup.Notifier`), which run sqlc queries on the pool | forbidigo, review for the exceptions |
+| The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query. Test files and test support packages are out of the rule. The exceptions are the singleton load at startup (`rbacstore.LoadSingletons`), the write position read of the middleware and the record after a commit (`writepos`), the wakeup sender (`wakeup.Notifier`), and the load of the entity extension states (`entityextstore.Store.Reload`) and its sender (a `wakeup.Notifier` of the channel `entity_extensions`), which run sqlc queries on the pool | forbidigo, review for the exceptions |
 | A public method of a BEP-1086 standard operation is one line that calls a function of `standard`. Only a non-standard operation calls `pipeline` directly | review |
 | Public methods are provided in `domain/capability` bundles. An operation that names its target by id has its single and Partial forms together | the bundle embedding of `api/<entity>api` and the assignment in `manager/app` (compile) |
 | A scoped operation takes the scopes as its own argument (`query.Scope`) and runs with a `ScopeRequirement`, and the scopes of its search condition come only from `Granted.Scopes`. A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | review |
@@ -68,3 +68,6 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `api/search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
 | `api/writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
 | `common/wakeup/AGENTS.md` | The wake-up `NOTIFY` that tells a reconciler of the worker, after a commit, that an entity type has work |
+| `api/entityext/AGENTS.md` | The enabled states of the entity extensions (BEP-1096): enable and disable by a superadmin, the `NOTIFY` and the listener that keep the API servers in step, and the load at startup |
+
+`common/secretcol` encrypts and decrypts one `secret` column with `domain/secret`; the store that owns the table builds one `Column` per secret column, and the associated data is `<table>.<column>`.

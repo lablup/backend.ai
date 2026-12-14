@@ -31,6 +31,8 @@ type call struct {
 	failed error
 	// changed is true when a body changed who holds a permission.
 	changed bool
+	// detail is added to the description of the audit entry (AuditDetailer).
+	detail string
 }
 
 // step runs around the rest of the chain.
@@ -158,7 +160,11 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 		c.changed = c.changed || mark.Changed()
 		targets = append(append([]entity.RuntimeID{}, targets...), c.learned...)
 	}
-	if rerr := c.env.Audit.Record(ctx, outer, c.run.entry(o, targets, c.scopes)); rerr != nil {
+	e := c.run.entry(o, targets, c.scopes)
+	if c.detail != "" {
+		e.Description += " (" + c.detail + ")"
+	}
+	if rerr := c.env.Audit.Record(ctx, outer, e); rerr != nil {
 		return rerr
 	}
 	c.failed = err

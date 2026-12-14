@@ -22,6 +22,9 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error) {
 		return zero, err
 	}
 	c := &call{env: env, op: req.Operation(), kind: shape.kind, targets: shape.targets, scopes: shape.scopes}
+	if d, ok := w.(AuditDetailer); ok {
+		c.detail = d.AuditDetail()
+	}
 	body := &writeBody[T]{w: w}
 	steps := chain{writeCaller{}, guard{err: validate(req)}, position{}, writeTx{}, auditStep{}, gateStep{req: req}, body}
 	if err := steps.run(ctx, c); err != nil {

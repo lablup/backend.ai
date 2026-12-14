@@ -10,7 +10,7 @@ import (
 // SiblingImport rejects an import of the package of another entity. The packages under
 // `internal/store/api/`, under `internal/store/worker/`, under
 // `internal/reconcile/` (the entities) and under `internal/domain/` (the shared
-// `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle` and `worker` excepted) are siblings.
+// `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker` and `entityext` excepted) are siblings.
 // The shared packages of `internal/store/api` (`pipeline`, `standard`, `search`, `rbac`, `audit`, `writepos`) are not.
 func SiblingImport() *analysis.Analyzer {
 	return &analysis.Analyzer{
@@ -45,7 +45,7 @@ func siblingGroups() []string {
 
 // sharedDomain lists the subdirectories of internal/domain every entity may import.
 func sharedDomain() []string {
-	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle", "worker"}
+	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle", "worker", "entityext"}
 }
 
 // sharedAPIStore lists the subdirectories of internal/store/api every entity may import.

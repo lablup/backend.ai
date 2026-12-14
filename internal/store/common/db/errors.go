@@ -17,9 +17,18 @@ const (
 	sqlstateForeignKey = "23503"
 	sqlstateUnique     = "23505"
 	sqlstateCheck      = "23514"
-	// A NUL character in a text value, and in a jsonb value.
+	// A NUL character in a text value, an invalid text representation (such as an unpaired
+	// surrogate in a jsonb value) and a NUL character in a jsonb value.
 	sqlstateInvalidByte    = "22021"
+	sqlstateInvalidText    = "22P02"
 	sqlstateUntranslatable = "22P05"
+)
+
+// The suffixes of the CHECK constraints of a `settings` column (migrations/AGENTS.md,
+// "Entity extension settings"): `ck_<table>_settings_object` and `ck_<table>_settings_size`.
+const (
+	settingsObjectCheck = "_settings_object"
+	settingsSizeCheck   = "_settings_size"
 )
 
 // Optional reads the result of a `:one` query that may match no row, as
@@ -40,7 +49,9 @@ func Optional[T any](v T, err error) (T, bool, error) {
 // error that wraps err. It maps nil to nil, pgx.ErrNoRows to NotFound, unique
 // violation to Conflict, foreign key violation to Conflict for SoftDelete and Purge
 // (the row is still referenced) and to InvalidInput for the other operations, and
-// check and not-null violation and a NUL character in a text or jsonb value to InvalidInput. Any other error is returned unchanged.
+// check and not-null violation, a NUL character in a text or jsonb value and an invalid text
+// representation (SQLSTATE 22P02: an invalid enum value or uuid text, an unpaired surrogate in a
+// jsonb value) to InvalidInput. The last applies to every entity. Any other error is returned unchanged.
 func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 	if err == nil {
 		return nil
@@ -60,7 +71,16 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 			return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
 		}
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
-	case sqlstateCheck, sqlstateNotNull, sqlstateInvalidByte, sqlstateUntranslatable:
+	case sqlstateCheck:
+		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+		switch {
+		case strings.HasSuffix(pgErr.ConstraintName, settingsSizeCheck):
+			e = e.WithMsg("settings is over the size limit")
+		case strings.HasSuffix(pgErr.ConstraintName, settingsObjectCheck):
+			e = e.WithMsg("settings must be a JSON object")
+		}
+		return e
+	case sqlstateNotNull, sqlstateInvalidByte, sqlstateInvalidText, sqlstateUntranslatable:
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err

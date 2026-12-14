@@ -236,6 +236,8 @@ func TestSiblingImport(t *testing.T) {
 		{name: "reconcile root imported by a subpackage", file: "internal/reconcile/agent/a.go", src: imp("internal/reconcile"),
 			stubs: stub("internal/reconcile")},
 		{name: "shared domain package", file: "internal/domain/user/u.go", src: imp("internal/domain/errcode"), stubs: stub("internal/domain/errcode")},
+		{name: "shared domain package entityext", file: "internal/domain/container_registry/c.go", src: imp("internal/domain/entityext"),
+			stubs: stub("internal/domain/entityext")},
 		{name: "shared worker package", file: "internal/domain/user/u.go", src: imp("internal/domain/worker"), stubs: stub("internal/domain/worker")},
 		{name: "shared api store package", file: "internal/store/api/domain/d.go", src: imp("internal/store/api/pipeline"),
 			stubs: stub("internal/store/api/pipeline")},
