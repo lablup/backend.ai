@@ -61,7 +61,7 @@ func (r *testRun) Stop() error {
 func startLeasedRoutine(t *testing.T, s *scriptedLeases, j *blockingJob) (*fakeClock, *testRun) {
 	t.Helper()
 	c := newFakeClock()
-	return c, startRun(t, &leasedRoutine{claim: newClaim(s, c), job: j, clock: c})
+	return c, startRun(t, &leasedRoutine{claim: newClaim(s, c), job: j})
 }
 
 // maxRounds bounds the rounds a test runs while it waits for a routine to return.
@@ -131,19 +131,19 @@ func TestLeasedRoutineStopsTheJobWhenTheLeaseIsLost(t *testing.T) {
 	}
 }
 
-// waitReleased runs rounds until the lease is released and returns the released term.
-func waitReleased(t *testing.T, c *fakeClock, s *scriptedLeases) int64 {
+// waitRestart runs rounds until the job starts again and returns the number of the run.
+func waitRestart(t *testing.T, c *fakeClock, j *blockingJob) int {
 	t.Helper()
 	// The job sends on stopped just before it returns; rounds run until one sees it returned.
 	c.awaitTimer(t)
-	for i := 0; len(s.released) == 0; i++ {
+	for i := 0; len(j.started) == 0; i++ {
 		if i == maxRounds {
-			t.Fatalf("lease not released after %d rounds", maxRounds)
+			t.Fatalf("job not started again after %d rounds", maxRounds)
 		}
 		c.Advance(leaseTTL / 3)
 		c.awaitTimer(t)
 	}
-	return recv(t, s.released).Term
+	return recv(t, j.started)
 }
 
 func TestLeasedRoutineRestartsTheJobThatReturned(t *testing.T) {
@@ -160,11 +160,11 @@ func TestLeasedRoutineRestartsTheJobThatReturned(t *testing.T) {
 
 			recv(t, j.started)
 			recv(t, j.stopped)
-			if term := waitReleased(t, c, s); term != 1 {
-				t.Fatalf("released term %d, want 1", term)
-			}
-			if n := recv(t, j.started); n != 2 {
+			if n := waitRestart(t, c, j); n != 2 {
 				t.Fatalf("job started again as run %d, want 2", n)
+			}
+			if len(s.released) != 0 || len(s.tries) != 1 {
+				t.Fatalf("released %d, tried %d, want the same lease kept", len(s.released), len(s.tries))
 			}
 			if err := r.Stop(); err != nil {
 				t.Fatalf("run = %v, want nil", err)

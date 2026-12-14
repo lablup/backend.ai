@@ -70,7 +70,11 @@ func (s *scriptedLeases) Renew(context.Context, worker.Lease, time.Duration) (bo
 	return s.renewOK, nil
 }
 
-func (s *scriptedLeases) Release(_ context.Context, l worker.Lease) error {
+// Release records l only with a live context, as the store can write only then.
+func (s *scriptedLeases) Release(ctx context.Context, l worker.Lease) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.released <- l
 	return nil
 }

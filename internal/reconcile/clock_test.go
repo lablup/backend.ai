@@ -45,11 +45,16 @@ func (c *fakeClock) Now() time.Time {
 }
 
 func (c *fakeClock) After(d time.Duration) <-chan time.Time {
+	ch := c.arm(d)
+	c.armed <- struct{}{}
+	return ch
+}
+
+func (c *fakeClock) arm(d time.Duration) <-chan time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch := make(chan time.Time, 1)
 	c.timers = append(c.timers, fakeTimer{at: c.now.Add(d), ch: ch})
-	c.armed <- struct{}{}
 	return ch
 }
 

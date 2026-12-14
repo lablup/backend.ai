@@ -14,15 +14,14 @@ import (
 //
 //   - The lease held and the job not running: the job starts.
 //   - The lease not held and the job running: the job stops.
-//   - The job returned while the lease is held: the job stops, the lease is released and
-//     the same round holds the lease again.
+//   - The job returned or panicked while the lease is held: the round starts it again
+//     under the same lease.
 //   - When the context ends, the job stops and the lease is released.
 //   - A panic of the job ends its run like a return. A panic in a round is logged and the
 //     next round runs; Run returns only when the context ends.
 type leasedRoutine struct {
 	claim *leaseClaim
 	job   routine.Routine
-	clock Clock
 
 	// active runs the job, nil when the job does not run.
 	active *routine.Group
@@ -39,7 +38,7 @@ func (r *leasedRoutine) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-r.clock.After(r.claim.ttl / 3):
+		case <-r.claim.clock.After(r.claim.ttl / 3):
 		}
 	}
 }
@@ -57,7 +56,7 @@ func (r *leasedRoutine) recoveredRound(ctx context.Context) {
 func (r *leasedRoutine) round(ctx context.Context) {
 	if r.active != nil && !r.active.Running() {
 		slog.ErrorContext(ctx, "job returned while the lease is held", "lease", r.claim.name, "job", r.job.Name())
-		r.stop(ctx)
+		r.stopJob(ctx)
 	}
 	held := r.claim.hold(ctx)
 	switch {
@@ -66,18 +65,25 @@ func (r *leasedRoutine) round(ctx context.Context) {
 		g.Go(r.job)
 		r.active = g
 	case !held && r.active != nil:
-		r.stop(ctx)
+		r.stopJob(ctx)
 	}
 }
 
-// stop stops the job and waits for it, then releases the lease when it is still held.
+// stop stops the job and releases the lease.
 func (r *leasedRoutine) stop(ctx context.Context) {
-	if g := r.active; g != nil {
-		r.active = nil
-		g.Stop()
-		if err := g.Wait(); err != nil {
-			slog.ErrorContext(ctx, "job failed", "lease", r.claim.name, "error", err)
-		}
-	}
+	r.stopJob(ctx)
 	r.claim.release(ctx)
+}
+
+// stopJob stops the job and waits for it. It does nothing when the job does not run.
+func (r *leasedRoutine) stopJob(ctx context.Context) {
+	g := r.active
+	if g == nil {
+		return
+	}
+	r.active = nil
+	g.Stop()
+	if err := g.Wait(); err != nil {
+		slog.ErrorContext(ctx, "job failed", "lease", r.claim.name, "error", err)
+	}
 }

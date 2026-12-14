@@ -13,8 +13,10 @@ import (
 //
 //   - TryAcquire false means another holder has the lease; the next hold tries again.
 //   - Renew false drops the lease.
-//   - A Renew error keeps the lease until it expires: the TTL after the last successful
-//     TryAcquire or Renew was sent.
+//   - The lease expires the TTL after the last successful TryAcquire or Renew was sent. A
+//     Renew error keeps the lease until then; Renew runs with that time as its deadline,
+//     and an expired lease is dropped without a Renew.
+//   - TryAcquire and Release wait at most a third of the TTL.
 type leaseClaim struct {
 	name   string
 	holder string
@@ -37,23 +39,29 @@ func (c *leaseClaim) hold(ctx context.Context) bool {
 	return c.held != nil
 }
 
-// release gives the held lease up. It does nothing when no lease is held.
+// release gives the held lease up, also after ctx ended. It does nothing when no lease is
+// held.
 func (c *leaseClaim) release(ctx context.Context) {
 	l := c.held
 	if l == nil {
 		return
 	}
 	c.held = nil
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.ttl/3)
+	defer cancel()
+	// deferrelease: a Release call runs only in a defer.
 	defer func() {
-		if err := c.leases.Release(context.WithoutCancel(ctx), *l); err != nil {
+		if err := c.leases.Release(rctx, *l); err != nil {
 			slog.WarnContext(ctx, "release lease failed", "lease", c.name, "term", l.Term, "error", err)
 		}
 	}()
 }
 
 func (c *leaseClaim) acquire(ctx context.Context) {
+	actx, cancel := context.WithTimeout(ctx, c.ttl/3)
+	defer cancel()
 	sent := c.clock.Now()
-	l, ok, err := c.leases.TryAcquire(ctx, c.name, c.holder, c.ttl)
+	l, ok, err := c.leases.TryAcquire(actx, c.name, c.holder, c.ttl)
 	switch {
 	case err != nil:
 		slog.WarnContext(ctx, "acquire lease failed", "lease", c.name, "error", err)
@@ -68,7 +76,14 @@ func (c *leaseClaim) acquire(ctx context.Context) {
 
 func (c *leaseClaim) renew(ctx context.Context) {
 	sent := c.clock.Now()
-	ok, err := c.leases.Renew(ctx, *c.held, c.ttl)
+	if !sent.Before(c.expires) {
+		slog.WarnContext(ctx, "lease expired before it was renewed", "lease", c.name, "term", c.held.Term)
+		c.held = nil
+		return
+	}
+	rctx, cancel := context.WithDeadline(ctx, c.expires)
+	defer cancel()
+	ok, err := c.leases.Renew(rctx, *c.held, c.ttl)
 	switch {
 	case err != nil && c.clock.Now().Before(c.expires):
 		slog.WarnContext(ctx, "renew lease failed; trying again", "lease", c.name, "term", c.held.Term, "error", err)

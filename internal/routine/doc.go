@@ -7,7 +7,7 @@
 // Contract:
 //   - A routine is a type that implements Routine; Go takes no function value.
 //   - Every routine receives the context of the group. Stop ends it without waiting.
-//   - Running reports whether a started routine has not returned yet.
+//   - Running reports whether any routine of the group has not returned.
 //   - Wait blocks until every routine returns and returns the first error. The first
 //     error cancels the context of the others. Wait cancels the context when it returns.
 //   - WaitContext is Wait that gives up when its context ends and returns that error.

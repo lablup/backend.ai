@@ -64,7 +64,7 @@ func (g *Group) Stop() {
 	g.cancel()
 }
 
-// Running reports whether a started routine has not returned yet.
+// Running reports whether any routine of the group has not returned.
 func (g *Group) Running() bool {
 	return g.running.Load() > 0
 }
