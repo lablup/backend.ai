@@ -433,15 +433,12 @@ class TestUpdateWithHistory:
             )
         ]
         async with db_with_cleanup.begin_readonly_session() as db_sess:
-            statuses = dict(
-                (
-                    await db_sess.execute(
-                        sa.select(SessionRow.id, SessionRow.status).where(
-                            SessionRow.id.in_([cancelled_session_id, deprioritizing_session_id])
-                        )
-                    )
-                ).all()
+            rows = await db_sess.execute(
+                sa.select(SessionRow.id, SessionRow.status).where(
+                    SessionRow.id.in_([cancelled_session_id, deprioritizing_session_id])
+                )
             )
+            statuses: dict[SessionId, SessionStatus] = {row.id: row.status for row in rows}
             history_owners = (
                 await db_sess.scalars(
                     sa.select(SessionSchedulingHistoryRow.session_id).where(
