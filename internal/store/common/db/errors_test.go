@@ -115,6 +115,21 @@ func TestTranslateErrorSQLState(t *testing.T) {
 	})
 }
 
+func TestTranslateErrorMessagesOfTheSettingsChecks(t *testing.T) {
+	cases := map[string]string{
+		"ck_container_registries_settings_size":   "settings is over the size limit",
+		"ck_container_registries_settings_object": "settings must be a JSON object",
+		"ck_container_registries_other":           "",
+	}
+	for constraint, msg := range cases {
+		err := db.TranslateError(&pgconn.PgError{Code: "23514", ConstraintName: constraint}, owner, errcode.Update)
+		var e *errcode.Error
+		if !errors.As(err, &e) || e.Kind != errcode.InvalidInput || e.Msg != msg {
+			t.Errorf("%s: %v", constraint, err)
+		}
+	}
+}
+
 // A NUL character is rejected by the database: 22021 in text, 22P05 in jsonb. It is the
 // caller's input, so it is InvalidInput.
 func TestTranslateErrorNUL(t *testing.T) {

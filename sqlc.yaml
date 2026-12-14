@@ -119,3 +119,9 @@ sql:
       go:
         <<: *go
         out: internal/store/common/wakeup/internal/sqlgen
+  - <<: *store
+    queries: internal/store/api/entityext/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/entityext/internal/sqlgen

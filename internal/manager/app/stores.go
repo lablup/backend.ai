@@ -8,9 +8,11 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -23,8 +25,9 @@ import (
 // stores are the stores of the entities that moved, built once at Start and shared by the
 // assemblies that mount them.
 type stores struct {
-	domain  *domainstore.Store
-	history *historystore.Store
+	domain    *domainstore.Store
+	history   *historystore.Store
+	entityExt *entityextstore.Store
 }
 
 // check returns an error naming the first store that is nil. A nil *Store given to a
@@ -35,30 +38,55 @@ func (st stores) check() error {
 		return errors.New("the domain store is not built")
 	case st.history == nil:
 		return errors.New("the history store is not built")
+	case st.entityExt == nil:
+		return errors.New("the entity extension store is not built")
 	}
 	return nil
 }
 
+// storeDeps are the shared objects newStores builds the stores from.
+type storeDeps struct {
+	pools     *db.Pools
+	gate      *rbacstore.Gate
+	positions *writepos.Recorder
+	wake      *wakeup.Notifier
+	// registries are the entity extension registries of the entity kinds.
+	registries        []entityext.Switchable
+	entityExtNotifier *entityextstore.Notifier
+}
+
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
-// recorder, the permission graph writer, the history writer, the write position recorder and the wake-up notifier.
-func newStores(pools *db.Pools, gate *rbacstore.Gate, positions *writepos.Recorder, wake *wakeup.Notifier) (stores, error) {
+// recorder, the permission graph writer, the history writer, the write position recorder, the
+// wake-up notifier and the entity extension registries.
+func newStores(d storeDeps) (stores, error) {
 	domain, err := domainstore.New(domainstore.Deps{
-		Pools:     pools,
-		Gate:      gate,
+		Pools:     d.pools,
+		Gate:      d.gate,
 		Audit:     audit.New(),
 		Graph:     graph.New(),
 		History:   history.New(),
-		Positions: positions,
-		Wakeup:    wake,
+		Positions: d.positions,
+		Wakeup:    d.wake,
 	})
 	if err != nil {
 		return stores{}, err
 	}
-	hist, err := historystore.New(historystore.Deps{Pools: pools, Gate: gate, Positions: positions})
+	hist, err := historystore.New(historystore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions})
 	if err != nil {
 		return stores{}, err
 	}
-	return stores{domain: domain, history: hist}, nil
+	extStore, err := entityextstore.New(entityextstore.Deps{
+		Pools:      d.pools,
+		Gate:       d.gate,
+		Audit:      audit.New(),
+		Positions:  d.positions,
+		Registries: d.registries,
+		Notifier:   d.entityExtNotifier,
+	})
+	if err != nil {
+		return stores{}, err
+	}
+	return stores{domain: domain, history: hist, entityExt: extStore}, nil
 }
 
 // newPositionReader returns the reader of the write positions for the middleware, or nil

@@ -120,6 +120,7 @@ type Writer[T any] interface {
 | `ScopedCursorSearcher` | `ScopedCursorSearch` |
 | `GlobalAggregator` | `GlobalAggregate` |
 | `ScopedAggregator` | `ScopedAggregate` |
+| `ExtensionSwitcher` | `ListExtensions`, `EnableExtension`, `DisableExtension` |
 
 ```go
 type GlobalOffsetSearcher[In query.OffsetInput, T any] interface {

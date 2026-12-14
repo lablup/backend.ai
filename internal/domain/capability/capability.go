@@ -8,6 +8,7 @@ package capability
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -40,6 +41,16 @@ type SoftDeleter[I comparable, T any] interface {
 type Purger[I comparable, T any] interface {
 	Purge(ctx context.Context, id I) (T, error)
 	PartialBulkPurge(ctx context.Context, ids []I) (query.Partial[I, T], error)
+}
+
+// ExtensionSwitcher lists the entity extensions of an entity kind and enables and disables
+// them (BEP-1096). The list leaves out a disabled entity extension for a user and shows every
+// one with its enabled state to a superadmin. Enable and disable are global operations; a
+// repeat of one is not an error, and a name that is not registered is NotFound.
+type ExtensionSwitcher interface {
+	ListExtensions(ctx context.Context) ([]entityext.Description, error)
+	EnableExtension(ctx context.Context, name entityext.Name) (entityext.Description, error)
+	DisableExtension(ctx context.Context, name entityext.Name) (entityext.Description, error)
 }
 
 // Linker links and unlinks the pairs of a relation R and reads them.

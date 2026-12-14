@@ -9,7 +9,7 @@ The manager and the worker are built from the layers below. A request flows from
 | HTTP | `manager/app` (`routes.go` registers the REST tags and the GraphQL endpoint under `/api`), `api/middleware` | listen, request id, client address, log, panic recovery, authentication that puts `requestctx.Actor` in the context, then the write positions of the acting user (`WritePositions`) | decide an operation | none |
 | api | `api/rest/<tag>`, `api/graphql/resolver`, `api/compat`, `api/pageinput`, `api/rest/problem`, `api/validate` | convert generated types and `domain` types, convert page arguments, check the `validate` tags of the input, map `errcode` to a response | check permission, write SQL, hold a business rule | the interface of the operations it calls (the store implements it) |
 | store | `store/common/db`, `store/api/<entity>`, `standard`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation. The store of the API server (`store/api/<entity>`) also decides the permission and writes the permission graph, the audit record and the desired state history in that transaction (`store/api/AGENTS.md`) | hold a business rule | none |
-| domain | `domain/entity`, `domain/<entity>`, `domain/rbac`, `domain/requestctx`, `domain/lifecycle`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules (read in the store, compute in a domain function, write in the store). `domain/lifecycle` holds the state (ready, deleted, purging), the desired state (purged) and the conflict errors that every entity with a soft delete shares | open a transaction, run SQL, call outside | none |
+| domain | `domain/entity`, `domain/<entity>`, `domain/rbac`, `domain/requestctx`, `domain/lifecycle`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules (read in the store, compute in a domain function, write in the store). `domain/lifecycle` holds the state (ready, deleted, purging), the desired state (purged) and the conflict errors that every entity with a soft delete shares. `domain/entityext` holds `Settings`, the registry and the shapes of the entities with entity extensions, and `domain/secret` the stored form of a secret (BEP-1096, BEP-1065) | open a transaction, run SQL, call outside | none |
 | reconcile | `reconcile` | The worker's Reconciler: while it holds the lease, runs the registered Machines on a notification or a period. The contracts `Machine`, `Step`, `Action`, `LeaseStore`, `Listener`, `FailureStore` (`reconcile/KNOWLEDGE.md`, `reconcile/AGENTS.md`; `reconcile/doc.go` after BAI-2200) | import a store, a runtime implementation, an entity package, the DB driver or `database/sql` | the interfaces of the triggers, the Machine and the failure record |
 | machine | `worker/machines/<entity>` | The Machine of one entity and one file per Step: a Step runs a store operation and decides the result from the fact it returns | import a store or the DB driver; run a transaction | the store interface of its entity (implemented by `store/worker/<entity>`) |
 
@@ -20,7 +20,7 @@ The manager and the worker are built from the layers below. A request flows from
 - The package name of an entity subpackage carries the layer suffix (`domainstore`, `domainsrest`, `domainasm`), so it does not collide with the `domain` type package.
 - `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
-- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
+- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
 
 ## Package guides
 
@@ -32,6 +32,7 @@ Read the `AGENTS.md` of a package before you work in it.
 | `reconcile/AGENTS.md` | How to attach an entity to the reconcile layer and how to change its contract |
 | `domain/rbac/AGENTS.md` | `rbac.Operation.ActionName` |
 | `domain/requestctx/AGENTS.md` | The request id and the client address in the context |
+| `domain/entityext/AGENTS.md` | Entity extensions of an entity kind (BEP-1096): `settings`, the registry, the enabled state, query keys, and `domain/secret` |
 
 ## Assembly
 

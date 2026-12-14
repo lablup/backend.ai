@@ -227,9 +227,11 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/lifecycle/
             - github.com/lablup/backend.ai/internal/domain/worker$
             - github.com/lablup/backend.ai/internal/domain/worker/
+            - github.com/lablup/backend.ai/internal/domain/entityext$
+            - github.com/lablup/backend.ai/internal/domain/entityext/
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle and worker of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker and entityext of domain
         api:
           list-mode: lax
           files:
@@ -285,6 +287,11 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/rbac$
             - github.com/lablup/backend.ai/internal/domain/lifecycle$
             - github.com/lablup/backend.ai/internal/domain/requestctx$
+            # entityext is the entity-agnostic part of BEP-1096: search.SettingsContains takes its
+            # query keys and Settings. secret is the stored form of a secret that secretcol
+            # encrypts and decrypts for every store.
+            - github.com/lablup/backend.ai/internal/domain/entityext$
+            - github.com/lablup/backend.ai/internal/domain/secret$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
               desc: entity code lives only in store/api/<entity> and store/worker/<entity>
