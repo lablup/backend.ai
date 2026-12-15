@@ -130,7 +130,7 @@ func TestValidateRegistryRelations(t *testing.T) {
 	pair := func() domain.RegistryRelation {
 		return domain.RegistryRelation{
 			DomainID:   entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())),
-			RegistryID: entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7())),
+			RegistryID: entity.NewID[entity.ContainerRegistryNamespaceKind](uuid.Must(uuid.NewV7())),
 		}
 	}
 	pairs := func(n int) []domain.RegistryRelation {

@@ -54,16 +54,16 @@ func (q *Queries) CreateDomain(ctx context.Context, db DBTX, arg CreateDomainPar
 
 const deleteDomainRegistryRelation = `-- name: DeleteDomainRegistryRelation :execrows
 DELETE FROM domain_container_registry_relations
-WHERE domain_id = $1 AND container_registry_id = $2
+WHERE domain_id = $1 AND namespace_id = $2
 `
 
 type DeleteDomainRegistryRelationParams struct {
-	DomainID            entity.DomainID
-	ContainerRegistryID entity.ContainerRegistryID
+	DomainID    entity.DomainID
+	NamespaceID entity.ContainerRegistryNamespaceID
 }
 
 func (q *Queries) DeleteDomainRegistryRelation(ctx context.Context, db DBTX, arg DeleteDomainRegistryRelationParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteDomainRegistryRelation, arg.DomainID, arg.ContainerRegistryID)
+	result, err := db.Exec(ctx, deleteDomainRegistryRelation, arg.DomainID, arg.NamespaceID)
 	if err != nil {
 		return 0, err
 	}
@@ -74,17 +74,17 @@ const domainRegistryRelationExists = `-- name: DomainRegistryRelationExists :one
 SELECT EXISTS (
     SELECT 1
     FROM domain_container_registry_relations
-    WHERE domain_id = $1 AND container_registry_id = $2
+    WHERE domain_id = $1 AND namespace_id = $2
 )
 `
 
 type DomainRegistryRelationExistsParams struct {
-	DomainID            entity.DomainID
-	ContainerRegistryID entity.ContainerRegistryID
+	DomainID    entity.DomainID
+	NamespaceID entity.ContainerRegistryNamespaceID
 }
 
 func (q *Queries) DomainRegistryRelationExists(ctx context.Context, db DBTX, arg DomainRegistryRelationExistsParams) (bool, error) {
-	row := db.QueryRow(ctx, domainRegistryRelationExists, arg.DomainID, arg.ContainerRegistryID)
+	row := db.QueryRow(ctx, domainRegistryRelationExists, arg.DomainID, arg.NamespaceID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -124,18 +124,18 @@ func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (G
 }
 
 const insertDomainRegistryRelation = `-- name: InsertDomainRegistryRelation :execrows
-INSERT INTO domain_container_registry_relations (domain_id, container_registry_id)
+INSERT INTO domain_container_registry_relations (domain_id, namespace_id)
 VALUES ($1, $2)
 ON CONFLICT DO NOTHING
 `
 
 type InsertDomainRegistryRelationParams struct {
-	DomainID            entity.DomainID
-	ContainerRegistryID entity.ContainerRegistryID
+	DomainID    entity.DomainID
+	NamespaceID entity.ContainerRegistryNamespaceID
 }
 
 func (q *Queries) InsertDomainRegistryRelation(ctx context.Context, db DBTX, arg InsertDomainRegistryRelationParams) (int64, error) {
-	result, err := db.Exec(ctx, insertDomainRegistryRelation, arg.DomainID, arg.ContainerRegistryID)
+	result, err := db.Exec(ctx, insertDomainRegistryRelation, arg.DomainID, arg.NamespaceID)
 	if err != nil {
 		return 0, err
 	}
@@ -144,19 +144,19 @@ func (q *Queries) InsertDomainRegistryRelation(ctx context.Context, db DBTX, arg
 
 const listExistingRegistries = `-- name: ListExistingRegistries :many
 SELECT id
-FROM container_registries
+FROM container_registry_namespaces
 WHERE id = ANY($1::uuid[])
 `
 
-func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ContainerRegistryID, error) {
+func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ContainerRegistryNamespaceID, error) {
 	rows, err := db.Query(ctx, listExistingRegistries, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.ContainerRegistryID{}
+	items := []entity.ContainerRegistryNamespaceID{}
 	for rows.Next() {
-		var id entity.ContainerRegistryID
+		var id entity.ContainerRegistryNamespaceID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -169,11 +169,11 @@ func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uui
 }
 
 const listRelatedRegistries = `-- name: ListRelatedRegistries :many
-SELECT DISTINCT container_registry_id
+SELECT DISTINCT namespace_id
 FROM domain_container_registry_relations
 WHERE domain_id = ANY($1::uuid[])
-  AND (cardinality($2::uuid[]) = 0 OR container_registry_id = ANY($2::uuid[]))
-  AND NOT (container_registry_id = ANY($3::uuid[]))
+  AND (cardinality($2::uuid[]) = 0 OR namespace_id = ANY($2::uuid[]))
+  AND NOT (namespace_id = ANY($3::uuid[]))
 `
 
 type ListRelatedRegistriesParams struct {
@@ -182,19 +182,19 @@ type ListRelatedRegistriesParams struct {
 	Excluded  []uuid.UUID
 }
 
-func (q *Queries) ListRelatedRegistries(ctx context.Context, db DBTX, arg ListRelatedRegistriesParams) ([]entity.ContainerRegistryID, error) {
+func (q *Queries) ListRelatedRegistries(ctx context.Context, db DBTX, arg ListRelatedRegistriesParams) ([]entity.ContainerRegistryNamespaceID, error) {
 	rows, err := db.Query(ctx, listRelatedRegistries, arg.DomainIds, arg.Included, arg.Excluded)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.ContainerRegistryID{}
+	items := []entity.ContainerRegistryNamespaceID{}
 	for rows.Next() {
-		var container_registry_id entity.ContainerRegistryID
-		if err := rows.Scan(&container_registry_id); err != nil {
+		var namespace_id entity.ContainerRegistryNamespaceID
+		if err := rows.Scan(&namespace_id); err != nil {
 			return nil, err
 		}
-		items = append(items, container_registry_id)
+		items = append(items, namespace_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

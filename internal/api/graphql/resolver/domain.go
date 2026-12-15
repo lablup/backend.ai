@@ -252,7 +252,7 @@ func (r *Resolver) domainNodes(ctx context.Context, keys []nodeKey) ([]gen.Node,
 func (r *Resolver) domainRegistryNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
 	pair := func(k nodeKey) domain.RegistryRelation {
-		return domain.RegistryRelation{DomainID: domainID(k.First), RegistryID: entity.NewID[entity.ContainerRegistryKind](k.Second)}
+		return domain.RegistryRelation{DomainID: domainID(k.First), RegistryID: entity.NewID[entity.ContainerRegistryNamespaceKind](k.Second)}
 	}
 	var want []domain.RegistryRelation
 	for _, k := range keys {
@@ -292,7 +292,7 @@ const domainRegistryTypeName = "DomainContainerRegistry"
 func domainRelations(items []*gen.DomainContainerRegistryPairInput) []domain.RegistryRelation {
 	out := make([]domain.RegistryRelation, len(items))
 	for i, it := range items {
-		out[i] = domain.RegistryRelation{DomainID: domainID(it.DomainID), RegistryID: entity.NewID[entity.ContainerRegistryKind](it.ContainerRegistryID)}
+		out[i] = domain.RegistryRelation{DomainID: domainID(it.DomainID), RegistryID: entity.NewID[entity.ContainerRegistryNamespaceKind](it.ContainerRegistryID)}
 	}
 	return out
 }

@@ -18,7 +18,7 @@ items:
       artifact_storage:                 []
       auto_generated_file:              [read, update, create, soft_delete, hard_delete]
       client_ip_masking_policy:         []
-      container_registry:               [read]
+      container_registry_namespace:     [read]
       deployment:                       [read, update, create, soft_delete, hard_delete]
       deployment_preset:                []
       domain:                           [read]

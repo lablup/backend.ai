@@ -17,7 +17,7 @@ items:
       artifact_storage:                 []
       auto_generated_file:              []
       client_ip_masking_policy:         []
-      container_registry:               []
+      container_registry_namespace:     []
       deployment:                       []
       deployment_preset:                []
       domain:                           [read]

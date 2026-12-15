@@ -284,7 +284,7 @@ func TestServerServesTheRegistryRelationLists(t *testing.T) {
 	registry := func(name string) string {
 		t.Helper()
 		var id uuid.UUID
-		if err := pool.QueryRow(t.Context(), `INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id); err != nil {
+		if err := pool.QueryRow(t.Context(), `WITH s AS (INSERT INTO container_registries (registry_name, url, type) VALUES ($1, $2, 'docker') RETURNING id) INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM s RETURNING id`, name, "https://"+name+".example.com").Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		tx, err := pool.Begin(t.Context())
@@ -292,7 +292,7 @@ func TestServerServesTheRegistryRelationLists(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(t.Context()) }()
-		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.ContainerRegistryKind](id).Runtime()); err != nil {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.ContainerRegistryNamespaceKind](id).Runtime()); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.Commit(t.Context()); err != nil {

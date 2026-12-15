@@ -42,19 +42,19 @@ func TestArtifactRegistriesGetTheirFieldsFromTheKindTables(t *testing.T) {
 	exec(t, db, registryRows)
 	upOK(t, db)
 
-	got := column(t, db, `SELECT id || ' ' || name || ' ' || type || ' ' || url || ' ' || settings::text || ' ' || coalesce(credential_id::text, 'none') FROM public.artifact_registries ORDER BY name`)
+	got := column(t, db, `SELECT id || ' ' || name || ' ' || type || ' ' || url || ' ' || settings::text || ' ' || CASE WHEN credential_id IS NULL THEN 'none' ELSE 'credential' END FROM public.artifact_registries ORDER BY name`)
 	want := []string{
-		idRegHF + ` hf huggingface https://huggingface.co {} none`,
-		idRegRes + ` res reservoir https://res.example.com {"api_version": "v1"} none`,
+		idRegHF + ` hf huggingface https://huggingface.co {} credential`,
+		idRegRes + ` res reservoir https://res.example.com {"api_version": "v1"} credential`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("artifact_registries =\n%q\nwant\n%q", got, want)
 	}
-	// The secrets wait in the kind tables for the credentials.
-	if got := text(t, db, `SELECT token FROM public.huggingface_registries WHERE id = $1`, idHF); got != "hf-token" {
+	// The token and the keys are in the credentials of the registries (artifact_credentials.sql).
+	if got := text(t, db, `SELECT c.secret FROM public.credentials c JOIN public.artifact_registries r ON r.credential_id = c.id WHERE r.id = $1`, idRegHF); got != `{"token": "hf-token"}` {
 		t.Errorf("token = %s", got)
 	}
-	if got := text(t, db, `SELECT access_key || '/' || secret_key FROM public.reservoir_registries WHERE id = $1`, idRes); got != "RAK/RSK" {
+	if got := text(t, db, `SELECT c.secret FROM public.credentials c JOIN public.artifact_registries r ON r.credential_id = c.id WHERE r.id = $1`, idRegRes); got != `{"secret_key": "RSK"}` {
 		t.Errorf("keys = %s", got)
 	}
 }

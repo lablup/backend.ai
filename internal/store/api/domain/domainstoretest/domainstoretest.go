@@ -88,16 +88,17 @@ func (e *Env) Create(t *testing.T, name string) domain.Domain {
 	return d
 }
 
-// Registry makes a container registry with its permission graph node, for a relation.
-func (e *Env) Registry(t *testing.T, name string) entity.ContainerRegistryID {
+// Registry makes a container registry server with a namespace and the permission graph node of
+// the namespace, for a relation. It returns the namespace.
+func (e *Env) Registry(t *testing.T, name string) entity.ContainerRegistryNamespaceID {
 	t.Helper()
 	var id uuid.UUID
 	err := e.Pool.QueryRow(t.Context(),
-		`INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id)
+		`WITH s AS (INSERT INTO container_registries (registry_name, url, type) VALUES ($1, $2, 'docker') RETURNING id) INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM s RETURNING id`, name, "https://"+name+".example.com").Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := entity.NewID[entity.ContainerRegistryKind](id)
+	reg := entity.NewID[entity.ContainerRegistryNamespaceKind](id)
 	tx, err := e.Pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)

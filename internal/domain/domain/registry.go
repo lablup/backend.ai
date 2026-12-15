@@ -11,7 +11,7 @@ import (
 // RegistryRelation is one domain and one container registry, the two ends of a relation.
 type RegistryRelation struct {
 	DomainID   entity.DomainID
-	RegistryID entity.ContainerRegistryID
+	RegistryID entity.ContainerRegistryNamespaceID
 }
 
 // ValidateRegistryRelations checks the pairs of a partial bulk link or unlink: at least one,

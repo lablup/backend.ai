@@ -83,12 +83,12 @@ func TestListRegistriesNarrowsTheCandidatesByTheFilter(t *testing.T) {
 	f := seedRelations(t, e)
 	cases := map[string]struct {
 		filter *query.UUIDFilter
-		want   []entity.ContainerRegistryID
+		want   []entity.ContainerRegistryNamespaceID
 	}{
-		"equals":     {uuidIs(f.b), []entity.ContainerRegistryID{f.b}},
+		"equals":     {uuidIs(f.b), []entity.ContainerRegistryNamespaceID{f.b}},
 		"in":         {&query.UUIDFilter{In: []uuid.UUID{f.a.UUID(), f.c.UUID()}}, sortedRegistries(f.a, f.c)},
 		"not equals": {&query.UUIDFilter{NotEquals: new(f.a.UUID())}, sortedRegistries(f.b, f.c)},
-		"not in":     {&query.UUIDFilter{NotIn: []uuid.UUID{f.a.UUID(), f.b.UUID()}}, []entity.ContainerRegistryID{f.c}},
+		"not in":     {&query.UUIDFilter{NotIn: []uuid.UUID{f.a.UUID(), f.b.UUID()}}, []entity.ContainerRegistryNamespaceID{f.c}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

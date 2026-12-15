@@ -56,7 +56,7 @@ func TestLinkRegistry(t *testing.T) {
 		wantCode(t, err, "domain_create_not-found")
 	})
 	t.Run("the registry does not exist", func(t *testing.T) {
-		_, err := e.store.Registries().Link(e.admin, domain.RegistryRelation{DomainID: d.ID, RegistryID: entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))})
+		_, err := e.store.Registries().Link(e.admin, domain.RegistryRelation{DomainID: d.ID, RegistryID: entity.NewID[entity.ContainerRegistryNamespaceKind](uuid.Must(uuid.NewV7()))})
 		wantCode(t, err, "domain_create_not-found")
 	})
 	t.Run("a user without the permission is refused and the refusal is audited", func(t *testing.T) {
