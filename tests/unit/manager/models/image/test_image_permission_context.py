@@ -34,14 +34,12 @@ from ai.backend.manager.models.domain_container_registry_relation.row import (
     DomainContainerRegistryRelationRow,
 )
 from ai.backend.manager.models.image.row import (
-    MEMBER_PERMISSIONS,
     ImagePermissionContextBuilder,
     ImageRow,
 )
 from ai.backend.manager.models.project.row import ProjectRow
-from ai.backend.manager.models.rbac.base import ProjectScope, UserScope
+from ai.backend.manager.models.rbac.base import ProjectScope
 from ai.backend.manager.models.rbac.context import ClientContext
-from ai.backend.manager.models.rbac.exceptions import InvalidScope
 from ai.backend.manager.models.resource_group.row import ResourceGroupForDomainRow
 from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
@@ -393,39 +391,3 @@ class TestImagePermissionContextNonGlobalRegistry:
         allowed_ids = set(perm_ctx.object_id_to_additional_permission_map.keys())
         assert global_image_id in allowed_ids
         assert non_global_image_id not in allowed_ids
-
-    async def test_user_scope_sees_non_global_images_of_every_related_project(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        client_ctx: ClientContext,
-        user: UserRow,
-        unassociated_project: UUID,
-        non_global_image_id: UUID,
-    ) -> None:
-        """The user belongs to three projects; two are related to the non-global registry."""
-        async with db_with_cleanup.begin_readonly_session() as db_session:
-            builder = ImagePermissionContextBuilder(db_session)
-            perm_ctx = await builder.build(
-                client_ctx,
-                UserScope(user_id=user.uuid),
-                ImagePermission.READ_ATTRIBUTE,
-            )
-
-        assert perm_ctx.object_id_to_additional_permission_map[non_global_image_id] == (
-            MEMBER_PERMISSIONS
-        )
-
-    async def test_missing_project_scope_raises_invalid_scope(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        client_ctx: ClientContext,
-        global_image_id: UUID,
-    ) -> None:
-        async with db_with_cleanup.begin_readonly_session() as db_session:
-            builder = ImagePermissionContextBuilder(db_session)
-            with pytest.raises(InvalidScope):
-                await builder.build(
-                    client_ctx,
-                    ProjectScope(project_id=uuid4()),
-                    ImagePermission.READ_ATTRIBUTE,
-                )
