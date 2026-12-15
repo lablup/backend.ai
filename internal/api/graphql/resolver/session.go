@@ -220,8 +220,8 @@ func sessionScopes(s gen.SessionScope) ([]session.Scope, error) {
 	return out, nil
 }
 
-// sessionFilter converts the filter of a search. A filter of an integer column or of a relation
-// the search does not read yet is rejected rather than ignored.
+// sessionFilter converts the filter of a search. A filter of a kernel group relation, which the
+// search does not read yet, is rejected rather than ignored.
 func sessionFilter(f gen.AdminSessionFilter) (session.Filter, error) {
 	if f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
 		return session.Filter{}, session.NotSupported(errcode.Search, "a kernel group filter")

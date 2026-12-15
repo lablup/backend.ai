@@ -40,6 +40,21 @@ func runtimeOwners[I comparable](of map[I]entity.SessionID, ids []I) []entity.Ru
 	return out
 }
 
+// ownerSessions lists the sessions of owners once each. The first Read of a bulk read lists the
+// rows of all of them in one query. The pipeline calls Read only for an item the gate allowed
+// and returns only what Read returns for it.
+func ownerSessions[I comparable](owners map[I]entity.SessionID) []entity.SessionID {
+	seen := make(map[entity.SessionID]struct{}, len(owners))
+	out := make([]entity.SessionID, 0, len(owners))
+	for _, sid := range owners {
+		if _, ok := seen[sid]; !ok {
+			seen[sid] = struct{}{}
+			out = append(out, sid)
+		}
+	}
+	return out
+}
+
 func fieldUUIDs[K entity.FieldKind](ids []entity.FieldID[K]) []uuid.UUID {
 	out := make([]uuid.UUID, len(ids))
 	for i, id := range ids {
@@ -94,26 +109,25 @@ func (r *kernelsByID) Read(ctx context.Context, tx pgx.Tx, id entity.KernelID) (
 	}
 	sid, ok := r.owners[id]
 	if !ok {
-		return session.Kernel{}, errcode.NewEntity(session.Type(), errcode.Read, errcode.NotFound)
+		return session.Kernel{}, errcode.NewEntity(entity.KernelKind{}.FieldType(), errcode.Read, errcode.NotFound)
 	}
-	kernels, listed := r.lists[sid]
-	if !listed {
-		lists, err := r.s.kernelLists(ctx, tx, []entity.SessionID{sid})
+	if r.lists == nil {
+		lists, err := r.s.kernelLists(ctx, tx, ownerSessions(r.owners))
 		if err != nil {
 			return session.Kernel{}, err
 		}
-		if r.lists == nil {
-			r.lists = map[entity.SessionID][]session.Kernel{}
+		r.lists = make(map[entity.SessionID][]session.Kernel, len(lists))
+		for _, l := range lists {
+			r.lists[l.SessionID] = l.Kernels
 		}
-		kernels = lists[0].Kernels
-		r.lists[sid] = kernels
 	}
+	kernels := r.lists[sid]
 	for _, k := range kernels {
 		if k.ID == id {
 			return k, nil
 		}
 	}
-	return session.Kernel{}, errcode.NewEntity(session.Type(), errcode.Read, errcode.NotFound)
+	return session.Kernel{}, errcode.NewEntity(entity.KernelKind{}.FieldType(), errcode.Read, errcode.NotFound)
 }
 
 // kernelGroupsByID is the bulk read of BulkGetKernelGroups.
@@ -162,24 +176,23 @@ func (r *kernelGroupsByID) Read(ctx context.Context, tx pgx.Tx, id entity.Kernel
 	}
 	sid, ok := r.owners[id]
 	if !ok {
-		return session.KernelGroup{}, errcode.NewEntity(session.Type(), errcode.Read, errcode.NotFound)
+		return session.KernelGroup{}, errcode.NewEntity(entity.KernelGroupKind{}.FieldType(), errcode.Read, errcode.NotFound)
 	}
-	groups, listed := r.lists[sid]
-	if !listed {
-		lists, err := r.s.kernelGroupLists(ctx, tx, []entity.SessionID{sid})
+	if r.lists == nil {
+		lists, err := r.s.kernelGroupLists(ctx, tx, ownerSessions(r.owners))
 		if err != nil {
 			return session.KernelGroup{}, err
 		}
-		if r.lists == nil {
-			r.lists = map[entity.SessionID][]session.KernelGroup{}
+		r.lists = make(map[entity.SessionID][]session.KernelGroup, len(lists))
+		for _, l := range lists {
+			r.lists[l.SessionID] = l.Groups
 		}
-		groups = lists[0].Groups
-		r.lists[sid] = groups
 	}
+	groups := r.lists[sid]
 	for _, g := range groups {
 		if g.ID == id {
 			return g, nil
 		}
 	}
-	return session.KernelGroup{}, errcode.NewEntity(session.Type(), errcode.Read, errcode.NotFound)
+	return session.KernelGroup{}, errcode.NewEntity(entity.KernelGroupKind{}.FieldType(), errcode.Read, errcode.NotFound)
 }

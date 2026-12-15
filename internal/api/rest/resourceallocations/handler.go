@@ -29,41 +29,41 @@ func Mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 	})
 }
 
-func unsupported() error {
-	return errcode.NewEntity(entity.ResourceAllocationKind{}.FieldType(), errcode.Read, errcode.NotImplemented).WithMsg("the resource allocation reads are not implemented")
+func unsupported(op errcode.Operation) error {
+	return errcode.NewEntity(entity.ResourceAllocationKind{}.FieldType(), op, errcode.NotImplemented).WithMsg("the resource allocation reads are not implemented")
 }
 
 // EffectiveResourceLimits is not implemented.
 func (h *Handler) EffectiveResourceLimits(context.Context, gen.EffectiveResourceLimitsRequestObject) (gen.EffectiveResourceLimitsResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Read)
 }
 
 // AdminEffectiveResourceLimits is not implemented.
 func (h *Handler) AdminEffectiveResourceLimits(context.Context, gen.AdminEffectiveResourceLimitsRequestObject) (gen.AdminEffectiveResourceLimitsResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Read)
 }
 
 // AdminAggregateResourceAllocations is not implemented.
 func (h *Handler) AdminAggregateResourceAllocations(context.Context, gen.AdminAggregateResourceAllocationsRequestObject) (gen.AdminAggregateResourceAllocationsResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Search)
 }
 
 // ScopedAggregateResourceAllocations is not implemented.
 func (h *Handler) ScopedAggregateResourceAllocations(context.Context, gen.ScopedAggregateResourceAllocationsRequestObject) (gen.ScopedAggregateResourceAllocationsResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Search)
 }
 
 // ScopedSearchResourceAllocations is not implemented.
 func (h *Handler) ScopedSearchResourceAllocations(context.Context, gen.ScopedSearchResourceAllocationsRequestObject) (gen.ScopedSearchResourceAllocationsResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Search)
 }
 
 // AdminSearchResourceAllocations is not implemented.
 func (h *Handler) AdminSearchResourceAllocations(context.Context, gen.AdminSearchResourceAllocationsRequestObject) (gen.AdminSearchResourceAllocationsResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Search)
 }
 
 // ResourcePresetAvailabilities is not implemented.
 func (h *Handler) ResourcePresetAvailabilities(context.Context, gen.ResourcePresetAvailabilitiesRequestObject) (gen.ResourcePresetAvailabilitiesResponseObject, error) {
-	return nil, unsupported()
+	return nil, unsupported(errcode.Read)
 }

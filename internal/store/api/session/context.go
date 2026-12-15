@@ -601,11 +601,16 @@ func nullID[K entity.Kind](id *entity.ID[K]) uuid.NullUUID {
 	return uuid.NullUUID{UUID: id.UUID(), Valid: true}
 }
 
-// namedReferences lists the entities the request names that a create refers to: the images, the
+// namedReferences lists the entities the request names that a create refers to, in the kernel
+// groups the request makes (none for an input the create rejects): the images, the
 // virtual folders, the network, the session group and the sessions this session depends on.
 func namedReferences(in session.CreateInput) []entity.RuntimeID {
 	var refs []entity.RuntimeID
-	for _, g := range append([]session.KernelGroupInput{in.KernelGroup}, in.KernelGroups...) {
+	groups, err := in.Groups()
+	if err != nil {
+		return nil
+	}
+	for _, g := range groups {
 		if g.ImageID != nil {
 			refs = append(refs, g.ImageID.Runtime())
 		}
