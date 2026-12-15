@@ -204,6 +204,11 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - When the `Searchable` of an entity that has child tables implements `Filler` (`Fill(ctx, tx, items)`) too, `GlobalSearch` calls it once with the items of a page that is not empty. `Fill` reads the child rows once, sets them on the items and changes neither their order nor their count. The `Rows.Read` of Get, BulkGet and ReadNested does not call `Fill`, so it fills the children itself. Assert the implementation in a test with a local `var _ standard.Filler[T] = ...` (the lint rule bans a package-level var).
 - standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
+- The global search of an entity that has a child table read with each row (`image_resource_limits`) is a `Searchable` with a `Filler`, run through standard. A search that is not global (scope, public, list under a parent) has no counterpart in standard, so it is a `pipeline` read type that fills the child rows of a page with one more statement.
+- An update takes the row lock before it reads the values it derives from (`images.accelerators` from the labels), and a request that a restricting foreign key would keep in `purging` (a purge request on an image a deployment revision preset refers to) is a conflict under the same lock.
+- The store test of an entity calls `searchtest.CheckOrderIndexes` with `SpecOf` of `export_test.go`, so each order field has an index.
+- A test that puts a namespace in `purging` also sets `desired_state = 'purged'`: `ck_container_registry_namespaces_purge_request` rejects a `purging` row without it.
+- A scoped search checks the permission first and then that every namespace of the request exists (not found otherwise), so a rejected request does not tell whether a namespace exists.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## The worker records transitions too

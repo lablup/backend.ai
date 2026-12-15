@@ -53,6 +53,10 @@ type loadersKey struct{}
 type requestLoaders struct {
 	nodes      map[string]*nodeLoader
 	registries *registryListLoader
+	// imageAliases and namespaceImages are the loaders of `Image.aliases` and
+	// `ContainerRegistryNamespace.images`.
+	imageAliases    *aliasLists
+	namespaceImages *namespaceImageLists
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -72,7 +76,12 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		domainRegistryTypeName: dataloadgen.NewLoader(r.domainRegistryNodes, opts...),
 	}
 	r.addNodeLoaders(r, opts, nodes)
-	return &requestLoaders{nodes: nodes, registries: newRegistryListLoader(r, opts...)}
+	return &requestLoaders{
+		nodes:           nodes,
+		registries:      newRegistryListLoader(r, opts...),
+		imageAliases:    newListLoader(r.aliasListRead, opts...),
+		namespaceImages: newListLoader(r.namespaceImagesRead, opts...),
+	}
 }
 
 // operationLoaders is the extension that puts the loaders of a request in its context.

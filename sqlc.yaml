@@ -355,6 +355,12 @@ sql:
         <<: *go
         out: internal/store/api/resourcegroup/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/image/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/image/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/wakeup/queries.sql
     gen:
       go:
@@ -378,6 +384,12 @@ sql:
       go:
         <<: *go
         out: internal/store/worker/domain/internal/sqlgen
+  - <<: *store
+    queries: internal/store/worker/image/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/image/internal/sqlgen
   - <<: *store
     queries: internal/store/common/runtimeobject/queries.sql
     gen:

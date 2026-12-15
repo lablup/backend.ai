@@ -20,8 +20,7 @@ func (r *containerRegistryNamespaceResolver) Registry(ctx context.Context, obj *
 
 // Images is the resolver for the images field.
 func (r *containerRegistryNamespaceResolver) Images(ctx context.Context, obj *gen.ContainerRegistryNamespace, filter *gen.ImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
-	var zero *gen.ImagePage
-	return zero, notImplemented("ContainerRegistryNamespace", "images", "ImagePage")
+	return r.namespaceImages(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Projects is the resolver for the projects field.
