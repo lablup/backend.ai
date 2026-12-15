@@ -2,7 +2,6 @@ package appconfigdefinitionsrest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -11,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/appconfigdefinitions/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -143,7 +143,7 @@ func orders(keys []gen.AppConfigDefinitionOrderBy) ([]query.Order[appconfig.Defi
 		default:
 			continue
 		}
-		d, err := direction(dir)
+		d, err := restfilter.Direction(invalid, dir)
 		if err != nil {
 			return nil, err
 		}
@@ -152,27 +152,15 @@ func orders(keys []gen.AppConfigDefinitionOrderBy) ([]query.Order[appconfig.Defi
 	return out, nil
 }
 
-func direction(dir gen.OrderDirection) (query.Direction, error) {
-	switch dir {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, appconfigapi.InvalidFilter(appconfig.DefinitionType(), fmt.Sprintf("%q is not an order direction", string(dir)))
-}
-
 func globalFilter(f gen.AdminAppConfigDefinitionFilter) (appconfig.DefinitionFilter, error) {
 	if f.Labels != nil {
 		return appconfig.DefinitionFilter{}, appconfigapi.InvalidFilter(appconfig.DefinitionType(), appconfigapi.UnsupportedLabels)
 	}
 	var out appconfig.DefinitionFilter
 	var err error
-	if out.Name, err = stringFilter(f.Name); err != nil {
-		return out, err
-	}
-	out.EntityID = uuidFilter(f.Id)
-	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
+	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
+	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
+	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	if out.And, err = nested(f.AND); err != nil {
 		return out, err
 	}
@@ -200,40 +188,4 @@ func nested(list *[]gen.AdminAppConfigDefinitionFilter) ([]appconfig.DefinitionF
 	return out, nil
 }
 
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-// stringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, appconfigapi.InvalidFilter(appconfig.DefinitionType(), appconfigapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
-}
+func invalid(msg string) error { return appconfigapi.InvalidFilter(appconfig.DefinitionType(), msg) }

@@ -3,7 +3,6 @@ package appconfigfragmentsrest
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -12,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/appconfigfragments/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -249,14 +249,9 @@ func orders(keys []gen.AppConfigFragmentOrderBy) ([]query.Order[appconfig.Fragme
 		if k.CreatedAt == nil {
 			continue
 		}
-		var d query.Direction
-		switch *k.CreatedAt {
-		case gen.Asc:
-			d = query.Asc
-		case gen.Desc:
-			d = query.Desc
-		default:
-			return nil, appconfigapi.InvalidFilter(appconfig.FragmentType(), fmt.Sprintf("%q is not an order direction", string(*k.CreatedAt)))
+		d, err := restfilter.Direction(invalid, *k.CreatedAt)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, query.Order[appconfig.FragmentOrderField]{Field: appconfig.FragmentOrderCreatedAt, Direction: d})
 	}
@@ -337,38 +332,17 @@ func filterOf(p filterParts) (appconfig.FragmentFilter, error) {
 		return appconfig.FragmentFilter{}, appconfigapi.InvalidFilter(appconfig.FragmentType(), appconfigapi.UnsupportedFragmentRelations)
 	}
 	out := appconfig.FragmentFilter{
-		EntityID: uuidFilter(p.id), DefinitionID: uuidFilter(p.definitionID), ScopeID: uuidFilter(p.scopeID),
-		CreatedAt: timeFilter(p.createdAt), UpdatedAt: timeFilter(p.updatedAt),
+		EntityID: restfilter.UUID((*restfilter.UUIDInput)(p.id)), DefinitionID: restfilter.UUID((*restfilter.UUIDInput)(p.definitionID)), ScopeID: restfilter.UUID((*restfilter.UUIDInput)(p.scopeID)),
+		CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(p.createdAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(p.updatedAt)),
 	}
-	if s := p.scopeType; s != nil {
-		var err error
-		if out.ScopeType, err = appconfigapi.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](appconfig.FragmentType(), appconfigapi.EnumOperands[gen.AppConfigScopeType]{Equals: s.Equals, NotEquals: s.NotEquals, In: s.In, NotIn: s.NotIn}); err != nil {
-			return out, err
-		}
+	var err error
+	if out.ScopeType, err = restfilter.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](invalid, (*restfilter.EnumInput[gen.AppConfigScopeType])(p.scopeType)); err != nil {
+		return out, err
 	}
 	return out, nil
 }
 
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
 // rawJSON decodes the settings of a row into the value the response encodes.
 func rawJSON(b []byte) gen.JSON { return json.RawMessage(b) }
+
+func invalid(msg string) error { return appconfigapi.InvalidFilter(appconfig.FragmentType(), msg) }

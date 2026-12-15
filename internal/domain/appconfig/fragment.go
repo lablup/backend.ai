@@ -325,6 +325,12 @@ func FragmentMergedReadOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: fragmentOperation(rbac.PermissionRead, "read_my_app_configs", errcode.Read)}
 }
 
+// FragmentPublicReadOperation is the merged read of the public settings, for a caller that
+// has no identity. It is a READ that no gate decides.
+func FragmentPublicReadOperation() rbac.Operation {
+	return fragmentOperation(rbac.PermissionRead, "read_public_app_configs", errcode.Read)
+}
+
 // FragmentUpdateOperation is the update of one fragment.
 func FragmentUpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: fragmentOperation(rbac.PermissionUpdate, "update_app_config_fragment", errcode.Update)}

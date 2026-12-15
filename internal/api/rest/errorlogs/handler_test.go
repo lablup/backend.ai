@@ -10,14 +10,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
 )
 
-func TestRequestStatusOutOfInt32RangeIsRejected(t *testing.T) {
-	big := 1<<32 + 500
-	if _, err := adminFilter(gen.AdminErrorLogFilter{RequestStatus: &gen.IntFilter{Equals: &big}}); err == nil {
-		t.Fatal("a requestStatus filter outside the int32 range was accepted")
-	}
-	ok := 500
-	f, err := adminFilter(gen.AdminErrorLogFilter{RequestStatus: &gen.IntFilter{Equals: &ok}})
-	if err != nil || f.RequestStatus == nil || *f.RequestStatus.Equals != 500 {
+func TestRequestStatusFilterKeepsTheOperators(t *testing.T) {
+	ok, gt := 500, 400
+	f, err := adminFilter(gen.AdminErrorLogFilter{RequestStatus: &gen.IntFilter{Equals: &ok, GreaterThan: &gt}})
+	if err != nil || f.RequestStatus == nil || *f.RequestStatus.Equals != 500 || *f.RequestStatus.GreaterThan != 400 {
 		t.Fatalf("filter = %+v, %v", f.RequestStatus, err)
 	}
 }

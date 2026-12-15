@@ -2,7 +2,6 @@ package appconfigallowlistitemsrest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -11,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/appconfigallowlistitems/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -193,14 +193,9 @@ func orders(keys []gen.AppConfigAllowListItemOrderBy) ([]query.Order[appconfig.A
 		if k.CreatedAt == nil {
 			continue
 		}
-		var d query.Direction
-		switch *k.CreatedAt {
-		case gen.Asc:
-			d = query.Asc
-		case gen.Desc:
-			d = query.Desc
-		default:
-			return nil, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), fmt.Sprintf("%q is not an order direction", string(*k.CreatedAt)))
+		d, err := restfilter.Direction(invalid, *k.CreatedAt)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, query.Order[appconfig.AllowListItemOrderField]{Field: appconfig.AllowListItemOrderCreatedAt, Direction: d})
 	}
@@ -212,37 +207,13 @@ func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListI
 		return appconfig.AllowListItemFilter{}, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedLabels)
 	}
 	var out appconfig.AllowListItemFilter
-	t := appconfig.AllowListItemType()
-	out.EntityID, out.DefinitionID = uuidFilter(f.Id), uuidFilter(f.DefinitionId)
-	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
-	if s := f.ScopeType; s != nil {
-		var err error
-		if out.ScopeType, err = appconfigapi.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](appconfig.AllowListItemType(), appconfigapi.EnumOperands[gen.AppConfigScopeType]{Equals: s.Equals, NotEquals: s.NotEquals, In: s.In, NotIn: s.NotIn}); err != nil {
-			return out, err
-		}
-	}
-	if r := f.Rank; r != nil {
-		if r.GreaterThan != nil || r.GreaterThanOrEqual != nil || r.LessThan != nil || r.LessThanOrEqual != nil {
-			return out, appconfigapi.InvalidFilter(t, appconfigapi.UnsupportedRankOperators)
-		}
-		rank := &appconfig.RankFilter{}
-		if r.Equals != nil {
-			v, err := appconfigapi.Rank(t, errcode.Search, *r.Equals)
-			if err != nil {
-				return out, err
-			}
-			rank.Equals = &v
-		}
-		if r.NotEquals != nil {
-			v, err := appconfigapi.Rank(t, errcode.Search, *r.NotEquals)
-			if err != nil {
-				return out, err
-			}
-			rank.NotEquals = &v
-		}
-		out.Rank = rank
-	}
+	out.EntityID, out.DefinitionID = restfilter.UUID((*restfilter.UUIDInput)(f.Id)), restfilter.UUID((*restfilter.UUIDInput)(f.DefinitionId))
+	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	var err error
+	if out.ScopeType, err = restfilter.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](invalid, (*restfilter.EnumInput[gen.AppConfigScopeType])(f.ScopeType)); err != nil {
+		return out, err
+	}
+	out.Rank = restfilter.Int((*restfilter.IntInput)(f.Rank))
 	if out.And, err = nested(f.AND); err != nil {
 		return out, err
 	}
@@ -270,23 +241,4 @@ func nested(list *[]gen.AdminAppConfigAllowListItemFilter) ([]appconfig.AllowLis
 	return out, nil
 }
 
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
+func invalid(msg string) error { return appconfigapi.InvalidFilter(appconfig.AllowListItemType(), msg) }

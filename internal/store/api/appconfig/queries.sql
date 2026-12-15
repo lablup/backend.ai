@@ -27,10 +27,22 @@ INSERT INTO app_config_allow_list (definition_id, scope_type, rank)
 VALUES (@definition_id, @scope_type, @rank)
 RETURNING id, definition_id, scope_type, rank, created_at, updated_at;
 
+-- name: LockAppConfigDefinition :one
+SELECT id, name, created_at, updated_at
+FROM app_config_definitions
+WHERE id = @id
+FOR UPDATE;
+
 -- name: GetAppConfigAllowListItem :one
 SELECT id, definition_id, scope_type, rank, created_at, updated_at
 FROM app_config_allow_list
 WHERE id = @id;
+
+-- name: LockAppConfigAllowListItem :one
+SELECT id, definition_id, scope_type, rank, created_at, updated_at
+FROM app_config_allow_list
+WHERE id = @id
+FOR UPDATE;
 
 -- name: UpdateAppConfigAllowListItem :one
 UPDATE app_config_allow_list
@@ -74,6 +86,13 @@ SELECT f.id, f.definition_id, d.name, f.scope_type, f.scope_id, f.settings, f.cr
 FROM app_config_fragments f
 JOIN app_config_definitions d ON d.id = f.definition_id
 WHERE f.id = @id;
+
+-- name: LockAppConfigFragment :one
+SELECT f.id, f.definition_id, d.name, f.scope_type, f.scope_id, f.settings, f.created_at, f.updated_at
+FROM app_config_fragments f
+JOIN app_config_definitions d ON d.id = f.definition_id
+WHERE f.id = @id
+FOR UPDATE OF f;
 
 -- name: UpdateAppConfigFragment :one
 WITH updated AS (

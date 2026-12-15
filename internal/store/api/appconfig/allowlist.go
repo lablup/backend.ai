@@ -100,6 +100,8 @@ func (allowListRows) Ops() standard.Ops {
 		BulkGet:           appconfig.AllowListItemBulkGetOperation(),
 		Update:            appconfig.AllowListItemUpdateOperation(),
 		PartialBulkUpdate: appconfig.AllowListItemPartialBulkUpdateOperation(),
+		Purge:             appconfig.AllowListItemPurgeOperation(),
+		PartialBulkPurge:  appconfig.AllowListItemPartialBulkPurgeOperation(),
 	}
 }
 
@@ -113,6 +115,18 @@ func (r allowListRows) Read(ctx context.Context, tx pgx.Tx, id entity.AppConfigA
 		return appconfig.AllowListItem{}, db.TranslateError(err, appconfig.AllowListItemType(), op)
 	}
 	return toAllowListItem(sqlgen.GetAppConfigAllowListItemRow(got)), nil
+}
+
+func (r allowListRows) Lock(ctx context.Context, tx pgx.Tx, id entity.AppConfigAllowListItemID, op errcode.Operation) (appconfig.AllowListItem, error) {
+	got, err := r.s.q.LockAppConfigAllowListItem(ctx, tx, id)
+	if err != nil {
+		return appconfig.AllowListItem{}, db.TranslateError(err, appconfig.AllowListItemType(), op)
+	}
+	return toAllowListItem(sqlgen.GetAppConfigAllowListItemRow(got)), nil
+}
+
+func (r allowListRows) PurgeRow(id entity.AppConfigAllowListItemID) row.Purger {
+	return allowListPurger{s: r.s, id: id}
 }
 
 func (allowListRows) Updatable(appconfig.AllowListItem) error { return nil }
@@ -233,65 +247,14 @@ func (c allowListCreator) CreatedIn(appconfig.AllowListItem) []entity.RuntimeID 
 
 func (allowListCreator) Preconditions() []row.Precondition { return nil }
 
-// Purge deletes an item with the fragments of its definition and scope type and the graph
-// nodes of them, in one transaction.
+// Purge deletes the row with what hangs on it and the graph nodes, in one transaction.
 func (s *AllowListStore) Purge(ctx context.Context, id entity.AppConfigAllowListItemID) (appconfig.AllowListItem, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, allowListPurge{s: s, id: id})
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
 
-type allowListPurge struct {
-	s  *AllowListStore
-	id entity.AppConfigAllowListItemID
-}
-
-func (w allowListPurge) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: appconfig.AllowListItemPurgeOperation(), ID: w.id.Runtime()}
-}
-
-func (w allowListPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (appconfig.AllowListItem, error) {
-	return w.s.purge(ctx, tx, w.id)
-}
-
-// PartialBulkPurge purges each item of ids; one that fails is in Failed.
+// PartialBulkPurge purges each row of ids; an item that fails is in Failed.
 func (s *AllowListStore) PartialBulkPurge(ctx context.Context, ids []entity.AppConfigAllowListItemID) (query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem], error) {
-	if err := s.rows.ValidateIDs(errcode.Purge, ids); err != nil {
-		return query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem]{}, err
-	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, allowListBulkPurge{s: s, ids: ids})
-}
-
-type allowListBulkPurge struct {
-	s   *AllowListStore
-	ids []entity.AppConfigAllowListItemID
-}
-
-func (allowListBulkPurge) Requirement() rbac.BulkRequirement {
-	return rbac.BulkRequirement{Op: appconfig.AllowListItemPartialBulkPurgeOperation(), Kind: rbac.BulkEntities}
-}
-
-func (w allowListBulkPurge) Items() []entity.AppConfigAllowListItemID { return w.ids }
-
-func (allowListBulkPurge) Targets(id entity.AppConfigAllowListItemID) []entity.RuntimeID {
-	return []entity.RuntimeID{id.Runtime()}
-}
-
-func (w allowListBulkPurge) Write(ctx context.Context, tx pgx.Tx, id entity.AppConfigAllowListItemID) (appconfig.AllowListItem, error) {
-	return w.s.purge(ctx, tx, id)
-}
-
-func (s *AllowListStore) purge(ctx context.Context, tx pgx.Tx, id entity.AppConfigAllowListItemID) (appconfig.AllowListItem, error) {
-	cur, err := s.rows.Read(ctx, tx, id, errcode.Purge)
-	if err != nil {
-		return appconfig.AllowListItem{}, err
-	}
-	deleted, err := row.Purge(ctx, s.graph, tx, allowListPurger{s: s, id: id})
-	if err != nil {
-		return appconfig.AllowListItem{}, err
-	}
-	if !deleted {
-		return appconfig.AllowListItem{}, errcode.NewEntity(appconfig.AllowListItemType(), errcode.Purge, errcode.NotFound).WithMsg("the row is already deleted")
-	}
-	return cur, nil
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
 }
 
 // allowListPurger is the row.Purger of an item. It deletes the fragments first, with their

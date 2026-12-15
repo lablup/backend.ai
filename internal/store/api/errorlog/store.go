@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/row"
@@ -170,28 +171,48 @@ func (fieldCreator) Preconditions() []row.Precondition { return nil }
 
 // GlobalSearch reads the error logs of every user, after the global read.
 func (s *Store) GlobalSearch(ctx context.Context, in errorlog.SearchInput) (query.Result[errorlog.ErrorLog], error) {
-	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in})
+	return standard.GlobalSearch(ctx, standard.Env{Pipeline: s.env}, searchRows{s: s}, in)
+}
+
+// searchRows is the error log table as standard.Searchable sees it.
+type searchRows struct{ s *Store }
+
+func (searchRows) SearchOp() rbac.GlobalOp { return errorlog.SearchOperation() }
+
+func (r searchRows) Searcher() *search.Searcher[errorlog.ErrorLog] { return r.s.searcher }
+
+func (r searchRows) SearchQuery(in errorlog.SearchInput) (search.Query, error) {
+	return r.s.searchQuery(in)
+}
+
+func (s *Store) searchQuery(in errorlog.SearchInput) (search.Query, error) {
+	order, err := search.Resolve(s.spec, s.orders, in.Order)
+	if err != nil {
+		return search.Query{}, err
+	}
+	where, err := filterCond(in.Filter)
+	if err != nil {
+		return search.Query{}, err
+	}
+	return search.Query{Where: where, Order: order, Page: in.Page, Columns: columns(), Skip: in.Skip}, nil
 }
 
 // ScopedSearch reads the error logs of one user, after the read of that user or the global
 // read. Without a condition on is_cleared it leaves out the cleared logs.
 func (s *Store) ScopedSearch(ctx context.Context, in errorlog.ScopedSearchInput) (query.Result[errorlog.ErrorLog], error) {
 	owner := in.UserID.Runtime()
-	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in.SearchInput, owner: &owner})
+	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in.SearchInput, owner: owner})
 }
 
 type searchRead struct {
 	s     *Store
 	in    errorlog.SearchInput
-	owner *entity.RuntimeID
+	owner entity.RuntimeID
 }
 
 func (r searchRead) Requirement() rbac.Requirement {
-	if r.owner == nil {
-		return rbac.GlobalRequirement{Op: errorlog.SearchOperation()}
-	}
 	return rbac.FieldRequirement{
-		Owners: []rbac.SingleRequirement{{Op: errorlog.ScopedSearchOperation(), ID: *r.owner}},
+		Owners: []rbac.SingleRequirement{{Op: errorlog.ScopedSearchOperation(), ID: r.owner}},
 		Global: errorlog.SearchOperation(),
 	}
 }
@@ -199,22 +220,14 @@ func (r searchRead) Requirement() rbac.Requirement {
 func (searchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[errorlog.ErrorLog], error) {
-	order, err := search.Resolve(r.s.spec, r.s.orders, r.in.Order)
+	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[errorlog.ErrorLog]{}, err
-	}
-	where, err := filterCond(r.in.Filter)
-	if err != nil {
-		return query.Result[errorlog.ErrorLog]{}, err
-	}
-	q := search.Query{Where: where, Order: order, Page: r.in.Page, Columns: columns(), Skip: r.in.Skip}
-	if r.owner == nil {
-		return r.s.searcher.Global(ctx, tx, q)
 	}
 	if !setsIsCleared(r.in.Filter) {
 		q.Where = search.And(q.Where, search.Eq(schema.ErrorLogsIsCleared, false))
 	}
-	return r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{*r.owner}, q)
+	return r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{r.owner}, q)
 }
 
 // setsIsCleared reports whether the filter has a condition on is_cleared at its top level

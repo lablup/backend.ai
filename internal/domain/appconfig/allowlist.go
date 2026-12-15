@@ -104,20 +104,13 @@ type AllowListItemFilter struct {
 	EntityID     *query.UUIDFilter
 	DefinitionID *query.UUIDFilter
 	ScopeType    *query.EnumFilter[ScopeType]
-	Rank         *RankFilter
+	Rank         *query.IntFilter
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
 
 	And []AllowListItemFilter
 	Or  []AllowListItemFilter
 	Not []AllowListItemFilter
-}
-
-// RankFilter is the filter on the rank of an item: equality only, as the search has no
-// numeric range condition.
-type RankFilter struct {
-	Equals    *int32
-	NotEquals *int32
 }
 
 // AllowListItemOrderField is a field the allow list item search sorts by.

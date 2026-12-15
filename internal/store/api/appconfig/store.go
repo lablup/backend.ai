@@ -96,7 +96,7 @@ func (d Deps) check() error {
 
 func (d Deps) standardEnv() standard.Env {
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
-	return standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup}
+	return standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph}
 }
 
 func toDefinition(id entity.AppConfigDefinitionID, name string, created, updated pgtype.Timestamptz) appconfig.Definition {

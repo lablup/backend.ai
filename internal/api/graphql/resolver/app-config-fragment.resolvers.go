@@ -30,7 +30,7 @@ func (r *mutationResolver) AdminCreateAppConfigFragment(ctx context.Context, inp
 		return nil, err
 	}
 	in := appconfigapi.FragmentCreateInput(input.DefinitionID, input.Name, nil, raw)
-	f, err := r.AppConfig.Fragments.Create(ctx, in)
+	f, err := r.AppConfigFragments.Create(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func (r *mutationResolver) CreateAppConfigFragment(ctx context.Context, input ge
 		return nil, err
 	}
 	in := appconfigapi.FragmentCreateInput(input.DefinitionID, input.Name, &scope, raw)
-	f, err := r.AppConfig.Fragments.CreateScoped(ctx, in)
+	f, err := r.AppConfigFragments.CreateScoped(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (r *mutationResolver) UpdateAppConfigFragment(ctx context.Context, id uuid.
 	if err != nil {
 		return nil, err
 	}
-	f, err := r.AppConfig.Fragments.Update(ctx, appConfigFragmentID(id), in)
+	f, err := r.AppConfigFragments.Update(ctx, appConfigFragmentID(id), in)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (r *mutationResolver) PartialBulkUpdateAppConfigFragment(ctx context.Contex
 		}
 		items[i] = appconfig.FragmentUpdateItem{ID: appConfigFragmentID(it.ID), Input: in}
 	}
-	res, err := r.AppConfig.Fragments.PartialBulkUpdate(ctx, items)
+	res, err := r.AppConfigFragments.PartialBulkUpdate(ctx, items)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (r *mutationResolver) PartialBulkUpdateAppConfigFragment(ctx context.Contex
 
 // PurgeAppConfigFragment is the resolver for the purgeAppConfigFragment field.
 func (r *mutationResolver) PurgeAppConfigFragment(ctx context.Context, id uuid.UUID) (*gen.AppConfigFragment, error) {
-	f, err := r.AppConfig.Fragments.Purge(ctx, appConfigFragmentID(id))
+	f, err := r.AppConfigFragments.Purge(ctx, appConfigFragmentID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (r *mutationResolver) PartialBulkPurgeAppConfigFragment(ctx context.Context
 	for i, id := range input.Ids {
 		ids[i] = appConfigFragmentID(id)
 	}
-	res, err := r.AppConfig.Fragments.PartialBulkPurge(ctx, ids)
+	res, err := r.AppConfigFragments.PartialBulkPurge(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (r *mutationResolver) PartialBulkPurgeAppConfigFragment(ctx context.Context
 
 // AppConfigFragment is the resolver for the appConfigFragment field.
 func (r *queryResolver) AppConfigFragment(ctx context.Context, id uuid.UUID) (*gen.AppConfigFragment, error) {
-	f, err := r.AppConfig.Fragments.Get(ctx, appConfigFragmentID(id))
+	f, err := r.AppConfigFragments.Get(ctx, appConfigFragmentID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +128,7 @@ func (r *queryResolver) AdminAppConfigFragments(ctx context.Context, filter *gen
 	if orderBy != nil {
 		in.Order = appConfigFragmentOrders(orderBy)
 	}
-	res, err := r.AppConfig.Fragments.GlobalSearch(ctx, in)
+	res, err := r.AppConfigFragments.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (r *queryResolver) ScopedAppConfigFragments(ctx context.Context, scope gen.
 	if orderBy != nil {
 		in.Order = appConfigFragmentOrders(orderBy)
 	}
-	res, err := r.AppConfig.Fragments.ScopedSearch(ctx, in)
+	res, err := r.AppConfigFragments.ScopedSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

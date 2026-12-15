@@ -27,13 +27,8 @@ func filterCond(f errorlog.Filter) (search.Cond, error) {
 	if f.IsCleared != nil {
 		cs = append(cs, search.Eq(schema.ErrorLogsIsCleared, *f.IsCleared))
 	}
-	if s := f.RequestStatus; s != nil {
-		if s.Equals != nil {
-			cs = append(cs, search.Eq(schema.ErrorLogsRequestStatus, *s.Equals))
-		}
-		if s.NotEquals != nil {
-			cs = append(cs, search.Or(search.Not(search.Eq(schema.ErrorLogsRequestStatus, *s.NotEquals)), search.IsNull(schema.ErrorLogsRequestStatus)))
-		}
+	if f.RequestStatus != nil {
+		cs = append(cs, requestStatusCond(*f.RequestStatus))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ErrorLogsCreatedAt, *f.CreatedAt))
@@ -153,4 +148,24 @@ func negated[T comparable](c search.Cond, col schema.Col[T], nullable bool) sear
 		return search.Or(search.Not(c), search.IsNull(col))
 	}
 	return search.Not(c)
+}
+
+// requestStatusCond turns the filter on the request status into a condition. The column may be
+// NULL, so a not operator matches the NULL rows too.
+func requestStatusCond(f query.IntFilter) search.Cond {
+	col := schema.ErrorLogsRequestStatus
+	pos := f
+	var cs []search.Cond
+	if f.NotEquals != nil {
+		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{Equals: f.NotEquals})))
+		pos.NotEquals = nil
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{In: f.NotIn})))
+		pos.NotIn = nil
+	}
+	if !pos.IsEmpty() {
+		cs = append([]search.Cond{search.Int(col, pos)}, cs...)
+	}
+	return search.And(cs...)
 }

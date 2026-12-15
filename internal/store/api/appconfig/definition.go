@@ -24,7 +24,10 @@ type definitionRows struct{ s *DefinitionStore }
 func (definitionRows) Type() entity.Type { return appconfig.DefinitionType() }
 
 func (definitionRows) Ops() standard.Ops {
-	return standard.Ops{Get: appconfig.DefinitionGetOperation(), BulkGet: appconfig.DefinitionBulkGetOperation()}
+	return standard.Ops{
+		Get: appconfig.DefinitionGetOperation(), BulkGet: appconfig.DefinitionBulkGetOperation(),
+		Purge: appconfig.DefinitionPurgeOperation(), PartialBulkPurge: appconfig.DefinitionPartialBulkPurgeOperation(),
+	}
 }
 
 func (definitionRows) ValidateIDs(op errcode.Operation, ids []entity.AppConfigDefinitionID) error {
@@ -37,6 +40,18 @@ func (r definitionRows) Read(ctx context.Context, tx pgx.Tx, id entity.AppConfig
 		return appconfig.Definition{}, db.TranslateError(err, appconfig.DefinitionType(), op)
 	}
 	return toDefinition(got.ID, got.Name, got.CreatedAt, got.UpdatedAt), nil
+}
+
+func (r definitionRows) Lock(ctx context.Context, tx pgx.Tx, id entity.AppConfigDefinitionID, op errcode.Operation) (appconfig.Definition, error) {
+	got, err := r.s.q.LockAppConfigDefinition(ctx, tx, id)
+	if err != nil {
+		return appconfig.Definition{}, db.TranslateError(err, appconfig.DefinitionType(), op)
+	}
+	return toDefinition(got.ID, got.Name, got.CreatedAt, got.UpdatedAt), nil
+}
+
+func (r definitionRows) PurgeRow(id entity.AppConfigDefinitionID) row.Purger {
+	return definitionPurger{s: r.s, id: id}
 }
 
 func (definitionRows) SearchOp() rbac.GlobalOp { return appconfig.DefinitionSearchOperation() }
@@ -115,65 +130,14 @@ func (c definitionCreator) CreatedIn(appconfig.Definition) []entity.RuntimeID {
 
 func (definitionCreator) Preconditions() []row.Precondition { return nil }
 
-// Purge deletes a definition with its fragments and allow list items and the graph nodes of
-// them, in one transaction.
+// Purge deletes the row with what hangs on it and the graph nodes, in one transaction.
 func (s *DefinitionStore) Purge(ctx context.Context, id entity.AppConfigDefinitionID) (appconfig.Definition, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, definitionPurge{s: s, id: id})
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
 
-type definitionPurge struct {
-	s  *DefinitionStore
-	id entity.AppConfigDefinitionID
-}
-
-func (w definitionPurge) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: appconfig.DefinitionPurgeOperation(), ID: w.id.Runtime()}
-}
-
-func (w definitionPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (appconfig.Definition, error) {
-	return w.s.purge(ctx, tx, w.id)
-}
-
-// PartialBulkPurge purges each definition of ids; an item that fails is in Failed.
+// PartialBulkPurge purges each row of ids; an item that fails is in Failed.
 func (s *DefinitionStore) PartialBulkPurge(ctx context.Context, ids []entity.AppConfigDefinitionID) (query.Partial[entity.AppConfigDefinitionID, appconfig.Definition], error) {
-	if err := s.rows.ValidateIDs(errcode.Purge, ids); err != nil {
-		return query.Partial[entity.AppConfigDefinitionID, appconfig.Definition]{}, err
-	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, definitionBulkPurge{s: s, ids: ids})
-}
-
-type definitionBulkPurge struct {
-	s   *DefinitionStore
-	ids []entity.AppConfigDefinitionID
-}
-
-func (definitionBulkPurge) Requirement() rbac.BulkRequirement {
-	return rbac.BulkRequirement{Op: appconfig.DefinitionPartialBulkPurgeOperation(), Kind: rbac.BulkEntities}
-}
-
-func (w definitionBulkPurge) Items() []entity.AppConfigDefinitionID { return w.ids }
-
-func (definitionBulkPurge) Targets(id entity.AppConfigDefinitionID) []entity.RuntimeID {
-	return []entity.RuntimeID{id.Runtime()}
-}
-
-func (w definitionBulkPurge) Write(ctx context.Context, tx pgx.Tx, id entity.AppConfigDefinitionID) (appconfig.Definition, error) {
-	return w.s.purge(ctx, tx, id)
-}
-
-func (s *DefinitionStore) purge(ctx context.Context, tx pgx.Tx, id entity.AppConfigDefinitionID) (appconfig.Definition, error) {
-	cur, err := s.rows.Read(ctx, tx, id, errcode.Purge)
-	if err != nil {
-		return appconfig.Definition{}, err
-	}
-	deleted, err := row.Purge(ctx, s.graph, tx, definitionPurger{s: s, id: id})
-	if err != nil {
-		return appconfig.Definition{}, err
-	}
-	if !deleted {
-		return appconfig.Definition{}, errcode.NewEntity(appconfig.DefinitionType(), errcode.Purge, errcode.NotFound).WithMsg("the row is already deleted")
-	}
-	return cur, nil
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
 }
 
 // definitionPurger is the row.Purger of a definition. It deletes the fragments and the

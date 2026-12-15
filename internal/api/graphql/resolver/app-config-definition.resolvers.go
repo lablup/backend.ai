@@ -29,7 +29,7 @@ func (r *appConfigDefinitionResolver) EntityLabels(ctx context.Context, obj *gen
 
 // AdminCreateAppConfigDefinition is the resolver for the adminCreateAppConfigDefinition field.
 func (r *mutationResolver) AdminCreateAppConfigDefinition(ctx context.Context, input gen.CreateAppConfigDefinitionInput) (*gen.AppConfigDefinition, error) {
-	d, err := r.AppConfig.Definitions.Create(ctx, appconfig.DefinitionCreateInput{Name: input.Name})
+	d, err := r.AppConfigDefinitions.Create(ctx, appconfig.DefinitionCreateInput{Name: input.Name})
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (r *mutationResolver) AdminCreateAppConfigDefinition(ctx context.Context, i
 
 // PurgeAppConfigDefinition is the resolver for the purgeAppConfigDefinition field.
 func (r *mutationResolver) PurgeAppConfigDefinition(ctx context.Context, id uuid.UUID) (*gen.AppConfigDefinition, error) {
-	d, err := r.AppConfig.Definitions.Purge(ctx, appConfigDefinitionID(id))
+	d, err := r.AppConfigDefinitions.Purge(ctx, appConfigDefinitionID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (r *mutationResolver) PartialBulkPurgeAppConfigDefinition(ctx context.Conte
 	for i, id := range input.Ids {
 		ids[i] = appConfigDefinitionID(id)
 	}
-	res, err := r.AppConfig.Definitions.PartialBulkPurge(ctx, ids)
+	res, err := r.AppConfigDefinitions.PartialBulkPurge(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (r *mutationResolver) PartialBulkPurgeAppConfigDefinition(ctx context.Conte
 
 // AppConfigDefinition is the resolver for the appConfigDefinition field.
 func (r *queryResolver) AppConfigDefinition(ctx context.Context, id uuid.UUID) (*gen.AppConfigDefinition, error) {
-	d, err := r.AppConfig.Definitions.Get(ctx, appConfigDefinitionID(id))
+	d, err := r.AppConfigDefinitions.Get(ctx, appConfigDefinitionID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (r *queryResolver) AdminAppConfigDefinitions(ctx context.Context, filter *g
 	if orderBy != nil {
 		in.Order = appConfigDefinitionOrders(orderBy)
 	}
-	res, err := r.AppConfig.Definitions.GlobalSearch(ctx, in)
+	res, err := r.AppConfigDefinitions.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

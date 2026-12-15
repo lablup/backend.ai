@@ -14,7 +14,7 @@ import (
 
 // MyAppConfigs is the resolver for the myAppConfigs field.
 func (r *queryResolver) MyAppConfigs(ctx context.Context, input gen.GetAppConfigsInput) (*gen.AppConfigList, error) {
-	res, err := r.AppConfig.Merged.ReadMerged(ctx, input.Names)
+	res, err := r.AppConfigs.ReadMerged(ctx, input.Names)
 	if err != nil {
 		return nil, err
 	}

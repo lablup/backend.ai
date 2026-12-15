@@ -63,19 +63,17 @@ The store is split by the server that uses it. A package only the Manager api us
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).
 - A worker store uses its own sqlc queries. It calls `store/common` for the create, purge, graph and transition records both servers must write the same way. A purge that deletes child rows takes the ids with `DELETE ... RETURNING` and calls `Teardown` for each.
 - The entities of one app config topic share a package (`store/api/appconfig`, `domain/appconfig`): app config definition, allow list item and fragment. One store type serves each entity.
-- `search` has no numeric range condition. An integer filter (the `rank` of an allow list item) takes equality only, and a range operator is `InvalidInput`.
 - The filter conversion of the error log uses a function with a type parameter (`valueCond`), not function values, to turn the equality, inequality and membership operators of a column into conditions.
 - An empty `AND`, `OR` or `NOT` list of a filter sets no condition: the conversion and the store both skip it.
 - The fragment search reads the definition names again inside `pipeline.Read`, because the name is not a column of the fragment table.
 - The purge of a fragment or an allow list item calls `graph.Teardown` for each row: the common package has no batch delete.
 - A fragment create for a definition with no allow list item answers `InvalidInput` with a message.
-- The `request_status` filter of the error log takes equality only (`search` has no numeric range condition); a range operator is `InvalidInput`.
 - An integer input (`rank`, `requestStatus`) is range checked to 32 bits by the API conversion layer (`appconfigapi.Rank`, `errorlogapi.RequestStatus`) before it reaches a store; a value outside is `InvalidInput`.
 - The audit target of a write that creates a field (an error log) is the owner of its requirement. Naming the same owner through `AuditTargets` records it twice.
 - A fragment create by name with no definition of that name is `InvalidInput` (400), a wrong reference in the body. The lookup is `:many` so that no row does not become `NotFound`.
 - An allow list item create with a definition id that does not exist is `InvalidInput` (400) through the foreign key violation.
-- A purge of the app config is `NotFound` when `row.Purge` reports that no row was deleted (deleted at the same time after the read).
-- The merged read of app configs (`ReadMerged`) asks the gate in the user scope of the requester through `pipeline.Read` and reads from the standby. The read that needs no login is not implemented: `pipeline` has no read without an actor.
+- The merged read of app configs (`ReadMerged`) asks the gate in the user scope of the requester through `pipeline.Read` and reads from the standby. The read that needs no login (`ReadPublic`) implements the `PublicReader` of `pipeline.ReadPublic` itself. A public row has a NULL scope id, so the statement of `PublicSearch` (a scope id equal to the public singleton) does not match it, and the read is the merge query with empty domain and user ids.
+- The scoped searches of the fragment and the error log call `pipeline.Read` directly because `standard` has no scoped search. The global search is `standard.GlobalSearch`, and the fragment fills the name of its definition through `Filler`.
 
 ## common holds the writes both servers make the same way and the DB base
 

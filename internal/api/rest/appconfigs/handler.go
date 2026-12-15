@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Handler implements the generated strict server interface of the tag.
@@ -41,10 +40,14 @@ func (h *Handler) GetMyAppConfigs(ctx context.Context, req gen.GetMyAppConfigsRe
 	return gen.GetMyAppConfigs200JSONResponse(list(res)), nil
 }
 
-// GetPublicAppConfigs is not implemented: the read needs no login, and the pipeline reads
-// only for a logged-in user.
-func (h *Handler) GetPublicAppConfigs(context.Context, gen.GetPublicAppConfigsRequestObject) (gen.GetPublicAppConfigsResponseObject, error) {
-	return nil, errcode.NewEntity(appconfig.FragmentType(), errcode.Read, errcode.NotImplemented).WithMsg("the public read of app configs is not implemented")
+// GetPublicAppConfigs reads the merged settings of the public fragments. The route is open:
+// the caller needs no login.
+func (h *Handler) GetPublicAppConfigs(ctx context.Context, req gen.GetPublicAppConfigsRequestObject) (gen.GetPublicAppConfigsResponseObject, error) {
+	res, err := h.ops.ReadPublic(ctx, req.Body.Names)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetPublicAppConfigs200JSONResponse(list(res)), nil
 }
 
 func list(res []appconfig.Merged) gen.AppConfigList {

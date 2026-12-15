@@ -334,6 +334,90 @@ func (q *Queries) GetAppConfigFragment(ctx context.Context, db DBTX, id entity.A
 	return i, err
 }
 
+const lockAppConfigAllowListItem = `-- name: LockAppConfigAllowListItem :one
+SELECT id, definition_id, scope_type, rank, created_at, updated_at
+FROM app_config_allow_list
+WHERE id = $1
+FOR UPDATE
+`
+
+type LockAppConfigAllowListItemRow struct {
+	ID           entity.AppConfigAllowListItemID
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	Rank         int32
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) LockAppConfigAllowListItem(ctx context.Context, db DBTX, id entity.AppConfigAllowListItemID) (LockAppConfigAllowListItemRow, error) {
+	row := db.QueryRow(ctx, lockAppConfigAllowListItem, id)
+	var i LockAppConfigAllowListItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.ScopeType,
+		&i.Rank,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockAppConfigDefinition = `-- name: LockAppConfigDefinition :one
+SELECT id, name, created_at, updated_at
+FROM app_config_definitions
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockAppConfigDefinition(ctx context.Context, db DBTX, id entity.AppConfigDefinitionID) (AppConfigDefinition, error) {
+	row := db.QueryRow(ctx, lockAppConfigDefinition, id)
+	var i AppConfigDefinition
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockAppConfigFragment = `-- name: LockAppConfigFragment :one
+SELECT f.id, f.definition_id, d.name, f.scope_type, f.scope_id, f.settings, f.created_at, f.updated_at
+FROM app_config_fragments f
+JOIN app_config_definitions d ON d.id = f.definition_id
+WHERE f.id = $1
+FOR UPDATE OF f
+`
+
+type LockAppConfigFragmentRow struct {
+	ID           entity.AppConfigFragmentID
+	DefinitionID entity.AppConfigDefinitionID
+	Name         string
+	ScopeType    string
+	ScopeID      uuid.NullUUID
+	Settings     []byte
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) LockAppConfigFragment(ctx context.Context, db DBTX, id entity.AppConfigFragmentID) (LockAppConfigFragmentRow, error) {
+	row := db.QueryRow(ctx, lockAppConfigFragment, id)
+	var i LockAppConfigFragmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.Name,
+		&i.ScopeType,
+		&i.ScopeID,
+		&i.Settings,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lookupAppConfigDefinitionIDByName = `-- name: LookupAppConfigDefinitionIDByName :many
 SELECT id
 FROM app_config_definitions

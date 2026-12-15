@@ -20,14 +20,6 @@ type Ops interface {
 	ScopedSearch(ctx context.Context, in errorlog.ScopedSearchInput) (query.Result[errorlog.ErrorLog], error)
 }
 
-// UnsupportedStringOperators is the message of a string filter that sets a list operator:
-// query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
-
-// UnsupportedStatusOperators is the message of a request status filter that sets a range
-// operator: the search compares the status for equality only.
-const UnsupportedStatusOperators = "the range operators of a request status filter are not supported"
-
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(errorlog.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)

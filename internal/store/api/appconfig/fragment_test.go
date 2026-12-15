@@ -170,6 +170,18 @@ func TestMergedReadLeavesOutTheFragmentOfAnotherUser(t *testing.T) {
 	}
 }
 
+func TestReadPublicNeedsNoActorAndReadsPublicFragmentsOnly(t *testing.T) {
+	e := newEnv(t)
+	e.publicFragment(t, "ui", `{"a":1}`)
+	res, err := e.fragments.ReadPublic(context.Background(), []string{"ui", "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 2 || string(res[0].Settings) != `{"a":1}` || string(res[1].Settings) != `{}` {
+		t.Fatalf("ReadPublic = %+v, want the public fragment and {}", res)
+	}
+}
+
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	e.publicFragment(t, "ui", `{}`)

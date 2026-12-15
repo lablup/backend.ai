@@ -3,14 +3,13 @@ package errorlogsrest
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
-	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/errorlogapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/errorlogs/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -169,14 +168,9 @@ func orders(keys []gen.ErrorLogOrderBy) ([]query.Order[errorlog.OrderField], err
 		if k.CreatedAt == nil {
 			continue
 		}
-		var d query.Direction
-		switch *k.CreatedAt {
-		case gen.Asc:
-			d = query.Asc
-		case gen.Desc:
-			d = query.Desc
-		default:
-			return nil, errorlogapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(*k.CreatedAt)))
+		d, err := restfilter.Direction(invalid, *k.CreatedAt)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, query.Order[errorlog.OrderField]{Field: errorlog.OrderCreatedAt, Direction: d})
 	}
@@ -194,44 +188,13 @@ type filterParts struct {
 }
 
 func filterOf(p filterParts) (errorlog.Filter, error) {
-	out := errorlog.Filter{FieldID: uuidFilter(p.id), UserID: uuidFilter(p.userID), IsCleared: p.isCleared, CreatedAt: timeFilter(p.createdAt)}
-	if s := p.severity; s != nil {
-		var err error
-		if out.Severity, err = appconfigapi.EnumFilter[gen.ErrorLogSeverity, errorlog.Severity](errorlog.Type(), appconfigapi.EnumOperands[gen.ErrorLogSeverity]{Equals: s.Equals, NotEquals: s.NotEquals, In: s.In, NotIn: s.NotIn}); err != nil {
-			return out, err
-		}
+	out := errorlog.Filter{FieldID: restfilter.UUID((*restfilter.UUIDInput)(p.id)), UserID: restfilter.UUID((*restfilter.UUIDInput)(p.userID)), IsCleared: p.isCleared, CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(p.createdAt))}
+	var err error
+	if out.Severity, err = restfilter.EnumFilter[gen.ErrorLogSeverity, errorlog.Severity](invalid, (*restfilter.EnumInput[gen.ErrorLogSeverity])(p.severity)); err != nil {
+		return out, err
 	}
-	if f := p.source; f != nil {
-		if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-			return out, errorlogapi.InvalidFilter(errorlogapi.UnsupportedStringOperators)
-		}
-		out.Source = &query.StringFilter{
-			Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-			NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-			IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-			INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-		}
-	}
-	if r := p.requestStatus; r != nil {
-		if r.GreaterThan != nil || r.GreaterThanOrEqual != nil || r.LessThan != nil || r.LessThanOrEqual != nil {
-			return out, errorlogapi.InvalidFilter(errorlogapi.UnsupportedStatusOperators)
-		}
-		out.RequestStatus = &errorlog.StatusFilter{}
-		if r.Equals != nil {
-			v, err := errorlogapi.RequestStatus(errcode.Search, *r.Equals)
-			if err != nil {
-				return out, err
-			}
-			out.RequestStatus.Equals = &v
-		}
-		if r.NotEquals != nil {
-			v, err := errorlogapi.RequestStatus(errcode.Search, *r.NotEquals)
-			if err != nil {
-				return out, err
-			}
-			out.RequestStatus.NotEquals = &v
-		}
-	}
+	out.Source = restfilter.String((*restfilter.StringInput)(p.source))
+	out.RequestStatus = restfilter.Int((*restfilter.IntInput)(p.requestStatus))
 	return out, nil
 }
 
@@ -295,23 +258,4 @@ func nestedScoped(list *[]gen.ScopedErrorLogFilter) ([]errorlog.Filter, error) {
 	return out, nil
 }
 
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
+func invalid(msg string) error { return errorlogapi.InvalidFilter(msg) }

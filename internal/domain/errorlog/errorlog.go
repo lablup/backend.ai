@@ -101,24 +101,17 @@ func (in CreateInput) Validate() error {
 // Filter is the filter of the error log search. The conditions that are set apply
 // together, and And, Or and Not nest filters.
 type Filter struct {
-	FieldID   *query.UUIDFilter
-	UserID    *query.UUIDFilter
-	Severity  *query.EnumFilter[Severity]
-	Source    *query.StringFilter
-	IsCleared *bool
-	// RequestStatus compares for equality: the search has no numeric range condition.
-	RequestStatus *StatusFilter
+	FieldID       *query.UUIDFilter
+	UserID        *query.UUIDFilter
+	Severity      *query.EnumFilter[Severity]
+	Source        *query.StringFilter
+	IsCleared     *bool
+	RequestStatus *query.IntFilter
 	CreatedAt     *query.TimeFilter
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
-}
-
-// StatusFilter is the filter on the request status: equality only.
-type StatusFilter struct {
-	Equals    *int32
-	NotEquals *int32
 }
 
 // OrderField is a field the error log search sorts by.

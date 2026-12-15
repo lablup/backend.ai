@@ -15,6 +15,14 @@ func TestRankFilterKeepsEqualsAndNotEquals(t *testing.T) {
 	}
 }
 
+func TestRankFilterKeepsTheRangeOperators(t *testing.T) {
+	gt, le := 100, 300
+	f, err := globalFilter(gen.AdminAppConfigAllowListItemFilter{Rank: &gen.IntFilter{GreaterThan: &gt, LessThanOrEqual: &le}})
+	if err != nil || f.Rank == nil || *f.Rank.GreaterThan != 100 || *f.Rank.LessThanOrEqual != 300 {
+		t.Fatalf("filter = %+v, %v", f.Rank, err)
+	}
+}
+
 func TestEmptyNestedListsSetNoCondition(t *testing.T) {
 	empty := []gen.AdminAppConfigAllowListItemFilter{}
 	f, err := globalFilter(gen.AdminAppConfigAllowListItemFilter{AND: &empty, OR: &empty, NOT: &empty})
@@ -23,11 +31,8 @@ func TestEmptyNestedListsSetNoCondition(t *testing.T) {
 	}
 }
 
-func TestRankOutOfInt32RangeIsRejected(t *testing.T) {
+func TestRankUpdateOutOfInt32RangeIsRejected(t *testing.T) {
 	big := 1 << 40
-	if _, err := globalFilter(gen.AdminAppConfigAllowListItemFilter{Rank: &gen.IntFilter{Equals: &big}}); err == nil {
-		t.Fatal("a rank filter outside the int32 range was accepted")
-	}
 	if _, err := updateInput(gen.UpdateAppConfigAllowListItemInput{Rank: big}); err == nil {
 		t.Fatal("an update rank outside the int32 range was accepted")
 	}

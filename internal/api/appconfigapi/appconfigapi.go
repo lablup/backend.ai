@@ -3,7 +3,6 @@ package appconfigapi
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -50,17 +49,11 @@ type FragmentOps interface {
 	capability.Purger[entity.AppConfigFragmentID, appconfig.Fragment]
 }
 
-// MergedOps is the merged read of the settings of the logged-in user.
+// MergedOps is the merged read of the settings: of the logged-in user, and of the public
+// fragments for a caller that has no identity.
 type MergedOps interface {
 	ReadMerged(ctx context.Context, names []string) ([]appconfig.Merged, error)
-}
-
-// Stores are the stores the API of the app config calls.
-type Stores struct {
-	Definitions DefinitionOps
-	AllowList   AllowListItemOps
-	Fragments   FragmentOps
-	Merged      MergedOps
+	ReadPublic(ctx context.Context, names []string) ([]appconfig.Merged, error)
 }
 
 // UnsupportedLabels is the message of a filter that sets labels: the search has no condition on them.
@@ -104,10 +97,6 @@ func InvalidSettings(op errcode.Operation) error {
 	return errcode.NewEntity(appconfig.FragmentType(), op, errcode.InvalidInput).WithMsg("settings must be a JSON object")
 }
 
-// UnsupportedRankOperators is the message of a rank filter that sets a range operator: the
-// search compares the rank for equality only.
-const UnsupportedRankOperators = "the range operators of a rank filter are not supported"
-
 // ScopeTypeFromAPI converts a scope type of the API: lower case in REST, upper case in GraphQL.
 func ScopeTypeFromAPI(s string) appconfig.ScopeType { return appconfig.ScopeType(strings.ToLower(s)) }
 
@@ -122,10 +111,6 @@ func Rank(t entity.Type, op errcode.Operation, v int) (int32, error) {
 	return int32(v), nil
 }
 
-// UnsupportedStringOperators is the message of a string filter that sets a list operator:
-// query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
-
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(t entity.Type, msg string) error {
 	return errcode.NewEntity(t, errcode.Search, errcode.InvalidInput).WithMsg(msg)
@@ -139,60 +124,4 @@ func FailureMessage(err error) string {
 		return body.Title
 	}
 	return body.Msg
-}
-
-// ValidEnum is a generated enum type: the request validation does not check its values.
-type ValidEnum interface {
-	~string
-	Valid() bool
-}
-
-// EnumOperands are the operators of a generated enum filter.
-type EnumOperands[G ValidEnum] struct {
-	Equals, NotEquals *G
-	In, NotIn         *[]G
-}
-
-// EnumFilter converts the operators of a generated enum filter to the filter of the domain
-// type D. A value that is not a member of the enum is invalid input.
-func EnumFilter[G ValidEnum, D ~string](t entity.Type, o EnumOperands[G]) (*query.EnumFilter[D], error) {
-	one := func(v *G) (*D, error) {
-		if v == nil {
-			return nil, nil
-		}
-		if !(*v).Valid() {
-			return nil, InvalidFilter(t, fmt.Sprintf("%q is not a value of the enum", string(*v)))
-		}
-		c := D(*v)
-		return &c, nil
-	}
-	many := func(vs *[]G) ([]D, error) {
-		if vs == nil {
-			return nil, nil
-		}
-		out := make([]D, len(*vs))
-		for i := range *vs {
-			c, err := one(&(*vs)[i])
-			if err != nil {
-				return nil, err
-			}
-			out[i] = *c
-		}
-		return out, nil
-	}
-	var out query.EnumFilter[D]
-	var err error
-	if out.Equals, err = one(o.Equals); err != nil {
-		return nil, err
-	}
-	if out.NotEquals, err = one(o.NotEquals); err != nil {
-		return nil, err
-	}
-	if out.In, err = many(o.In); err != nil {
-		return nil, err
-	}
-	if out.NotIn, err = many(o.NotIn); err != nil {
-		return nil, err
-	}
-	return &out, nil
 }

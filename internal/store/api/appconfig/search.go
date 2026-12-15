@@ -83,12 +83,7 @@ func allowListFilterCond(f appconfig.AllowListItemFilter) search.Cond {
 		cs = append(cs, enumCond(schema.AppConfigAllowListScopeType, *f.ScopeType))
 	}
 	if f.Rank != nil {
-		if f.Rank.Equals != nil {
-			cs = append(cs, search.Eq(schema.AppConfigAllowListRank, *f.Rank.Equals))
-		}
-		if f.Rank.NotEquals != nil {
-			cs = append(cs, search.Not(search.Eq(schema.AppConfigAllowListRank, *f.Rank.NotEquals)))
-		}
+		cs = append(cs, search.Int(schema.AppConfigAllowListRank, *f.Rank))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigAllowListCreatedAt, *f.CreatedAt))

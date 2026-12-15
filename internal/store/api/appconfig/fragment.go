@@ -156,6 +156,8 @@ func (fragmentRows) Ops() standard.Ops {
 		BulkGet:           appconfig.FragmentBulkGetOperation(),
 		Update:            appconfig.FragmentUpdateOperation(),
 		PartialBulkUpdate: appconfig.FragmentPartialBulkUpdateOperation(),
+		Purge:             appconfig.FragmentPurgeOperation(),
+		PartialBulkPurge:  appconfig.FragmentPartialBulkPurgeOperation(),
 	}
 }
 
@@ -169,6 +171,18 @@ func (r fragmentRows) Read(ctx context.Context, tx pgx.Tx, id entity.AppConfigFr
 		return appconfig.Fragment{}, db.TranslateError(err, appconfig.FragmentType(), op)
 	}
 	return toFragment(got), nil
+}
+
+func (r fragmentRows) Lock(ctx context.Context, tx pgx.Tx, id entity.AppConfigFragmentID, op errcode.Operation) (appconfig.Fragment, error) {
+	got, err := r.s.q.LockAppConfigFragment(ctx, tx, id)
+	if err != nil {
+		return appconfig.Fragment{}, db.TranslateError(err, appconfig.FragmentType(), op)
+	}
+	return toFragment(sqlgen.GetAppConfigFragmentRow(got)), nil
+}
+
+func (r fragmentRows) PurgeRow(id entity.AppConfigFragmentID) row.Purger {
+	return fragmentPurger{s: r.s, id: id}
 }
 
 func (fragmentRows) Updatable(appconfig.Fragment) error { return nil }
@@ -340,64 +354,14 @@ func (writeAllowed) Err() error {
 		WithMsg("the definition has no allow list item for the scope type")
 }
 
-// Purge deletes a fragment and its graph node.
+// Purge deletes the row with what hangs on it and the graph nodes, in one transaction.
 func (s *FragmentStore) Purge(ctx context.Context, id entity.AppConfigFragmentID) (appconfig.Fragment, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, fragmentPurge{s: s, id: id})
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
 
-type fragmentPurge struct {
-	s  *FragmentStore
-	id entity.AppConfigFragmentID
-}
-
-func (w fragmentPurge) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: appconfig.FragmentPurgeOperation(), ID: w.id.Runtime()}
-}
-
-func (w fragmentPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (appconfig.Fragment, error) {
-	return w.s.purge(ctx, tx, w.id)
-}
-
-// PartialBulkPurge purges each fragment of ids; one that fails is in Failed.
+// PartialBulkPurge purges each row of ids; an item that fails is in Failed.
 func (s *FragmentStore) PartialBulkPurge(ctx context.Context, ids []entity.AppConfigFragmentID) (query.Partial[entity.AppConfigFragmentID, appconfig.Fragment], error) {
-	if err := s.rows.ValidateIDs(errcode.Purge, ids); err != nil {
-		return query.Partial[entity.AppConfigFragmentID, appconfig.Fragment]{}, err
-	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, fragmentBulkPurge{s: s, ids: ids})
-}
-
-type fragmentBulkPurge struct {
-	s   *FragmentStore
-	ids []entity.AppConfigFragmentID
-}
-
-func (fragmentBulkPurge) Requirement() rbac.BulkRequirement {
-	return rbac.BulkRequirement{Op: appconfig.FragmentPartialBulkPurgeOperation(), Kind: rbac.BulkEntities}
-}
-
-func (w fragmentBulkPurge) Items() []entity.AppConfigFragmentID { return w.ids }
-
-func (fragmentBulkPurge) Targets(id entity.AppConfigFragmentID) []entity.RuntimeID {
-	return []entity.RuntimeID{id.Runtime()}
-}
-
-func (w fragmentBulkPurge) Write(ctx context.Context, tx pgx.Tx, id entity.AppConfigFragmentID) (appconfig.Fragment, error) {
-	return w.s.purge(ctx, tx, id)
-}
-
-func (s *FragmentStore) purge(ctx context.Context, tx pgx.Tx, id entity.AppConfigFragmentID) (appconfig.Fragment, error) {
-	cur, err := s.rows.Read(ctx, tx, id, errcode.Purge)
-	if err != nil {
-		return appconfig.Fragment{}, err
-	}
-	deleted, err := row.Purge(ctx, s.graph, tx, fragmentPurger{s: s, id: id})
-	if err != nil {
-		return appconfig.Fragment{}, err
-	}
-	if !deleted {
-		return appconfig.Fragment{}, errcode.NewEntity(appconfig.FragmentType(), errcode.Purge, errcode.NotFound).WithMsg("the row is already deleted")
-	}
-	return cur, nil
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
 }
 
 // fragmentPurger is the row.Purger of a fragment.
@@ -422,42 +386,54 @@ func (fragmentPurger) Conflicts() []row.Conflict { return nil }
 
 // GlobalSearch searches the fragments of the whole table.
 func (s *FragmentStore) GlobalSearch(ctx context.Context, in appconfig.FragmentSearchInput) (query.Result[appconfig.Fragment], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, fragmentSearch{s: s, in: in})
+	return standard.GlobalSearch(ctx, s.std, s.rows, in)
+}
+
+func (fragmentRows) SearchOp() rbac.GlobalOp { return appconfig.FragmentSearchOperation() }
+
+func (r fragmentRows) Searcher() *search.Searcher[appconfig.Fragment] { return r.s.searcher }
+
+func (r fragmentRows) SearchQuery(in appconfig.FragmentSearchInput) (search.Query, error) {
+	return r.s.searchQuery(in)
+}
+
+// Fill sets the name of the definition of each fragment of a page.
+func (r fragmentRows) Fill(ctx context.Context, tx pgx.Tx, items []appconfig.Fragment) error {
+	return r.s.fillNames(ctx, tx, items)
+}
+
+func (s *FragmentStore) searchQuery(in appconfig.FragmentSearchInput) (search.Query, error) {
+	order, err := search.Resolve(s.spec, s.orders, in.Order)
+	if err != nil {
+		return search.Query{}, err
+	}
+	return search.Query{Where: fragmentFilterCond(in.Filter), Order: order, Page: in.Page, Columns: fragmentColumns(), Skip: in.Skip}, nil
 }
 
 // ScopedSearch searches the fragments of one domain or user.
 func (s *FragmentStore) ScopedSearch(ctx context.Context, in appconfig.FragmentScopedSearchInput) (query.Result[appconfig.Fragment], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, fragmentSearch{s: s, in: in.FragmentSearchInput, scope: &in.Scope})
+	return pipeline.Read(ctx, s.std.Pipeline, fragmentSearch{s: s, in: in.FragmentSearchInput, scope: in.Scope})
 }
 
 type fragmentSearch struct {
 	s     *FragmentStore
 	in    appconfig.FragmentSearchInput
-	scope *appconfig.FragmentScope
+	scope appconfig.FragmentScope
 }
 
 func (r fragmentSearch) Requirement() rbac.Requirement {
-	if r.scope == nil {
-		return rbac.GlobalRequirement{Op: appconfig.FragmentSearchOperation()}
-	}
 	return rbac.ScopeRequirement{Op: appconfig.FragmentScopedSearchOperation(), Scopes: []entity.RuntimeID{r.scope.Runtime()}}
 }
 
 func (fragmentSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r fragmentSearch) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[appconfig.Fragment], error) {
-	order, err := search.Resolve(r.s.spec, r.s.orders, r.in.Order)
+	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[appconfig.Fragment]{}, err
 	}
-	q := search.Query{Where: fragmentFilterCond(r.in.Filter), Order: order, Page: r.in.Page, Columns: fragmentColumns(), Skip: r.in.Skip}
-	var res query.Result[appconfig.Fragment]
-	if r.scope == nil {
-		res, err = r.s.searcher.Global(ctx, tx, q)
-	} else {
-		q.Where = search.And(q.Where, search.Eq(schema.AppConfigFragmentsScopeType, string(r.scope.Type)))
-		res, err = r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{r.scope.Runtime()}, q)
-	}
+	q.Where = search.And(q.Where, search.Eq(schema.AppConfigFragmentsScopeType, string(r.scope.Type)))
+	res, err := r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{r.scope.Runtime()}, q)
 	if err != nil {
 		return res, err
 	}
@@ -477,6 +453,27 @@ func (s *FragmentStore) ReadMerged(ctx context.Context, names []string) ([]appco
 	return pipeline.Read(ctx, s.std.Pipeline, mergedRead{s: s, names: names, user: u})
 }
 
+// ReadPublic returns the settings of each name from the public fragments only, for a caller
+// that has no identity: no gate decides it and no audit entry is recorded. The public rows
+// have no scope id, so the statement of PublicSearch (a scope id equal to the public singleton)
+// does not match them: the read is the merge query with no domain and no user.
+func (s *FragmentStore) ReadPublic(ctx context.Context, names []string) ([]appconfig.Merged, error) {
+	return pipeline.ReadPublic(ctx, s.std.Pipeline, publicRead{s: s, names: names})
+}
+
+type publicRead struct {
+	s     *FragmentStore
+	names []string
+}
+
+func (publicRead) Operation() rbac.Operation { return appconfig.FragmentPublicReadOperation() }
+
+func (publicRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r publicRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]appconfig.Merged, error) {
+	return r.s.readMerged(ctx, tx, r.names, mergeScopes{})
+}
+
 type mergedRead struct {
 	s     *FragmentStore
 	names []string
@@ -490,11 +487,21 @@ func (r mergedRead) Requirement() rbac.Requirement {
 func (mergedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r mergedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]appconfig.Merged, error) {
-	if err := appconfig.ValidateMergedNames(r.names); err != nil {
+	return r.s.readMerged(ctx, tx, r.names, mergeScopes{domain: r.user.DomainID.UUID(), user: r.user.ID.UUID()})
+}
+
+// mergeScopes are the domain and the user whose fragments join the public ones; a zero id
+// matches no fragment.
+type mergeScopes struct{ domain, user uuid.UUID }
+
+// readMerged merges the public fragments with those of domainID and userID; a nil id matches
+// no fragment.
+func (s *FragmentStore) readMerged(ctx context.Context, tx pgx.Tx, names []string, scopes mergeScopes) ([]appconfig.Merged, error) {
+	if err := appconfig.ValidateMergedNames(names); err != nil {
 		return nil, err
 	}
-	rows, err := r.s.q.ReadAppConfigFragmentsToMerge(ctx, tx, sqlgen.ReadAppConfigFragmentsToMergeParams{
-		Names: r.names, DomainID: r.user.DomainID.UUID(), UserID: r.user.ID.UUID(),
+	rows, err := s.q.ReadAppConfigFragmentsToMerge(ctx, tx, sqlgen.ReadAppConfigFragmentsToMergeParams{
+		Names: names, DomainID: scopes.domain, UserID: scopes.user,
 	})
 	if err != nil {
 		return nil, db.TranslateError(err, appconfig.FragmentType(), errcode.Read)
@@ -503,7 +510,7 @@ func (r mergedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]
 	for i, row := range rows {
 		layers[i] = layer{name: row.Name, settings: row.Settings}
 	}
-	return mergeLayers(r.names, layers)
+	return mergeLayers(names, layers)
 }
 
 type layer struct {

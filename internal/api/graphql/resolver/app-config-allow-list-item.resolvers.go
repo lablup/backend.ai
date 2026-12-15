@@ -48,7 +48,7 @@ func (r *mutationResolver) AdminCreateAppConfigAllowListItem(ctx context.Context
 		}
 		in.Rank = &rank
 	}
-	it, err := r.AppConfig.AllowList.Create(ctx, in)
+	it, err := r.AppConfigAllowListItems.Create(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (r *mutationResolver) UpdateAppConfigAllowListItem(ctx context.Context, id 
 	if err != nil {
 		return nil, err
 	}
-	it, err := r.AppConfig.AllowList.Update(ctx, appConfigAllowListItemID(id), in)
+	it, err := r.AppConfigAllowListItems.Update(ctx, appConfigAllowListItemID(id), in)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (r *mutationResolver) PartialBulkUpdateAppConfigAllowListItem(ctx context.C
 		}
 		items[i] = appconfig.AllowListItemUpdateItem{ID: appConfigAllowListItemID(it.ID), Input: in}
 	}
-	res, err := r.AppConfig.AllowList.PartialBulkUpdate(ctx, items)
+	res, err := r.AppConfigAllowListItems.PartialBulkUpdate(ctx, items)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func (r *mutationResolver) PartialBulkUpdateAppConfigAllowListItem(ctx context.C
 
 // PurgeAppConfigAllowListItem is the resolver for the purgeAppConfigAllowListItem field.
 func (r *mutationResolver) PurgeAppConfigAllowListItem(ctx context.Context, id uuid.UUID) (*gen.AppConfigAllowListItem, error) {
-	it, err := r.AppConfig.AllowList.Purge(ctx, appConfigAllowListItemID(id))
+	it, err := r.AppConfigAllowListItems.Purge(ctx, appConfigAllowListItemID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (r *mutationResolver) PartialBulkPurgeAppConfigAllowListItem(ctx context.Co
 	for i, id := range input.Ids {
 		ids[i] = appConfigAllowListItemID(id)
 	}
-	res, err := r.AppConfig.AllowList.PartialBulkPurge(ctx, ids)
+	res, err := r.AppConfigAllowListItems.PartialBulkPurge(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (r *mutationResolver) PartialBulkPurgeAppConfigAllowListItem(ctx context.Co
 
 // AppConfigAllowListItem is the resolver for the appConfigAllowListItem field.
 func (r *queryResolver) AppConfigAllowListItem(ctx context.Context, id uuid.UUID) (*gen.AppConfigAllowListItem, error) {
-	it, err := r.AppConfig.AllowList.Get(ctx, appConfigAllowListItemID(id))
+	it, err := r.AppConfigAllowListItems.Get(ctx, appConfigAllowListItemID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (r *queryResolver) AdminAppConfigAllowListItems(ctx context.Context, filter
 	if orderBy != nil {
 		in.Order = appConfigAllowListItemOrders(orderBy)
 	}
-	res, err := r.AppConfig.AllowList.GlobalSearch(ctx, in)
+	res, err := r.AppConfigAllowListItems.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
