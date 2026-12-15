@@ -786,7 +786,6 @@ class TestReplicaGroupRepository:
                         ),
                         pk_value=group_id,
                     ),
-                    guard_lifecycle=ReplicaGroupLifecycle.STABLE,
                 )
                 for group_id in group_ids
             ]

@@ -514,8 +514,10 @@ class ReplicaGroupDBSource:
             ],
             status_updater=transition.status_updater,
             # Skip the transition when a racing write changed the lifecycle it was decided on.
-            status_guard=[ReplicaGroupConditions.by_lifecycles([transition.guard_lifecycle])]
-            if transition.guard_lifecycle is not None
+            status_guard=[
+                ReplicaGroupConditions.by_lifecycles([ReplicaGroupLifecycle(spec.from_status)])
+            ]
+            if spec.category is ReplicaGroupHandlerCategory.LIFECYCLE and spec.from_status
             else [],
         )
 
