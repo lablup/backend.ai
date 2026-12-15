@@ -1,0 +1,35 @@
+ProjectStorageGroupAssignment:
+  description: The storage policy and the storage profile of one project in one storage group. The pair of project and storage group is the key.
+  properties:
+    created_at:
+      description: Time the project assignment was created.
+      format: date-time
+      type: string
+    project_id:
+      description: UUID of the project.
+      format: uuid
+      type: string
+    storage_group_id:
+      description: UUID of the storage group.
+      format: uuid
+      type: string
+    storage_policy_id:
+      description: UUID of the storage policy.
+      format: uuid
+      nullable: true
+      type: string
+    storage_profile_id:
+      description: UUID of the storage profile.
+      format: uuid
+      nullable: true
+      type: string
+    updated_at:
+      description: Time the project assignment was last updated.
+      format: date-time
+      type: string
+  required:
+  - project_id
+  - storage_group_id
+  - created_at
+  - updated_at
+  type: object

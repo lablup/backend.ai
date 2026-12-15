@@ -1,7 +1,0 @@
-MountPermission:
-  enum:
-    - ro
-    - rw
-    - wd
-  title: MountPermission
-  type: string

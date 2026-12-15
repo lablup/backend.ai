@@ -1,0 +1,60 @@
+KernelGroup:
+  description: The execution settings that one role of a session and its kernels share. Fixed when the session is created.
+  properties:
+    architecture:
+      description: Architecture of the image.
+      nullable: true
+      type: string
+    bootstrap_script:
+      description: Bootstrap script.
+      nullable: true
+      type: string
+    created_at:
+      description: Time the group was created.
+      format: date-time
+      type: string
+    id:
+      description: UUID of the kernel group.
+      format: uuid
+      type: string
+    image_id:
+      description: UUID of the image. `null` after the image is purged.
+      format: uuid
+      nullable: true
+      type: string
+    image_name:
+      description: Name of the image when the session was created.
+      nullable: true
+      type: string
+    preopen_ports:
+      description: Ports opened before the kernel runs.
+      items:
+        type: integer
+      type: array
+    replica_count:
+      description: Number of kernels to create when the session runs again.
+      type: integer
+    role:
+      description: Role of the group, unique in the session.
+      type: string
+    session_id:
+      description: UUID of the session.
+      format: uuid
+      type: string
+    shmem:
+      allOf:
+      - $ref: '#/components/schemas/BinarySizeInfo'
+      description: Shared memory size. `null` uses the default of the runtime.
+      nullable: true
+    startup_command:
+      description: Command the kernel runs.
+      nullable: true
+      type: string
+  required:
+  - id
+  - session_id
+  - role
+  - replica_count
+  - preopen_ports
+  - created_at
+  type: object

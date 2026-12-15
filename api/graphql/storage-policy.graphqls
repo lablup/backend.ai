@@ -1,0 +1,290 @@
+"""
+Added in 27.01.0. A storage policy, the limits of the folders and the operations that are allowed. A user, a project and a domain share it.
+"""
+type StoragePolicy implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the storage policy.
+  """
+  entityId: UUID!
+  """
+  Name of the policy. It cannot be changed.
+  """
+  name: String!
+  """
+  Maximum number of folders. `null` is no limit.
+  """
+  maxVfolderCount: Int
+  """
+  Maximum size of a quota scope in bytes. `null` is no limit.
+  """
+  maxQuotaScopeSize: BigInt
+  """
+  The operations the policy allows. An empty list allows none.
+  """
+  permissions: [StorageVolumePermission!]!
+  """
+  Time the storage policy was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the storage policy was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The labels of the storage policy. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of storage policies.
+"""
+type StoragePolicyPage {
+  """
+  The storage policies of the page.
+  """
+  items: [StoragePolicy!]!
+  """
+  Number of storage policies that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a storage policy. The conditions that are set apply together.
+"""
+input StoragePolicyFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level storage policy search: the fields of `StoragePolicyFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminStoragePolicyFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminStoragePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminStoragePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminStoragePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped storage policy search: the fields of `StoragePolicyFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedStoragePolicyFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedStoragePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedStoragePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedStoragePolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the storage policy search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input StoragePolicyOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped storage policy search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input StoragePolicyScope {
+  """
+  The users whose storage policies are read.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100")
+  """
+  The projects whose storage policies are read.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100")
+  """
+  The domains whose storage policies are read.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for creating a storage policy.
+"""
+input CreateStoragePolicyInput {
+  """
+  Name of the policy. 1 to 256 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Maximum number of folders. 0 or more.
+  """
+  maxVfolderCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Maximum size of a quota scope in bytes. 0 or more.
+  """
+  maxQuotaScopeSize: BigInt = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  The operations the policy allows. A value at most once.
+  """
+  permissions: [StorageVolumePermission!] = null @goTag(key: "validate", value: "omitnil,unique")
+}
+
+"""
+Added in 27.01.0. Input for updating a storage policy. A field left out stays as it is, and a limit sent as `null` is cleared. `permissions` replaces the list.
+"""
+input UpdateStoragePolicyInput {
+  """
+  Maximum number of folders. 0 or more. `null` clears the limit.
+  """
+  maxVfolderCount: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  Maximum size of a quota scope in bytes. 0 or more. `null` clears the limit.
+  """
+  maxQuotaScopeSize: BigInt = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  The operations the policy allows. The list replaces the permissions.
+  """
+  permissions: [StorageVolumePermission!] = null @goTag(key: "validate", value: "omitnil,unique")
+}
+
+"""
+Added in 27.01.0. The values of the storage policies of the whole result.
+"""
+type StoragePolicyAggregateValues {
+  """
+  Number of storage policies. It equals the `totalCount` of `adminStoragePolicies` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the storage policy aggregate.
+"""
+type StoragePolicyAggregate {
+  """
+  The values of every storage policy that matches the filter.
+  """
+  total: StoragePolicyAggregateValues!
+}
+
+"""
+Added in 27.01.0. One storage policy of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateStoragePolicyItemInput {
+  """
+  UUID of the storage policy to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the storage policy.
+  """
+  input: UpdateStoragePolicyInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several storage policies, each answered for separately.
+"""
+input PartialBulkUpdateStoragePolicyInput {
+  """
+  The storage policies to update. At least one and at most 100, and a storage policy at most once.
+  """
+  items: [PartialBulkUpdateStoragePolicyItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on storage policies. A storage policy that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all storage policies failed, so the client has to check `failed`.
+"""
+type PartialBulkStoragePolicyPayload {
+  """
+  The storage policies processed, as they stand after the request.
+  """
+  successes: [StoragePolicy!]!
+  """
+  The storage policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several storage policies for good, each answered for separately.
+"""
+input PartialBulkPurgeStoragePolicyInput {
+  """
+  UUIDs of the storage policies to purge. At least one and at most 100, and a storage policy at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a storage policy by its UUID.
+  """
+  storagePolicy(id: UUID!): StoragePolicy
+  """
+  Added in 27.01.0. Search storage policies (a superadmin or a monitor). With no `limit` the page has 10 storage policies. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminStoragePolicies(filter: AdminStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StoragePolicyPage!
+  """
+  Added in 27.01.0. Search the storage policies the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 storage policies.
+  """
+  scopedStoragePolicies(scope: StoragePolicyScope!, filter: ScopedStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StoragePolicyPage!
+  """
+  Added in 27.01.0. Aggregate storage policies in total (a superadmin or a monitor, as `adminStoragePolicies`). The filter is that of `adminStoragePolicies`. There is no group.
+  """
+  adminStoragePolicyAggregate(filter: AdminStoragePolicyFilter = null): StoragePolicyAggregate!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a storage policy (superadmin only).
+  """
+  adminCreateStoragePolicy(input: CreateStoragePolicyInput!): StoragePolicy!
+  """
+  Added in 27.01.0. Update a storage policy. Only the fields sent are changed.
+  """
+  updateStoragePolicy(id: UUID!, input: UpdateStoragePolicyInput!): StoragePolicy!
+  """
+  Added in 27.01.0. Delete a storage policy for good. The row is removed inside the request and the answer is its value just before. A user, a project or a domain still uses the storage policy.
+  """
+  purgeStoragePolicy(id: UUID!): StoragePolicy!
+  """
+  Added in 27.01.0. Update several storage policies. Each item is answered for separately.
+  """
+  partialBulkUpdateStoragePolicy(input: PartialBulkUpdateStoragePolicyInput!): PartialBulkStoragePolicyPayload!
+  """
+  Added in 27.01.0. Delete several storage policies for good. Each item is answered for separately.
+  """
+  partialBulkPurgeStoragePolicy(input: PartialBulkPurgeStoragePolicyInput!): PartialBulkStoragePolicyPayload!
+}

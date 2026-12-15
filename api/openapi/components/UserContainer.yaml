@@ -1,0 +1,12 @@
+UserContainer:
+  description: "The account a personal session runs as."
+  properties:
+    main_gid:
+      description: "Main group id of the account in the container."
+      nullable: true
+      type: integer
+    uid:
+      description: "User id of the account in the container."
+      nullable: true
+      type: integer
+  type: object

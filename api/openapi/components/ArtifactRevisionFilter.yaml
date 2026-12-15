@@ -1,0 +1,28 @@
+ArtifactRevisionFilter:
+  description: Filter on the fields of an artifact revision. The conditions that are set apply together.
+  properties:
+    id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    artifact_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    version:
+      '$ref': '#/components/schemas/StringFilter'
+    size_bytes:
+      '$ref': '#/components/schemas/BigIntFilter'
+    desired_state:
+      '$ref': '#/components/schemas/ArtifactRevisionDesiredStateEnumFilter'
+    state:
+      '$ref': '#/components/schemas/ArtifactRevisionStateEnumFilter'
+    remote_state:
+      '$ref': '#/components/schemas/ArtifactRemoteStateEnumFilter'
+    storage_namespace_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    target_vfolder_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    created_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    updated_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    source_updated_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+  type: object

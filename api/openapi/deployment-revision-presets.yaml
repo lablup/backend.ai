@@ -1,0 +1,630 @@
+components:
+  schemas:
+    AdminDeploymentRevisionPresetFilter:
+      allOf:
+      - $ref: '#/components/schemas/DeploymentRevisionPresetFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentRevisionPresetFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentRevisionPresetFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentRevisionPresetFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+        type: object
+      description: "Filter for the top-level search of a deployment revision preset: the fields of `DeploymentRevisionPresetFilter`, `labels`, `AND`, `OR`, `NOT`."
+    AdminSearchDeploymentRevisionPresetsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminDeploymentRevisionPresetFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentRevisionPresetOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the preset search. The page arguments are those of PageInput.
+    CreateDeploymentRevisionPresetInput:
+      description: "Input for creating a deployment revision preset. The rank is not an input: it is the largest rank of the runtime variant plus 100."
+      properties:
+        bootstrap_script:
+          description: Bootstrap script, at most 16384 characters.
+          maxLength: 16384
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=16384
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+          description: 'Cluster mode. Default `SINGLE_NODE`.'
+        cluster_size:
+          description: Number of nodes, 1 or more. Default 1.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        deployment_defaults:
+          $ref: '#/components/schemas/PresetDeploymentDefaultsInput'
+          description: The defaults of the deployment.
+        description:
+          description: Description.
+          type: string
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: Environment variables, names and text values.
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        model_definition:
+          $ref: '#/components/schemas/JSON'
+          description: 'The model definition. With `models`, each needs `service`.'
+        name:
+          description: Name. 1 to 256 characters, unique within the runtime variant.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        preset_values:
+          description: The values of the runtime variant presets.
+          items:
+            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: Resource options, names and values.
+        resource_slots:
+          description: The resources.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        runtime_variant_id:
+          description: UUID of the runtime variant.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        startup_command:
+          description: Startup command.
+          type: string
+      required:
+      - runtime_variant_id
+      - name
+      - image_id
+      type: object
+    PartialBulkDeploymentRevisionPresetPayload:
+      description: "Result of a partial bulk operation on deployment revision presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The presets processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionPreset'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeDeploymentRevisionPresetInput:
+      description: Input for purge several deployment revision presets, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the deployment revision presets to purge. At least one and at most 100, and a deployment revision preset at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUpdateDeploymentRevisionPresetInput:
+      description: Input for updating several deployment revision presets, each answered for separately.
+      properties:
+        items:
+          description: The deployment revision presets to update. At least one and at most 100, and a deployment revision preset at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateDeploymentRevisionPresetItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateDeploymentRevisionPresetItemInput:
+      description: One deployment revision preset of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the deployment revision preset to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateDeploymentRevisionPresetInput'
+          x-go-type: '*UpdateDeploymentRevisionPresetInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    PresetDeploymentDefaultsInput:
+      description: The values a deployment created from the preset starts with.
+      properties:
+        open_to_public:
+          description: Whether the deployment is open to the public.
+          type: boolean
+        replica_count:
+          description: Number of replicas, 0 or more. Default 1.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        revision_history_limit:
+          description: Number of revisions to keep, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        strategy:
+          description: 'Deployment strategy, a registered name. Default `rolling`. Changing it needs `strategySettings`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy, validated against the strategy. At most 8192 bytes.
+      type: object
+    PublicSearchDeploymentRevisionPresetsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/DeploymentRevisionPresetFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentRevisionPresetOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the preset search. The page arguments are those of PageInput.
+    UpdateDeploymentRevisionPresetInput:
+      description: 'Input for updating a deployment revision preset. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The runtime variant cannot change. `resourceSlots`, `presetValues`, `environ` and `resourceOpts` are replaced by the value sent.'
+      properties:
+        bootstrap_script:
+          description: Bootstrap script, at most 16384 characters.
+          maxLength: 16384
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=16384
+          x-omitzero: true
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+          description: Cluster mode.
+        cluster_size:
+          description: Number of nodes, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        deployment_defaults:
+          $ref: '#/components/schemas/UpdatePresetDeploymentDefaultsInput'
+          description: 'The defaults of the deployment. Changing `strategy` needs `strategySettings`.'
+        description:
+          description: Description.
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: Environment variables, names and text values.
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        model_definition:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: The model definition.
+          nullable: true
+          x-go-type: 'patch.Value[map[string]any]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        name:
+          description: New name. 1 to 256 characters, unique within the runtime variant.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        preset_values:
+          description: The values of the runtime variant presets.
+          items:
+            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        rank:
+          description: Position in the list of the runtime variant. A smaller value comes first.
+          type: integer
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: Resource options, names and values.
+        resource_slots:
+          description: The resources.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        startup_command:
+          description: Startup command.
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    UpdatePresetDeploymentDefaultsInput:
+      description: 'The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `open_to_public` and `revision_history_limit` sent as `null` are cleared.'
+      properties:
+        open_to_public:
+          description: 'Whether the deployment is open to the public. `null` clears it.'
+          nullable: true
+          type: boolean
+          x-go-type: 'patch.Value[bool]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        replica_count:
+          description: Number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        revision_history_limit:
+          description: 'Number of revisions to keep, 1 or more. `null` clears it.'
+          minimum: 1
+          nullable: true
+          type: integer
+          x-go-type: 'patch.Value[int]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+          x-omitzero: true
+        strategy:
+          description: 'Deployment strategy, a registered name. Changing it needs `strategySettings`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy, validated against the strategy. At most 8192 bytes.
+      type: object
+paths:
+  /v2/deployment-revision-presets:
+    post:
+      operationId: adminCreateDeploymentRevisionPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentRevisionPresetInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPreset'
+          description: The new deployment revision preset.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The runtime variant, the image or a runtime variant preset does not exist.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A preset with this name exists in the runtime variant.
+      summary: Create a deployment revision preset (superadmin only).
+      tags:
+      - deployment-revision-presets
+  /v2/deployment-revision-presets/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeDeploymentRevisionPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeDeploymentRevisionPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentRevisionPresetPayload'
+          description: The deployment revision presets removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge.
+      summary: Purge several deployment revision presets. Each item is answered for separately.
+      tags:
+      - deployment-revision-presets
+  /v2/deployment-revision-presets/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateDeploymentRevisionPreset
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateDeploymentRevisionPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentRevisionPresetPayload'
+          description: The deployment revision presets updated and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a DeploymentRevisionPreset is named twice.
+      summary: Update several deployment revision presets. Each item is answered for separately.
+      tags:
+      - deployment-revision-presets
+  /v2/deployment-revision-presets/public/search:
+    post:
+      operationId: publicSearchDeploymentRevisionPresets
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PublicSearchDeploymentRevisionPresetsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPresetPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search the deployment revision presets (any signed-in user). With no limit the page has 10 presets.
+      tags:
+      - deployment-revision-presets
+  /v2/deployment-revision-presets/search:
+    post:
+      operationId: adminSearchDeploymentRevisionPresets
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminSearchDeploymentRevisionPresetsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPresetPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search the deployment revision presets (a superadmin or a monitor). With no limit the page has 10 presets.
+      tags:
+      - deployment-revision-presets
+  /v2/deployment-revision-presets/{deployment_revision_preset_id}:
+    get:
+      operationId: getDeploymentRevisionPreset
+      parameters:
+      - in: path
+        name: deployment_revision_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPreset'
+          description: The deployment revision preset.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment revision preset.
+      summary: Get a deployment revision preset (any signed-in user).
+      tags:
+      - deployment-revision-presets
+    patch:
+      operationId: updateDeploymentRevisionPreset
+      parameters:
+      - in: path
+        name: deployment_revision_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateDeploymentRevisionPresetInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPreset'
+          description: The updated deployment revision preset.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment revision preset.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment revision preset.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A preset with this name exists in the runtime variant.
+      summary: Update a deployment revision preset. A field left out stays as it is.
+      tags:
+      - deployment-revision-presets
+  /v2/deployment-revision-presets/{deployment_revision_preset_id}/purge:
+    post:
+      operationId: purgeDeploymentRevisionPreset
+      parameters:
+      - in: path
+        name: deployment_revision_preset_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPreset'
+          description: The deployment revision preset as it was before the purge.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the deployment revision preset.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment revision preset.
+      summary: Delete a deployment revision preset at once.
+      tags:
+      - deployment-revision-presets

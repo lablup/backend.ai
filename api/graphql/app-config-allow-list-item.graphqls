@@ -1,0 +1,237 @@
+"""
+Added in 27.01.0. The kind of scope a fragment belongs to: `PUBLIC`, `DOMAIN` or `USER`.
+"""
+enum AppConfigScopeType {
+  PUBLIC
+  DOMAIN
+  USER
+}
+
+"""
+Added in 27.01.0. Filter for `AppConfigScopeType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input AppConfigScopeTypeEnumFilter {
+  equals: AppConfigScopeType = null
+  """
+  At least one value.
+  """
+  in: [AppConfigScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: AppConfigScopeType = null
+  """
+  At least one value.
+  """
+  notIn: [AppConfigScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The permission to store a fragment of a definition at one kind of scope, with the place of the fragment in the merge.
+"""
+type AppConfigAllowListItem implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the item.
+  """
+  entityId: UUID!
+  """
+  UUID of the definition.
+  """
+  definitionId: UUID!
+  """
+  The kind of scope. It does not change.
+  """
+  scopeType: AppConfigScopeType!
+  """
+  The order of the merge: a fragment with a larger rank overrides the ones with a smaller rank.
+  """
+  rank: Int!
+  """
+  Time the item was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the item was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The definition. `null` when the caller may not read it.
+  """
+  definition: AppConfigDefinition
+  """
+  Added in 27.01.0. The labels of the allow list item. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of allow list items.
+"""
+type AppConfigAllowListItemPage {
+  """
+  The allow list items of the page.
+  """
+  items: [AppConfigAllowListItem!]!
+  """
+  Number of allow list items that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an allow list item. The conditions that are set apply together.
+"""
+input AppConfigAllowListItemFilter {
+  entityId: UUIDFilter = null
+  definitionId: UUIDFilter = null
+  scopeType: AppConfigScopeTypeEnumFilter = null
+  rank: IntFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level allow list item search: the fields of `AppConfigAllowListItemFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminAppConfigAllowListItemFilter {
+  entityId: UUIDFilter = null
+  definitionId: UUIDFilter = null
+  scopeType: AppConfigScopeTypeEnumFilter = null
+  rank: IntFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the allow list item. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminAppConfigAllowListItemFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminAppConfigAllowListItemFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminAppConfigAllowListItemFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the allow list item search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input AppConfigAllowListItemOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input for creating an allow list item.
+"""
+input CreateAppConfigAllowListItemInput {
+  """
+  UUID of the definition.
+  """
+  definitionId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The kind of scope. A pair of definition and scope type that has an item answers a conflict.
+  """
+  scopeType: AppConfigScopeType!
+  """
+  The order of the merge. Left out, 100 for `PUBLIC`, 200 for `DOMAIN` and 300 for `USER`.
+  """
+  rank: Int = null
+}
+
+"""
+Added in 27.01.0. Input for changing the rank of an item.
+"""
+input UpdateAppConfigAllowListItemInput {
+  """
+  The order of the merge.
+  """
+  rank: Int!
+}
+
+"""
+Added in 27.01.0. One app config allow list item of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateAppConfigAllowListItemItemInput {
+  """
+  UUID of the app config allow list item to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the app config allow list item.
+  """
+  input: UpdateAppConfigAllowListItemInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several app config allow list items, each answered for separately.
+"""
+input PartialBulkUpdateAppConfigAllowListItemInput {
+  """
+  The app config allow list items to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateAppConfigAllowListItemItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on app config allow list items. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkAppConfigAllowListItemPayload {
+  """
+  The app config allow list items processed, as they stand after the request.
+  """
+  successes: [AppConfigAllowListItem!]!
+  """
+  The app config allow list items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several app config allow list items, each answered for separately.
+"""
+input PartialBulkPurgeAppConfigAllowListItemInput {
+  """
+  UUIDs of the app config allow list items to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a app config allow list item by its UUID. The caller needs the read permission on the item.
+  """
+  appConfigAllowListItem(id: UUID!): AppConfigAllowListItem
+  """
+  Added in 27.01.0. Search allow list items (a superadmin, a monitor, or a role with the global read of items). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminAppConfigAllowListItems(filter: AdminAppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an allow list item (a superadmin, or a role with the global create permission).
+  """
+  adminCreateAppConfigAllowListItem(input: CreateAppConfigAllowListItemInput!): AppConfigAllowListItem!
+  """
+  Added in 27.01.0. Change the rank of an item. Only `rank` changes.
+  """
+  updateAppConfigAllowListItem(id: UUID!, input: UpdateAppConfigAllowListItemInput!): AppConfigAllowListItem!
+  """
+  Added in 27.01.0. Update several allow list items. Each item is answered for separately.
+  """
+  partialBulkUpdateAppConfigAllowListItem(input: PartialBulkUpdateAppConfigAllowListItemInput!): PartialBulkAppConfigAllowListItemPayload!
+  """
+  Added in 27.01.0. Delete an item. The fragments of its definition at its kind of scope and their nodes are deleted in the same transaction. The request does not wait for a worker.
+  """
+  purgeAppConfigAllowListItem(id: UUID!): AppConfigAllowListItem!
+  """
+  Added in 27.01.0. Delete several items. Each item is answered for separately.
+  """
+  partialBulkPurgeAppConfigAllowListItem(input: PartialBulkPurgeAppConfigAllowListItemInput!): PartialBulkAppConfigAllowListItemPayload!
+}

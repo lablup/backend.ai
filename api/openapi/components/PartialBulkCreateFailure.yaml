@@ -1,0 +1,13 @@
+PartialBulkCreateFailure:
+  description: One item of a partial bulk create that was not created.
+  properties:
+    index:
+      description: Zero-based position of the item in the request list.
+      type: integer
+    message:
+      description: Reason the item failed.
+      type: string
+  required:
+    - index
+    - message
+  type: object

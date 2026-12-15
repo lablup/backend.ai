@@ -33,11 +33,11 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 | `pre-push` | The git hook: calls `pre-push.sh` | auto: git, once installed |
 | `pre-push.sh` | When the pushed branch is the checked-out one, runs `go run ./tools/doclint check --base origin/v2` (the check of the `build` job of `ci.yml`) and `go run ./tools/apischema check`. Fails when a tracked file has an uncommitted change, or when an untracked file that `.gitignore` does not list is in a path the checks read (`*.md`, `doclint.yaml`, `glossary/registry/`, `api/`; the list is `CHECKED_PATHS` in the script), because both read the working tree. The base check also fails when a `sources` path of a `KNOWLEDGE.md` changed without the `KNOWLEDGE.md` and its `.ko.md` (`ALLOW_ONE_SIDE` does not skip it). Skips a branch deletion and a tag. `ALLOW_ONE_SIDE=true` stands for the `allow:one-side-doc` label | auto: `pre-push` |
 
-## Schema PR
+## Schema change
 
 | Script | What it does | Called by |
 |---|---|---|
-| `check-webui-relay.sh` | Compiles the WebUI queries (`--ref`, default `v2`) with the WebUI's `relay-compiler` against the schema `go run ./tools/apischema relay-schema` writes | a person, in a schema PR (`api/AGENTS.md`) |
+| `check-webui-relay.sh` | Compiles the WebUI queries (`--ref`, default `v2`) with the WebUI's `relay-compiler` against the schema `go run ./tools/apischema relay-schema` writes | a person, when a schema changes (`api/AGENTS.md`) |
 
 ## Pull-request CI
 

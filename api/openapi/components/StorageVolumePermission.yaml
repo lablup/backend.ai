@@ -1,0 +1,12 @@
+StorageVolumePermission:
+  description: An action a user may take on the vfolders of a storage volume.
+  enum:
+    - create
+    - modify
+    - delete
+    - mount_in_session
+    - upload_file
+    - download_file
+    - invite_others
+    - set_user_perm
+  type: string

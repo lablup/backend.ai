@@ -1,0 +1,8 @@
+KernelGroupEnvironFilter:
+  description: Filter on the fields of an environment variable. The conditions that are set apply together.
+  properties:
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    key:
+      $ref: '#/components/schemas/StringFilter'
+  type: object

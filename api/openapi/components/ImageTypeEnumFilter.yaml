@@ -1,0 +1,24 @@
+ImageTypeEnumFilter:
+  type: object
+  properties:
+    equals:
+      $ref: '#/components/schemas/ImageType'
+    in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/ImageType'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+    not_equals:
+      $ref: '#/components/schemas/ImageType'
+    not_in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/ImageType'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+  description: 'Filter for ImageType: equals, in, not_equals and not_in. The operators that are set apply together.'

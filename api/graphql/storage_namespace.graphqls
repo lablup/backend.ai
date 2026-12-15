@@ -1,0 +1,189 @@
+"""
+Added in 27.01.0. A division inside an artifact storage: a bucket of an object storage or a sub path of a vfs storage.
+"""
+type StorageNamespace implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the storage namespace.
+  """
+  entityId: UUID!
+  """
+  UUID of the artifact storage the namespace is in.
+  """
+  artifactStorageId: UUID!
+  """
+  Bucket name or sub path.
+  """
+  namespace: String!
+  """
+  Time the storage namespace was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the storage namespace was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The artifact storage of the namespace. `null` where the caller may not read it.
+  """
+  artifactStorage: ArtifactStorage
+  """
+  The labels of the storage namespace. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of storage namespaces.
+"""
+type StorageNamespacePage {
+  """
+  The storage namespaces of the page.
+  """
+  items: [StorageNamespace!]!
+  """
+  Number of storage namespaces that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a storage namespace. The conditions that are set apply together.
+"""
+input StorageNamespaceFilter {
+  entityId: UUIDFilter = null
+  artifactStorageId: UUIDFilter = null
+  namespace: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `StorageNamespaceFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminStorageNamespaceFilter {
+  entityId: UUIDFilter = null
+  artifactStorageId: UUIDFilter = null
+  namespace: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminStorageNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminStorageNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminStorageNamespaceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the storage namespaces of a row. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input StorageNamespaceRelationFilter {
+  """
+  A related row matches.
+  """
+  some: StorageNamespaceFilter = null
+  """
+  Every related row matches. A row with no related row satisfies it; use `exists` to ask for one.
+  """
+  every: StorageNamespaceFilter = null
+  """
+  No related row matches.
+  """
+  none: StorageNamespaceFilter = null
+  """
+  `true` for a row with a related row, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the storage namespace search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input StorageNamespaceOrderBy @oneOf {
+  namespace: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Namespace UpdatedAt,excluded_with=Namespace UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Namespace CreatedAt,excluded_with=Namespace CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a storage namespace. The same pair of storage and namespace answers a conflict.
+"""
+input CreateStorageNamespaceInput {
+  """
+  UUID of the artifact storage.
+  """
+  artifactStorageId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Bucket name or sub path, at most 1024 characters. An object storage rejects an empty one. A vfs storage takes an empty one for the base path itself, and rejects an absolute path and a path that leaves the base path.
+  """
+  namespace: String! @goTag(key: "validate", value: "max=1024")
+}
+
+"""
+Added in 27.01.0. Input for purging several storage namespaces, each answered for separately.
+"""
+input PartialBulkPurgeStorageNamespaceInput {
+  """
+  UUIDs of the storage namespaces to purge. At least one and at most 100, and a namespace at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on storage namespaces. After a purge `successes` holds the storage namespaces as they were before the removal. A namespace that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkStorageNamespacePayload {
+  """
+  The storage namespaces processed.
+  """
+  successes: [StorageNamespace!]!
+  """
+  The storage namespaces not processed, each with the reason. A namespace an artifact revision uses is a conflict.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a storage namespace by its UUID.
+  """
+  storageNamespace(id: UUID!): StorageNamespace
+
+  """
+  Added in 27.01.0. Search storage namespaces (a superadmin or a monitor). With no `limit` the page has 10 namespaces.
+  """
+  adminStorageNamespaces(filter: AdminStorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageNamespacePage!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a storage namespace (superadmin only). A missing storage answers not found.
+  """
+  adminCreateStorageNamespace(input: CreateStorageNamespaceInput!): StorageNamespace!
+
+  """
+  Added in 27.01.0. Purge a storage namespace in the request. The answer is the namespace as it was before the removal. The bucket or the path stays in the storage. A namespace an artifact revision uses answers a conflict.
+  """
+  purgeStorageNamespace(id: UUID!): StorageNamespace!
+
+  """
+  Added in 27.01.0. Purge several storage namespaces. Each item is answered for separately.
+  """
+  partialBulkPurgeStorageNamespace(input: PartialBulkPurgeStorageNamespaceInput!): PartialBulkStorageNamespacePayload!
+
+}

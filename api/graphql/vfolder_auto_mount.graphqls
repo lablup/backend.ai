@@ -1,0 +1,473 @@
+"""
+Added in 27.01.0. Filter for `VFolderMountPermission`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input VFolderMountPermissionEnumFilter {
+  equals: VFolderMountPermission = null
+  """
+  At least one value.
+  """
+  in: [VFolderMountPermission!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: VFolderMountPermission = null
+  """
+  At least one value.
+  """
+  notIn: [VFolderMountPermission!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of an auto mount: `READY` (kept) or `DELETED` (soft deleted, restorable).
+"""
+enum VFolderAutoMountState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `VFolderAutoMountState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input VFolderAutoMountStateEnumFilter {
+  equals: VFolderAutoMountState = null
+  """
+  At least one value.
+  """
+  in: [VFolderAutoMountState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: VFolderAutoMountState = null
+  """
+  At least one value.
+  """
+  notIn: [VFolderAutoMountState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A vfolder mounted into every session a project or a user creates.
+"""
+type VFolderAutoMount implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the auto mount.
+  """
+  entityId: UUID!
+  """
+  UUID of the project the auto mount belongs to. `null` where `userId` is set.
+  """
+  projectId: UUID
+  """
+  UUID of the user the auto mount belongs to. `null` where `projectId` is set.
+  """
+  userId: UUID
+  """
+  UUID of the vfolder to mount.
+  """
+  vfolderId: UUID!
+  """
+  Path to mount at. A relative path is under `/home/work`.
+  """
+  mountDestination: String!
+  """
+  Path inside the vfolder to mount. `.` is the vfolder itself.
+  """
+  subpath: String!
+  """
+  How the vfolder is mounted: `READ_ONLY` or `READ_WRITE`.
+  """
+  mountPermission: VFolderMountPermission!
+  """
+  The state of the auto mount: a soft delete and a restore change it between `READY` and `DELETED`. Read only.
+  """
+  state: VFolderAutoMountState!
+  """
+  Time the auto mount was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the auto mount was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the auto mount was soft deleted. `null` while `state` is `READY`.
+  """
+  deletedAt: DateTime
+  """
+  The project of the auto mount. `null` where it belongs to a user or the caller may not read it.
+  """
+  project: Project
+  """
+  The user of the auto mount. `null` where it belongs to a project or the caller may not read it.
+  """
+  user: User
+  """
+  The vfolder of the auto mount. `null` where the caller may not read it.
+  """
+  vfolder: VFolder
+  """
+  The labels of the auto mount. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of auto mounts.
+"""
+type VFolderAutoMountPage {
+  """
+  The auto mounts of the page.
+  """
+  items: [VFolderAutoMount!]!
+  """
+  Number of auto mounts that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an auto mount. The conditions that are set apply together. Without a condition on `state`, only the auto mounts with `state` `READY` are returned.
+"""
+input VFolderAutoMountFilter {
+  entityId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  vfolderId: UUIDFilter = null
+  mountDestination: StringFilter = null
+  mountPermission: VFolderMountPermissionEnumFilter = null
+  """
+  Without a condition on `state`, only the auto mounts with `state` `READY` are returned.
+  """
+  state: VFolderAutoMountStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `VFolderAutoMountFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminVFolderAutoMountFilter {
+  entityId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  vfolderId: UUIDFilter = null
+  mountDestination: StringFilter = null
+  mountPermission: VFolderMountPermissionEnumFilter = null
+  """
+  Without a condition on `state`, only the auto mounts with `state` `READY` are returned.
+  """
+  state: VFolderAutoMountStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminVFolderAutoMountFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminVFolderAutoMountFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminVFolderAutoMountFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search: the fields of `VFolderAutoMountFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedVFolderAutoMountFilter {
+  entityId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  vfolderId: UUIDFilter = null
+  mountDestination: StringFilter = null
+  mountPermission: VFolderMountPermissionEnumFilter = null
+  """
+  Without a condition on `state`, only the auto mounts with `state` `READY` are returned.
+  """
+  state: VFolderAutoMountStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedVFolderAutoMountFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedVFolderAutoMountFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedVFolderAutoMountFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a search on the auto mounts of a row. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input VFolderAutoMountRelationFilter {
+  """
+  A related row matches.
+  """
+  some: VFolderAutoMountFilter = null
+  """
+  Every related row matches. A row with no related row satisfies it; use `exists` to ask for one.
+  """
+  every: VFolderAutoMountFilter = null
+  """
+  No related row matches.
+  """
+  none: VFolderAutoMountFilter = null
+  """
+  `true` for a row with a related row, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the auto mount search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input VFolderAutoMountOrderBy @oneOf {
+  mountDestination: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt DeletedAt,excluded_with=CreatedAt UpdatedAt DeletedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=MountDestination UpdatedAt DeletedAt,excluded_with=MountDestination UpdatedAt DeletedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=MountDestination CreatedAt DeletedAt,excluded_with=MountDestination CreatedAt DeletedAt")
+  deletedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=MountDestination CreatedAt UpdatedAt,excluded_with=MountDestination CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of the scoped auto mount search. The lists are ORed, and naming one the caller has no auto mount read permission on rejects the whole request. A `user` scope leaves out the auto mounts of the personal project of that user.
+"""
+input VFolderAutoMountScope {
+  """
+  UUIDs of the projects. At least one and at most 100, and a project at most once.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=UserIds VfolderIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At least one and at most 100, and a user at most once.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds VfolderIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the vfolders. At least one and at most 100, and a vfolder at most once.
+  """
+  vfolderIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating an auto mount. Give `projectId` or `userId`, not both.
+"""
+input CreateVFolderAutoMountInput {
+  """
+  UUID of the project. The vfolder must belong to the project.
+  """
+  projectId: UUID = null
+  """
+  UUID of the user. The vfolder must belong to the personal project of the user.
+  """
+  userId: UUID = null
+  """
+  UUID of the vfolder to mount. It must be `READY`.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Path to mount at. A relative path is under `/home/work`. A reserved path, a path under one and a path above one are rejected.
+  """
+  mountDestination: String!
+  """
+  Path inside the vfolder to mount. `.` when left out. An absolute path and a path that leaves the vfolder are rejected.
+  """
+  subpath: String = null
+  """
+  `READ_ONLY` or `READ_WRITE`.
+  """
+  mountPermission: VFolderMountPermission! @goTag(key: "validate", value: "oneof=READ_ONLY READ_WRITE")
+}
+
+"""
+Added in 27.01.0. Input for updating an auto mount. A field left out stays as it is. At least one field is sent.
+"""
+input UpdateVFolderAutoMountInput {
+  """
+  New path to mount at.
+  """
+  mountDestination: String = null
+  """
+  New path inside the vfolder.
+  """
+  subpath: String = null
+  """
+  New mount permission: `READ_ONLY` or `READ_WRITE`.
+  """
+  mountPermission: VFolderMountPermission = null @goTag(key: "validate", value: "omitnil,oneof=READ_ONLY READ_WRITE")
+}
+
+"""
+Added in 27.01.0. Input for creating several auto mounts, each answered for separately.
+"""
+input PartialBulkCreateVFolderAutoMountInput {
+  """
+  The auto mounts to create. At least one and at most 100.
+  """
+  items: [CreateVFolderAutoMountInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. One auto mount of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateVFolderAutoMountItemInput {
+  """
+  UUID of the auto mount to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the auto mount.
+  """
+  input: UpdateVFolderAutoMountInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several auto mounts, each answered for separately.
+"""
+input PartialBulkUpdateVFolderAutoMountInput {
+  """
+  The auto mounts to update. At least one and at most 100, and an auto mount at most once.
+  """
+  items: [PartialBulkUpdateVFolderAutoMountItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several auto mounts, each answered for separately.
+"""
+input PartialBulkDeleteVFolderAutoMountInput {
+  """
+  UUIDs of the auto mounts to soft delete. At least one and at most 100, and an auto mount at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted auto mounts, each answered for separately.
+"""
+input PartialBulkRestoreVFolderAutoMountInput {
+  """
+  UUIDs of the auto mounts to restore. At least one and at most 100, and an auto mount at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for purging several auto mounts, each answered for separately.
+"""
+input PartialBulkPurgeVFolderAutoMountInput {
+  """
+  UUIDs of the auto mounts to purge. At least one and at most 100, and an auto mount at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk create of auto mounts. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkCreateVFolderAutoMountPayload {
+  """
+  The auto mounts created.
+  """
+  successes: [VFolderAutoMount!]!
+  """
+  The items not processed, each with its index in `items` and the reason.
+  """
+  failed: [PartialBulkCreateFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on auto mounts. After a purge `successes` holds the auto mounts as they were before the removal. An auto mount that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkVFolderAutoMountPayload {
+  """
+  The auto mounts processed, as they stand after the request.
+  """
+  successes: [VFolderAutoMount!]!
+  """
+  The auto mounts not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an auto mount by its UUID. A soft deleted auto mount is returned too.
+  """
+  vfolderAutoMount(id: UUID!): VFolderAutoMount
+
+  """
+  Added in 27.01.0. Search auto mounts (a superadmin or a monitor). With no `limit` the page has 10 auto mounts. Without a condition on `state`, only the ready auto mounts are returned.
+  """
+  adminVFolderAutoMounts(filter: AdminVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+
+  """
+  Added in 27.01.0. Search the auto mounts of the projects, users and vfolders the scope names. The caller needs the read permission on the auto mounts of each scope.
+  """
+  scopedVFolderAutoMounts(scope: VFolderAutoMountScope!, filter: ScopedVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an auto mount. The permission to create is asked of the project or the user. A vfolder of another project, a vfolder that is not `READY` and a path that is reserved answer an error.
+  """
+  createVFolderAutoMount(input: CreateVFolderAutoMountInput!): VFolderAutoMount!
+
+  """
+  Added in 27.01.0. Update an auto mount. Only the fields sent are changed. A soft deleted auto mount answers a conflict.
+  """
+  updateVFolderAutoMount(id: UUID!, input: UpdateVFolderAutoMountInput!): VFolderAutoMount!
+
+  """
+  Added in 27.01.0. Soft delete an auto mount. The request sets `state` to `DELETED`. A session that runs stays as it is.
+  """
+  deleteVFolderAutoMount(id: UUID!): VFolderAutoMount!
+
+  """
+  Added in 27.01.0. Restore a soft deleted auto mount. The request sets `state` to `READY`. A vfolder or a destination that is in use by a ready auto mount answers a conflict.
+  """
+  restoreVFolderAutoMount(id: UUID!): VFolderAutoMount!
+
+  """
+  Added in 27.01.0. Purge a soft deleted auto mount in the request. The answer is the auto mount as it was before the removal.
+  """
+  purgeVFolderAutoMount(id: UUID!): VFolderAutoMount!
+
+  """
+  Added in 27.01.0. Create several auto mounts. Each item is answered for separately.
+  """
+  partialBulkCreateVFolderAutoMount(input: PartialBulkCreateVFolderAutoMountInput!): PartialBulkCreateVFolderAutoMountPayload!
+
+  """
+  Added in 27.01.0. Update several auto mounts. Each item is answered for separately.
+  """
+  partialBulkUpdateVFolderAutoMount(input: PartialBulkUpdateVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
+
+  """
+  Added in 27.01.0. Soft delete several auto mounts. Each item is answered for separately.
+  """
+  partialBulkDeleteVFolderAutoMount(input: PartialBulkDeleteVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
+
+  """
+  Added in 27.01.0. Restore several auto mounts. Each item is answered for separately.
+  """
+  partialBulkRestoreVFolderAutoMount(input: PartialBulkRestoreVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
+
+  """
+  Added in 27.01.0. Purge several auto mounts. Each item is answered for separately, and `successes` holds the auto mounts as they were before the removal. An auto mount that is not soft deleted is a conflict.
+  """
+  partialBulkPurgeVFolderAutoMount(input: PartialBulkPurgeVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
+
+}

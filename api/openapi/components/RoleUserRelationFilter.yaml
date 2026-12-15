@@ -1,0 +1,16 @@
+RoleUserRelationFilter:
+  description: "Condition on the relations to users of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input."
+  properties:
+    every:
+      $ref: "#/components/schemas/RoleUserFilter"
+      description: "Every relations to users of the parent matches. A parent with none satisfies it; use exists to ask for one."
+    exists:
+      description: "true for a parent with relations to users, false for a parent with none."
+      type: boolean
+    none:
+      $ref: "#/components/schemas/RoleUserFilter"
+      description: "No relations to users of the parent matches."
+    some:
+      $ref: "#/components/schemas/RoleUserFilter"
+      description: "The parent has relations to users that matches."
+  type: object

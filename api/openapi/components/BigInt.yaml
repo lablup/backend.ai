@@ -1,0 +1,4 @@
+BigInt:
+  description: A 64-bit integer.
+  format: int64
+  type: integer

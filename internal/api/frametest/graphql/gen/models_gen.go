@@ -51,6 +51,36 @@ type AggregateDecimal struct {
 	Max *string `json:"max,omitempty"`
 }
 
+// Added in 27.01.0. Filter for 64-bit integer fields supporting equality and comparison operations.
+type BigIntFilter struct {
+	Equals             *string `json:"equals,omitempty"`
+	NotEquals          *string `json:"notEquals,omitempty"`
+	GreaterThan        *string `json:"greaterThan,omitempty"`
+	GreaterThanOrEqual *string `json:"greaterThanOrEqual,omitempty"`
+	LessThan           *string `json:"lessThan,omitempty"`
+	LessThanOrEqual    *string `json:"lessThanOrEqual,omitempty"`
+}
+
+// Added in 27.01.0. Binary size with both raw bytes and human-readable format.
+type BinarySizeInfo struct {
+	// Exact size in bytes as a decimal string (e.g., '1073741824'); accepted as BinarySizeInput.expr.
+	Expr string `json:"expr"`
+	// Size in human-readable format (e.g., '1g', '512m').
+	Display string `json:"display"`
+}
+
+// Added in 27.01.0. Binary size input accepting bytes integer or human-readable string.
+type BinarySizeInput struct {
+	// Size as bytes integer or human-readable format (e.g., '536870912', '512m', '1g').
+	Expr string `json:"expr"`
+}
+
+// Added in 27.01.0. Group an aggregate by a Boolean field. The rows with no value are the group with a null key.
+type BooleanGroup struct {
+	// Return the rows with no value as one group with a null key. `false` leaves that group out of the groups; the total still counts those rows. Default `true`.
+	IncludeNull bool `json:"includeNull"`
+}
+
 type CreateFrameInput struct {
 	Name   string            `json:"name" validate:"min=1,max=64"`
 	Note   *string           `json:"note,omitempty" validate:"omitnil,max=200"`
@@ -58,6 +88,14 @@ type CreateFrameInput struct {
 	Owner  *FrameOwnerInput  `json:"owner,omitempty"`
 	Parts  []*FramePartInput `json:"parts,omitempty" validate:"omitnil,max=3,dive"`
 	Target *FrameTargetInput `json:"target,omitempty"`
+}
+
+// Added in 27.01.0. Filter for date fields (not datetime) supporting range and equality operations.
+type DateFilter struct {
+	Before    *string `json:"before,omitempty"`
+	After     *string `json:"after,omitempty"`
+	Equals    *string `json:"equals,omitempty"`
+	NotEquals *string `json:"notEquals,omitempty"`
 }
 
 // Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
@@ -74,6 +112,33 @@ type DateTimeGroup struct {
 	Interval AggregateInterval `json:"interval"`
 	// IANA time zone name, such as `UTC` or `Asia/Seoul`, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
 	Timezone string `json:"timezone" validate:"min=1,max=64"`
+}
+
+// Added in 27.01.0. Filter for decimal fields supporting equality and comparison operations.
+type DecimalFilter struct {
+	Equals             *string `json:"equals,omitempty"`
+	NotEquals          *string `json:"notEquals,omitempty"`
+	GreaterThan        *string `json:"greaterThan,omitempty"`
+	GreaterThanOrEqual *string `json:"greaterThanOrEqual,omitempty"`
+	LessThan           *string `json:"lessThan,omitempty"`
+	LessThanOrEqual    *string `json:"lessThanOrEqual,omitempty"`
+}
+
+// Stands in for the domain filter that `DomainRelationFilter` of common.graphqls names.
+type DomainFilter struct {
+	Name *StringFilter `json:"name,omitempty"`
+}
+
+// Added in 27.01.0. Condition on the domain of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+type DomainRelationFilter struct {
+	// The parent has a domain that matches.
+	Some *DomainFilter `json:"some,omitempty"`
+	// Every domain of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+	Every *DomainFilter `json:"every,omitempty"`
+	// No domain of the parent matches.
+	None *DomainFilter `json:"none,omitempty"`
+	// `true` for a parent with a domain, `false` for a parent with none.
+	Exists *bool `json:"exists,omitempty"`
 }
 
 // Added in 27.01.0. Group an aggregate by an enum field.
@@ -111,6 +176,16 @@ type FrameTargetInput struct {
 	ByCode *string `json:"byCode,omitempty" validate:"omitnil,min=1,max=16"`
 }
 
+// Added in 27.01.0. Filter for integer fields supporting equality and comparison operations.
+type IntFilter struct {
+	Equals             *int `json:"equals,omitempty"`
+	NotEquals          *int `json:"notEquals,omitempty"`
+	GreaterThan        *int `json:"greaterThan,omitempty"`
+	GreaterThanOrEqual *int `json:"greaterThanOrEqual,omitempty"`
+	LessThan           *int `json:"lessThan,omitempty"`
+	LessThanOrEqual    *int `json:"lessThanOrEqual,omitempty"`
+}
+
 type Mutation struct {
 }
 
@@ -124,6 +199,14 @@ type PageInfo struct {
 	StartCursor *string `json:"startCursor,omitempty"`
 	// Cursor of the last item of the page, to send as `after` for the next page. `null` for an empty page.
 	EndCursor *string `json:"endCursor,omitempty"`
+}
+
+// Added in 27.01.0. One item of a partial bulk create that was not created.
+type PartialBulkCreateFailure struct {
+	// Zero-based position of the item in the request list.
+	Index int `json:"index"`
+	// Reason the item failed.
+	Message string `json:"message"`
 }
 
 // Added in 27.01.0. One entity a partial bulk operation named and did not process.

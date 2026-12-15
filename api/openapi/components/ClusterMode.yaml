@@ -1,0 +1,6 @@
+ClusterMode:
+  description: 'How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.'
+  enum:
+  - single_node
+  - multi_node
+  type: string

@@ -1,0 +1,1315 @@
+"""
+Added in 27.01.0. The request of a deployment: `READY` (keep it running) or `TERMINATED` (termination requested). Read only.
+"""
+enum DeploymentDesiredState {
+  READY
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `DeploymentDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DeploymentDesiredStateEnumFilter {
+  equals: DeploymentDesiredState = null
+  """
+  At least one value.
+  """
+  in: [DeploymentDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DeploymentDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
+"""
+enum DeploymentState {
+  PENDING
+  DEPLOYING
+  ROLLING_BACK
+  READY
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `DeploymentState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DeploymentStateEnumFilter {
+  equals: DeploymentState = null
+  """
+  At least one value.
+  """
+  in: [DeploymentState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DeploymentState = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+"""
+type Deployment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the deployment.
+  """
+  entityId: UUID!
+  """
+  Name of the deployment.
+  """
+  name: String!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the user who created the deployment.
+  """
+  creatorId: UUID
+  """
+  UUID of the user the sessions run as.
+  """
+  ownerId: UUID!
+  """
+  Tags of the deployment.
+  """
+  tags: [String!]!
+  """
+  The request the worker handles. Read only.
+  """
+  desiredState: DeploymentDesiredState!
+  """
+  State of the deployment. Read only.
+  """
+  state: DeploymentState!
+  """
+  UUID of the target revision. It stays after the deployment is done.
+  """
+  targetRevisionId: UUID
+  """
+  UUID of the current revision of the primary replica group.
+  """
+  currentRevisionId: UUID
+  """
+  UUID of the primary replica group.
+  """
+  primaryReplicaGroupId: UUID
+  """
+  UUID of the replica group being deployed.
+  """
+  targetReplicaGroupId: UUID
+  """
+  Number of replicas the user wants.
+  """
+  replicaCount: Int!
+  """
+  Number of replicas auto scaling wants. `null` is `replicaCount`.
+  """
+  desiredReplicaCount: Int
+  """
+  Whether the deployment is open to the public.
+  """
+  openToPublic: Boolean!
+  """
+  URL of the deployment. It is set after the route is recorded.
+  """
+  url: String
+  """
+  Deployment strategy: `rolling`, `blue_green` or `canary`.
+  """
+  strategy: String!
+  """
+  Settings of the strategy.
+  """
+  strategySettings: JSON!
+  """
+  Number of revisions to keep.
+  """
+  revisionHistoryLimit: Int!
+  """
+  Seconds a deployment may take before it is rolled back.
+  """
+  deployingTimeoutSeconds: Int!
+  """
+  How the linked agents are used.
+  """
+  agentSelectionPolicy: AgentSelectionPolicy!
+  """
+  Time the deployment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the deployment was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the deployment was terminated.
+  """
+  terminatedAt: DateTime
+  """
+  The domain.
+  """
+  domain: Domain
+  """
+  The project.
+  """
+  project: Project
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The user who created the deployment.
+  """
+  creator: User
+  """
+  The user the sessions run as.
+  """
+  owner: User
+  """
+  The target revision.
+  """
+  targetRevision: DeploymentRevision
+  """
+  The current revision of the primary replica group.
+  """
+  currentRevision: DeploymentRevision
+  """
+  The revisions of the deployment. `filter` selects revisions; with no `limit` the page has 10 revisions. `orderBy` lists the order keys; leaving it out is `revisionNumber` descending.
+  """
+  revisions(filter: DeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPage!
+  """
+  Added in 27.01.0. The sessions of the deployment. `filter` selects sessions; with no `limit` the page has 10 sessions.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
+  """
+  The replica groups of the deployment. `filter` selects replica groups; with no `limit` the page has 10 replica groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  replicaGroups(filter: ReplicaGroupFilter = null, orderBy: [ReplicaGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaGroupPage!
+  """
+  The replicas of the deployment. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
+  """
+  The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first.
+  """
+  accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
+  """
+  The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
+  """
+  autoScalingRules(limit: Int = null, offset: Int = null): DeploymentAutoScalingRulePage!
+  """
+  The agents linked to the deployment, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the agent id.
+  """
+  agents(filter: DeploymentAgentFilter = null, limit: Int = null, offset: Int = null): DeploymentAgentPage!
+  """
+  The labels of the deployment. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of deployments.
+"""
+type DeploymentPage {
+  """
+  The deployments of the page.
+  """
+  items: [Deployment!]!
+  """
+  Number of deployments that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A deployment strategy the server offers.
+"""
+type DeploymentStrategy {
+  """
+  Name of the strategy, as `strategy` takes it.
+  """
+  name: String!
+  """
+  The schema of the settings the strategy takes.
+  """
+  settingsSchema: JSON!
+}
+
+"""
+Added in 27.01.0. A relation between one deployment and one agent. The pair of both ends identifies it, and `id` is made from the pair.
+"""
+type DeploymentAgent implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+}
+
+"""
+Added in 27.01.0. One page of relations between deployments and agents.
+"""
+type DeploymentAgentPage {
+  """
+  The relations between deployments and agents of the page.
+  """
+  items: [DeploymentAgent!]!
+  """
+  Number of relations between deployments and agents that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a deployment and an agent. The conditions that are set apply together.
+"""
+input DeploymentAgentFilter {
+  deploymentId: UUIDFilter = null
+  agentId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Condition of a search on the relations of a deployment to agents. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DeploymentAgentRelationFilter {
+  """
+  The row has a relation that matches.
+  """
+  some: DeploymentAgentFilter = null
+  """
+  Every relation of the row matches. A row with no relation satisfies it; use `exists` to ask for one.
+  """
+  every: DeploymentAgentFilter = null
+  """
+  No relation of the row matches.
+  """
+  none: DeploymentAgentFilter = null
+  """
+  `true` for a row with a relation, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Condition of a search on the revisions of a deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DeploymentRevisionRelationFilter {
+  """
+  The row has a revision that matches.
+  """
+  some: DeploymentRevisionFilter = null
+  """
+  Every revision of the row matches. A row with no revision satisfies it; use `exists` to ask for one.
+  """
+  every: DeploymentRevisionFilter = null
+  """
+  No revision of the row matches.
+  """
+  none: DeploymentRevisionFilter = null
+  """
+  `true` for a row with a revision, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Condition of a search on the replicas of a deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ReplicaRelationFilter {
+  """
+  The row has a replica that matches.
+  """
+  some: ReplicaFilter = null
+  """
+  Every replica of the row matches. A row with no replica satisfies it; use `exists` to ask for one.
+  """
+  every: ReplicaFilter = null
+  """
+  No replica of the row matches.
+  """
+  none: ReplicaFilter = null
+  """
+  `true` for a row with a replica, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedDeploymentAgent {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+}
+
+"""
+Added in 27.01.0. One deployment and one agent, the two ends of a relation.
+"""
+input DeploymentAgentPairInput {
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the agent.
+  """
+  agentId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DeploymentAgentFailure {
+  """
+  UUID of the deployment of the pair.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the agent of the pair.
+  """
+  agentId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for relating several deployments and agents, each pair answered for separately.
+"""
+input PartialBulkLinkDeploymentAgentInput {
+  """
+  The deployment and agent pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DeploymentAgentPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkDeploymentAgentPayload {
+  """
+  The relations this request created.
+  """
+  successes: [DeploymentAgent!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DeploymentAgentFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for unrelating several deployments and agents, each pair answered for separately.
+"""
+input PartialBulkUnlinkDeploymentAgentInput {
+  """
+  The deployment and agent pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DeploymentAgentPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkDeploymentAgentPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDeploymentAgent!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DeploymentAgentFailure!]!
+}
+
+"""
+Added in 27.01.0. An access token of a deployment. The token text is shown once, when the token is created.
+"""
+type DeploymentAccessToken implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the access token.
+  """
+  fieldId: UUID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  Time the token expires. `null` is no expiry.
+  """
+  expiresAt: DateTime
+  """
+  Time the token was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of access tokens.
+"""
+type DeploymentAccessTokenPage {
+  """
+  The access tokens of the page.
+  """
+  items: [DeploymentAccessToken!]!
+  """
+  Number of access tokens that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Input for creating an access token.
+"""
+input CreateDeploymentAccessTokenInput {
+  """
+  Time the token expires. Leave it out for no expiry.
+  """
+  expiresAt: DateTime = null
+}
+
+"""
+Added in 27.01.0. The new access token and its token text.
+"""
+type CreateDeploymentAccessTokenPayload {
+  """
+  The access token.
+  """
+  accessToken: DeploymentAccessToken!
+  """
+  The token text. It is shown once.
+  """
+  token: String!
+}
+
+"""
+Added in 27.01.0. Input for purge several access tokens, each answered for separately.
+"""
+input PartialBulkPurgeDeploymentAccessTokenInput {
+  """
+  UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on access tokens. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkDeploymentAccessTokenPayload {
+  """
+  The access tokens this request removed, as they were before the purge.
+  """
+  successes: [DeploymentAccessToken!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. A rule that sets the number of replicas from a metric.
+"""
+type DeploymentAutoScalingRule implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the rule.
+  """
+  fieldId: UUID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  The number of replicas goes down when the metric is below this.
+  """
+  minThreshold: Decimal
+  """
+  The number of replicas goes up when the metric is above this.
+  """
+  maxThreshold: Decimal
+  """
+  Number of replicas to add or remove at once.
+  """
+  stepSize: Int!
+  """
+  Seconds to wait after the rule acts.
+  """
+  cooldownSeconds: Int!
+  """
+  The least number of replicas.
+  """
+  minReplicas: Int
+  """
+  The largest number of replicas.
+  """
+  maxReplicas: Int
+  """
+  UUID of the metric preset. It targets sessions.
+  """
+  metricPresetId: UUID!
+  """
+  Time the rule was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the rule was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the rule last acted.
+  """
+  lastTriggeredAt: DateTime
+}
+
+"""
+Added in 27.01.0. One page of auto scaling rules.
+"""
+type DeploymentAutoScalingRulePage {
+  """
+  The auto scaling rules of the page.
+  """
+  items: [DeploymentAutoScalingRule!]!
+  """
+  Number of auto scaling rules that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Input for creating an auto scaling rule. At least one of `minThreshold` and `maxThreshold` is needed, and `minReplicas` is at most `maxReplicas`.
+"""
+input CreateDeploymentAutoScalingRuleInput {
+  """
+  UUID of the metric preset. It has to target sessions.
+  """
+  metricPresetId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Number of replicas to add or remove at once, 1 or more.
+  """
+  stepSize: Int! @goTag(key: "validate", value: "min=1")
+  """
+  Seconds to wait after the rule acts, 1 or more.
+  """
+  cooldownSeconds: Int! @goTag(key: "validate", value: "min=1")
+  """
+  The number of replicas goes down when the metric is below this.
+  """
+  minThreshold: Decimal = null
+  """
+  The number of replicas goes up when the metric is above this.
+  """
+  maxThreshold: Decimal = null
+  """
+  The least number of replicas, 0 or more.
+  """
+  minReplicas: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  The largest number of replicas, 0 or more.
+  """
+  maxReplicas: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+}
+
+"""
+Added in 27.01.0. Input for updating an auto scaling rule. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The result needs at least one threshold.
+"""
+input UpdateDeploymentAutoScalingRuleInput {
+  """
+  UUID of the metric preset. It has to target sessions.
+  """
+  metricPresetId: UUID = null
+  """
+  Number of replicas to add or remove at once, 1 or more.
+  """
+  stepSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Seconds to wait after the rule acts, 1 or more.
+  """
+  cooldownSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The number of replicas goes down when the metric is below this.
+  """
+  minThreshold: Decimal = null @goField(omittable: true)
+  """
+  The number of replicas goes up when the metric is above this.
+  """
+  maxThreshold: Decimal = null @goField(omittable: true)
+  """
+  The least number of replicas, 0 or more.
+  """
+  minReplicas: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+  """
+  The largest number of replicas, 0 or more.
+  """
+  maxReplicas: Int = null @goTag(key: "validate", value: "omitnil,min=0") @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One auto scaling rule of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateDeploymentAutoScalingRuleItemInput {
+  """
+  UUID of the auto scaling rule to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the auto scaling rule.
+  """
+  input: UpdateDeploymentAutoScalingRuleInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several auto scaling rules, each answered for separately.
+"""
+input PartialBulkUpdateDeploymentAutoScalingRuleInput {
+  """
+  The auto scaling rules to update. At least one and at most 100, and a auto scaling rule at most once.
+  """
+  items: [PartialBulkUpdateDeploymentAutoScalingRuleItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on auto scaling rules. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkDeploymentAutoScalingRulePayload {
+  """
+  The rules processed, as they stand after the request.
+  """
+  successes: [DeploymentAutoScalingRule!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for purge several auto scaling rules, each answered for separately.
+"""
+input PartialBulkPurgeDeploymentAutoScalingRuleInput {
+  """
+  UUIDs of the auto scaling rules to purge. At least one and at most 100, and a auto scaling rule at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The scopes whose deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+"""
+input DeploymentScope {
+  """
+  UUIDs of domains. At least one and at most 100, and a domain at most once.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of projects. At least one and at most 100, and a project at most once.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of users. At least one and at most 100, and a user at most once.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a deployment. The conditions that are set apply together.
+"""
+input DeploymentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the deployments that have a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the deployment of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DeploymentRelationFilter {
+  """
+  The parent has a deployment that matches.
+  """
+  some: DeploymentFilter = null
+  """
+  Every deployment of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: DeploymentFilter = null
+  """
+  No deployment of the parent matches.
+  """
+  none: DeploymentFilter = null
+  """
+  `true` for a parent with a deployment, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminDeploymentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the deployments that have a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  revisions: DeploymentRevisionRelationFilter = null
+  """
+  The replicas of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  replicas: ReplicaRelationFilter = null
+  """
+  The relations of the deployment to agents. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  agents: DeploymentAgentRelationFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input ScopedDeploymentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the deployments that have a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  revisions: DeploymentRevisionRelationFilter = null
+  """
+  The replicas of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  replicas: ReplicaRelationFilter = null
+  """
+  The relations of the deployment to agents. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  agents: DeploymentAgentRelationFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the deployment search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeploymentOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt")
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt")
+  terminatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`.
+"""
+input DeploymentGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  strategy: StringGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.
+"""
+input DeploymentAggregateOrderBy @oneOf {
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count")
+  desiredState: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count")
+  strategy: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type DeploymentGroupKey {
+  state: DeploymentState
+  desiredState: DeploymentDesiredState
+  strategy: String
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the deployments of the whole result.
+"""
+type DeploymentAggregateValues {
+  """
+  Number of deployments. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the deployments aggregate: its key and the values of its rows.
+"""
+type DeploymentAggregateGroup {
+  key: DeploymentGroupKey!
+  """
+  Number of deployments of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the deployments aggregate.
+"""
+type DeploymentAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: DeploymentAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [DeploymentAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One scope of a scoped aggregate. Set exactly one field.
+"""
+input DeploymentAggregateScopeInput @oneOf {
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID UserID,excluded_with=DomainID UserID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID ProjectID,excluded_with=DomainID ProjectID")
+}
+
+"""
+Added in 27.01.0. The scope an answer of a scoped aggregate is for. Exactly one field is set.
+"""
+type DeploymentAggregateScope {
+  """
+  UUID of a domain.
+  """
+  domainId: UUID
+  """
+  UUID of a project.
+  """
+  projectId: UUID
+  """
+  UUID of a user.
+  """
+  userId: UUID
+}
+
+"""
+Added in 27.01.0. The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.
+"""
+type ScopedDeploymentAggregate {
+  """
+  The scope.
+  """
+  scope: DeploymentAggregateScope!
+  """
+  Reason the scope could not be answered. `null` when it was.
+  """
+  error: String
+  """
+  The values of every row of the scope that matches the filter. `null` when `error` is set.
+  """
+  total: DeploymentAggregateValues
+  """
+  The groups, in the order requested. Empty with no `groupBy` or an `error`.
+  """
+  groups: [DeploymentAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. Input for creating a deployment. A value left out comes from the revision preset, then from the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+"""
+input CreateDeploymentInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name. 1 to 256 characters, not only spaces.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Tags.
+  """
+  tags: [String!] = null
+  """
+  Whether the deployment is open to the public.
+  """
+  openToPublic: Boolean = null
+  """
+  Number of replicas, 0 or more.
+  """
+  replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Deployment strategy, a name `deploymentStrategies` returns.
+  """
+  strategy: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the strategy, validated against the strategy.
+  """
+  strategySettings: JSON = null
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  UUIDs of the agents to link. They have to be in the resource group.
+  """
+  agentIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,unique")
+  """
+  The first revision. It is activated.
+  """
+  initialRevision: InitialDeploymentRevisionInput!
+}
+
+"""
+Added in 27.01.0. Input for updating a deployment. A field left out stays as it is. Changing `replicaCount` clears `desiredReplicaCount`, and changing `strategy` needs `strategySettings`.
+"""
+input UpdateDeploymentInput {
+  """
+  New name. 1 to 256 characters, not only spaces.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Tags.
+  """
+  tags: [String!] = null
+  """
+  Whether the deployment is open to the public.
+  """
+  openToPublic: Boolean = null
+  """
+  Number of replicas, 0 or more.
+  """
+  replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Deployment strategy.
+  """
+  strategy: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the strategy.
+  """
+  strategySettings: JSON = null
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Seconds a deployment may take before it is rolled back, 1 or more.
+  """
+  deployingTimeoutSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  How the linked agents are used.
+  """
+  agentSelectionPolicy: AgentSelectionPolicy = null
+}
+
+"""
+Added in 27.01.0. One deployment of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateDeploymentItemInput {
+  """
+  UUID of the deployment to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the deployment.
+  """
+  input: UpdateDeploymentInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several deployments, each answered for separately.
+"""
+input PartialBulkUpdateDeploymentInput {
+  """
+  The deployments to update. At least one and at most 100, and a deployment at most once.
+  """
+  items: [PartialBulkUpdateDeploymentItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for activating a revision.
+"""
+input ActivateDeploymentRevisionInput {
+  """
+  UUID of a revision of the deployment.
+  """
+  revisionId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input for terminating a deployment.
+"""
+input TerminateDeploymentInput {
+  """
+  Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.
+  """
+  force: Boolean = false
+}
+
+"""
+Added in 27.01.0. Input for requesting the termination of several deployments, each answered for separately.
+"""
+input PartialBulkTerminateDeploymentInput {
+  """
+  UUIDs of the deployments to terminate. At least one and at most 100, and a deployment at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+  """
+  Terminate without waiting for the resources to be released. Default `false`.
+  """
+  force: Boolean = false
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on deployments. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkDeploymentPayload {
+  """
+  The deployments processed, as they stand after the request. After a termination request `desiredState` is `TERMINATED`.
+  """
+  successes: [Deployment!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a deployment by its UUID.
+  """
+  deployment(id: UUID!): Deployment
+  """
+  Added in 27.01.0. Search deployments (a superadmin or a monitor). With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
+  """
+  adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
+  """
+  Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
+  """
+  scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
+  """
+  Added in 27.01.0. Search the deployments of the caller. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
+  """
+  myDeployments(filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
+  """
+  Added in 27.01.0. Aggregate deployments in total and by group (a superadmin or a monitor, as `adminDeployments`). `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminDeploymentAggregate(filter: AdminDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DeploymentAggregate!
+  """
+  Added in 27.01.0. Aggregate the deployments of each scope named, as `scopedDeployments`. The answers are in the order of `scope`, and a scope the caller may not read has an `error` and no values. The other arguments are those of `adminDeploymentAggregate`. `scope` takes at least one and at most 100 scopes.
+  """
+  scopedDeploymentAggregates(scope: [DeploymentAggregateScopeInput!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedDeploymentAggregate!]!
+  """
+  Added in 27.01.0. List the deployment strategies the server offers (any signed-in user).
+  """
+  deploymentStrategies: [DeploymentStrategy!]!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder.
+  """
+  createDeployment(input: CreateDeploymentInput!): Deployment!
+  """
+  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict.
+  """
+  updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
+  """
+  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way and a deployment whose termination is requested answer a conflict.
+  """
+  activateDeploymentRevision(id: UUID!, input: ActivateDeploymentRevisionInput!): Deployment!
+  """
+  Added in 27.01.0. Request the termination of a deployment. The request sets `desiredState` to `TERMINATED` and does not wait for the worker; with `force` the worker ends it without waiting for the resources to be released. Sending it again returns the same deployment.
+  """
+  terminateDeployment(id: UUID!, input: TerminateDeploymentInput = null): Deployment!
+  """
+  Added in 27.01.0. Update several deployments. Each item is answered for separately.
+  """
+  partialBulkUpdateDeployment(input: PartialBulkUpdateDeploymentInput!): PartialBulkDeploymentPayload!
+  """
+  Added in 27.01.0. Request the termination of several deployments. Each item is answered for separately, and the request does not wait for the worker.
+  """
+  partialBulkTerminateDeployment(input: PartialBulkTerminateDeploymentInput!): PartialBulkDeploymentPayload!
+  """
+  Added in 27.01.0. Relate one deployment and one agent. The permission is asked of the deployment and of the agent. The agent has to be in the resource group of the deployment, and it applies to the sessions made afterwards. A pair that is related already answers a conflict.
+  """
+  linkDeploymentAgent(input: DeploymentAgentPairInput!): DeploymentAgent!
+  """
+  Added in 27.01.0. Unrelate one deployment and one agent. A pair that is not related answers not found.
+  """
+  unlinkDeploymentAgent(input: DeploymentAgentPairInput!): UnlinkedDeploymentAgent!
+  """
+  Added in 27.01.0. Relate several deployments and agents. Each pair is answered for separately.
+  """
+  partialBulkLinkDeploymentAgent(input: PartialBulkLinkDeploymentAgentInput!): PartialBulkLinkDeploymentAgentPayload!
+  """
+  Added in 27.01.0. Unrelate several deployments and agents. Each pair is answered for separately.
+  """
+  partialBulkUnlinkDeploymentAgent(input: PartialBulkUnlinkDeploymentAgentInput!): PartialBulkUnlinkDeploymentAgentPayload!
+  """
+  Added in 27.01.0. Create an access token of a deployment. The caller needs the update permission of the deployment. The token text is in the answer once. A deployment whose termination is requested answers a conflict.
+  """
+  createDeploymentAccessToken(deploymentId: UUID!, input: CreateDeploymentAccessTokenInput!): CreateDeploymentAccessTokenPayload!
+  """
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the deployment.
+  """
+  purgeDeploymentAccessToken(id: UUID!): DeploymentAccessToken!
+  """
+  Added in 27.01.0. Delete several access tokens at once. Each item is answered for separately.
+  """
+  partialBulkPurgeDeploymentAccessToken(input: PartialBulkPurgeDeploymentAccessTokenInput!): PartialBulkDeploymentAccessTokenPayload!
+  """
+  Added in 27.01.0. Create an auto scaling rule of a deployment. The caller needs the update permission of the deployment. A metric preset that does not target sessions answers a bad request. A deployment whose termination is requested answers a conflict.
+  """
+  createDeploymentAutoScalingRule(deploymentId: UUID!, input: CreateDeploymentAutoScalingRuleInput!): DeploymentAutoScalingRule!
+  """
+  Added in 27.01.0. Update an auto scaling rule. Only the fields sent are changed.
+  """
+  updateDeploymentAutoScalingRule(id: UUID!, input: UpdateDeploymentAutoScalingRuleInput!): DeploymentAutoScalingRule!
+  """
+  Added in 27.01.0. Delete an auto scaling rule at once. Deleting the last rule clears `desiredReplicaCount`.
+  """
+  purgeDeploymentAutoScalingRule(id: UUID!): DeploymentAutoScalingRule!
+  """
+  Added in 27.01.0. Update several auto scaling rules. Each item is answered for separately.
+  """
+  partialBulkUpdateDeploymentAutoScalingRule(input: PartialBulkUpdateDeploymentAutoScalingRuleInput!): PartialBulkDeploymentAutoScalingRulePayload!
+  """
+  Added in 27.01.0. Delete several auto scaling rules at once. Each item is answered for separately.
+  """
+  partialBulkPurgeDeploymentAutoScalingRule(input: PartialBulkPurgeDeploymentAutoScalingRuleInput!): PartialBulkDeploymentAutoScalingRulePayload!
+}

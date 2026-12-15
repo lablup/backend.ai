@@ -1,0 +1,259 @@
+"""
+Added in 27.01.0. A relation between one project and one container registry namespace. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type ProjectContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the container registry namespace.
+  """
+  namespaceId: UUID!
+  """
+  Whether the namespace is the default one of the project. A project has at most one.
+  """
+  isDefault: Boolean!
+  """
+  The project. `null` where the caller may not read it.
+  """
+  project: Project
+  """
+  The container registry namespace. `null` where the caller may not read it.
+  """
+  namespace: ContainerRegistryNamespace
+}
+
+"""
+Added in 27.01.0. One page of the relations between projects and container registry namespaces.
+"""
+type ProjectContainerRegistryPage {
+  """
+  The relations of the page.
+  """
+  items: [ProjectContainerRegistry!]!
+  """
+  Number of relations that match the filter (under one project for `Project.containerRegistries`), not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a project and a container registry namespace. The conditions that are set apply together.
+"""
+input ProjectContainerRegistryFilter {
+  projectId: UUIDFilter = null
+  namespaceId: UUIDFilter = null
+  isDefault: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `ProjectContainerRegistryFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminProjectContainerRegistryFilter {
+  projectId: UUIDFilter = null
+  namespaceId: UUIDFilter = null
+  isDefault: Boolean = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminProjectContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminProjectContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminProjectContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a project search on the relations to container registry namespaces. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input ProjectContainerRegistryRelationFilter {
+  """
+  The project has a relation that matches.
+  """
+  some: ProjectContainerRegistryFilter = null
+  """
+  Every relation of the project matches. A project with no relation satisfies it; use `exists` to ask for a relation.
+  """
+  every: ProjectContainerRegistryFilter = null
+  """
+  No relation of the project matches.
+  """
+  none: ProjectContainerRegistryFilter = null
+  """
+  `true` for a project with a relation, `false` for a project with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. A relation a unlink removed.
+"""
+type UnlinkedProjectContainerRegistry {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the container registry namespace.
+  """
+  namespaceId: UUID!
+}
+
+"""
+Added in 27.01.0. One project and one container registry namespace, the two ends of a relation.
+"""
+input ProjectContainerRegistryPairInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the container registry namespace.
+  """
+  namespaceId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. A project and a container registry namespace to relate, and whether the namespace is the default one of the project.
+"""
+input ProjectContainerRegistryLinkInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the container registry namespace.
+  """
+  namespaceId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Whether the namespace is the default one of the project. `false` when left out. `true` answers a conflict where the project has another default.
+  """
+  isDefault: Boolean = false
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type ProjectContainerRegistryFailure {
+  """
+  UUID of the project of the pair.
+  """
+  projectId: UUID!
+  """
+  UUID of the container registry namespace of the pair.
+  """
+  namespaceId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for relating several projects and container registry namespaces, each pair answered for separately.
+"""
+input PartialBulkLinkProjectContainerRegistryInput {
+  """
+  The project and container registry namespace pairs to relate, with `isDefault`. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectContainerRegistryLinkInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Input for unrelating several projects and container registry namespaces, each pair answered for separately.
+"""
+input PartialBulkUnlinkProjectContainerRegistryInput {
+  """
+  The project and container registry namespace pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [ProjectContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkProjectContainerRegistryPayload {
+  """
+  The relations this request created.
+  """
+  successes: [ProjectContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [ProjectContainerRegistryFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkProjectContainerRegistryPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedProjectContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [ProjectContainerRegistryFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for changing the default container registry namespace of a project.
+"""
+input UpdateProjectContainerRegistryInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the container registry namespace.
+  """
+  namespaceId: UUID! @goTag(key: "validate", value: "required")
+  """
+  `true` makes the namespace the default one of the project and, in the same transaction, clears the earlier default. `false` clears it.
+  """
+  isDefault: Boolean!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the relations between projects and container registry namespaces (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the project id, then the container registry namespace id; the relation has no field to order by.
+  """
+  adminProjectContainerRegistries(filter: AdminProjectContainerRegistryFilter = null, limit: Int = null, offset: Int = null): ProjectContainerRegistryPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Relate one project and one container registry namespace. The permission is asked of the project and of the namespace. A missing end answers not found, and a pair that is related already, a project whose purge is requested or under way, a namespace whose purge is requested or under way, and `isDefault` `true` for a project that has another default answer a conflict.
+  """
+  linkProjectContainerRegistry(input: ProjectContainerRegistryLinkInput!): ProjectContainerRegistry!
+  """
+  Added in 27.01.0. Unrelate one project and one container registry namespace. The permission is asked of the project and of the namespace. A pair that is not related answers not found. The answer has the `purgedId` the relation had and both ends.
+  """
+  unlinkProjectContainerRegistry(input: ProjectContainerRegistryPairInput!): UnlinkedProjectContainerRegistry!
+  """
+  Added in 27.01.0. Relate several projects and container registry namespaces. Each pair is answered for separately: the permission is asked of the project and of the namespace of each pair, a pair that is related already, a missing end, a purge that is requested or under way and a second default of a project are in `failed`.
+  """
+  partialBulkLinkProjectContainerRegistry(input: PartialBulkLinkProjectContainerRegistryInput!): PartialBulkLinkProjectContainerRegistryPayload!
+  """
+  Added in 27.01.0. Unrelate several projects and container registry namespaces. Each pair is answered for separately, as for `partialBulkLinkProjectContainerRegistry`, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkProjectContainerRegistry(input: PartialBulkUnlinkProjectContainerRegistryInput!): PartialBulkUnlinkProjectContainerRegistryPayload!
+  """
+  Added in 27.01.0. Change the default container registry namespace of a project. The permission is asked of the project and of the namespace. A pair that is not related answers not found. With `isDefault` `true` the earlier default of the project is cleared in the same transaction.
+  """
+  updateProjectContainerRegistry(input: UpdateProjectContainerRegistryInput!): ProjectContainerRegistry!
+}

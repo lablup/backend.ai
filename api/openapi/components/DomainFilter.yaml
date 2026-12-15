@@ -1,0 +1,18 @@
+DomainFilter:
+  description: Filter on the fields of a domain. The conditions that are set apply together. Without a condition on state, a search returns the domains with state ready only.
+  properties:
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    description:
+      $ref: '#/components/schemas/StringFilter'
+    desired_state:
+      $ref: '#/components/schemas/DomainDesiredStateEnumFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    name:
+      $ref: '#/components/schemas/StringFilter'
+    state:
+      $ref: '#/components/schemas/DomainStateEnumFilter'
+    updated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+  type: object

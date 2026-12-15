@@ -1,0 +1,188 @@
+"""
+Added in 27.01.0. The state of a replica: `CREATING`, `RUNNING`, `TERMINATING` or `TERMINATED`. Read only.
+"""
+enum ReplicaState {
+  CREATING
+  RUNNING
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `ReplicaState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ReplicaStateEnumFilter {
+  equals: ReplicaState = null
+  """
+  At least one value.
+  """
+  in: [ReplicaState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ReplicaState = null
+  """
+  At least one value.
+  """
+  notIn: [ReplicaState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Whether the replica gets traffic: `ACTIVE` or `INACTIVE`. It is the value the worker aims for.
+"""
+enum ReplicaTraffic {
+  ACTIVE
+  INACTIVE
+}
+
+"""
+Added in 27.01.0. Filter for `ReplicaTraffic`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ReplicaTrafficEnumFilter {
+  equals: ReplicaTraffic = null
+  """
+  At least one value.
+  """
+  in: [ReplicaTraffic!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ReplicaTraffic = null
+  """
+  At least one value.
+  """
+  notIn: [ReplicaTraffic!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+"""
+type Replica implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the replica.
+  """
+  fieldId: UUID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the replica group.
+  """
+  replicaGroupId: UUID!
+  """
+  UUID of the revision. `null` after the revision is removed.
+  """
+  revisionId: UUID
+  """
+  UUID of the session.
+  """
+  sessionId: UUID
+  """
+  State of the replica. Read only.
+  """
+  state: ReplicaState!
+  """
+  Whether the replica gets traffic. Read only.
+  """
+  traffic: ReplicaTraffic!
+  """
+  The observed health state of the replica. `null` before the first check or when no check runs.
+  """
+  healthState: String
+  """
+  Time the replica was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the replica was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The replica group.
+  """
+  replicaGroup: ReplicaGroup
+  """
+  The revision.
+  """
+  revision: DeploymentRevision
+  """
+  The session.
+  """
+  session: Session
+}
+
+"""
+Added in 27.01.0. One page of replicas.
+"""
+type ReplicaPage {
+  """
+  The replicas of the page.
+  """
+  items: [Replica!]!
+  """
+  Number of replicas that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a replica. The conditions that are set apply together.
+"""
+input ReplicaFilter {
+  fieldId: UUIDFilter = null
+  deploymentId: UUIDFilter = null
+  replicaGroupId: UUIDFilter = null
+  revisionId: UUIDFilter = null
+  sessionId: UUIDFilter = null
+  state: ReplicaStateEnumFilter = null
+  traffic: ReplicaTrafficEnumFilter = null
+  healthState: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a replica: the fields of `ReplicaFilter`, `AND`, `OR`, `NOT`.
+"""
+input AdminReplicaFilter {
+  fieldId: UUIDFilter = null
+  deploymentId: UUIDFilter = null
+  replicaGroupId: UUIDFilter = null
+  revisionId: UUIDFilter = null
+  sessionId: UUIDFilter = null
+  state: ReplicaStateEnumFilter = null
+  traffic: ReplicaTrafficEnumFilter = null
+  healthState: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminReplicaFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminReplicaFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminReplicaFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the replica search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ReplicaOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a replica by its UUID. The caller needs the read permission of its deployment.
+  """
+  replica(id: UUID!): Replica
+  """
+  Added in 27.01.0. Search the replicas (a superadmin or a monitor). With no `limit` the page has 10 replicas. The default order is `createdAt` descending.
+  """
+  adminReplicas(filter: AdminReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
+}

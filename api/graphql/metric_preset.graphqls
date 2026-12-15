@@ -1,0 +1,733 @@
+"""
+Added in 27.01.0. What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+"""
+enum MetricPresetTargetType {
+  SESSION
+  AGENT
+}
+
+"""
+Added in 27.01.0. A PromQL template an administrator stores. A user runs it for a scope the user may read.
+"""
+type MetricPreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the preset.
+  """
+  entityId: UUID!
+  """
+  Name of the preset. Names may repeat.
+  """
+  name: String!
+  """
+  Description of the preset.
+  """
+  description: String
+  """
+  Position in the list. A smaller value comes first.
+  """
+  rank: Int!
+  """
+  UUID of the category.
+  """
+  categoryId: UUID
+  """
+  What the preset reads. `null` means the preset runs only as a whole-system query.
+  """
+  targetType: MetricPresetTargetType
+  """
+  Name of the metric.
+  """
+  metricName: String!
+  """
+  The PromQL template.
+  """
+  queryTemplate: String!
+  """
+  The default time window, in the Prometheus duration format, such as `5m`.
+  """
+  timeWindow: String
+  """
+  The labels a run may filter by. Empty means no limit.
+  """
+  filterLabels: [String!]!
+  """
+  The labels a run may group by. Empty means no limit.
+  """
+  groupLabels: [String!]!
+  """
+  Time the preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the preset was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The category.
+  """
+  category: MetricPresetCategory
+  """
+  The labels of the metric preset. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of metric presets.
+"""
+type MetricPresetPage {
+  """
+  The metric presets of the page.
+  """
+  items: [MetricPreset!]!
+  """
+  Number of metric presets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A group of metric presets.
+"""
+type MetricPresetCategory implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the category.
+  """
+  entityId: UUID!
+  """
+  Name of the category, unique.
+  """
+  name: String!
+  """
+  Description of the category.
+  """
+  description: String
+  """
+  Time the category was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the category was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The presets of the category. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
+  """
+  presets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
+  """
+  The labels of the metric preset category. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of metric preset categories.
+"""
+type MetricPresetCategoryPage {
+  """
+  The metric preset categories of the page.
+  """
+  items: [MetricPresetCategory!]!
+  """
+  Number of metric preset categories that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition of a search on the category of a preset. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input MetricPresetCategoryRelationFilter {
+  """
+  The row has a category that matches.
+  """
+  some: MetricPresetCategoryFilter = null
+  """
+  Every category of the row matches. A row with no category satisfies it; use `exists` to ask for one.
+  """
+  every: MetricPresetCategoryFilter = null
+  """
+  No category of the row matches.
+  """
+  none: MetricPresetCategoryFilter = null
+  """
+  `true` for a row with a category, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Condition of a search on the presets of a category. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input MetricPresetRelationFilter {
+  """
+  The row has a preset that matches.
+  """
+  some: MetricPresetFilter = null
+  """
+  Every preset of the row matches. A row with no preset satisfies it; use `exists` to ask for one.
+  """
+  every: MetricPresetFilter = null
+  """
+  No preset of the row matches.
+  """
+  none: MetricPresetFilter = null
+  """
+  `true` for a row with a preset, `false` for a row with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a metric preset. The conditions that are set apply together.
+"""
+input MetricPresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  metricName: StringFilter = null
+  categoryId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminMetricPresetFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  metricName: StringFilter = null
+  categoryId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The category of the preset. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  category: MetricPresetCategoryRelationFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminMetricPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminMetricPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminMetricPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the metric preset search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input MetricPresetOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt")
+  rank: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Rank UpdatedAt,excluded_with=Name Rank UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name Rank CreatedAt,excluded_with=Name Rank CreatedAt")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a metric preset category. The conditions that are set apply together.
+"""
+input MetricPresetCategoryFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminMetricPresetCategoryFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The presets of the category. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  presets: MetricPresetRelationFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminMetricPresetCategoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminMetricPresetCategoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminMetricPresetCategoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the metric preset category search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input MetricPresetCategoryOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Input for creating a metric preset. The template is checked before it is stored.
+"""
+input CreateMetricPresetInput {
+  """
+  Name. 1 to 256 characters, not only spaces.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Name of the metric, at most 256 characters.
+  """
+  metricName: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The PromQL template. It takes only `${{labels}}`, `${{window}}` and `${{group_by}}`.
+  """
+  queryTemplate: String! @goTag(key: "validate", value: "min=1")
+  """
+  The labels a run may filter by. Empty means no limit.
+  """
+  filterLabels: [String!]!
+  """
+  The labels a run may group by. Empty means no limit.
+  """
+  groupLabels: [String!]!
+  """
+  Description.
+  """
+  description: String = null
+  """
+  Position in the list, 0 or more. Default 0.
+  """
+  rank: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  UUID of the category.
+  """
+  categoryId: UUID = null
+  """
+  The default time window, at most 32 characters.
+  """
+  timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32")
+  """
+  What the preset reads.
+  """
+  targetType: MetricPresetTargetType = null
+}
+
+"""
+Added in 27.01.0. Input for updating a metric preset. A field left out stays as it is, and `description`, `categoryId` and `timeWindow` sent as `null` are cleared. `targetType` cannot change while an auto scaling rule or an idle checker uses the preset.
+"""
+input UpdateMetricPresetInput {
+  """
+  New name. 1 to 256 characters, not only spaces.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Name of the metric, at most 256 characters.
+  """
+  metricName: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  The PromQL template.
+  """
+  queryTemplate: String = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The labels a run may filter by.
+  """
+  filterLabels: [String!] = null
+  """
+  The labels a run may group by.
+  """
+  groupLabels: [String!] = null
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  Position in the list, 0 or more.
+  """
+  rank: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  UUID of the category.
+  """
+  categoryId: UUID = null @goField(omittable: true)
+  """
+  The default time window, at most 32 characters.
+  """
+  timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32") @goField(omittable: true)
+  """
+  What the preset reads.
+  """
+  targetType: MetricPresetTargetType = null
+}
+
+"""
+Added in 27.01.0. One metric preset of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateMetricPresetItemInput {
+  """
+  UUID of the metric preset to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the metric preset.
+  """
+  input: UpdateMetricPresetInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several metric presets, each answered for separately.
+"""
+input PartialBulkUpdateMetricPresetInput {
+  """
+  The metric presets to update. At least one and at most 100, and a metric preset at most once.
+  """
+  items: [PartialBulkUpdateMetricPresetItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on metric presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkMetricPresetPayload {
+  """
+  The presets processed, as they stand after the request. A preset whose template fails the check is in `failed`.
+  """
+  successes: [MetricPreset!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for purge several metric presets, each answered for separately.
+"""
+input PartialBulkPurgeMetricPresetInput {
+  """
+  UUIDs of the metric presets to purge. At least one and at most 100, and a metric preset at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a metric preset category.
+"""
+input CreateMetricPresetCategoryInput {
+  """
+  Name. 1 to 128 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Description.
+  """
+  description: String = null
+}
+
+"""
+Added in 27.01.0. Input for updating a metric preset category. A field left out stays as it is and `description` sent as `null` is cleared.
+"""
+input UpdateMetricPresetCategoryInput {
+  """
+  New name. 1 to 128 characters, unique.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. Input for purge several metric preset categories, each answered for separately.
+"""
+input PartialBulkPurgeMetricPresetCategoryInput {
+  """
+  UUIDs of the metric preset categories to purge. At least one and at most 100, and a metric preset category at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on metric preset categories. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkMetricPresetCategoryPayload {
+  """
+  The metric preset categories this request removed, as they were before the purge.
+  """
+  successes: [MetricPresetCategory!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. The time range of a run.
+"""
+input MetricPresetTimeRangeInput {
+  """
+  Start of the range.
+  """
+  start: DateTime!
+  """
+  End of the range.
+  """
+  end: DateTime!
+  """
+  Resolution of the query, in the Prometheus duration format, such as `60s`.
+  """
+  step: String! @goTag(key: "validate", value: "min=1,max=32")
+}
+
+"""
+Added in 27.01.0. A label of a series.
+"""
+type MetricPresetLabel {
+  """
+  Name of the label.
+  """
+  key: String!
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. A label to filter a run by.
+"""
+input MetricPresetLabelInput {
+  """
+  Name of the label.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One point of a series.
+"""
+type MetricPresetValue {
+  """
+  Unix time of the point.
+  """
+  timestamp: Float!
+  """
+  The value, as text to keep the precision.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One series of a result.
+"""
+type MetricPresetSeries {
+  """
+  The labels of the series.
+  """
+  metric: [MetricPresetLabel!]!
+  """
+  The points of the series.
+  """
+  values: [MetricPresetValue!]!
+}
+
+"""
+Added in 27.01.0. The result of a run.
+"""
+type MetricPresetResult {
+  """
+  Status of the query.
+  """
+  status: String!
+  """
+  Type of the result.
+  """
+  resultType: String!
+  """
+  The series.
+  """
+  result: [MetricPresetSeries!]!
+}
+
+"""
+Added in 27.01.0. Input for a run. With `timeRange` the run is a range query, and without it a query at one time. A label in `filterLabels` or `groupLabels` the preset does not allow is rejected by name, and an empty list in the preset means no limit. The time window is the one sent, the preset's, or the default of the server.
+"""
+input ExecuteMetricPresetInput {
+  """
+  The time range.
+  """
+  timeRange: MetricPresetTimeRangeInput = null
+  """
+  Labels to filter by.
+  """
+  filterLabels: [MetricPresetLabelInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Label names to group by.
+  """
+  groupLabels: [String!] = null
+  """
+  Time window, in the Prometheus duration format.
+  """
+  timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32")
+}
+
+"""
+Added in 27.01.0. Input for running a template that is not stored. The template is checked as when a preset is created.
+"""
+input PreviewMetricPresetInput {
+  """
+  The PromQL template.
+  """
+  queryTemplate: String! @goTag(key: "validate", value: "min=1")
+  """
+  The time range.
+  """
+  timeRange: MetricPresetTimeRangeInput = null
+  """
+  Labels to filter by.
+  """
+  filterLabels: [MetricPresetLabelInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Label names to group by.
+  """
+  groupLabels: [String!] = null
+  """
+  Time window, in the Prometheus duration format.
+  """
+  timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32")
+}
+
+"""
+Added in 27.01.0. The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+"""
+input MetricPresetScope @oneOf {
+  """
+  UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
+  """
+  sessionId: UUID = null @goTag(key: "validate", value: "required_without_all=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a deployment.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID UserID ProjectID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID")
+  """
+  UUID of an agent.
+  """
+  agentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID")
+  """
+  UUID of a resource group.
+  """
+  resourceGroupId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID DomainID AgentID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID AgentID")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a metric preset by its UUID (any signed-in user).
+  """
+  metricPreset(id: UUID!): MetricPreset
+  """
+  Added in 27.01.0. Search metric presets (the global read of metric presets). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
+  """
+  adminMetricPresets(filter: AdminMetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
+  """
+  Added in 27.01.0. Search metric presets (any signed-in user). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
+  """
+  publicMetricPresets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
+  """
+  Added in 27.01.0. Get a metric preset category by its UUID (any signed-in user).
+  """
+  metricPresetCategory(id: UUID!): MetricPresetCategory
+  """
+  Added in 27.01.0. Search metric preset categories (the global read of metric presets). With no `limit` the page has 10 categories. The default order is `createdAt` descending.
+  """
+  adminMetricPresetCategories(filter: AdminMetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
+  """
+  Added in 27.01.0. Search metric preset categories (any signed-in user). With no `limit` the page has 10 categories. The default order is `createdAt` descending.
+  """
+  publicMetricPresetCategories(filter: MetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
+  """
+  Added in 27.01.0. Run a metric preset for one scope. The server checks the permission, adds the `backendai_` label of the scope to every series condition of the PromQL, and runs it. A `SESSION` preset needs the read permission of the session or the deployment, the read of session metrics in the user, project or domain scope, or the global read of session metrics for an agent or a resource group. An `AGENT` preset needs the read of node metrics in the agent or the resource group scope. Any other combination, and a preset with no `targetType`, is a bad request. A metric the store does not have is an empty result, and a store that is not set answers an error.
+  """
+  scopedMetricPresetResult(id: UUID!, scope: MetricPresetScope!, input: ExecuteMetricPresetInput = null): MetricPresetResult!
+  """
+  Added in 27.01.0. Run a metric preset over the whole system, with no scope label (a superadmin or a monitor). The result has the series of every user. A preset with no `targetType` runs only here, with the `backendai_session_id` condition on every series for an `AGENT` preset.
+  """
+  adminMetricPresetResult(id: UUID!, input: ExecuteMetricPresetInput = null): MetricPresetResult!
+  """
+  Added in 27.01.0. Run a template that is not stored, over the whole system (the global create permission of metric presets).
+  """
+  adminMetricPresetPreview(input: PreviewMetricPresetInput!): MetricPresetResult!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a metric preset (the global create permission of metric presets). The template is checked before it is stored.
+  """
+  adminCreateMetricPreset(input: CreateMetricPresetInput!): MetricPreset!
+  """
+  Added in 27.01.0. Update a metric preset. Only the fields sent are changed. A changed template is checked.
+  """
+  updateMetricPreset(id: UUID!, input: UpdateMetricPresetInput!): MetricPreset!
+  """
+  Added in 27.01.0. Delete a metric preset at once. A preset an auto scaling rule or an idle checker uses answers a conflict.
+  """
+  purgeMetricPreset(id: UUID!): MetricPreset!
+  """
+  Added in 27.01.0. Update several metric presets. Each item is answered for separately, and only an item whose template fails the check fails.
+  """
+  partialBulkUpdateMetricPreset(input: PartialBulkUpdateMetricPresetInput!): PartialBulkMetricPresetPayload!
+  """
+  Added in 27.01.0. Delete several metric presets at once. Each item is answered for separately.
+  """
+  partialBulkPurgeMetricPreset(input: PartialBulkPurgeMetricPresetInput!): PartialBulkMetricPresetPayload!
+  """
+  Added in 27.01.0. Create a metric preset category (the global create permission of metric presets). A name in use answers a conflict.
+  """
+  adminCreateMetricPresetCategory(input: CreateMetricPresetCategoryInput!): MetricPresetCategory!
+  """
+  Added in 27.01.0. Update a metric preset category. Only the fields sent are changed. A name in use answers a conflict.
+  """
+  updateMetricPresetCategory(id: UUID!, input: UpdateMetricPresetCategoryInput!): MetricPresetCategory!
+  """
+  Added in 27.01.0. Delete a metric preset category at once. The `categoryId` of its presets becomes `null`.
+  """
+  purgeMetricPresetCategory(id: UUID!): MetricPresetCategory!
+  """
+  Added in 27.01.0. Delete several metric preset categories at once. Each item is answered for separately.
+  """
+  partialBulkPurgeMetricPresetCategory(input: PartialBulkPurgeMetricPresetCategoryInput!): PartialBulkMetricPresetCategoryPayload!
+}

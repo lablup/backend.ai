@@ -1,0 +1,13 @@
+AgentComputePlugin:
+  description: A compute plugin an agent reports and its value.
+  properties:
+    plugin_name:
+      description: Name of the compute plugin.
+      type: string
+    value:
+      description: The value the agent reports for the plugin, as a JSON string.
+      type: string
+  required:
+  - plugin_name
+  - value
+  type: object

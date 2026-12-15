@@ -1,0 +1,22 @@
+KernelFilter:
+  description: Filter on the fields of a kernel. The conditions that are set apply together.
+  properties:
+    agent_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    created_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    kernel_group_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    result:
+      $ref: '#/components/schemas/SessionResultEnumFilter'
+    session_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    started_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    state:
+      $ref: '#/components/schemas/KernelStateEnumFilter'
+    terminated_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+  type: object

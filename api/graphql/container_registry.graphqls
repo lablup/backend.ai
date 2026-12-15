@@ -1,0 +1,401 @@
+"""
+Added in 27.01.0. A container registry server: the host of the image names, its URL, type and settings. Its namespaces hold the images.
+"""
+type ContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the container registry server.
+  """
+  entityId: UUID!
+  """
+  Name of the container registry, the host of the image names. Unique.
+  """
+  registryName: String!
+  """
+  URL of the container registry.
+  """
+  url: String!
+  """
+  Whether the SSL certificate of the registry is verified.
+  """
+  sslVerify: Boolean!
+  """
+  Name of the entity extension of the registry: `docker`, `harbor`, `harbor2`, `github`, `gitlab`, `ecr`, `ecr-public`, `local` or `ocp`.
+  """
+  type: String!
+  """
+  The values only the entity extension reads for the server (the GitLab `api_endpoint`, the ECR `region`), an object of at most 8192 bytes. The entity extension rejects an unknown field. It holds no secret.
+  """
+  settings: JSON!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: ContainerRegistryDesiredState
+  """
+  The state: `READY`, or `PURGING` while the worker cleans up. Read only. Without a condition on `state` in a filter, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryState!
+  """
+  Time it was created.
+  """
+  createdAt: DateTime!
+  """
+  Time it was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The namespaces of the server. `filter` selects namespaces; with no `limit` the page has 10 namespaces. The order is `createdAt` descending, then the id. With no condition on `state` only the ready namespaces are returned.
+  """
+  namespaces(filter: ContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  """
+  Added in 27.01.0. The credentials that serve the server, of the ones the caller can read. `filter` selects credentials; with no `limit` the page has 10 credentials. The order is `createdAt` descending, then the id.
+  """
+  credentials(filter: CredentialFilter = null, orderBy: [CredentialOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): CredentialPage!
+  """
+  Added in 27.01.0. The labels of the container registry server. `filter` selects labels; with no `limit` the page has 10 labels. The order is `createdAt` descending, then the id.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum ContainerRegistryDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. The state of a container registry server: `READY` (kept) or `PURGING` (cleanup in progress, set by the worker; it is gone when `node` returns nothing).
+"""
+enum ContainerRegistryState {
+  READY
+  PURGING
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryDesiredStateEnumFilter {
+  equals: ContainerRegistryDesiredState = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryStateEnumFilter {
+  equals: ContainerRegistryState = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryState = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One page of container registry servers.
+"""
+type ContainerRegistryPage {
+  """
+  The container registry servers of the page.
+  """
+  items: [ContainerRegistry!]!
+  """
+  Number of container registry servers that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a container registry server. The conditions that are set apply together. Without a condition on `state`, only the rows with `state` `READY` are returned.
+"""
+input ContainerRegistryFilter {
+  entityId: UUIDFilter = null
+  registryName: StringFilter = null
+  url: StringFilter = null
+  sslVerify: Boolean = null
+  type: StringFilter = null
+  """
+  Equality on the query keys of an entity extension, an object such as `{"region": "ap-northeast-2"}`: each key is declared by an entity extension with the type of its value (string, integer or boolean), and the keys apply together. With a condition on `type` the keys are those of that entity extension; without one the servers of every entity extension that declares all the keys match. An undeclared key, a value of another type and an empty object are rejected.
+  """
+  settings: JSON = null
+  desiredState: ContainerRegistryDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level container registry server search: the fields of `ContainerRegistryFilter`, `namespaces`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminContainerRegistryFilter {
+  entityId: UUIDFilter = null
+  registryName: StringFilter = null
+  url: StringFilter = null
+  sslVerify: Boolean = null
+  type: StringFilter = null
+  """
+  Equality on the query keys of an entity extension, an object such as `{"region": "ap-northeast-2"}`: each key is declared by an entity extension with the type of its value (string, integer or boolean), and the keys apply together. With a condition on `type` the keys are those of that entity extension; without one the servers of every entity extension that declares all the keys match. An undeclared key, a value of another type and an empty object are rejected.
+  """
+  settings: JSON = null
+  desiredState: ContainerRegistryDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The namespaces of the server. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  namespaces: ContainerRegistryNamespaceRelationFilter = null
+  """
+  The labels of the container registry server. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the container registry server search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ContainerRegistryOrderBy @oneOf {
+  registryName: OrderDirection @goTag(key: "validate", value: "required_without_all=URL Type CreatedAt UpdatedAt,excluded_with=URL Type CreatedAt UpdatedAt")
+  url: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryName Type CreatedAt UpdatedAt,excluded_with=RegistryName Type CreatedAt UpdatedAt")
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryName URL CreatedAt UpdatedAt,excluded_with=RegistryName URL CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryName URL Type UpdatedAt,excluded_with=RegistryName URL Type UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=RegistryName URL Type CreatedAt,excluded_with=RegistryName URL Type CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a container registry server.
+"""
+input CreateContainerRegistryInput {
+  """
+  Name of the container registry, 1 to 255 characters. It is the host of the image names and is unique.
+  """
+  registryName: String! @goTag(key: "validate", value: "min=1,max=255")
+  """
+  URL of the container registry. 1 to 512 characters.
+  """
+  url: String! @goTag(key: "validate", value: "min=1,max=512")
+  """
+  Name of the entity extension, 1 to 64 characters. An unknown name is rejected.
+  """
+  type: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The server settings of the entity extension, an object. `{}` when left out. The entity extension rejects an unknown field.
+  """
+  settings: JSON = null
+  """
+  Whether to verify the SSL certificate. `true` when left out.
+  """
+  sslVerify: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for updating a container registry server. A field left out stays as it is. The `type` cannot be changed. The settings are checked with the entity extension of the server.
+"""
+input UpdateContainerRegistryInput {
+  """
+  New name. 1 to 255 characters.
+  """
+  registryName: String = null @goTag(key: "validate", value: "omitnil,min=1,max=255")
+  """
+  New URL. 1 to 512 characters.
+  """
+  url: String = null @goTag(key: "validate", value: "omitnil,min=1,max=512")
+  """
+  The server settings of the entity extension. The object replaces the old one whole.
+  """
+  settings: JSON = null
+  """
+  Whether to verify the SSL certificate.
+  """
+  sslVerify: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for requesting the permanent deletion of several container registry servers, each answered for separately.
+"""
+input PartialBulkPurgeContainerRegistryInput {
+  """
+  UUIDs of the container registry servers to purge. At least one and at most 100, and one at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on container registry servers. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkContainerRegistryPayload {
+  """
+  The container registry servers processed, as they stand after the request: `desiredState` is `PURGED` and `state` is `PURGING` while the cleanup runs.
+  """
+  successes: [ContainerRegistry!]!
+  """
+  The container registry servers not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. An entity extension of the container registry servers, with the shape of its values.
+"""
+type ContainerRegistryType {
+  """
+  Name of the entity extension.
+  """
+  name: String!
+  """
+  JSON Schema of the server `settings`, the properties in declaration order.
+  """
+  settingsSchema: JSON!
+  """
+  JSON Schema of the namespace `settings`, the properties in declaration order. An empty object schema where the entity extension has none.
+  """
+  namespaceSettingsSchema: JSON!
+  """
+  The credential kinds a credential of the server may have, empty for none. A server may have no credential whatever the list is.
+  """
+  credentialTypes: [String!]!
+  """
+  Whether a namespace of the server needs a non-empty value; `false` for the entity extension that takes none.
+  """
+  namespaceRequired: Boolean!
+  """
+  Whether the namespaces receive webhooks, so they may have a webhook secret.
+  """
+  webhook: Boolean!
+  """
+  The keys the `settings` filter of the server search accepts.
+  """
+  queryKeys: [String!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a container registry server by its UUID.
+  """
+  containerRegistry(id: UUID!): ContainerRegistry
+  """
+  Added in 27.01.0. Search container registry servers (a superadmin or a monitor). With no `limit` the page has 10 servers. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminContainerRegistries(filter: AdminContainerRegistryFilter = null, orderBy: [ContainerRegistryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryPage!
+  """
+  Added in 27.01.0. Aggregate container registry servers in total and by group (a superadmin or a monitor, as `adminContainerRegistries`). The filter is that of `adminContainerRegistries`, so with no state condition only the ready rows count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminContainerRegistryAggregate(filter: AdminContainerRegistryFilter = null, groupBy: ContainerRegistryGroupBy = null, orderBy: [ContainerRegistryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ContainerRegistryAggregate!
+  """
+  Added in 27.01.0. The entity extensions of the container registry servers with the schema of their values. Every authenticated account may call it.
+  """
+  containerRegistryTypes: [ContainerRegistryType!]!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a container registry server (superadmin only). A `registryName` another server has answers a conflict.
+  """
+  adminCreateContainerRegistry(input: CreateContainerRegistryInput!): ContainerRegistry!
+  """
+  Added in 27.01.0. Update a container registry server (superadmin only). Only the fields sent are changed. A server whose purge is requested or under way, and a `registryName` another server has, answer a conflict.
+  """
+  updateContainerRegistry(id: UUID!, input: UpdateContainerRegistryInput!): ContainerRegistry!
+  """
+  Added in 27.01.0. Request the permanent deletion of a container registry server and its namespaces (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker; sending it again to a server whose `desiredState` is `PURGED` returns the same server. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
+  """
+  purgeContainerRegistry(id: UUID!): ContainerRegistry!
+  """
+  Added in 27.01.0. Request the permanent deletion of several container registry servers (superadmin only). Like `purgeContainerRegistry`, the request does not wait for the worker.
+  """
+  partialBulkPurgeContainerRegistry(input: PartialBulkPurgeContainerRegistryInput!): PartialBulkContainerRegistryPayload!
+}
+
+"""
+Added in 27.01.0. The fields the ContainerRegistry aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `type`, `state`.
+"""
+input ContainerRegistryGroupBy {
+  type: StringGroup = null
+  state: EnumGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the ContainerRegistry aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `type`, `state` order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of container registry servers of a group, and the others by the value of the field.
+"""
+input ContainerRegistryAggregateOrderBy @oneOf {
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=State Count,excluded_with=State Count")
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=Type Count,excluded_with=Type Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=Type State,excluded_with=Type State")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ContainerRegistryGroupKey {
+  type: String
+  state: ContainerRegistryState
+}
+
+"""
+Added in 27.01.0. The values of the container registry servers of the whole result.
+"""
+type ContainerRegistryAggregateValues {
+  """
+  Number of container registry servers. It equals the `totalCount` of `adminContainerRegistries` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the ContainerRegistry aggregate: its key and the values of its container registry servers.
+"""
+type ContainerRegistryAggregateGroup {
+  key: ContainerRegistryGroupKey!
+  """
+  Number of container registry servers of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the ContainerRegistry aggregate.
+"""
+type ContainerRegistryAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ContainerRegistryAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ContainerRegistryAggregateGroup!]!
+}

@@ -1,0 +1,1648 @@
+components:
+  schemas:
+    AdminAggregateRolesInput:
+      description: "The filter, the group fields, the order and the group limit of the role aggregate."
+      properties:
+        filter:
+          $ref: "#/components/schemas/AdminRoleFilter"
+        group_by:
+          $ref: "#/components/schemas/RoleGroupBy"
+        limit:
+          description: "The number of groups. With no limit there are 10 groups, and the limit is at most 100."
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=0"
+        order_by:
+          description: "Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending."
+          items:
+            $ref: "#/components/schemas/RoleAggregateOrderBy"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,dive"
+      type: object
+    AdminRoleFilter:
+      allOf:
+      - $ref: "#/components/schemas/RoleFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRoleFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRoleFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRoleFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          labels:
+            $ref: "#/components/schemas/EntityLabelRelationFilter"
+            description: "The labels of the role."
+          permissions:
+            $ref: "#/components/schemas/PermissionRelationFilter"
+            description: "The permissions of the role."
+          role_preset:
+            $ref: "#/components/schemas/RolePresetRelationFilter"
+            description: "The role preset of the role."
+          users:
+            $ref: "#/components/schemas/RoleUserRelationFilter"
+            description: "The users the role is granted to."
+        type: object
+      description: "Filter for the top-level role search: the fields of RoleFilter, users, permissions, rolePreset, labels, and AND, OR, NOT."
+    AdminRoleUserFilter:
+      allOf:
+      - $ref: "#/components/schemas/RoleUserFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRoleUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRoleUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminRoleUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "Filter for the top-level search of the relations: the fields of RoleUserFilter and AND, OR, NOT."
+    AdminSearchRoleUsersInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/AdminRoleUserFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/RoleUserOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the search of the relations. The page arguments are those of PageInput."
+    AdminSearchRolesCursorInput:
+      description: "The filter and the page of the cursor search of roles. The order is fixed to created_at descending."
+      properties:
+        after:
+          description: "The cursor of the last row of the previous page. Leave it out for the first page."
+          type: string
+        filter:
+          $ref: "#/components/schemas/AdminRoleFilter"
+        limit:
+          description: "The number of rows of the page. At least 1 and at most 100. With no limit the page has 10 rows."
+          type: integer
+      type: object
+    AdminSearchRolesInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/AdminRoleFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/RoleOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the role search. The page arguments are those of PageInput."
+    CreateRoleInput:
+      description: "Input for creating a role. The source is always CUSTOM."
+      properties:
+        auto_assign:
+          description: "Whether the role is granted to every new member of its scope. Defaults to false. Changing it later does not grant the role to the existing members."
+          type: boolean
+        description:
+          description: "Description of the role."
+          type: string
+        name:
+          description: "Role name, 1 to 64 characters."
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=64"
+        scope:
+          $ref: "#/components/schemas/RoleOwnerScope"
+          description: "The scope that owns the role."
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - name
+      - scope
+      type: object
+    MySearchRoleUsersInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/ScopedRoleUserFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/RoleUserOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the search of the relations. The page arguments are those of PageInput."
+    PartialBulkDeleteRoleInput:
+      description: "Input for the bulk delete of several roles, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the roles to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkLinkRoleUserInput:
+      description: "Input for relating several roles and users, each pair answered for separately."
+      properties:
+        items:
+          description: "The role and user pairs. At least one and at most 100, and a pair at most once."
+          items:
+            $ref: "#/components/schemas/RoleUserPairInput"
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique,dive"
+      required:
+      - items
+      type: object
+    PartialBulkLinkRoleUserPayload:
+      description: "Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The pairs not processed, each with the reason. A pair that is related already is a conflict."
+          items:
+            $ref: "#/components/schemas/RoleUserFailure"
+          type: array
+        successes:
+          description: "The relations this request created."
+          items:
+            $ref: "#/components/schemas/RoleUser"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeRoleInput:
+      description: "Input for the bulk purge of several roles, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the roles to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkRestoreRoleInput:
+      description: "Input for the bulk restore of several roles, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the roles to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    PartialBulkRolePayload:
+      description: "Result of a partial bulk operation on roles. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The roles not processed, each with the reason."
+          items:
+            $ref: "#/components/schemas/PartialBulkFailure"
+          type: array
+        successes:
+          description: "The roles processed, as they stand after the request."
+          items:
+            $ref: "#/components/schemas/Role"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUnlinkRoleUserInput:
+      description: "Input for unrelating several roles and users, each pair answered for separately."
+      properties:
+        items:
+          description: "The role and user pairs. At least one and at most 100, and a pair at most once."
+          items:
+            $ref: "#/components/schemas/RoleUserPairInput"
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique,dive"
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkRoleUserPayload:
+      description: "Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The pairs not processed, each with the reason. A pair that is not related is not found."
+          items:
+            $ref: "#/components/schemas/RoleUserFailure"
+          type: array
+        successes:
+          description: "The relations this request removed."
+          items:
+            $ref: "#/components/schemas/UnlinkedRoleUser"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUpdateRoleInput:
+      description: "Input for updating several roles, each answered for separately."
+      properties:
+        items:
+          description: "The roles to update. At least one and at most 100, and a row at most once."
+          items:
+            $ref: "#/components/schemas/PartialBulkUpdateRoleItemInput"
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique=Id,dive"
+      required:
+      - items
+      type: object
+    PartialBulkUpdateRoleItemInput:
+      description: "One role of a partial bulk update with its fields."
+      properties:
+        id:
+          description: "UUID of the role to update."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: "#/components/schemas/UpdateRoleInput"
+          description: "Fields to update on the role."
+          x-go-type: "*UpdateRoleInput"
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    RoleAggregate:
+      description: "The answer of the role aggregate."
+      properties:
+        groups:
+          description: "The groups, in the order requested. Empty with no groupBy."
+          items:
+            $ref: "#/components/schemas/RoleAggregateGroup"
+          type: array
+        total:
+          $ref: "#/components/schemas/RoleAggregateValues"
+          description: "The values of every row that matches the filter. A limit cuts the groups and not the total."
+      required:
+      - total
+      - groups
+      type: object
+    RoleAggregateGroup:
+      description: "A group of the role aggregate: its key and the values of its rows."
+      properties:
+        count:
+          description: "Number of rows of the group."
+          type: integer
+        key:
+          $ref: "#/components/schemas/RoleGroupKey"
+      required:
+      - key
+      - count
+      type: object
+    RoleAggregateOrderBy:
+      description: "Order of the groups of the role aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in groupBy is rejected), count by the number of rows of a group, and the others by the value of the field."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ScopeType Source State RolePresetId CreatedAt,excluded_with=ScopeType Source State RolePresetId CreatedAt"
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ScopeType Source State RolePresetId Count,excluded_with=ScopeType Source State RolePresetId Count"
+        role_preset_id:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ScopeType Source State CreatedAt Count,excluded_with=ScopeType Source State CreatedAt Count"
+        scope_type:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Source State RolePresetId CreatedAt Count,excluded_with=Source State RolePresetId CreatedAt Count"
+        source:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ScopeType State RolePresetId CreatedAt Count,excluded_with=ScopeType State RolePresetId CreatedAt Count"
+        state:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ScopeType Source RolePresetId CreatedAt Count,excluded_with=ScopeType Source RolePresetId CreatedAt Count"
+      type: object
+    RoleAggregateValues:
+      description: "The values of the roles of the whole result."
+      properties:
+        count:
+          description: "Number of rows. It equals the totalCount of the search with the same filter."
+          type: integer
+      required:
+      - count
+      type: object
+    RoleConnection:
+      description: "One page of the roles of a cursor search. The page has no total count."
+      properties:
+        edges:
+          description: "The roles of the page."
+          items:
+            $ref: "#/components/schemas/RoleEdge"
+          type: array
+        page_info:
+          $ref: "#/components/schemas/PageInfo"
+          description: "Position of the page."
+      required:
+      - edges
+      - page_info
+      type: object
+    RoleEdge:
+      description: "A role with the cursor of its position."
+      properties:
+        cursor:
+          description: "Position of the role. Send it as after to read the roles after it."
+          type: string
+        node:
+          $ref: "#/components/schemas/Role"
+          description: "The role."
+      required:
+      - node
+      - cursor
+      type: object
+    RoleFilter:
+      description: "Filter on the fields of a role. The conditions that are set apply together."
+      properties:
+        auto_assign:
+          type: boolean
+        created_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+        description:
+          $ref: "#/components/schemas/StringFilter"
+        id:
+          $ref: "#/components/schemas/UUIDFilter"
+        name:
+          $ref: "#/components/schemas/StringFilter"
+        role_preset_id:
+          $ref: "#/components/schemas/UUIDFilter"
+        scope_id:
+          $ref: "#/components/schemas/UUIDFilter"
+        scope_type:
+          $ref: "#/components/schemas/StringFilter"
+        source:
+          $ref: "#/components/schemas/RoleSourceEnumFilter"
+        state:
+          $ref: "#/components/schemas/RoleStateEnumFilter"
+          description: "Without a condition on state, only the roles with state READY are returned."
+        updated_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+      type: object
+    RoleGroupBy:
+      description: "The fields the role aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order scopeType, source, state, rolePresetId, createdAt."
+      properties:
+        created_at:
+          $ref: "#/components/schemas/DateTimeGroup"
+        role_preset_id:
+          $ref: "#/components/schemas/UUIDGroup"
+        scope_type:
+          $ref: "#/components/schemas/StringGroup"
+        source:
+          $ref: "#/components/schemas/EnumGroup"
+        state:
+          $ref: "#/components/schemas/EnumGroup"
+      type: object
+    RoleGroupKey:
+      description: "The key of a group: the value of each field in groupBy. A field that is not in groupBy and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone."
+      properties:
+        created_at:
+          format: date-time
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        role_preset_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        scope_type:
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        source:
+          allOf:
+          - $ref: "#/components/schemas/RoleSource"
+          nullable: true
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+          - $ref: "#/components/schemas/RoleState"
+          nullable: true
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    RoleOrderBy:
+      description: "Order of the role search. Set exactly one field. In a list of these, the list order is the priority."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"
+        name:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"
+        updated_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"
+      type: object
+    RoleOwnerScope:
+      description: "The scope that owns a new role: exactly one of a domain, a project or a user."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        domain_id:
+          description: "UUID of the domain."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ProjectId UserId,excluded_with=ProjectId UserId"
+        project_id:
+          description: "UUID of the project."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId UserId,excluded_with=DomainId UserId"
+        user_id:
+          description: "UUID of the user."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainId ProjectId,excluded_with=DomainId ProjectId"
+      type: object
+    RolePage:
+      description: "One page of roles."
+      properties:
+        items:
+          description: "The roles of the page."
+          items:
+            $ref: "#/components/schemas/Role"
+          type: array
+        total_count:
+          description: "Number of roles that match the filter, not only those of the page."
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    RoleScope:
+      description: "The scopes of the scoped role search: the roles a domain, a project or a user owns. The ids of every list are ORed, and at least one id is needed."
+      properties:
+        domain_ids:
+          description: "UUIDs of the domains. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique"
+        project_ids:
+          description: "UUIDs of the projects. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique"
+        user_ids:
+          description: "UUIDs of the users. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"
+      type: object
+    RoleSourceEnumFilter:
+      description: "Filter for RoleSource: equals, in, notEquals and notIn. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: "#/components/schemas/RoleSource"
+        in:
+          description: "At least one value."
+          items:
+            $ref: "#/components/schemas/RoleSource"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        not_equals:
+          $ref: "#/components/schemas/RoleSource"
+        not_in:
+          description: "At least one value."
+          items:
+            $ref: "#/components/schemas/RoleSource"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+      type: object
+    RoleStateEnumFilter:
+      description: "Filter for RoleState: equals, in, notEquals and notIn. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: "#/components/schemas/RoleState"
+        in:
+          description: "At least one value."
+          items:
+            $ref: "#/components/schemas/RoleState"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        not_equals:
+          $ref: "#/components/schemas/RoleState"
+        not_in:
+          description: "At least one value."
+          items:
+            $ref: "#/components/schemas/RoleState"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+      type: object
+    RoleUser:
+      description: "A relation between one role and one user. The row has no id of its own: the pair of both ends identifies it, and id is made from the pair."
+      properties:
+        granted_at:
+          description: "Time the role was granted."
+          format: date-time
+          type: string
+        granted_by:
+          description: "UUID of the user who granted the role. null for a grant by the system."
+          format: uuid
+          nullable: true
+          type: string
+        role_id:
+          description: "UUID of the role."
+          format: uuid
+          type: string
+        user_id:
+          description: "UUID of the user."
+          format: uuid
+          type: string
+      required:
+      - role_id
+      - user_id
+      - granted_at
+      type: object
+    RoleUserFailure:
+      description: "One pair a partial bulk link or unlink did not process."
+      properties:
+        message:
+          description: "Reason the pair failed."
+          type: string
+        role_id:
+          description: "UUID of the role."
+          format: uuid
+          type: string
+        user_id:
+          description: "UUID of the user."
+          format: uuid
+          type: string
+      required:
+      - role_id
+      - user_id
+      - message
+      type: object
+    RoleUserOrderBy:
+      description: "Order of the relation search. Set exactly one field. In a list of these, the list order is the priority."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        granted_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: required
+      type: object
+    RoleUserPage:
+      description: "One page of relations between roles and users."
+      properties:
+        items:
+          description: "The relations between roles and users of the page."
+          items:
+            $ref: "#/components/schemas/RoleUser"
+          type: array
+        total_count:
+          description: "Number of relations between roles and users that match the filter (under one role or user for Role.users and User.roles), not only those of the page."
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    RoleUserPairInput:
+      description: "One role and one user, the two ends of a relation."
+      properties:
+        role_id:
+          description: "UUID of the role."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        user_id:
+          description: "UUID of the user."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - role_id
+      - user_id
+      type: object
+    RoleUserScope:
+      description: "The scopes of the scoped search of the role and user relations. The ids of every list are ORed, and at least one id is needed."
+      properties:
+        role_ids:
+          description: "UUIDs of the roles. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=UserIds,omitnil,min=1,max=100,unique"
+        user_ids:
+          description: "UUIDs of the users. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=RoleIds,omitnil,min=1,max=100,unique"
+      type: object
+    ScopedRoleFilter:
+      allOf:
+      - $ref: "#/components/schemas/RoleFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedRoleFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedRoleFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedRoleFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          labels:
+            $ref: "#/components/schemas/EntityLabelRelationFilter"
+            description: "The labels of the role."
+          permissions:
+            $ref: "#/components/schemas/PermissionRelationFilter"
+            description: "The permissions of the role."
+          role_preset:
+            $ref: "#/components/schemas/RolePresetRelationFilter"
+            description: "The role preset of the role."
+          users:
+            $ref: "#/components/schemas/RoleUserRelationFilter"
+            description: "The users the role is granted to."
+        type: object
+      description: "Filter for the scoped role search: the fields of RoleFilter, users, permissions, rolePreset, labels, and AND, OR, NOT."
+    ScopedRoleUserFilter:
+      allOf:
+      - $ref: "#/components/schemas/RoleUserFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedRoleUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedRoleUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/ScopedRoleUserFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "Filter for the scoped search of the relations: the fields of RoleUserFilter and AND, OR, NOT."
+    ScopedSearchRoleUsersInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/ScopedRoleUserFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/RoleUserOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          scope:
+            $ref: "#/components/schemas/RoleUserScope"
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: "The filter, the order and the page of the search of the relations. The page arguments are those of PageInput."
+    ScopedSearchRolesInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/ScopedRoleFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/RoleOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          scope:
+            $ref: "#/components/schemas/RoleScope"
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: "The scope, the filter, the order and the page of the scoped role search. The page arguments are those of PageInput."
+    UnlinkedRoleUser:
+      description: "A relation an unlink removed."
+      properties:
+        role_id:
+          description: "UUID of the role."
+          format: uuid
+          type: string
+        user_id:
+          description: "UUID of the user."
+          format: uuid
+          type: string
+      required:
+      - role_id
+      - user_id
+      type: object
+    UpdateRoleInput:
+      description: "Input for updating a role. A field left out stays as it is and a field sent as null is cleared where the field allows it. A role whose source is SYSTEM answers a conflict."
+      properties:
+        auto_assign:
+          description: "Whether the role is granted to every new member of its scope."
+          type: boolean
+        description:
+          description: "Description of the role."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        name:
+          description: "New role name, 1 to 64 characters."
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=64"
+      type: object
+paths:
+  /v2/role-users/link:
+    post:
+      operationId: linkRoleUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleUserPairInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleUser"
+          description: "The relation, or the relations and the pairs that failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Grant a role to a user. The permission is asked of the role and of the user. The grantor is the caller. A pair that is granted already, a deleted role, a user whose state is not READY, and a user outside the project of a project role answer a conflict."
+      tags:
+      - roles
+  /v2/role-users/my/search:
+    post:
+      operationId: mySearchRoleUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MySearchRoleUsersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleUserPage"
+          description: "A page of relations."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+      summary: "Search the relations between roles and users. With no limit the page has 10 relations."
+      tags:
+      - roles
+  /v2/role-users/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkRoleUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkLinkRoleUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkLinkRoleUserPayload"
+          description: "The relation, or the relations and the pairs that failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Relate several roles and users. Each pair is answered for separately: a pair that is related already and a missing end are in failed."
+      tags:
+      - roles
+  /v2/role-users/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkRoleUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkUnlinkRoleUserInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkUnlinkRoleUserPayload"
+          description: "The relation, or the relations and the pairs that failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Unrelate several roles and users. Each pair is answered for separately, and a pair that is not related is in failed."
+      tags:
+      - roles
+  /v2/role-users/scoped/search:
+    post:
+      operationId: scopedSearchRoleUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScopedSearchRoleUsersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleUserPage"
+          description: "A page of relations."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search the relations between roles and users. With no limit the page has 10 relations."
+      tags:
+      - roles
+  /v2/role-users/search:
+    post:
+      operationId: adminSearchRoleUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchRoleUsersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleUserPage"
+          description: "A page of relations."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search the relations between roles and users. With no limit the page has 10 relations."
+      tags:
+      - roles
+  /v2/role-users/unlink:
+    post:
+      operationId: unlinkRoleUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleUserPairInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnlinkedRoleUser"
+          description: "The relation, or the relations and the pairs that failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Revoke a role from a user. The permission is asked of the role and of the user. A pair that is not granted answers not found. The answer has the purgedId the relation had and both ends."
+      tags:
+      - roles
+  /v2/roles:
+    post:
+      operationId: createRole
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+          description: "The new role."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Create a custom role in a scope. The caller needs the create permission on roles of the scope."
+      tags:
+      - roles
+  /v2/roles/aggregate:
+    post:
+      operationId: adminAggregateRoles
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAggregateRolesInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleAggregate"
+          description: "The total and the groups."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Aggregate roles in total and by group (a superadmin, a monitor, or a role with the global read of roles). The filter is that of adminRoles, so with no state condition only the ready roles count."
+      tags:
+      - roles
+  /v2/roles/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteRole
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkDeleteRoleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkRolePayload"
+          description: "The roles processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Soft delete several roles. Each item is answered for separately."
+      tags:
+      - roles
+  /v2/roles/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeRole
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkPurgeRoleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkRolePayload"
+          description: "The roles processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Delete several soft deleted roles. Each item is answered for separately."
+      tags:
+      - roles
+  /v2/roles/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreRole
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkRestoreRoleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkRolePayload"
+          description: "The roles processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Restore several soft deleted roles. Each item is answered for separately."
+      tags:
+      - roles
+  /v2/roles/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateRole
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkUpdateRoleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkRolePayload"
+          description: "The roles updated and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, the list is empty, or a row is named twice."
+      summary: "Update several roles. Each item is answered for separately."
+      tags:
+      - roles
+  /v2/roles/scoped/search:
+    post:
+      operationId: scopedSearchRoles
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScopedSearchRolesInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RolePage"
+          description: "A page of roles."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search the roles of domains, projects or users. The caller needs the read permission on the roles of every scope named. With no limit the page has 10 rows."
+      tags:
+      - roles
+  /v2/roles/search:
+    post:
+      operationId: adminSearchRoles
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchRolesInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RolePage"
+          description: "A page of roles."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search roles (a superadmin, a monitor, or a role with the global read of roles). With no limit the page has 10 rows."
+      tags:
+      - roles
+  /v2/roles/search/cursor:
+    post:
+      operationId: adminSearchRolesCursor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchRolesCursorInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleConnection"
+          description: "A page of roles."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search roles by cursor, with no total count (a superadmin, a monitor, or a role with the global read of roles)."
+      tags:
+      - roles
+  "/v2/roles/{role_id}":
+    get:
+      operationId: getRole
+      parameters:
+      - in: path
+        name: role_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+          description: "The role."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+      summary: "Get a role."
+      tags:
+      - roles
+    patch:
+      operationId: updateRole
+      parameters:
+      - in: path
+        name: role_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+          description: "The updated role."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Update a role. Only the fields sent are changed. A role of the source SYSTEM answers a conflict."
+      tags:
+      - roles
+  "/v2/roles/{role_id}/delete":
+    post:
+      operationId: deleteRole
+      parameters:
+      - in: path
+        name: role_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+          description: "The role."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Soft delete a role. The grants stay and the role drops out of the permission decision. A role of the source SYSTEM answers a conflict."
+      tags:
+      - roles
+  "/v2/roles/{role_id}/purge":
+    post:
+      operationId: purgeRole
+      parameters:
+      - in: path
+        name: role_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+          description: "The role as it was before the deletion."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Delete a soft deleted role. The request deletes the role itself and does not wait for a worker. A role whose state is not DELETED and a role of the source SYSTEM answer a conflict."
+      tags:
+      - roles
+  "/v2/roles/{role_id}/restore":
+    post:
+      operationId: restoreRole
+      parameters:
+      - in: path
+        name: role_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+          description: "The role."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Restore a soft deleted role. The scope has to be ready, or the request answers a conflict."
+      tags:
+      - roles

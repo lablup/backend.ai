@@ -84,12 +84,12 @@ Go provides only the v2 API, and the checks below verify WebUI compatibility.
 
 | Item | Rule |
 |---|---|
-| Schema source | Each entity moves in two steps, the schema PR and then the implementation PRs. A schema source is written anew when an entity moves, following the standard operation names and shapes of BEP-1086. GQL names carry no `V2` suffix. A path that has not moved returns 404 and no code is generated from the legacy files |
-| Legacy schema | The snapshot is split once into per-entity files under `api/legacy/`. The schema PR that moves an entity deletes that entity's legacy files, re-points the remaining legacy references to the new types. The original snapshot files stay as the diff baseline |
+| Schema source | The schema of every entity is declared at once, and then the Story of each entity implements its resolvers and handlers. A schema source is written anew, following the standard operation names and shapes of BEP-1086. GQL names carry no `V2` suffix. A REST path with no handler returns 404, a GQL field with no resolver answers not-implemented, and no code is generated from the legacy files |
+| Legacy schema | The snapshot is split once into per-entity files under `api/legacy/`. The schema declaration deletes the legacy files of the entities it replaces and re-points the remaining legacy references to the new types. The original snapshot files stay as the diff baseline |
 | Schema diff check | `apischema compat` compares the schema merged from the new schema and the remaining legacy files with the original snapshot and prints the breaking changes. It is a report and exits 0 |
 | `relay-compiler` check | `scripts/check-webui-relay.sh` runs the `relay-compiler` of the WebUI `v2` branch against the merged GQL schema. The WebUI `v2` branch is cut from the latest main |
 | Status values and deprecated items | The old status values (`status`, `isActive`) and the deprecated fields and operations, including the name-based deprecated mutations, are not in the new schema. Each is printed as a breaking change and becomes a work item of the WebUI epic |
-| Breaking change | The schema PR records the diff output and the relay-compiler result in its body and adds one work item to the WebUI epic per breaking change. The WebUI is fixed on its `v2` branch, with pull requests whose base is `v2` |
+| Breaking change | A schema change records the diff output and the relay-compiler result in its body and adds one work item to the WebUI epic per breaking change. The WebUI is fixed on its `v2` branch, with pull requests whose base is `v2` |
 | WebUI screens | The views are not changed first; only the broken places are fixed |
 
 ### Transition procedure and release
@@ -108,7 +108,7 @@ The transition follows the order below, and merge and release are separate.
 
 ## Impact
 
-- WebUI developers: fix each breaking change that a schema PR added to the WebUI epic on the WebUI `v2` branch.
+- WebUI developers: fix each breaking change that a schema change added to the WebUI epic on the WebUI `v2` branch.
 - Operators: the schema change tool changes from alembic to goose.
 
 ## Implementation Order

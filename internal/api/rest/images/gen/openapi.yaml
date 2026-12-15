@@ -1,0 +1,2137 @@
+components:
+  schemas:
+    AddImageAliasInput:
+      description: Input for adding an alias to an image.
+      properties:
+        alias:
+          description: The alias. 1 to 256 characters, unique across the images.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - image_id
+        - alias
+      type: object
+    AdminAggregateImagesInput:
+      description: The filter, the group fields, the order and the group limit of the Image aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminImageFilter'
+        group_by:
+          $ref: '#/components/schemas/ImageGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/ImageAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminImageFilter:
+      allOf:
+        - $ref: '#/components/schemas/ImageFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminImageFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminImageFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminImageFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            aliases:
+              $ref: '#/components/schemas/ImageAliasRelationFilter'
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+          type: object
+      description: 'Filter for the top-level image search: the properties of ImageFilter, aliases, labels, and AND, OR, NOT.'
+    AdminSearchImagesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminImageFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ImageOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the image search. The page arguments are those of PageInput.
+    Agent:
+      description: A node that runs kernels. One resource group owns it.
+      properties:
+        addr:
+          description: Address the node reports. `null` when the node has none.
+          nullable: true
+          type: string
+        architecture:
+          description: 'CPU architecture of the node: `x86_64` or `aarch64`.'
+          type: string
+        compute_plugins:
+          description: The compute plugins the agent reports.
+          items:
+            $ref: '#/components/schemas/AgentComputePlugin'
+          type: array
+        created_at:
+          description: Time the agent was created.
+          format: date-time
+          type: string
+        first_contact_at:
+          description: Time of the first report.
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        name:
+          description: Name of the agent, unique across the system. Do not read a kind or a cluster out of it.
+          type: string
+        public_host:
+          description: Public host of the node.
+          nullable: true
+          type: string
+        region:
+          description: Region the node reports. `null` when the node has none.
+          nullable: true
+          type: string
+        resource_group_id:
+          description: UUID of the resource group the agent belongs to.
+          format: uuid
+          type: string
+        resources:
+          description: The resource slots of the agent.
+          items:
+            $ref: '#/components/schemas/AgentResource'
+          type: array
+        schedulable:
+          description: Whether new sessions may be placed on the agent. An administrator sets it.
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        updated_at:
+          description: Time the agent was last updated.
+          format: date-time
+          type: string
+        version:
+          description: Version of the program that runs kernels on the node.
+          type: string
+      required:
+        - id
+        - name
+        - resource_group_id
+        - schedulable
+        - status
+        - architecture
+        - version
+        - compute_plugins
+        - resources
+        - created_at
+        - updated_at
+      type: object
+    AgentComputePlugin:
+      description: A compute plugin an agent reports and its value.
+      properties:
+        plugin_name:
+          description: Name of the compute plugin.
+          type: string
+        value:
+          description: The value the agent reports for the plugin, as a JSON string.
+          type: string
+      required:
+        - plugin_name
+        - value
+      type: object
+    AgentPage:
+      description: One page of Agents.
+      properties:
+        items:
+          description: The Agents of the page.
+          items:
+            $ref: '#/components/schemas/Agent'
+          type: array
+        total_count:
+          description: Number of Agents that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    AgentResource:
+      description: The capacity and the occupied quantity of one resource slot of an agent.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        capacity:
+          $ref: '#/components/schemas/Decimal'
+        created_at:
+          description: Time the row was created.
+          format: date-time
+          type: string
+        free:
+          $ref: '#/components/schemas/Decimal'
+        id:
+          description: UUID of the agent resource.
+          format: uuid
+          type: string
+        prereserved:
+          $ref: '#/components/schemas/Decimal'
+        reserved:
+          $ref: '#/components/schemas/Decimal'
+        slot_name:
+          description: Name of the resource slot.
+          type: string
+        updated_at:
+          description: Time the row was last updated.
+          format: date-time
+          type: string
+        used:
+          $ref: '#/components/schemas/Decimal'
+      required:
+        - id
+        - agent_id
+        - slot_name
+        - capacity
+        - prereserved
+        - reserved
+        - used
+        - free
+        - created_at
+        - updated_at
+      type: object
+    AgentStatus:
+      description: 'The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.'
+      enum:
+        - alive
+        - lost
+        - restarting
+        - terminated
+      type: string
+    ContainerRegistryNamespaceScan:
+      description: 'One scan of a container registry namespace: the whole namespace, or one image and tag when reference is set.'
+      properties:
+        created_at:
+          description: Time the scan was requested.
+          format: date-time
+          type: string
+        desired_state:
+          allOf:
+            - $ref: '#/components/schemas/ContainerRegistryNamespaceScanDesiredState'
+          description: 'The result the worker works towards: succeeded. null once the scan is finished. Read only.'
+          nullable: true
+        failed_count:
+          description: Number of images the scan failed to read.
+          type: integer
+        id:
+          description: UUID of the scan.
+          format: uuid
+          type: string
+        namespace_id:
+          description: UUID of the container registry namespace that is scanned.
+          format: uuid
+          type: string
+        reference:
+          description: The image and tag of a scan of one image. null for a scan of the whole namespace.
+          nullable: true
+          type: string
+        scanned_count:
+          description: Number of images the scan wrote.
+          type: integer
+        skipped_count:
+          description: Number of images the scan skipped, as their names do not match the namespace.
+          type: integer
+        state:
+          allOf:
+            - $ref: '#/components/schemas/ContainerRegistryNamespaceScanState'
+          description: The state of the scan. Read only.
+        updated_at:
+          description: Time the scan was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - namespace_id
+        - scanned_count
+        - skipped_count
+        - failed_count
+        - state
+        - created_at
+        - updated_at
+      type: object
+    ContainerRegistryNamespaceScanDesiredState:
+      description: 'The request the worker handles: succeeded (the scan runs to its end).'
+      enum:
+        - succeeded
+      type: string
+    ContainerRegistryNamespaceScanState:
+      description: 'The state of a scan: pending (waits for the worker), running, succeeded or failed (an authentication failure, a setting error or a time out; the reason is in the transition history).'
+      enum:
+        - pending
+        - running
+        - succeeded
+        - failed
+      type: string
+    DateTimeFilter:
+      description: Filter for datetime fields supporting range and equality operations.
+      properties:
+        after:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: After this datetime (exclusive)
+          title: After
+        before:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Before this datetime (exclusive)
+          title: Before
+        equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Exact datetime match
+          title: Equals
+        not_equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Not equal to this datetime
+          title: Not Equals
+      title: DateTimeFilter
+      type: object
+    Decimal:
+      description: Decimal (fixed-point), written as a string.
+      pattern: ^-?[0-9]+(\.[0-9]+)?$
+      type: string
+    EntityLabelFilter:
+      description: Filter on the fields of a label. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        entity_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        entity_type:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        key:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        value:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    EntityLabelRelationFilter:
+      description: Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+      properties:
+        every:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: Every labels of the parent matches. A parent with none satisfies it; use exists to ask for one.
+        exists:
+          description: true for a parent with labels, false for a parent with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: No labels of the parent matches.
+        some:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: The parent has labels that matches.
+      type: object
+    EnumGroup:
+      description: Group an aggregate by an enum field.
+      properties:
+        include_empty:
+          description: 'Reserved: also return the enum values with no rows. true is rejected until it is supported.'
+          type: boolean
+      type: object
+    FieldError:
+      description: An input field that broke a rule.
+      properties:
+        field:
+          description: The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+          type: string
+        param:
+          description: The parameter of the rule, for example 64 for max.
+          type: string
+        rule:
+          description: The rule the field broke, for example min, max, email.
+          type: string
+      required:
+        - field
+        - rule
+      type: object
+    Image:
+      description: A container image.
+      properties:
+        accelerators:
+          description: Accelerator types the image supports, such as cuda. Read from the label ai.backend.accelerators.
+          items:
+            type: string
+          type: array
+        architecture:
+          description: CPU architecture.
+          type: string
+        config_digest:
+          description: Config digest of the image.
+          type: string
+        created_at:
+          description: Time the image was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user a customized image was committed for. Null where the image is not customized or the user is gone.
+          format: uuid
+          nullable: true
+          type: string
+        customized:
+          description: Whether a session commit made the image.
+          type: boolean
+        desired_state:
+          allOf:
+            - $ref: '#/components/schemas/ImageDesiredState'
+          description: The purge request the worker handles. Absent while there is none.
+          nullable: true
+        id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        image:
+          description: Namespace and path of the image within the registry.
+          type: string
+        is_local:
+          description: Whether the image exists only on the agents.
+          type: boolean
+        label_overrides:
+          description: The labels an administrator set. A session takes the value of a key from here before labels, and a label whose value is null is not used. A scan does not change them.
+          items:
+            $ref: '#/components/schemas/ImageLabelOverride'
+          type: array
+        labels:
+          description: The labels the last scan read from the image. Read only.
+          items:
+            $ref: '#/components/schemas/ImageLabel'
+          type: array
+        last_used_at:
+          description: Time of the most recent session created with the image, or the time the image was registered when none was.
+          format: date-time
+          type: string
+        name:
+          description: Canonical name of the image.
+          type: string
+        namespace_id:
+          description: UUID of the container registry namespace that holds the image.
+          format: uuid
+          type: string
+        project:
+          description: Project (namespace) within the registry.
+          nullable: true
+          type: string
+        registry_host:
+          description: Hostname of the registry in the canonical name.
+          type: string
+        resource_limits:
+          description: The minimum and maximum of each resource slot an administrator set for a session of the image. The minimum the image needs is in the labels ai.backend.resource.min.*.
+          items:
+            $ref: '#/components/schemas/ImageResourceLimit'
+          type: array
+        size_bytes:
+          description: Size of the image in bytes.
+          format: int64
+          type: integer
+        state:
+          $ref: '#/components/schemas/ImageState'
+        tag:
+          description: Tag of the image.
+          nullable: true
+          type: string
+        type:
+          $ref: '#/components/schemas/ImageType'
+        updated_at:
+          description: Time the image was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - registry_host
+        - image
+        - architecture
+        - config_digest
+        - size_bytes
+        - is_local
+        - type
+        - accelerators
+        - labels
+        - label_overrides
+        - resource_limits
+        - customized
+        - namespace_id
+        - state
+        - last_used_at
+        - created_at
+        - updated_at
+      type: object
+    ImageAggregate:
+      description: The answer of the Image aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no group_by.
+          items:
+            $ref: '#/components/schemas/ImageAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/ImageAggregateValues'
+      required:
+        - total
+        - groups
+      type: object
+    ImageAggregateGroup:
+      description: A group of the Image aggregate, its key and the values of its images.
+      properties:
+        count:
+          description: Number of images of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/ImageGroupKey'
+      required:
+        - key
+        - count
+      type: object
+    ImageAggregateOrderBy:
+      description: Order of the groups of the Image aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. type, architecture, namespace_id, state order by the group key (a field that is not in group_by is rejected), count by the number of images of a group, and the others by the value of the field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        architecture:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type NamespaceId State Count,excluded_with=Type NamespaceId State Count
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type Architecture NamespaceId State,excluded_with=Type Architecture NamespaceId State
+        namespace_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type Architecture State Count,excluded_with=Type Architecture State Count
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Type Architecture NamespaceId Count,excluded_with=Type Architecture NamespaceId Count
+        type:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Architecture NamespaceId State Count,excluded_with=Architecture NamespaceId State Count
+      type: object
+    ImageAggregateValues:
+      description: The values of the images of the whole result.
+      properties:
+        count:
+          description: Number of images. It equals the total_count of the search with the same filter.
+          type: integer
+      required:
+        - count
+      type: object
+    ImageAlias:
+      description: An alias of an image, another name that finds it.
+      properties:
+        alias:
+          description: The alias.
+          type: string
+        id:
+          description: UUID of the alias.
+          format: uuid
+          type: string
+        image_id:
+          description: UUID of the image the alias names.
+          format: uuid
+          type: string
+      required:
+        - id
+        - image_id
+        - alias
+      type: object
+    ImageAliasFilter:
+      description: Filter on the fields of an image alias. The conditions that are set apply together.
+      properties:
+        alias:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    ImageAliasPage:
+      description: One page of image aliases.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ImageAlias'
+          type: array
+        total_count:
+          description: Number of image aliases that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    ImageAliasRelationFilter:
+      description: Condition of an image search on the aliases. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/ImageAliasFilter'
+          description: Every alias of the image matches. An image with none satisfies it; use exists to ask for one.
+        exists:
+          description: true for an image that has an alias, false for an image with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/ImageAliasFilter'
+          description: No alias of the image matches.
+        some:
+          $ref: '#/components/schemas/ImageAliasFilter'
+          description: The image has an alias that matches.
+      type: object
+    ImageDesiredState:
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
+      enum:
+        - purged
+      type: string
+    ImageDesiredStateEnumFilter:
+      description: 'Filter for ImageDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageDesiredState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ImageFilter:
+      description: Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
+      properties:
+        accelerators:
+          $ref: '#/components/schemas/StringFilter'
+        architecture:
+          $ref: '#/components/schemas/StringFilter'
+        config_digest:
+          $ref: '#/components/schemas/StringFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        creator_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        customized:
+          type: boolean
+        desired_state:
+          $ref: '#/components/schemas/ImageDesiredStateEnumFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        image:
+          $ref: '#/components/schemas/StringFilter'
+        is_local:
+          type: boolean
+        last_used_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        namespace_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project:
+          $ref: '#/components/schemas/StringFilter'
+        registry_host:
+          $ref: '#/components/schemas/StringFilter'
+        state:
+          $ref: '#/components/schemas/ImageStateEnumFilter'
+        tag:
+          $ref: '#/components/schemas/StringFilter'
+        type:
+          $ref: '#/components/schemas/ImageTypeEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    ImageGroupBy:
+      description: The fields the Image aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order type, architecture, namespace_id, state.
+      properties:
+        architecture:
+          $ref: '#/components/schemas/StringGroup'
+        namespace_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        state:
+          $ref: '#/components/schemas/EnumGroup'
+        type:
+          $ref: '#/components/schemas/EnumGroup'
+      type: object
+    ImageGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        architecture:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        namespace_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+            - $ref: '#/components/schemas/ImageState'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        type:
+          allOf:
+            - $ref: '#/components/schemas/ImageType'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    ImageLabel:
+      description: A label of an image.
+      properties:
+        key:
+          description: Key of the label.
+          type: string
+        value:
+          description: Value of the label.
+          type: string
+      required:
+        - key
+        - value
+      type: object
+    ImageLabelOverride:
+      description: A label an administrator set on an image.
+      properties:
+        key:
+          description: Key of the label.
+          type: string
+        value:
+          description: Value of the label. null means a session does not use the label.
+          nullable: true
+          type: string
+      required:
+        - key
+      type: object
+    ImageLabelOverrideInput:
+      description: A label an administrator sets on an image.
+      properties:
+        key:
+          description: Key of the label. 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        value:
+          description: Value of the label, at most 4096 characters. null means a session does not use the label.
+          maxLength: 4096
+          nullable: true
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=4096
+      required:
+        - key
+      type: object
+    ImageOrderBy:
+      description: Order of the Image search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        architecture:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=UpdatedAt Name Image RegistryHost Architecture LastUsedAt
+        image:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt
+        last_used_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image RegistryHost Architecture,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost Architecture
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt
+        registry_host:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image Architecture LastUsedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt Name Image RegistryHost Architecture LastUsedAt
+      type: object
+    ImagePage:
+      description: One page of images.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Image'
+          type: array
+        total_count:
+          description: Number of images that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    ImageResourceLimit:
+      description: The limit of one resource slot of an image.
+      properties:
+        max:
+          description: The maximum a session takes, a decimal number. null where there is none.
+          nullable: true
+          type: string
+        min:
+          description: The minimum a session takes, a decimal number. null where there is none.
+          nullable: true
+          type: string
+        slot_name:
+          description: Name of the resource slot, such as cpu.
+          type: string
+      required:
+        - slot_name
+      type: object
+    ImageResourceLimitInput:
+      description: The limit of one resource slot of an image.
+      properties:
+        max:
+          description: The maximum a session takes, a decimal number. At least one of min and max is needed.
+          maxLength: 64
+          minLength: 1
+          nullable: true
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        min:
+          description: The minimum a session takes, a decimal number. At least one of min and max is needed.
+          maxLength: 64
+          minLength: 1
+          nullable: true
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        slot_name:
+          description: Name of the resource slot, such as cpu. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+        - slot_name
+      type: object
+    ImageScope:
+      description: 'The scope of the scoped image search: the container registry namespaces whose images are read. The namespaces are ORed, and naming one the caller may not read rejects the whole request.'
+      properties:
+        container_registry_namespace_ids:
+          description: UUIDs of the container registry namespaces. At least one and at most 100, and a namespace at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - container_registry_namespace_ids
+      type: object
+    ImageState:
+      description: 'The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).'
+      enum:
+        - ready
+        - deleted
+        - purging
+      type: string
+    ImageStateEnumFilter:
+      description: 'Filter for ImageState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ImageType:
+      description: The type category of an image.
+      enum:
+        - compute
+        - system
+        - service
+      type: string
+    ImageTypeEnumFilter:
+      description: 'Filter for ImageType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    OrderDirection:
+      description: Order direction for sorting.
+      enum:
+        - asc
+        - desc
+      title: OrderDirection
+      type: string
+    PageInput:
+      description: The page arguments of a search. With no argument the page is limit 10, offset 0.
+      properties:
+        limit:
+          description: The number of rows of the page.
+          minimum: 0
+          type: integer
+        offset:
+          description: The number of rows to skip.
+          minimum: 0
+          type: integer
+      type: object
+    PartialBulkDeleteImageInput:
+      properties:
+        ids:
+          description: UUIDs of the images to soft delete. At least one and at most 100, and an image at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkFailure:
+      description: One entity a partial bulk operation named and did not process.
+      properties:
+        id:
+          description: ID of the entity the failed item named.
+          format: uuid
+          type: string
+        message:
+          description: Reason the item failed.
+          type: string
+      required:
+        - id
+        - message
+      type: object
+    PartialBulkImagePayload:
+      description: 'Result of a partial bulk operation on images. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The images not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The images processed, as they stand after the request. After a soft delete state is deleted, and after a purge request desired_state is purged and state is deleted until the worker sets purging.
+          items:
+            $ref: '#/components/schemas/Image'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    PartialBulkPurgeImageInput:
+      properties:
+        ids:
+          description: UUIDs of the images to purge. At least one and at most 100, and an image at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkRestoreImageInput:
+      properties:
+        ids:
+          description: UUIDs of the images to restore. At least one and at most 100, and an image at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkUpdateImageInput:
+      properties:
+        items:
+          description: The images to update. At least one and at most 100, and an image at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateImageItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+        - items
+      type: object
+    PartialBulkUpdateImageItemInput:
+      description: One image of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the image to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateImageInput'
+          x-go-type: '*UpdateImageInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - id
+        - input
+      type: object
+    Problem:
+      description: The body of an error response (application/problem+json).
+      properties:
+        data:
+          $ref: '#/components/schemas/ProblemData'
+        error_code:
+          description: '{domain}_{operation}_{detail}, for example domain_read_not-found.'
+          type: string
+        msg:
+          description: The reason. Present on a 4xx response only.
+          type: string
+        title:
+          description: The HTTP status text.
+          type: string
+        type:
+          description: A URI that names the problem.
+          type: string
+      required:
+        - type
+        - title
+        - error_code
+      type: object
+    ProblemData:
+      description: Extra data of a problem.
+      properties:
+        errors:
+          description: The fields that broke a rule, Present on an input validation error.
+          items:
+            $ref: '#/components/schemas/FieldError'
+          type: array
+      type: object
+    PublicSearchImagesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ImageFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ImageOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the public image search. The page arguments are those of PageInput.
+    PurgeAgentImagesInput:
+      description: Input for deleting images from the disk of an agent.
+      properties:
+        force:
+          default: false
+          description: Delete the images even where a stopped container uses them or they have other tags. false when left out.
+          type: boolean
+        image_ids:
+          description: UUIDs of the images to delete from the agent. At least one and at most 100, and an image at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+        no_prune:
+          default: false
+          description: Keep the untagged parent images. false when left out.
+          type: boolean
+      required:
+        - image_ids
+      type: object
+    RemovedImageAlias:
+      description: An alias a removal deleted.
+      properties:
+        alias:
+          description: The alias.
+          type: string
+        id:
+          description: UUID of the alias.
+          format: uuid
+          type: string
+        image_id:
+          description: UUID of the image the alias named.
+          format: uuid
+          type: string
+      required:
+        - id
+        - image_id
+        - alias
+      type: object
+    ScopedImageFilter:
+      allOf:
+        - $ref: '#/components/schemas/ImageFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedImageFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedImageFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedImageFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            aliases:
+              $ref: '#/components/schemas/ImageAliasRelationFilter'
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+          type: object
+      description: 'Filter for the scoped image search: the properties of ImageFilter, aliases, labels, and AND, OR, NOT.'
+    ScopedSearchImagesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedImageFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ImageOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            scope:
+              $ref: '#/components/schemas/ImageScope'
+              x-go-type: '*ImageScope'
+              x-oapi-codegen-extra-tags:
+                validate: required
+          required:
+            - scope
+          type: object
+      description: The scope, the filter, the order and the page of the scoped image search. The page arguments are those of PageInput.
+    SearchImageInstalledAgentsInput:
+      description: The page of the agents that have an image.
+      properties:
+        limit:
+          description: The number of agents. With no limit the page has 10 agents.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        offset:
+          description: The number of agents to skip.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+      type: object
+    StringFilter:
+      description: |-
+        Comprehensive string field filter supporting multiple match operations.
+
+        Provides flexible string matching with four operation types (equals, contains,
+        starts_with, ends_with), each available in case-sensitive, case-insensitive,
+        and negated variants for complete filtering control.
+      properties:
+        contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-sensitive)
+          title: Contains
+        ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-sensitive)
+          title: Ends With
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-sensitive)
+          title: Equals
+        i_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-insensitive)
+          title: I Contains
+        i_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-insensitive)
+          title: I Ends With
+        i_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-insensitive)
+          title: I Equals
+        i_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-insensitive)
+          title: I In
+        i_not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-insensitive)
+          title: I Not Contains
+        i_not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-insensitive)
+          title: I Not Ends With
+        i_not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-insensitive)
+          title: I Not Equals
+        i_not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-insensitive)
+          title: I Not In
+        i_not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-insensitive)
+          title: I Not Starts With
+        i_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-insensitive)
+          title: I Starts With
+        in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-sensitive)
+          title: In
+        not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-sensitive)
+          title: Not Contains
+        not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-sensitive)
+          title: Not Ends With
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-sensitive)
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-sensitive)
+          title: Not In
+        not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-sensitive)
+          title: Not Starts With
+        starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-sensitive)
+          title: Starts With
+      title: StringFilter
+      type: object
+    StringGroup:
+      description: Group an aggregate by a string field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    UUIDFilter:
+      description: |-
+        Filter for UUID fields supporting equality and set operations.
+
+        Provides UUID matching with equals/not_equals and in/not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Exact UUID match
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is in list
+          title: In
+        not_equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Not equals UUID
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is not in list
+          title: Not In
+      title: UUIDFilter
+      type: object
+    UUIDGroup:
+      description: Group an aggregate by a UUID field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    UpdateImageInput:
+      description: A field left out or sent as null stays as it is. The address, the digest, is_local and the labels the scan read are not updated. The accelerators change with the label ai.backend.accelerators in label_overrides.
+      properties:
+        label_overrides:
+          description: The labels an administrator sets. The list replaces the old one. At most 128. The label ai.backend.service-ports is checked for its format and for reserved ports.
+          items:
+            $ref: '#/components/schemas/ImageLabelOverrideInput'
+          maxItems: 128
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=128,dive
+        resource_limits:
+          description: The resource limits of the image. The list replaces the old one. At most 32.
+          items:
+            $ref: '#/components/schemas/ImageResourceLimitInput'
+          maxItems: 32
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32,dive
+        type:
+          $ref: '#/components/schemas/ImageType'
+      type: object
+info:
+  title: images
+  version: "0"
+openapi: 3.0.3
+paths:
+  /v2/agents/{agent_id}/purge-images:
+    post:
+      operationId: purgeAgentImages
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeAgentImagesInput'
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent. The request is accepted.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such agent.
+      summary: Delete images from the disk of an agent (superadmin only). The images in the database stay as they are. The request is sent to the runtime of the agent and does not wait for it.
+      tags:
+        - images
+  /v2/image-aliases:
+    post:
+      operationId: addImageAlias
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddImageAliasInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageAlias'
+          description: The new alias.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another image has the alias, or the purge of the image is requested or under way.
+      summary: Add an alias to an image (superadmin only).
+      tags:
+        - images
+  /v2/image-aliases/{image_alias_id}/remove:
+    post:
+      operationId: removeImageAlias
+      parameters:
+        - in: path
+          name: image_alias_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedImageAlias'
+          description: The alias removed, by the values it had.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such alias.
+      summary: Remove an alias from its image (superadmin only).
+      tags:
+        - images
+  /v2/images/{image_id}:
+    get:
+      operationId: getImage
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+          description: The image.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the image.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+      summary: Get an image. A soft deleted image is returned too.
+      tags:
+        - images
+    patch:
+      operationId: updateImage
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateImageInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+          description: The updated image.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the image.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of the image is requested or under way.
+      summary: Update an image. A field left out stays as it is.
+      tags:
+        - images
+  /v2/images/{image_id}/delete:
+    post:
+      operationId: deleteImage
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+          description: The image with state deleted.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not delete the image.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of the image is requested or under way.
+      summary: Soft delete an image. The request sets state to deleted.
+      tags:
+        - images
+  /v2/images/{image_id}/installed-agents/search:
+    post:
+      operationId: searchImageInstalledAgents
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchImageInstalledAgentsInput'
+        required: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+          description: A page of agents.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the image.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+      summary: Search the agents that have the image. The page shows only the agents the caller may read; the list of a refused image is empty. With no limit the page has 10 agents.
+      tags:
+        - images
+  /v2/images/{image_id}/purge:
+    post:
+      operationId: purgeImage
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+          description: The image with desired_state purged; state is purging while the cleanup runs. Sending the request again returns the same image.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the image is not deleted.
+      summary: Request the permanent deletion of a soft deleted image (superadmin only). The request sets desired_state to purged and does not wait for the worker.
+      tags:
+        - images
+  /v2/images/{image_id}/restore:
+    post:
+      operationId: restoreImage
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+          description: The image with state ready.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not restore the image.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of the image is requested or under way.
+      summary: Restore a soft deleted image. The request sets state to ready.
+      tags:
+        - images
+  /v2/images/{image_id}/scan:
+    post:
+      operationId: scanImage
+      parameters:
+        - in: path
+          name: image_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContainerRegistryNamespaceScan'
+          description: The scan row.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The namespace is not ready, or the entity extension of the server is turned off.
+      summary: Ask for a scan of one image and its tag in its namespace (superadmin only). The request makes a scan row of the namespace with a reference and does not wait for the worker.
+      tags:
+        - images
+  /v2/images/aggregate:
+    post:
+      operationId: adminAggregateImages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateImagesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageAggregate'
+          description: The total and the groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Aggregate images in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready rows count. At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+        - images
+  /v2/images/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteImage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteImageInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkImagePayload'
+          description: The images deleted and the images that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an image is named twice.
+      summary: Soft delete several images. Each item is answered for separately.
+      tags:
+        - images
+  /v2/images/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeImage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeImageInput'
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkImagePayload'
+          description: The images with desired_state purged and the images that failed, each with the reason. The status is 202 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an image is named twice.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+      summary: Request the permanent deletion of several images (superadmin only). Like the single purge, the request does not wait for the worker, and an image whose state is ready is in failed with a conflict.
+      tags:
+        - images
+  /v2/images/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreImage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreImageInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkImagePayload'
+          description: The images restored and the images that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an image is named twice.
+      summary: Restore several soft deleted images. Each item is answered for separately.
+      tags:
+        - images
+  /v2/images/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateImage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateImageInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkImagePayload'
+          description: The images updated and the images that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or an image is named twice.
+      summary: Update several images. Each item is answered for separately.
+      tags:
+        - images
+  /v2/images/public/search:
+    post:
+      operationId: publicSearchImages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicSearchImagesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of images.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search the images of the public container registry namespaces. Every authenticated account may call it.
+      tags:
+        - images
+  /v2/images/scoped/search:
+    post:
+      operationId: scopedSearchImages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchImagesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of images.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read a namespace of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A namespace of the scope does not exist.
+      summary: Search the images of the container registry namespaces the scope names. The caller needs the read permission on each namespace.
+      tags:
+        - images
+  /v2/images/search:
+    post:
+      operationId: adminSearchImages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchImagesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of images.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search images (a superadmin or a monitor). With no limit the page has 10 images.
+      tags:
+        - images

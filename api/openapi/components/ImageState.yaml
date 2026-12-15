@@ -1,0 +1,7 @@
+ImageState:
+  description: 'The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).'
+  enum:
+  - ready
+  - deleted
+  - purging
+  type: string

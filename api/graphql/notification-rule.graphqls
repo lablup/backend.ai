@@ -1,0 +1,407 @@
+"""
+Added in 27.01.0. The status of one delivery of a rule: `PENDING`, `SUCCEEDED` or `FAILED`.
+"""
+enum NotificationDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+"""
+Added in 27.01.0. A rule that sends a message to a channel when a kind of change happens.
+"""
+type NotificationRule implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the rule.
+  """
+  entityId: UUID!
+  """
+  Rule name, 1 to 256 characters.
+  """
+  name: String!
+  """
+  Description.
+  """
+  description: String
+  """
+  The kind of change the rule selects. It does not change.
+  """
+  ruleType: String!
+  """
+  UUID of the channel. It does not change.
+  """
+  channelId: UUID!
+  """
+  The template of the message, at most 65536 characters.
+  """
+  messageTemplate: String!
+  """
+  Whether the rule sends.
+  """
+  enabled: Boolean!
+  """
+  UUID of the user who created the rule. `null` after the user is purged.
+  """
+  createdBy: UUID
+  """
+  Time the rule was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the rule was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The channel of the rule. `null` when the caller may not read it.
+  """
+  channel: NotificationChannel
+  """
+  Added in 27.01.0. The deliveries of the rule, the newest first. With no `limit` the page has 10 deliveries.
+  """
+  deliveries(limit: Int = null, offset: Int = null): NotificationDeliveryPage!
+  """
+  Added in 27.01.0. The labels of the rule. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of notification rules.
+"""
+type NotificationRulePage {
+  """
+  The notification rules of the page.
+  """
+  items: [NotificationRule!]!
+  """
+  Number of notification rules that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a notification rule. The conditions that are set apply together.
+"""
+input NotificationRuleFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  ruleType: StringFilter = null
+  channelId: UUIDFilter = null
+  enabled: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level rule search: the fields of `NotificationRuleFilter`, channel, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminNotificationRuleFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  ruleType: StringFilter = null
+  channelId: UUIDFilter = null
+  enabled: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the rule. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminNotificationRuleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminNotificationRuleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminNotificationRuleFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The channel of the rule.
+  """
+  channel: NotificationChannelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the rules of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input NotificationRuleRelationFilter {
+  """
+  The parent has rules that matches.
+  """
+  some: NotificationRuleFilter = null
+  """
+  Every rules of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: NotificationRuleFilter = null
+  """
+  No rules of the parent matches.
+  """
+  none: NotificationRuleFilter = null
+  """
+  `true` for a parent with rules, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the rule search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input NotificationRuleOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. One delivery of a rule: the message it sent for one change.
+"""
+type NotificationDelivery {
+  """
+  UUID of the rule.
+  """
+  ruleId: UUID!
+  """
+  UUID of the transition history row that was sent.
+  """
+  historyId: UUID!
+  """
+  Entity type of the target of the change.
+  """
+  targetType: String!
+  """
+  UUID of the target of the change.
+  """
+  targetId: UUID!
+  """
+  The status of the delivery.
+  """
+  status: NotificationDeliveryStatus!
+  """
+  Number of attempts.
+  """
+  attempts: Int!
+  """
+  The last failure.
+  """
+  errorMessage: String
+  """
+  Time the delivery was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the delivery was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of notification deliveries.
+"""
+type NotificationDeliveryPage {
+  """
+  The notification deliveries of the page.
+  """
+  items: [NotificationDelivery!]!
+  """
+  Number of notification deliveries that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. A kind of change a rule can select.
+"""
+type NotificationRuleType {
+  """
+  Name of the kind, for example `session.started`.
+  """
+  name: String!
+  """
+  Description.
+  """
+  description: String
+  """
+  JSON Schema of the data the message template can use.
+  """
+  dataSchema: JSON!
+}
+
+"""
+Added in 27.01.0. The kinds of rules.
+"""
+type NotificationRuleTypes {
+  """
+  The kinds.
+  """
+  items: [NotificationRuleType!]!
+}
+
+"""
+Added in 27.01.0. Input for creating a rule. The template is checked for its syntax and variable names when it is stored.
+"""
+input CreateNotificationRuleInput {
+  """
+  Rule name, 1 to 256 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Description.
+  """
+  description: String = null
+  """
+  The kind of change.
+  """
+  ruleType: String! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the channel.
+  """
+  channelId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The template of the message, at most 65536 characters.
+  """
+  messageTemplate: String! @goTag(key: "validate", value: "max=65536")
+  """
+  Whether the rule sends. Defaults to `true`. A rule that is created or turned on again sends the changes after that time only.
+  """
+  enabled: Boolean = true
+}
+
+"""
+Added in 27.01.0. Input for updating a rule. A field left out stays as it is. The rule type and the channel do not change.
+"""
+input UpdateNotificationRuleInput {
+  """
+  New rule name, 1 to 256 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  The template of the message, at most 65536 characters.
+  """
+  messageTemplate: String = null @goTag(key: "validate", value: "omitnil,max=65536")
+  """
+  Whether the rule sends.
+  """
+  enabled: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for sending a test message of a rule.
+"""
+input TestNotificationRuleInput {
+  """
+  The data the template is filled with.
+  """
+  data: JSON!
+}
+
+"""
+Added in 27.01.0. The result of a test message.
+"""
+type TestNotificationRulePayload {
+  """
+  The message that was sent.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. One notification rule of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateNotificationRuleItemInput {
+  """
+  UUID of the notification rule to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the notification rule.
+  """
+  input: UpdateNotificationRuleInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several notification rules, each answered for separately.
+"""
+input PartialBulkUpdateNotificationRuleInput {
+  """
+  The notification rules to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateNotificationRuleItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on notification rules. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkNotificationRulePayload {
+  """
+  The notification rules processed, as they stand after the request.
+  """
+  successes: [NotificationRule!]!
+  """
+  The notification rules not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several notification rules, each answered for separately.
+"""
+input PartialBulkPurgeNotificationRuleInput {
+  """
+  UUIDs of the notification rules to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a notification rule by its UUID. The caller needs the read permission on the rule.
+  """
+  notificationRule(id: UUID!): NotificationRule
+  """
+  Added in 27.01.0. Search notification rules (a superadmin, a monitor, or a role with the global read of rules). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminNotificationRules(filter: AdminNotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationRulePage!
+  """
+  Added in 27.01.0. List the kinds of rules with the JSON Schema of their data. Every logged in caller may read it.
+  """
+  notificationRuleTypes: NotificationRuleTypes!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a rule. The caller needs the global create permission and the read permission on the channel.
+  """
+  adminCreateNotificationRule(input: CreateNotificationRuleInput!): NotificationRule!
+  """
+  Added in 27.01.0. Update a rule. Only the fields sent are changed. The rule type and the channel do not change.
+  """
+  updateNotificationRule(id: UUID!, input: UpdateNotificationRuleInput!): NotificationRule!
+  """
+  Added in 27.01.0. Update several rules. Each item is answered for separately.
+  """
+  partialBulkUpdateNotificationRule(input: PartialBulkUpdateNotificationRuleInput!): PartialBulkNotificationRulePayload!
+  """
+  Added in 27.01.0. Delete a rule and its deliveries. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeNotificationRule(id: UUID!): NotificationRule!
+  """
+  Added in 27.01.0. Delete several rules. Each item is answered for separately.
+  """
+  partialBulkPurgeNotificationRule(input: PartialBulkPurgeNotificationRuleInput!): PartialBulkNotificationRulePayload!
+  """
+  Added in 27.01.0. Make a message from the template of a rule and `data`, send it through the channel, and answer the message. The caller needs the update permission on the rule and the read permission on the channel. The request leaves an audit log and no delivery record.
+  """
+  testNotificationRule(id: UUID!, input: TestNotificationRuleInput!): TestNotificationRulePayload!
+}

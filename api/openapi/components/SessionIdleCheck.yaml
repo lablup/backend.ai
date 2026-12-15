@@ -1,0 +1,36 @@
+SessionIdleCheck:
+  description: The result of one idle checker for one session.
+  properties:
+    expire_at:
+      description: Time the session is idle for good.
+      format: date-time
+      nullable: true
+      type: string
+    idle_checker_id:
+      description: UUID of the idle checker.
+      format: uuid
+      type: string
+    is_manual:
+      description: Whether a user triggered the last status.
+      type: boolean
+    last_message:
+      description: Message of the last check.
+      nullable: true
+      type: string
+    last_status:
+      $ref: '#/components/schemas/IdleCheckPhase'
+    manually_triggered_by:
+      description: UUID of the user who triggered it.
+      format: uuid
+      nullable: true
+      type: string
+    updated_at:
+      description: Time the result was last updated.
+      format: date-time
+      type: string
+  required:
+  - last_status
+  - is_manual
+  - updated_at
+  - idle_checker_id
+  type: object

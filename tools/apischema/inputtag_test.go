@@ -249,3 +249,40 @@ func TestFrameTestSchemasPassTheInputTagChecks(t *testing.T) {
 		t.Fatalf("problems: %v", problems)
 	}
 }
+
+func TestTagSyntaxKeepsAMisspelledCrossFieldRule(t *testing.T) {
+	for _, tag := range []string{"required_withot=A", "excluded_wiht_all=A B", "required_=A"} {
+		if tagSyntaxProblem(tag, "a") == "" {
+			t.Errorf("%q passed the syntax check", tag)
+		}
+	}
+	for _, tag := range []string{"required_without_all=A B", "excluded_with=A", "omitnil,required_if=A x,min=1"} {
+		if p := tagSyntaxProblem(tag, "a"); p != "" {
+			t.Errorf("%q: %s", tag, p)
+		}
+	}
+}
+
+func TestRESTDecimalFieldNeedsTheDecimalRule(t *testing.T) {
+	ref := object{"$ref": schemaRefPfx + "Decimal"}
+	list := object{"type": "array", "items": ref}
+	tagged := func(p object, tag string) object {
+		out := object{"x-oapi-codegen-extra-tags": object{tagKey: tag}}
+		for k, v := range p {
+			out[k] = v
+		}
+		return out
+	}
+	if len(decimalTagProblems("S.f", ref, false)) == 0 {
+		t.Error("an untagged Decimal passed")
+	}
+	if len(decimalTagProblems("S.f", tagged(ref, "omitnil,decimal"), false)) != 0 {
+		t.Error("a tagged Decimal failed")
+	}
+	if len(decimalTagProblems("S.f", tagged(list, "omitnil,dive"), false)) == 0 {
+		t.Error("a list of Decimal without the rule passed")
+	}
+	if len(decimalTagProblems("S.f", tagged(list, "omitnil,dive,decimal"), false)) != 0 {
+		t.Error("a list of Decimal with the rule failed")
+	}
+}

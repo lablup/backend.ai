@@ -1,0 +1,15 @@
+SessionIdleCheckPage:
+  description: One page of session idle checks.
+  properties:
+    items:
+      description: The session idle checks of the page.
+      items:
+        $ref: '#/components/schemas/SessionIdleCheck'
+      type: array
+    total_count:
+      description: Number of session idle checks that match the filter, not only those of the page.
+      type: integer
+  required:
+  - items
+  - total_count
+  type: object

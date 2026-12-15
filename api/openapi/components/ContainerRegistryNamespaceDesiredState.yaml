@@ -1,0 +1,5 @@
+ContainerRegistryNamespaceDesiredState:
+  description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
+  enum:
+  - purged
+  type: string

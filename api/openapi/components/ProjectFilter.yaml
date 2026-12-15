@@ -1,0 +1,35 @@
+ProjectFilter:
+  description: "Filter on the fields of a project. The conditions that are set apply together."
+  properties:
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    creator_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    description:
+      $ref: "#/components/schemas/StringFilter"
+    desired_state:
+      $ref: "#/components/schemas/ProjectDesiredStateEnumFilter"
+    domain_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    integration_name:
+      $ref: "#/components/schemas/StringFilter"
+    name:
+      $ref: "#/components/schemas/StringFilter"
+    resource_policy_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    session_profile_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    state:
+      $ref: "#/components/schemas/ProjectStateEnumFilter"
+      description: "Without a condition on state, only the projects with state READY are returned."
+    storage_policy_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    storage_profile_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    type:
+      $ref: "#/components/schemas/ProjectTypeEnumFilter"
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+  type: object

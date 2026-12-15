@@ -1,0 +1,22 @@
+ResourceAllocationOrderBy:
+  description: Order of the resource allocation search. Set exactly one property. In a list of these, the list order is the priority.
+  maxProperties: 1
+  minProperties: 1
+  properties:
+    created_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=SlotName Requested Used,excluded_with=SlotName Requested Used
+    requested:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt SlotName Used,excluded_with=CreatedAt SlotName Used
+    slot_name:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt Requested Used,excluded_with=CreatedAt Requested Used
+    used:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt SlotName Requested,excluded_with=CreatedAt SlotName Requested
+  type: object

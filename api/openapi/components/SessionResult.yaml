@@ -1,0 +1,7 @@
+SessionResult:
+  description: 'How a session or a kernel ended: `UNDEFINED` (not ended or no verdict), `SUCCESS` or `FAILURE`.'
+  enum:
+  - undefined
+  - success
+  - failure
+  type: string

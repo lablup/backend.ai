@@ -1,0 +1,24 @@
+VFolderAutoMountFilter:
+  description: Filter on the fields of an auto mount. The conditions that are set apply together. Without a condition on state, only the auto mounts with state ready are returned.
+  properties:
+    id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    project_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    user_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    vfolder_id:
+      '$ref': '#/components/schemas/UUIDFilter'
+    mount_destination:
+      '$ref': '#/components/schemas/StringFilter'
+    mount_permission:
+      '$ref': '#/components/schemas/VFolderMountPermissionEnumFilter'
+    state:
+      '$ref': '#/components/schemas/VFolderAutoMountStateEnumFilter'
+    created_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    updated_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+    deleted_at:
+      '$ref': '#/components/schemas/DateTimeFilter'
+  type: object

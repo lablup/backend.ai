@@ -1,0 +1,1131 @@
+components:
+  schemas:
+    AdminAggregateAuditLogsInput:
+      description: The filter, the group fields, the order and the group limit of the audit log aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminAuditLogFilter'
+          x-go-type: '*AdminAuditLogFilter'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        group_by:
+          $ref: '#/components/schemas/AuditLogGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/AuditLogAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      required:
+        - filter
+      type: object
+    AdminAuditLogFilter:
+      allOf:
+        - $ref: '#/components/schemas/AuditLogFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAuditLogFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAuditLogFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAuditLogFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the top-level audit log search: the fields of AuditLogFilter and AND, OR, NOT.'
+    AdminSearchAuditLogsCursorInput:
+      description: The filter and the page of the cursor search of audit logs. The order is fixed to created_at descending.
+      properties:
+        after:
+          description: The cursor of the last row of the previous page. Leave it out for the first page.
+          type: string
+        filter:
+          $ref: '#/components/schemas/AdminAuditLogFilter'
+        limit:
+          description: The number of rows of the page. At least 1 and at most 100. With no limit the page has 10 rows.
+          type: integer
+      type: object
+    AdminSearchAuditLogsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminAuditLogFilter'
+          type: object
+      description: The filter, the order and the page of the audit log search. The page arguments are those of PageInput.
+    AuditLog:
+      description: A record of an action. A record is only appended and stays after its target is purged.
+      properties:
+        acted_as:
+          description: UUID of the user the action ran as.
+          format: uuid
+          nullable: true
+          type: string
+        action_id:
+          description: UUID of the run of the action. The rows of a bulk action share it.
+          format: uuid
+          type: string
+        action_kind:
+          allOf:
+            - $ref: '#/components/schemas/AuditLogActionKind'
+          description: The shape of the action. null for an old row.
+          nullable: true
+        action_name:
+          description: Name of the action.
+          type: string
+        client_ip:
+          description: The client IP address, stored with the masking policy applied.
+          nullable: true
+          type: string
+        created_at:
+          description: Time the action started. The records are ordered by it, newest first.
+          format: date-time
+          type: string
+        description:
+          description: Success for a success, the error code and the message for a failure.
+          type: string
+        duration_ms:
+          description: Time the action took, in milliseconds.
+          nullable: true
+          type: number
+        entity_id:
+          description: UUID of the target. The record keeps it after the target is purged.
+          format: uuid
+          nullable: true
+          type: string
+        entity_type:
+          description: Entity type of the target. null for a relation with no target.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the record.
+          format: uuid
+          type: string
+        operation:
+          $ref: '#/components/schemas/AuditLogOperation'
+          description: The operation of the action.
+        request_id:
+          description: The id of the request.
+          nullable: true
+          type: string
+        scopes:
+          description: The scopes of the record, at most 100. The rest of a bulk record is read with the scope search of the record.
+          items:
+            $ref: '#/components/schemas/AuditLogScope'
+          type: array
+        status:
+          $ref: '#/components/schemas/AuditLogStatus'
+          description: The result of the action.
+        triggered_by:
+          description: UUID of the user who made the request. null for an old row.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - id
+        - action_id
+        - action_name
+        - operation
+        - status
+        - description
+        - created_at
+        - scopes
+      type: object
+    AuditLogActionKind:
+      description: The shape of the action a record is of.
+      enum:
+        - single_entity
+        - bulk
+        - scope
+        - relation
+        - global
+        - membership
+      type: string
+    AuditLogActionKindEnumFilter:
+      description: 'Filter for AuditLogActionKind: equals, in, notEquals and notIn. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/AuditLogActionKind'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AuditLogActionKind'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/AuditLogActionKind'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AuditLogActionKind'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    AuditLogAggregate:
+      description: The answer of the audit log aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no groupBy.
+          items:
+            $ref: '#/components/schemas/AuditLogAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/AuditLogAggregateValues'
+          description: The values of every row that matches the filter. A limit cuts the groups and not the total.
+      required:
+        - total
+        - groups
+      type: object
+    AuditLogAggregateGroup:
+      description: 'A group of the audit log aggregate: its key and the values of its rows.'
+      properties:
+        count:
+          description: Number of rows of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/AuditLogGroupKey'
+      required:
+        - key
+        - count
+      type: object
+    AuditLogAggregateOrderBy:
+      description: Order of the groups of the audit log aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in groupBy is rejected), count by the number of rows of a group, and the others by the value of the field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        action_name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=EntityType Operation Status TriggeredBy Count,excluded_with=EntityType Operation Status TriggeredBy Count
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=EntityType Operation Status ActionName TriggeredBy,excluded_with=EntityType Operation Status ActionName TriggeredBy
+        entity_type:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Operation Status ActionName TriggeredBy Count,excluded_with=Operation Status ActionName TriggeredBy Count
+        operation:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=EntityType Status ActionName TriggeredBy Count,excluded_with=EntityType Status ActionName TriggeredBy Count
+        status:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=EntityType Operation ActionName TriggeredBy Count,excluded_with=EntityType Operation ActionName TriggeredBy Count
+        triggered_by:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=EntityType Operation Status ActionName Count,excluded_with=EntityType Operation Status ActionName Count
+      type: object
+    AuditLogAggregateValues:
+      description: The values of the audit logs of the whole result.
+      properties:
+        count:
+          description: Number of rows. It equals the totalCount of the search with the same filter.
+          type: integer
+      required:
+        - count
+      type: object
+    AuditLogConnection:
+      description: One page of the audit logs of a cursor search. The page has no total count.
+      properties:
+        edges:
+          description: The audit logs of the page.
+          items:
+            $ref: '#/components/schemas/AuditLogEdge'
+          type: array
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+          description: Position of the page.
+      required:
+        - edges
+        - page_info
+      type: object
+    AuditLogEdge:
+      description: A audit log with the cursor of its position.
+      properties:
+        cursor:
+          description: Position of the audit log. Send it as after to read the audit logs after it.
+          type: string
+        node:
+          $ref: '#/components/schemas/AuditLog'
+          description: The audit log.
+      required:
+        - node
+        - cursor
+      type: object
+    AuditLogEntityTargetInput:
+      description: One entity to read the records of.
+      properties:
+        id:
+          description: UUID of the entity.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        type:
+          description: Entity type.
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+      required:
+        - type
+        - id
+      type: object
+    AuditLogFilter:
+      description: Filter on the fields of an audit log. The conditions that are set apply together.
+      properties:
+        acted_as:
+          $ref: '#/components/schemas/UUIDFilter'
+        action_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        action_kind:
+          $ref: '#/components/schemas/AuditLogActionKindEnumFilter'
+        action_name:
+          $ref: '#/components/schemas/StringFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        entity_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        entity_type:
+          $ref: '#/components/schemas/StringFilter'
+        operation:
+          $ref: '#/components/schemas/AuditLogOperationEnumFilter'
+        request_id:
+          $ref: '#/components/schemas/StringFilter'
+        status:
+          $ref: '#/components/schemas/AuditLogStatusEnumFilter'
+        triggered_by:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    AuditLogGroupBy:
+      description: The fields the audit log aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order entityType, operation, status, actionName, triggeredBy.
+      properties:
+        action_name:
+          $ref: '#/components/schemas/StringGroup'
+        entity_type:
+          $ref: '#/components/schemas/StringGroup'
+        operation:
+          $ref: '#/components/schemas/EnumGroup'
+        status:
+          $ref: '#/components/schemas/EnumGroup'
+        triggered_by:
+          $ref: '#/components/schemas/UUIDGroup'
+      type: object
+    AuditLogGroupKey:
+      description: 'The key of a group: the value of each field in groupBy. A field that is not in groupBy and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone.'
+      properties:
+        action_name:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        entity_type:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        operation:
+          allOf:
+            - $ref: '#/components/schemas/AuditLogOperation'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        status:
+          allOf:
+            - $ref: '#/components/schemas/AuditLogStatus'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        triggered_by:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    AuditLogOperation:
+      description: The operation of the action.
+      enum:
+        - create
+        - get
+        - search
+        - update
+        - delete
+        - restore
+        - purge
+      type: string
+    AuditLogOperationEnumFilter:
+      description: 'Filter for AuditLogOperation: equals, in, notEquals and notIn. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/AuditLogOperation'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AuditLogOperation'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/AuditLogOperation'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AuditLogOperation'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    AuditLogPage:
+      description: One page of audit logs.
+      properties:
+        items:
+          description: The audit logs of the page.
+          items:
+            $ref: '#/components/schemas/AuditLog'
+          type: array
+        total_count:
+          description: Number of audit logs that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    AuditLogScope:
+      description: A scope a record belongs to. The rows are read under the record.
+      properties:
+        scope_id:
+          description: UUID of the scope.
+          format: uuid
+          type: string
+        scope_type:
+          description: Type of the scope.
+          type: string
+      required:
+        - scope_type
+        - scope_id
+      type: object
+    AuditLogScopePage:
+      description: A page of the scopes of a record.
+      properties:
+        items:
+          description: The scopes.
+          items:
+            $ref: '#/components/schemas/AuditLogScope'
+          type: array
+        total_count:
+          description: Number of scopes of the record.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    AuditLogStatus:
+      description: The result of the action.
+      enum:
+        - success
+        - denied
+        - error
+      type: string
+    AuditLogStatusEnumFilter:
+      description: 'Filter for AuditLogStatus: equals, in, notEquals and notIn. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/AuditLogStatus'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AuditLogStatus'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/AuditLogStatus'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AuditLogStatus'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    AuditLogTargetInput:
+      description: 'The target of the scoped audit log search: exactly one of an entity or a user who made the requests.'
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        entity:
+          $ref: '#/components/schemas/AuditLogEntityTargetInput'
+          description: 'The records of the entity: the ones whose target is the entity, and the ones that list the entity among their scopes.'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=TriggeredByUserId,excluded_with=TriggeredByUserId
+        triggered_by_user_id:
+          description: The records of the requests the user made.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Entity,excluded_with=Entity
+      type: object
+    DateTimeFilter:
+      description: Filter for datetime fields supporting range and equality operations.
+      properties:
+        after:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: After this datetime (exclusive)
+          title: After
+        before:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Before this datetime (exclusive)
+          title: Before
+        equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Exact datetime match
+          title: Equals
+        not_equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Not equal to this datetime
+          title: Not Equals
+      title: DateTimeFilter
+      type: object
+    EnumGroup:
+      description: Group an aggregate by an enum field.
+      properties:
+        include_empty:
+          description: 'Reserved: also return the enum values with no rows. true is rejected until it is supported.'
+          type: boolean
+      type: object
+    FieldError:
+      description: An input field that broke a rule.
+      properties:
+        field:
+          description: The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+          type: string
+        param:
+          description: The parameter of the rule, for example 64 for max.
+          type: string
+        rule:
+          description: The rule the field broke, for example min, max, email.
+          type: string
+      required:
+        - field
+        - rule
+      type: object
+    OrderDirection:
+      description: Order direction for sorting.
+      enum:
+        - asc
+        - desc
+      title: OrderDirection
+      type: string
+    PageInfo:
+      description: Position of a page of a cursor search.
+      properties:
+        end_cursor:
+          description: Cursor of the last item of the page, to send as after for the next page. Absent for an empty page.
+          nullable: true
+          type: string
+        has_next_page:
+          description: Whether an item follows the page.
+          type: boolean
+        has_previous_page:
+          description: 'Always false: a cursor search reads forward only.'
+          type: boolean
+        start_cursor:
+          description: Cursor of the first item of the page. Absent for an empty page.
+          nullable: true
+          type: string
+      required:
+        - has_next_page
+        - has_previous_page
+      type: object
+    PageInput:
+      description: The page arguments of a search. With no argument the page is limit 10, offset 0.
+      properties:
+        limit:
+          description: The number of rows of the page.
+          minimum: 0
+          type: integer
+        offset:
+          description: The number of rows to skip.
+          minimum: 0
+          type: integer
+      type: object
+    Problem:
+      description: The body of an error response (application/problem+json).
+      properties:
+        data:
+          $ref: '#/components/schemas/ProblemData'
+        error_code:
+          description: '{domain}_{operation}_{detail}, for example domain_read_not-found.'
+          type: string
+        msg:
+          description: The reason. Present on a 4xx response only.
+          type: string
+        title:
+          description: The HTTP status text.
+          type: string
+        type:
+          description: A URI that names the problem.
+          type: string
+      required:
+        - type
+        - title
+        - error_code
+      type: object
+    ProblemData:
+      description: Extra data of a problem.
+      properties:
+        errors:
+          description: The fields that broke a rule, Present on an input validation error.
+          items:
+            $ref: '#/components/schemas/FieldError'
+          type: array
+      type: object
+    ScopedAuditLogFilter:
+      allOf:
+        - $ref: '#/components/schemas/AuditLogFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedAuditLogFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedAuditLogFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedAuditLogFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the scoped audit log search: the fields of AuditLogFilter and AND, OR, NOT.'
+    ScopedSearchAuditLogsCursorInput:
+      description: The filter and the page of the cursor search of audit logs. The order is fixed to created_at descending.
+      properties:
+        after:
+          description: The cursor of the last row of the previous page. Leave it out for the first page.
+          type: string
+        filter:
+          $ref: '#/components/schemas/ScopedAuditLogFilter'
+        limit:
+          description: The number of rows of the page. At least 1 and at most 100. With no limit the page has 10 rows.
+          type: integer
+        target:
+          $ref: '#/components/schemas/AuditLogTargetInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - target
+      type: object
+    ScopedSearchAuditLogsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedAuditLogFilter'
+            target:
+              $ref: '#/components/schemas/AuditLogTargetInput'
+              x-oapi-codegen-extra-tags:
+                validate: required
+          required:
+            - target
+          type: object
+      description: The target, the filter and the page of the scoped audit log search. The page arguments are those of PageInput.
+    StringFilter:
+      description: |-
+        Comprehensive string field filter supporting multiple match operations.
+
+        Provides flexible string matching with four operation types (equals, contains,
+        starts_with, ends_with), each available in case-sensitive, case-insensitive,
+        and negated variants for complete filtering control.
+      properties:
+        contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-sensitive)
+          title: Contains
+        ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-sensitive)
+          title: Ends With
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-sensitive)
+          title: Equals
+        i_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-insensitive)
+          title: I Contains
+        i_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-insensitive)
+          title: I Ends With
+        i_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-insensitive)
+          title: I Equals
+        i_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-insensitive)
+          title: I In
+        i_not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-insensitive)
+          title: I Not Contains
+        i_not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-insensitive)
+          title: I Not Ends With
+        i_not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-insensitive)
+          title: I Not Equals
+        i_not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-insensitive)
+          title: I Not In
+        i_not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-insensitive)
+          title: I Not Starts With
+        i_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-insensitive)
+          title: I Starts With
+        in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-sensitive)
+          title: In
+        not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-sensitive)
+          title: Not Contains
+        not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-sensitive)
+          title: Not Ends With
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-sensitive)
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-sensitive)
+          title: Not In
+        not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-sensitive)
+          title: Not Starts With
+        starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-sensitive)
+          title: Starts With
+      title: StringFilter
+      type: object
+    StringGroup:
+      description: Group an aggregate by a string field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    UUIDFilter:
+      description: |-
+        Filter for UUID fields supporting equality and set operations.
+
+        Provides UUID matching with equals/not_equals and in/not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Exact UUID match
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is in list
+          title: In
+        not_equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Not equals UUID
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is not in list
+          title: Not In
+      title: UUIDFilter
+      type: object
+    UUIDGroup:
+      description: Group an aggregate by a UUID field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+info:
+  title: audit-logs
+  version: "0"
+openapi: 3.0.3
+paths:
+  /v2/audit-logs/{audit_log_id}/scopes/search:
+    post:
+      operationId: searchAuditLogScopes
+      parameters:
+        - in: path
+          name: audit_log_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogScopePage'
+          description: A page of scopes.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Search the scopes of a record, for the rest of a bulk record. The caller needs the read permission on one candidate of the record, or the global read of audit logs. With no limit the page has 10 rows.
+      tags:
+        - audit-logs
+  /v2/audit-logs/aggregate:
+    post:
+      operationId: adminAggregateAuditLogs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateAuditLogsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogAggregate'
+          description: The total and the groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate audit logs in total and by group (a superadmin, a monitor, or a role with the global read of audit logs). The filter is required and has to hold a condition on createdAt, or the request is a bad request.
+      tags:
+        - audit-logs
+  /v2/audit-logs/scoped/search:
+    post:
+      operationId: scopedSearchAuditLogs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchAuditLogsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+          description: A page of audit logs.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the audit logs of a target. The order is fixed to the creation time, newest first. A target that does not exist and one the caller cannot read answer the same bad request, and the records of a purged target are read with the global read only. With no limit the page has 10 rows.
+      tags:
+        - audit-logs
+  /v2/audit-logs/scoped/search/cursor:
+    post:
+      operationId: scopedSearchAuditLogsCursor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchAuditLogsCursorInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogConnection'
+          description: A page of audit logs.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the audit logs of a target by cursor, with no total count. The caller needs the read permission on the target, or the global read of audit logs. The newest few seconds are left out.
+      tags:
+        - audit-logs
+  /v2/audit-logs/search:
+    post:
+      operationId: adminSearchAuditLogs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAuditLogsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+          description: A page of audit logs.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the audit logs of all targets (a superadmin, a monitor, or a role with the global read of audit logs). The order is fixed to the creation time, newest first. A target that does not exist and one the caller cannot read answer the same bad request, and the records of a purged target are read with the global read only. With no limit the page has 10 rows.
+      tags:
+        - audit-logs
+  /v2/audit-logs/search/cursor:
+    post:
+      operationId: adminSearchAuditLogsCursor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAuditLogsCursorInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogConnection'
+          description: A page of audit logs.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the audit logs of all targets by cursor, with no total count (a superadmin, a monitor, or a role with the global read of audit logs). The newest few seconds are left out.
+      tags:
+        - audit-logs

@@ -1,0 +1,284 @@
+"""
+Added in 27.01.0. The result of a login attempt or the end of a login session.
+"""
+enum LoginAttemptResult {
+  SUCCESS
+  FAILED_INVALID_CREDENTIALS
+  FAILED_USER_INACTIVE
+  FAILED_BLOCKED
+  FAILED_PASSWORD_EXPIRED
+  FAILED_REJECTED_BY_HOOK
+  FAILED_SESSION_ALREADY_EXISTS
+  LOGOUT
+  REVOKED_BY_ADMIN
+  REVOKED_BY_USER
+  EVICTED
+  EXPIRED
+}
+
+"""
+Added in 27.01.0. Filter for `LoginAttemptResult`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input LoginAttemptResultEnumFilter {
+  equals: LoginAttemptResult = null
+  """
+  At least one value.
+  """
+  in: [LoginAttemptResult!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: LoginAttemptResult = null
+  """
+  At least one value.
+  """
+  notIn: [LoginAttemptResult!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A record of a login attempt or of the end of a login session, a field of the user. The records are only appended.
+"""
+type LoginHistory implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the record.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the domain of the user at the attempt.
+  """
+  domainId: UUID
+  """
+  The result.
+  """
+  result: LoginAttemptResult!
+  """
+  The reason of a failure.
+  """
+  failReason: String
+  """
+  The client IP address, with the masking policy applied.
+  """
+  clientIp: String
+  """
+  Time of the attempt.
+  """
+  createdAt: DateTime!
+  """
+  The user.
+  """
+  user: User
+  """
+  The domain of the user at the attempt.
+  """
+  domain: Domain
+}
+
+"""
+Added in 27.01.0. One page of login history records.
+"""
+type LoginHistoryPage {
+  """
+  The login history records of the page.
+  """
+  items: [LoginHistory!]!
+  """
+  Number of login history records that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a login history record. The conditions that are set apply together.
+"""
+input LoginHistoryFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  result: LoginAttemptResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level login history search: the fields of `LoginHistoryFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminLoginHistoryFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  result: LoginAttemptResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminLoginHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminLoginHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminLoginHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped login history search: the fields of `LoginHistoryFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedLoginHistoryFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  result: LoginAttemptResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedLoginHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedLoginHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedLoginHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the login history record search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input LoginHistoryOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped login history search. The ids are ORed, and at least one id is needed.
+"""
+input LoginHistoryScope {
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!]! @goTag(key: "validate", value: "required,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. A login history record with the cursor of its position.
+"""
+type LoginHistoryEdge {
+  """
+  The login history record.
+  """
+  node: LoginHistory!
+  """
+  Position of the login history record. Send it as `after` to read the login history records after it.
+  """
+  cursor: String!
+}
+
+"""
+Added in 27.01.0. One page of the login history records of a cursor search. The page has no total count.
+"""
+type LoginHistoryConnection {
+  """
+  The login history records of the page.
+  """
+  edges: [LoginHistoryEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+"""
+Added in 27.01.0. The fields the login history record aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The keys are in the fixed order `result`, `domainId`, `userId`, `createdAt`.
+"""
+input LoginHistoryGroupBy {
+  result: EnumGroup = null
+  domainId: UUIDGroup = null
+  userId: UUIDGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the login history record aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of rows of a group, and the others by the value of the field.
+"""
+input LoginHistoryAggregateOrderBy @oneOf {
+  result: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID UserID CreatedAt Count,excluded_with=DomainID UserID CreatedAt Count")
+  domainId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Result UserID CreatedAt Count,excluded_with=Result UserID CreatedAt Count")
+  userId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Result DomainID CreatedAt Count,excluded_with=Result DomainID CreatedAt Count")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Result DomainID UserID Count,excluded_with=Result DomainID UserID Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Result DomainID UserID CreatedAt,excluded_with=Result DomainID UserID CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A time key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type LoginHistoryGroupKey {
+  result: LoginAttemptResult
+  domainId: UUID
+  userId: UUID
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the login history records of the whole result.
+"""
+type LoginHistoryAggregateValues {
+  """
+  Number of rows. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the login history record aggregate: its key and the values of its rows.
+"""
+type LoginHistoryAggregateGroup {
+  key: LoginHistoryGroupKey!
+  """
+  Number of rows of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the login history record aggregate.
+"""
+type LoginHistoryAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: LoginHistoryAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [LoginHistoryAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the login history of all users (a superadmin, a monitor, or a role with the global read of login history). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminLoginHistories(filter: AdminLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
+  """
+  Added in 27.01.0. Search the login history of all users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of login history). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
+  """
+  adminLoginHistoriesConnection(filter: AdminLoginHistoryFilter = null, first: Int = null, after: String = null): LoginHistoryConnection!
+  """
+  Added in 27.01.0. Search the login history of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
+  """
+  scopedLoginHistories(scope: LoginHistoryScope!, filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
+  """
+  Added in 27.01.0. Search the login history of the caller. With no `limit` the page has 10 rows.
+  """
+  myLoginHistories(filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
+  """
+  Added in 27.01.0. Aggregate the login history in total and by group (a superadmin, a monitor, or a role with the global read of login history). `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminLoginHistoryAggregate(filter: AdminLoginHistoryFilter = null, groupBy: LoginHistoryGroupBy = null, orderBy: [LoginHistoryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): LoginHistoryAggregate!
+}

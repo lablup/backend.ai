@@ -1,0 +1,5 @@
+ContainerRegistryNamespaceScanDesiredState:
+  description: 'The request the worker handles: succeeded (the scan runs to its end).'
+  enum:
+  - succeeded
+  type: string

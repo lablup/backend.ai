@@ -1,0 +1,1116 @@
+components:
+  schemas:
+    AdminSearchSessionTemplatesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminSessionTemplateFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionTemplateOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of session templates. The page arguments are those of PageInput.
+    AdminSessionTemplateFilter:
+      allOf:
+      - $ref: '#/components/schemas/SessionTemplateFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSessionTemplateFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSessionTemplateFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSessionTemplateFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          kernel_groups:
+            $ref: '#/components/schemas/SessionTemplateKernelGroupRelationFilter'
+            description: The kernel groups of the template.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the top-level search of a session template: the properties of SessionTemplateFilter, the relations, and AND, OR, NOT.'
+    CreateSessionTemplateInput:
+      description: Input for creating a session template. The caller needs the read permission of the image, the virtual folders and the resource group named.
+      properties:
+        agent_ids:
+          description: UUIDs of the agents to name.
+          items:
+            format: uuid
+            type: string
+          type: array
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        kernel_groups:
+          description: The kernel groups. At least one.
+          items:
+            $ref: '#/components/schemas/SessionTemplateKernelGroupInput'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,unique=Role,dive
+        name:
+          description: Name of the template. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=128
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        session_type:
+          $ref: '#/components/schemas/SessionType'
+        tag:
+          description: User-defined tag. At most 64 characters.
+          maxLength: 64
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64
+        user_id:
+          description: UUID of the user to create the template for. Left out is the caller.
+          format: uuid
+          type: string
+      required:
+      - name
+      - session_type
+      - cluster_mode
+      - kernel_groups
+      type: object
+    MySearchSessionTemplatesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedSessionTemplateFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionTemplateOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of session templates. The page arguments are those of PageInput.
+    PartialBulkDeleteSessionTemplateInput:
+      description: Input for soft delete several session templates, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the session templates to soft delete. At least one and at most 100, and a session template at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkPurgeSessionTemplateInput:
+      description: Input for delete several soft deleted session templates, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the session templates to purge. At least one and at most 100, and a session template at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkRestoreSessionTemplateInput:
+      description: Input for restore several soft deleted session templates, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the session templates to restore. At least one and at most 100, and a session template at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkSessionTemplatePayload:
+      description: 'Result of a partial bulk operation on session templates. A session template that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The session templates not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The session templates processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/SessionTemplate'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    ScopedSearchSessionTemplatesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedSessionTemplateFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionTemplateOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/SessionTemplateScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, filter, the order and the page of the search of session templates. The page arguments are those of PageInput.
+    ScopedSessionTemplateFilter:
+      allOf:
+      - $ref: '#/components/schemas/SessionTemplateFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSessionTemplateFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSessionTemplateFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedSessionTemplateFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          kernel_groups:
+            $ref: '#/components/schemas/SessionTemplateKernelGroupRelationFilter'
+            description: The kernel groups of the template.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+        type: object
+      description: 'Filter for the scoped search of a session template: the properties of SessionTemplateFilter, the relations, and AND, OR, NOT.'
+    SessionTemplate:
+      description: A saved session creation setting that a request can use again.
+      properties:
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        created_at:
+          description: Time the template was created.
+          format: date-time
+          type: string
+        deleted_at:
+          description: Time the template was soft deleted.
+          format: date-time
+          nullable: true
+          type: string
+        designated_agents:
+          description: The agents the template names.
+          items:
+            $ref: '#/components/schemas/Agent'
+          type: array
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the session template.
+          format: uuid
+          type: string
+        kernel_groups:
+          description: The kernel groups of the template.
+          items:
+            $ref: '#/components/schemas/SessionTemplateKernelGroup'
+          type: array
+        name:
+          description: Name of the template. At most 128 characters.
+          type: string
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          nullable: true
+          type: string
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          nullable: true
+          type: string
+        session_type:
+          $ref: '#/components/schemas/SessionType'
+        state:
+          $ref: '#/components/schemas/SessionTemplateState'
+        tag:
+          description: User-defined tag.
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the template was last updated.
+          format: date-time
+          type: string
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+      - id
+      - name
+      - session_type
+      - cluster_mode
+      - state
+      - created_at
+      - updated_at
+      - designated_agents
+      - kernel_groups
+      - user_id
+      - domain_id
+      type: object
+    SessionTemplateEnviron:
+      description: One environment variable of a kernel group of a template.
+      properties:
+        key:
+          description: Name of the variable.
+          type: string
+        value:
+          description: Value of the variable.
+          type: string
+      required:
+      - key
+      - value
+      type: object
+    SessionTemplateEnvironInput:
+      description: One environment variable of a kernel group of a session template.
+      properties:
+        key:
+          description: Name of the variable. 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        value:
+          description: Value of the variable.
+          type: string
+      required:
+      - key
+      - value
+      type: object
+    SessionTemplateFilter:
+      description: Filter on the fields of a session template. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        session_type:
+          $ref: '#/components/schemas/SessionTypeEnumFilter'
+        state:
+          $ref: '#/components/schemas/SessionTemplateStateEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        user_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    SessionTemplateKernelGroup:
+      description: The settings of one role of a session template.
+      properties:
+        bootstrap_script:
+          description: Bootstrap script.
+          nullable: true
+          type: string
+        environ:
+          description: Environment variables.
+          items:
+            $ref: '#/components/schemas/SessionTemplateEnviron'
+          type: array
+        id:
+          description: UUID of the kernel group.
+          format: uuid
+          type: string
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          nullable: true
+          type: string
+        replica_count:
+          description: Number of kernels of the group.
+          type: integer
+        resource_slots:
+          description: Requested resource slots.
+          items:
+            $ref: '#/components/schemas/SessionTemplateResourceSlot'
+          type: array
+        role:
+          description: Role of the group. A template of one group has `main`.
+          type: string
+        shmem:
+          allOf:
+          - $ref: '#/components/schemas/BinarySizeInfo'
+          description: Shared memory size.
+          nullable: true
+        startup_command:
+          description: Command the kernel runs.
+          nullable: true
+          type: string
+        vfolder_mounts:
+          description: Virtual folders to mount.
+          items:
+            $ref: '#/components/schemas/SessionTemplateVFolderMount'
+          type: array
+      required:
+      - id
+      - role
+      - replica_count
+      - environ
+      - resource_slots
+      - vfolder_mounts
+      type: object
+    SessionTemplateKernelGroupFilter:
+      description: Filter on the fields of a kernel group of a template. The conditions that are set apply together.
+      properties:
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        role:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    SessionTemplateKernelGroupInput:
+      description: One kernel group of a session template.
+      properties:
+        bootstrap_script:
+          description: Bootstrap script.
+          type: string
+        environ:
+          description: Environment variables.
+          items:
+            $ref: '#/components/schemas/SessionTemplateEnvironInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=Key,dive
+        image_id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        replica_count:
+          description: Number of kernels of the group. At least 1.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        resource_slots:
+          description: Requested resource slots.
+          items:
+            $ref: '#/components/schemas/SessionTemplateResourceSlotInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique=SlotName,dive
+        role:
+          description: Role of the group. The roles are distinct and `main` is there once, with `replicaCount` 1. 1 to 16 characters.
+          maxLength: 16
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=16
+        shmem:
+          $ref: '#/components/schemas/BinarySizeInput'
+        startup_command:
+          description: Command the kernel runs.
+          type: string
+        vfolder_mounts:
+          description: Virtual folders to mount.
+          items:
+            $ref: '#/components/schemas/SessionTemplateVFolderMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+      required:
+      - role
+      - replica_count
+      type: object
+    SessionTemplateKernelGroupRelationFilter:
+      description: Condition on the related kernel groups of the templates. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/SessionTemplateKernelGroupFilter'
+          description: Every item of kernel groups of the templates matches. An entity with no item satisfies it; use `exists` to ask for an item.
+        exists:
+          description: '`true` for an entity with an item, `false` for an entity with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/SessionTemplateKernelGroupFilter'
+          description: No item of kernel groups of the templates matches.
+        some:
+          $ref: '#/components/schemas/SessionTemplateKernelGroupFilter'
+          description: kernel groups of the templates has an item that matches.
+      type: object
+    SessionTemplateOrderBy:
+      description: Order of the session template search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt,excluded_with=Name CreatedAt
+      type: object
+    SessionTemplatePage:
+      description: One page of session templates.
+      properties:
+        items:
+          description: The session templates of the page.
+          items:
+            $ref: '#/components/schemas/SessionTemplate'
+          type: array
+        total_count:
+          description: Number of session templates that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    SessionTemplateResourceSlot:
+      description: One resource slot quantity of a kernel group of a template.
+      properties:
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+        slot_name:
+          description: Name of the resource slot.
+          type: string
+      required:
+      - slot_name
+      - quantity
+      type: object
+    SessionTemplateResourceSlotInput:
+      description: One resource slot quantity of a kernel group of a session template.
+      properties:
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+          x-oapi-codegen-extra-tags:
+            validate: decimal
+        slot_name:
+          description: Name of the resource slot. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - slot_name
+      - quantity
+      type: object
+    SessionTemplateScope:
+      description: The scope of a scoped session template search. The ids of every list are ORed, and at least one id is needed.
+      properties:
+        domain_ids:
+          description: UUIDs of the domains. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of the projects. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of the users. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique
+      type: object
+    SessionTemplateState:
+      description: 'The state of a session template: `READY` or `DELETED` (soft deleted, restorable).'
+      enum:
+      - ready
+      - deleted
+      type: string
+    SessionTemplateStateEnumFilter:
+      description: 'Filter for SessionTemplateState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SessionTemplateState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionTemplateState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SessionTemplateState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionTemplateState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SessionTemplateVFolderMount:
+      description: One virtual folder mount of a kernel group of a template.
+      properties:
+        mount_destination:
+          description: Mount path inside the container.
+          type: string
+        mount_permission:
+          allOf:
+          - $ref: '#/components/schemas/VFolderMountPermission'
+          description: Mount permission.
+          nullable: true
+        subpath:
+          description: Path inside the folder that is mounted.
+          type: string
+        vfolder_id:
+          description: UUID of the vfolder.
+          format: uuid
+          type: string
+      required:
+      - subpath
+      - mount_destination
+      - vfolder_id
+      type: object
+    SessionTemplateVFolderMountInput:
+      description: One virtual folder mount of a kernel group of a session template.
+      properties:
+        mount_destination:
+          description: Mount path inside the container. Left out uses the default path.
+          type: string
+        mount_permission:
+          $ref: '#/components/schemas/VFolderMountPermission'
+          description: Mount permission.
+        subpath:
+          description: Path inside the folder to mount. Left out mounts the folder root.
+          type: string
+        vfolder_id:
+          description: UUID of the virtual folder.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - vfolder_id
+      type: object
+    UpdateSessionTemplateInput:
+      description: Input for updating a session template. A field left out stays as it is. `kernelGroups`, when given, replaces all the groups.
+      properties:
+        agent_ids:
+          description: UUIDs of the agents to name.
+          items:
+            format: uuid
+            type: string
+          type: array
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        kernel_groups:
+          description: The kernel groups. At least one.
+          items:
+            $ref: '#/components/schemas/SessionTemplateKernelGroupInput'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,unique=Role,dive
+        name:
+          description: New name. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: &id001
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        session_type:
+          $ref: '#/components/schemas/SessionType'
+        tag:
+          description: User-defined tag. At most 64 characters.
+          maxLength: 64
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64
+          x-omitzero: true
+      type: object
+paths:
+  /v2/session-templates:
+    post:
+      operationId: createSessionTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionTemplateInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+          description: The new session template.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Create a session template.
+      tags:
+      - session-templates
+  /v2/session-templates/my/search:
+    post:
+      operationId: mySearchSessionTemplates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchSessionTemplatesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplatePage'
+          description: A page of session templates.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search session templates of the caller. Without a condition on `state`, only the `READY` templates are returned.
+      tags:
+      - session-templates
+  /v2/session-templates/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteSessionTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteSessionTemplateInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSessionTemplatePayload'
+          description: The session templates processed and the session templates that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Soft delete several session templates. Each item is answered for separately.
+      tags:
+      - session-templates
+  /v2/session-templates/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeSessionTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeSessionTemplateInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSessionTemplatePayload'
+          description: The session templates processed and the session templates that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Delete several soft deleted session templates. Each item is answered for separately.
+      tags:
+      - session-templates
+  /v2/session-templates/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreSessionTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreSessionTemplateInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSessionTemplatePayload'
+          description: The session templates processed and the session templates that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Restore several soft deleted session templates. Each item is answered for separately.
+      tags:
+      - session-templates
+  /v2/session-templates/scoped/search:
+    post:
+      operationId: scopedSearchSessionTemplates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchSessionTemplatesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplatePage'
+          description: A page of session templates.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search session templates in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` templates are returned.
+      tags:
+      - session-templates
+  /v2/session-templates/search:
+    post:
+      operationId: adminSearchSessionTemplates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSessionTemplatesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplatePage'
+          description: A page of session templates.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search session templates (a superadmin, a monitor or a role with the global read of session templates). Without a condition on `state`, only the `READY` templates are returned.
+      tags:
+      - session-templates
+  /v2/session-templates/{session_template_id}:
+    get:
+      operationId: getSessionTemplate
+      parameters:
+      - in: path
+        name: session_template_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+          description: The session template.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get a session template. A soft deleted template is returned too.
+      tags:
+      - session-templates
+    patch:
+      operationId: updateSessionTemplate
+      parameters:
+      - in: path
+        name: session_template_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSessionTemplateInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+          description: The session template.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Update a session template. Needs the update permission of the template.
+      tags:
+      - session-templates
+  /v2/session-templates/{session_template_id}/delete:
+    post:
+      operationId: deleteSessionTemplate
+      parameters:
+      - in: path
+        name: session_template_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+          description: The session template.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Soft delete a session template. The request sets `state` to `DELETED`. Needs the soft delete permission of the template.
+      tags:
+      - session-templates
+  /v2/session-templates/{session_template_id}/purge:
+    post:
+      operationId: purgeSessionTemplate
+      parameters:
+      - in: path
+        name: session_template_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+          description: The session template.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the template is not deleted.
+      summary: Delete a soft deleted session template. Needs the purge permission of the template. A template whose `state` is not `DELETED` answers a conflict.
+      tags:
+      - session-templates
+  /v2/session-templates/{session_template_id}/restore:
+    post:
+      operationId: restoreSessionTemplate
+      parameters:
+      - in: path
+        name: session_template_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+          description: The session template.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The state of the entity does not allow the request.
+      summary: Restore a soft deleted session template. The request sets `state` to `READY`. Needs the update permission of the template. The user and the project must be `READY`.
+      tags:
+      - session-templates

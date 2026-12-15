@@ -1,0 +1,245 @@
+"""
+Added in 27.01.0. The kind of record a policy applies to. `DEFAULT` applies to a kind with no policy of its own.
+"""
+enum ClientIPMaskingTarget {
+  DEFAULT
+  LOGIN_HISTORY
+  AUDIT_LOGS
+}
+
+"""
+Added in 27.01.0. Filter for `ClientIPMaskingTarget`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ClientIPMaskingTargetEnumFilter {
+  equals: ClientIPMaskingTarget = null
+  """
+  At least one value.
+  """
+  in: [ClientIPMaskingTarget!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ClientIPMaskingTarget = null
+  """
+  At least one value.
+  """
+  notIn: [ClientIPMaskingTarget!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. How a client IP address is hidden: `NONE`, `TRUNCATE` (keep the prefix) or `DROP`.
+"""
+enum ClientIPMaskingMode {
+  NONE
+  TRUNCATE
+  DROP
+}
+
+"""
+Added in 27.01.0. Filter for `ClientIPMaskingMode`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ClientIPMaskingModeEnumFilter {
+  equals: ClientIPMaskingMode = null
+  """
+  At least one value.
+  """
+  in: [ClientIPMaskingMode!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ClientIPMaskingMode = null
+  """
+  At least one value.
+  """
+  notIn: [ClientIPMaskingMode!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A policy of how the client IP address in a record is hidden. One per kind of record.
+"""
+type ClientIPMaskingPolicy implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the policy.
+  """
+  entityId: UUID!
+  """
+  The kind of record the policy applies to. One policy per kind.
+  """
+  targetType: ClientIPMaskingTarget!
+  """
+  How the address is hidden.
+  """
+  mode: ClientIPMaskingMode!
+  """
+  Prefix length kept for an IPv4 address, from 0 to 32. `null` is 24. Only `TRUNCATE` uses it.
+  """
+  ipv4Prefix: Int
+  """
+  Prefix length kept for an IPv6 address, from 0 to 128. `null` is 48. Only `TRUNCATE` uses it.
+  """
+  ipv6Prefix: Int
+  """
+  Time the policy was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the policy was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The labels of the policy. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of client IP masking policies.
+"""
+type ClientIPMaskingPolicyPage {
+  """
+  The client IP masking policies of the page.
+  """
+  items: [ClientIPMaskingPolicy!]!
+  """
+  Number of client IP masking policies that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a client IP masking policy. The conditions that are set apply together.
+"""
+input ClientIPMaskingPolicyFilter {
+  entityId: UUIDFilter = null
+  targetType: ClientIPMaskingTargetEnumFilter = null
+  mode: ClientIPMaskingModeEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level client IP masking policy search: the fields of `ClientIPMaskingPolicyFilter`, labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminClientIPMaskingPolicyFilter {
+  entityId: UUIDFilter = null
+  targetType: ClientIPMaskingTargetEnumFilter = null
+  mode: ClientIPMaskingModeEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminClientIPMaskingPolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminClientIPMaskingPolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminClientIPMaskingPolicyFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The labels of the policy.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the client IP masking policy search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ClientIPMaskingPolicyOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a client IP masking policy.
+"""
+input CreateClientIPMaskingPolicyInput {
+  """
+  The kind of record. A kind that has a policy answers a conflict.
+  """
+  targetType: ClientIPMaskingTarget!
+  """
+  How the address is hidden.
+  """
+  mode: ClientIPMaskingMode!
+  """
+  Prefix length kept for an IPv4 address, from 0 to 32.
+  """
+  ipv4Prefix: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=32")
+  """
+  Prefix length kept for an IPv6 address, from 0 to 128.
+  """
+  ipv6Prefix: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=128")
+}
+
+"""
+Added in 27.01.0. Input for updating a client IP masking policy. A field left out stays as it is and a prefix sent as `null` goes back to the default. The kind does not change.
+"""
+input UpdateClientIPMaskingPolicyInput {
+  """
+  How the address is hidden.
+  """
+  mode: ClientIPMaskingMode = null
+  """
+  Prefix length kept for an IPv4 address, from 0 to 32.
+  """
+  ipv4Prefix: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=32") @goField(omittable: true)
+  """
+  Prefix length kept for an IPv6 address, from 0 to 128.
+  """
+  ipv6Prefix: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=128") @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several client IP masking policies, each answered for separately.
+"""
+input PartialBulkPurgeClientIPMaskingPolicyInput {
+  """
+  UUIDs of the client IP masking policies to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on client IP masking policies. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkClientIPMaskingPolicyPayload {
+  """
+  The client IP masking policies processed, as they stand after the request.
+  """
+  successes: [ClientIPMaskingPolicy!]!
+  """
+  The client IP masking policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a client IP masking policy by its UUID. The caller needs the read permission on the policy.
+  """
+  clientIpMaskingPolicy(id: UUID!): ClientIPMaskingPolicy
+  """
+  Added in 27.01.0. Search client IP masking policies (a superadmin, a monitor, or a role with the global read of the policies). There are at most three. With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminClientIpMaskingPolicies(filter: AdminClientIPMaskingPolicyFilter = null, orderBy: [ClientIPMaskingPolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ClientIPMaskingPolicyPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a client IP masking policy (a superadmin, or a role with the global create permission).
+  """
+  adminCreateClientIpMaskingPolicy(input: CreateClientIPMaskingPolicyInput!): ClientIPMaskingPolicy!
+  """
+  Added in 27.01.0. Update a client IP masking policy. Only the fields sent are changed.
+  """
+  updateClientIpMaskingPolicy(id: UUID!, input: UpdateClientIPMaskingPolicyInput!): ClientIPMaskingPolicy!
+  """
+  Added in 27.01.0. Delete a policy. The kind of the policy follows the `DEFAULT` policy afterwards. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeClientIpMaskingPolicy(id: UUID!): ClientIPMaskingPolicy!
+  """
+  Added in 27.01.0. Delete several policies. Each item is answered for separately.
+  """
+  partialBulkPurgeClientIpMaskingPolicy(input: PartialBulkPurgeClientIPMaskingPolicyInput!): PartialBulkClientIPMaskingPolicyPayload!
+}

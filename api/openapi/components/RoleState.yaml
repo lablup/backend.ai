@@ -1,0 +1,6 @@
+RoleState:
+  description: "The state of a role: READY or DELETED (soft deleted, restorable). A deleted role stays granted and drops out of the permission decision."
+  enum:
+  - ready
+  - deleted
+  type: string

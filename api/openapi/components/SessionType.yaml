@@ -1,0 +1,8 @@
+SessionType:
+  description: 'The type of a session: `INTERACTIVE`, `BATCH`, `INFERENCE` or `SYSTEM`. A request creates `INTERACTIVE` and `BATCH` sessions; the worker creates the others.'
+  enum:
+  - interactive
+  - batch
+  - inference
+  - system
+  type: string

@@ -1,0 +1,5 @@
+ProjectDesiredState:
+  description: "The request the worker handles: PURGED (permanent deletion requested, finished by the worker)."
+  enum:
+  - purged
+  type: string

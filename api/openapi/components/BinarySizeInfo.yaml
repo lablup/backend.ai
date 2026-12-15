@@ -1,0 +1,13 @@
+BinarySizeInfo:
+  description: Binary size with both raw bytes and human-readable format.
+  properties:
+    display:
+      description: Size in human-readable format (e.g., '1g', '512m').
+      type: string
+    expr:
+      description: Exact size in bytes as a decimal string (e.g., '1073741824'); accepted as BinarySizeInput.expr.
+      type: string
+  required:
+    - expr
+    - display
+  type: object

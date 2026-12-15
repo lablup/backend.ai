@@ -1,0 +1,933 @@
+components:
+  schemas:
+    AdminAgentFilter:
+      allOf:
+      - $ref: '#/components/schemas/AgentFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminAgentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminAgentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminAgentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          kernels:
+            $ref: '#/components/schemas/KernelRelationFilter'
+            description: The kernels on the agent.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+          sessions:
+            $ref: '#/components/schemas/SessionRelationFilter'
+            description: The sessions that have a kernel on the agent.
+        type: object
+      description: 'Filter for the top-level search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
+    AdminAggregateAgentsInput:
+      description: The filter, the group fields, the order and the group limit of the agent aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminAgentFilter'
+        group_by:
+          $ref: '#/components/schemas/AgentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/AgentAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminSearchAgentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminAgentFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/AgentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of agents. The page arguments are those of PageInput.
+    AgentAggregate:
+      description: The answer of the agent aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy`.
+          items:
+            $ref: '#/components/schemas/AgentAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/AgentAggregateValues'
+      required:
+      - total
+      - groups
+      type: object
+    AgentAggregateGroup:
+      description: 'A group of the agent aggregate: its key and the values of its agents.'
+      properties:
+        count:
+          description: Number of agents of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/AgentGroupKey'
+      required:
+      - key
+      - count
+      type: object
+    AgentAggregateOrderBy:
+      description: Order of the groups of the agent aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        architecture:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status ResourceGroupId Schedulable Count,excluded_with=Status ResourceGroupId Schedulable Count
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status ResourceGroupId Schedulable Architecture,excluded_with=Status ResourceGroupId Schedulable Architecture
+        resource_group_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status Schedulable Architecture Count,excluded_with=Status Schedulable Architecture Count
+        schedulable:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status ResourceGroupId Architecture Count,excluded_with=Status ResourceGroupId Architecture Count
+        status:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ResourceGroupId Schedulable Architecture Count,excluded_with=ResourceGroupId Schedulable Architecture Count
+      type: object
+    AgentAggregateValues:
+      description: The values of the agents of the whole result.
+      properties:
+        count:
+          description: Number of agents. It equals the `totalCount` of the search with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    AgentFilter:
+      description: Filter on the fields of an agent. The conditions that are set apply together.
+      properties:
+        architecture:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        region:
+          $ref: '#/components/schemas/StringFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        schedulable:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AgentStatusEnumFilter'
+      type: object
+    AgentGroupBy:
+      description: The fields the agent aggregate groups by. Set a field to group by it. At most two fields.
+      properties:
+        architecture:
+          $ref: '#/components/schemas/StringGroup'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        schedulable:
+          $ref: '#/components/schemas/BooleanGroup'
+        status:
+          $ref: '#/components/schemas/EnumGroup'
+      type: object
+    AgentGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        architecture:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: &id001
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        resource_group_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        schedulable:
+          nullable: true
+          type: boolean
+          x-go-type: patch.Value[bool]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AgentStatus'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import: *id001
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    AgentOrderBy:
+      description: Order of the agent search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name FirstContactAt,excluded_with=Name FirstContactAt
+        first_contact_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt,excluded_with=Name CreatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt FirstContactAt,excluded_with=CreatedAt FirstContactAt
+      type: object
+    AgentResourceGroupMovePolicy:
+      description: 'What to do with the sessions that block an agent from leaving its resource group: `TERMINATE` or `RESCHEDULE` (not supported yet, rejected as invalid input).'
+      enum:
+      - terminate
+      - reschedule
+      type: string
+    AgentScope:
+      description: The scope of a scoped agent search. The ids of every list are ORed, and at least one id is needed. A domain, a project or a user reads the agents of the resource groups related to it.
+      properties:
+        domain_ids:
+          description: UUIDs of the domains. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds ResourceGroupIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of the projects. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ResourceGroupIds UserIds,omitnil,min=1,max=100,unique
+        resource_group_ids:
+          description: UUIDs of the resource groups. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of the users. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds ResourceGroupIds,omitnil,min=1,max=100,unique
+      type: object
+    PartialBulkAgentPayload:
+      description: 'Result of a partial bulk operation on agents. A agent that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The agents not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The agents processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/Agent'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeAgentInput:
+      description: Input for delete several agents that are `LOST` or `TERMINATED`, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the agents to delete. At least one and at most 100, and a agent at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUpdateAgentInput:
+      description: Input for updating several agents, each answered for separately.
+      properties:
+        items:
+          description: The agents to update. At least one and at most 100, and an agent at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateAgentItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateAgentItemInput:
+      description: One agent of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the agent to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateAgentInput'
+          x-go-type: '*UpdateAgentInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    ScopedAgentFilter:
+      allOf:
+      - $ref: '#/components/schemas/AgentFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedAgentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedAgentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedAgentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          kernels:
+            $ref: '#/components/schemas/KernelRelationFilter'
+            description: The kernels on the agent.
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+          sessions:
+            $ref: '#/components/schemas/SessionRelationFilter'
+            description: The sessions that have a kernel on the agent.
+        type: object
+      description: 'Filter for the scoped search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
+    ScopedSearchAgentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedAgentFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/AgentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/AgentScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, filter, the order and the page of the search of agents. The page arguments are those of PageInput.
+    SearchImagesOfAgentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ImageFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/ImageOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the images on the node of the agent. The page arguments are those of PageInput.
+    SearchKernelsOfAgentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/KernelFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/KernelOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the kernels on the agent. Without a condition on state, only the current kernels are returned. The page arguments are those of PageInput.
+    SearchSessionsOfAgentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/SessionFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SessionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the sessions that have a kernel on the agent. The page arguments are those of PageInput.
+    UpdateAgentInput:
+      description: Input for updating an agent. A field left out stays as it is.
+      properties:
+        schedulable:
+          description: Whether new sessions may be placed on the agent.
+          type: boolean
+      type: object
+    UpdateAgentResourceGroupInput:
+      description: Input for moving an agent to another resource group.
+      properties:
+        force:
+          description: When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed.
+          type: boolean
+        policy:
+          $ref: '#/components/schemas/AgentResourceGroupMovePolicy'
+        resource_group_id:
+          description: UUID of the resource group to move the agent into.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - resource_group_id
+      type: object
+    UpdateAgentResourceGroupPayload:
+      description: Result of moving an agent to another resource group.
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+        conflicting_session_ids:
+          description: UUIDs of the sessions that blocked the move.
+          items:
+            format: uuid
+            type: string
+          type: array
+        terminating_session_ids:
+          description: UUIDs of the blocking sessions whose `desiredState` the move set to `TERMINATED`.
+          items:
+            format: uuid
+            type: string
+          type: array
+      required:
+      - agent
+      - conflicting_session_ids
+      - terminating_session_ids
+      type: object
+paths:
+  /v2/agents/aggregate:
+    post:
+      operationId: adminAggregateAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateAgentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate agents in total and by group (as `adminAgents`).
+      tags:
+      - agents
+  /v2/agents/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkAgentPayload'
+          description: The agents processed and the agents that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Delete several agents that are `LOST` or `TERMINATED`. Each item is answered for separately.
+      tags:
+      - agents
+  /v2/agents/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkAgentPayload'
+          description: The agents updated and the agents that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Update several agents. Each item is answered for separately.
+      tags:
+      - agents
+  /v2/agents/scoped/search:
+    post:
+      operationId: scopedSearchAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchAgentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+          description: A page of agents.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search agents in a scope (the caller needs the read permission of the scope).
+      tags:
+      - agents
+  /v2/agents/search:
+    post:
+      operationId: adminSearchAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAgentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+          description: A page of agents.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search agents (a superadmin, a monitor or a role with the global read of agents).
+      tags:
+      - agents
+  /v2/agents/{agent_id}:
+    get:
+      operationId: getAgent
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get an agent. The caller needs the read permission of the agent.
+      tags:
+      - agents
+    patch:
+      operationId: updateAgent
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
+      tags:
+      - agents
+  /v2/agents/{agent_id}/installed-images/search:
+    post:
+      operationId: searchImagesOfAgent
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchImagesOfAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of the images on the node of the agent.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the images on the node of the agent. The caller needs the read permission of the agent and of each image.
+      tags:
+      - agents
+  /v2/agents/{agent_id}/kernels/search:
+    post:
+      operationId: searchKernelsOfAgent
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchKernelsOfAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KernelPage'
+          description: A page of the kernels on the agent. Without a condition on state, only the current kernels are returned.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the kernels on the agent. Without a condition on state, only the current kernels are returned. The caller needs the read permission of the agent and of the session of each kernel.
+      tags:
+      - agents
+  /v2/agents/{agent_id}/purge:
+    post:
+      operationId: purgeAgent
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The status of the agent is not lost or terminated, or kernels refer to it.
+      summary: Delete an agent that is `LOST` or `TERMINATED`, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels still refer to.
+      tags:
+      - agents
+  /v2/agents/{agent_id}/sessions/search:
+    post:
+      operationId: searchSessionsOfAgent
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchSessionsOfAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+          description: A page of the sessions that have a kernel on the agent.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the sessions that have a kernel on the agent. The caller needs the read permission of the agent.
+      tags:
+      - agents
+  /v2/agents/{agent_id}/update-resource-group:
+    post:
+      operationId: updateAgentResourceGroup
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentResourceGroupInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateAgentResourceGroupPayload'
+          description: The answer.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The agent has an active kernel or a designation of another resource group and force is not true.
+      summary: Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. The policy `RESCHEDULE` is rejected as invalid input.
+      tags:
+      - agents

@@ -1,0 +1,13 @@
+StorageNamespaceRelationFilter:
+  description: Condition of a search on the storage namespaces of a row. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+  properties:
+    some:
+      '$ref': '#/components/schemas/StorageNamespaceFilter'
+    every:
+      '$ref': '#/components/schemas/StorageNamespaceFilter'
+    none:
+      '$ref': '#/components/schemas/StorageNamespaceFilter'
+    exists:
+      description: true for a row with a related row, false for a row with none.
+      type: boolean
+  type: object

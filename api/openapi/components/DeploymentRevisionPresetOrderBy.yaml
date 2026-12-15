@@ -1,0 +1,22 @@
+DeploymentRevisionPresetOrderBy:
+  description: Order of the deployment revision preset search. Set exactly one field. In a list of these, the list order is the priority.
+  maxProperties: 1
+  minProperties: 1
+  properties:
+    created_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Rank Name UpdatedAt,excluded_with=Rank Name UpdatedAt
+    name:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt
+    rank:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt
+    updated_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Rank Name CreatedAt,excluded_with=Rank Name CreatedAt
+  type: object

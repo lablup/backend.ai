@@ -1,0 +1,7 @@
+ImageType:
+  description: The type category of an image.
+  enum:
+  - compute
+  - system
+  - service
+  type: string

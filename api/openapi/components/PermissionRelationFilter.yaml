@@ -1,0 +1,16 @@
+PermissionRelationFilter:
+  description: "Condition on the permissions of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input."
+  properties:
+    every:
+      $ref: "#/components/schemas/PermissionFilter"
+      description: "Every permissions of the parent matches. A parent with none satisfies it; use exists to ask for one."
+    exists:
+      description: "true for a parent with permissions, false for a parent with none."
+      type: boolean
+    none:
+      $ref: "#/components/schemas/PermissionFilter"
+      description: "No permissions of the parent matches."
+    some:
+      $ref: "#/components/schemas/PermissionFilter"
+      description: "The parent has permissions that matches."
+  type: object

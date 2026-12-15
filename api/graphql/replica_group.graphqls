@@ -1,0 +1,150 @@
+"""
+Added in 27.01.0. The state of a replica group: `DEPLOYING`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
+"""
+enum ReplicaGroupState {
+  DEPLOYING
+  READY
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `ReplicaGroupState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ReplicaGroupStateEnumFilter {
+  equals: ReplicaGroupState = null
+  """
+  At least one value.
+  """
+  in: [ReplicaGroupState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ReplicaGroupState = null
+  """
+  At least one value.
+  """
+  notIn: [ReplicaGroupState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A set of replicas of a deployment. It holds the number of replicas wanted for each revision and is the unit of the traffic weight.
+"""
+type ReplicaGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the replica group.
+  """
+  fieldId: UUID!
+  """
+  UUID of the deployment.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the current revision.
+  """
+  currentRevisionId: UUID
+  """
+  UUID of the revision being deployed. `null` when no deployment is under way.
+  """
+  targetRevisionId: UUID
+  """
+  Number of replicas wanted for the current revision.
+  """
+  desiredCurrentReplicaCount: Int!
+  """
+  Number of replicas wanted for the target revision.
+  """
+  desiredTargetReplicaCount: Int!
+  """
+  Share of the traffic, 0 to 100.
+  """
+  trafficWeight: Int!
+  """
+  UUID of the session group the replicas' sessions belong to.
+  """
+  sessionGroupId: UUID!
+  """
+  State of the replica group. Read only.
+  """
+  state: ReplicaGroupState!
+  """
+  Time the replica group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the replica group was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The current revision.
+  """
+  currentRevision: DeploymentRevision
+  """
+  The target revision.
+  """
+  targetRevision: DeploymentRevision
+  """
+  The replicas of the replica group. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
+}
+
+"""
+Added in 27.01.0. One page of replica groups.
+"""
+type ReplicaGroupPage {
+  """
+  The replica groups of the page.
+  """
+  items: [ReplicaGroup!]!
+  """
+  Number of replica groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a replica group. The conditions that are set apply together.
+"""
+input ReplicaGroupFilter {
+  fieldId: UUIDFilter = null
+  state: ReplicaGroupStateEnumFilter = null
+  currentRevisionId: UUIDFilter = null
+  targetRevisionId: UUIDFilter = null
+  trafficWeight: IntFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the replica group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ReplicaGroupOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=UpdatedAt,excluded_with=UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for updating a replica group.
+"""
+input UpdateReplicaGroupInput {
+  """
+  Share of the traffic, 0 to 100.
+  """
+  trafficWeight: Int! @goTag(key: "validate", value: "min=0,max=100")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a replica group by its UUID. The caller needs the read permission of its deployment.
+  """
+  replicaGroup(id: UUID!): ReplicaGroup
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Raise the traffic weight of the target replica group of a deployment under way, which promotes it by hand. The caller needs the update permission of the deployment. The primary group gets the rest. A target group that is not `READY`, a `rolling` strategy and a `blue_green` strategy with `auto_promote` answer a conflict. The weight is applied by the worker.
+  """
+  updateReplicaGroup(id: UUID!, input: UpdateReplicaGroupInput!): ReplicaGroup!
+}

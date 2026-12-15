@@ -1,0 +1,647 @@
+"""
+Added in 27.01.0. The result the worker calculated for a fair share.
+"""
+type FairShareCalculationSnapshot {
+  """
+  Factor the scheduler orders by. The smaller the usage against the weight, the nearer to 1.
+  """
+  fairShareFactor: Decimal!
+  """
+  The usage divided by the capacity.
+  """
+  normalizedUsage: Decimal!
+  """
+  The decayed usage of each slot over the lookback.
+  """
+  totalDecayedUsage: [ResourceSlotQuantity!]!
+  """
+  The decayed usage of each slot per day, computed on read.
+  """
+  averageDailyDecayedUsage: [ResourceSlotQuantity!]!
+  """
+  First day of the lookback.
+  """
+  lookbackStart: Date
+  """
+  Last day of the lookback.
+  """
+  lookbackEnd: Date
+  """
+  Time of the last calculation. `null` is not calculated yet.
+  """
+  lastCalculatedAt: DateTime
+}
+
+"""
+Added in 27.01.0. The fair share of a domain in a resource group: its weight and what the worker calculated. The id is made from both ends, and a domain with no row has the same id.
+"""
+type DomainFairShare implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  Weight of the domain, more than 0. `null` uses the default weight of the scheduling profile of the resource group.
+  """
+  weight: Decimal
+  """
+  The weight the calculation uses.
+  """
+  effectiveWeight: Decimal!
+  """
+  The result the worker calculated.
+  """
+  calculationSnapshot: FairShareCalculationSnapshot!
+  """
+  Time the row was created. `null` for a domain with no row.
+  """
+  createdAt: DateTime
+  """
+  Time the row was updated. `null` for a domain with no row.
+  """
+  updatedAt: DateTime
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The domain.
+  """
+  domain: Domain
+}
+
+"""
+Added in 27.01.0. One page of domain fair shares.
+"""
+type DomainFairSharePage {
+  """
+  The domain fair shares of the page.
+  """
+  items: [DomainFairShare!]!
+  """
+  Number of domain fair shares that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a domain fair share. The conditions that are set apply together.
+"""
+input DomainFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level domain fair share search: the fields of `DomainFairShareFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminDomainFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDomainFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDomainFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDomainFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped domain fair share search: the fields of `DomainFairShareFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedDomainFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedDomainFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedDomainFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedDomainFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the domain fair share search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DomainFairShareOrderBy @oneOf {
+  fairShareFactor: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=FairShareFactor,excluded_with=FairShareFactor")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped domain fair share search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input DomainFairShareScope {
+  """
+  The resource groups whose domain fair shares are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for setting the weight of a domain in a resource group.
+"""
+input UpsertDomainFairShareWeightInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the domain.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Weight, more than 0. `null` uses the default weight of the scheduling profile.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 27.01.0. The weight of one domain.
+"""
+input DomainFairShareWeightItemInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Weight, more than 0. `null` uses the default weight.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 27.01.0. Input for setting the weights of several domains of one resource group, all or none.
+"""
+input AtomicBulkUpsertDomainFairShareWeightsInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The weights. At least one and at most 100, and a domain at most once.
+  """
+  items: [DomainFairShareWeightItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=DomainID,dive")
+}
+
+"""
+Added in 27.01.0. The fair share of a project in a resource group: its weight and what the worker calculated. The id is made from both ends, and a project with no row has the same id.
+"""
+type ProjectFairShare implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  Weight of the project, more than 0. `null` uses the default weight of the scheduling profile of the resource group.
+  """
+  weight: Decimal
+  """
+  The weight the calculation uses.
+  """
+  effectiveWeight: Decimal!
+  """
+  The result the worker calculated.
+  """
+  calculationSnapshot: FairShareCalculationSnapshot!
+  """
+  Time the row was created. `null` for a project with no row.
+  """
+  createdAt: DateTime
+  """
+  Time the row was updated. `null` for a project with no row.
+  """
+  updatedAt: DateTime
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The project.
+  """
+  project: Project
+}
+
+"""
+Added in 27.01.0. One page of project fair shares.
+"""
+type ProjectFairSharePage {
+  """
+  The project fair shares of the page.
+  """
+  items: [ProjectFairShare!]!
+  """
+  Number of project fair shares that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a project fair share. The conditions that are set apply together.
+"""
+input ProjectFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level project fair share search: the fields of `ProjectFairShareFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminProjectFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminProjectFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminProjectFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminProjectFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped project fair share search: the fields of `ProjectFairShareFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedProjectFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedProjectFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedProjectFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedProjectFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the project fair share search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ProjectFairShareOrderBy @oneOf {
+  fairShareFactor: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=FairShareFactor,excluded_with=FairShareFactor")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped project fair share search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input ProjectFairShareScope {
+  """
+  The resource groups whose project fair shares are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for setting the weight of a project in a resource group.
+"""
+input UpsertProjectFairShareWeightInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Weight, more than 0. `null` uses the default weight of the scheduling profile.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 27.01.0. The weight of one project.
+"""
+input ProjectFairShareWeightItemInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Weight, more than 0. `null` uses the default weight.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 27.01.0. Input for setting the weights of several projects of one resource group, all or none.
+"""
+input AtomicBulkUpsertProjectFairShareWeightsInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The weights. At least one and at most 100, and a project at most once.
+  """
+  items: [ProjectFairShareWeightItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ProjectID,dive")
+}
+
+"""
+Added in 27.01.0. The fair share of a user in a resource group: its weight and what the worker calculated. The id is made from both ends, and a user with no row has the same id.
+"""
+type UserFairShare implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the project of the user.
+  """
+  projectId: UUID!
+  """
+  Weight of the user, more than 0. `null` uses the default weight of the scheduling profile of the resource group.
+  """
+  weight: Decimal
+  """
+  The weight the calculation uses.
+  """
+  effectiveWeight: Decimal!
+  """
+  The result the worker calculated.
+  """
+  calculationSnapshot: FairShareCalculationSnapshot!
+  """
+  Time the row was created. `null` for a user with no row.
+  """
+  createdAt: DateTime
+  """
+  Time the row was updated. `null` for a user with no row.
+  """
+  updatedAt: DateTime
+  """
+  Rank of the user for the scheduler.
+  """
+  schedulingRank: Int
+  """
+  The resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The user.
+  """
+  user: User
+  """
+  The project.
+  """
+  project: Project
+}
+
+"""
+Added in 27.01.0. One page of user fair shares.
+"""
+type UserFairSharePage {
+  """
+  The user fair shares of the page.
+  """
+  items: [UserFairShare!]!
+  """
+  Number of user fair shares that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an user fair share. The conditions that are set apply together.
+"""
+input UserFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  userId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level user fair share search: the fields of `UserFairShareFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminUserFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  userId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminUserFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminUserFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminUserFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped user fair share search: the fields of `UserFairShareFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedUserFairShareFilter {
+  resourceGroupId: UUIDFilter = null
+  userId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  fairShareFactor: DecimalFilter = null
+  lastCalculatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedUserFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedUserFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedUserFairShareFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the user fair share search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input UserFairShareOrderBy @oneOf {
+  fairShareFactor: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=FairShareFactor,excluded_with=FairShareFactor")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped user fair share search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input UserFairShareScope {
+  """
+  The resource groups whose user fair shares are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. Input for setting the weight of a user in a resource group.
+"""
+input UpsertUserFairShareWeightInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the project of the user.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Weight, more than 0. `null` uses the default weight of the scheduling profile.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 27.01.0. The weight of one user.
+"""
+input UserFairShareWeightItemInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the project of the user.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Weight, more than 0. `null` uses the default weight.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 27.01.0. Input for setting the weights of several users of one resource group, all or none.
+"""
+input AtomicBulkUpsertUserFairShareWeightsInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The weights. At least one and at most 100. The key is the user and the project, and the server rejects a repeated pair.
+  """
+  items: [UserFairShareWeightItemInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search domain fair shares (a superadmin or a monitor). With no `limit` the page has 10 domain fair shares. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
+  """
+  adminDomainFairShares(filter: AdminDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
+  """
+  Added in 27.01.0. Search the domain fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 domain fair shares.
+  """
+  scopedDomainFairShares(scope: DomainFairShareScope!, filter: ScopedDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
+  """
+  Added in 27.01.0. Search project fair shares (a superadmin or a monitor). With no `limit` the page has 10 project fair shares. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
+  """
+  adminProjectFairShares(filter: AdminProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  """
+  Added in 27.01.0. Search the project fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 project fair shares.
+  """
+  scopedProjectFairShares(scope: ProjectFairShareScope!, filter: ScopedProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  """
+  Added in 27.01.0. Search user fair shares (a superadmin or a monitor). With no `limit` the page has 10 user fair shares. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
+  """
+  adminUserFairShares(filter: AdminUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
+  """
+  Added in 27.01.0. Search the user fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 user fair shares.
+  """
+  scopedUserFairShares(scope: UserFairShareScope!, filter: ScopedUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Set the weight of a domain in a resource group. The row is created if it does not exist. The permission is the update permission on the resource group.
+  """
+  upsertDomainFairShareWeight(input: UpsertDomainFairShareWeightInput!): DomainFairShare!
+  """
+  Added in 27.01.0. Set the weights of several domains of one resource group. If one fails, none is set.
+  """
+  atomicBulkUpsertDomainFairShareWeights(input: AtomicBulkUpsertDomainFairShareWeightsInput!): [DomainFairShare!]!
+  """
+  Added in 27.01.0. Set the weight of a project in a resource group. The row is created if it does not exist. The permission is the update permission on the resource group.
+  """
+  upsertProjectFairShareWeight(input: UpsertProjectFairShareWeightInput!): ProjectFairShare!
+  """
+  Added in 27.01.0. Set the weights of several projects of one resource group. If one fails, none is set.
+  """
+  atomicBulkUpsertProjectFairShareWeights(input: AtomicBulkUpsertProjectFairShareWeightsInput!): [ProjectFairShare!]!
+  """
+  Added in 27.01.0. Set the weight of a user in a resource group. The row is created if it does not exist. The permission is the update permission on the resource group. A user who is not a member of the project is invalid input.
+  """
+  upsertUserFairShareWeight(input: UpsertUserFairShareWeightInput!): UserFairShare!
+  """
+  Added in 27.01.0. Set the weights of several users of one resource group. If one fails, none is set.
+  """
+  atomicBulkUpsertUserFairShareWeights(input: AtomicBulkUpsertUserFairShareWeightsInput!): [UserFairShare!]!
+}

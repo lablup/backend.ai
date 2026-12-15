@@ -1,0 +1,8 @@
+ContainerRegistryNamespaceScanState:
+  description: 'The state of a scan: pending (waits for the worker), running, succeeded or failed (an authentication failure, a setting error or a time out; the reason is in the transition history).'
+  enum:
+  - pending
+  - running
+  - succeeded
+  - failed
+  type: string

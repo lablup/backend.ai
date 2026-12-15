@@ -353,3 +353,167 @@ components:
 		t.Fatalf("pair rule: %v", err)
 	}
 }
+
+func TestFieldIDAndEntityIDNames(t *testing.T) {
+	cases := []struct {
+		name, gql, rest, want string
+	}{
+		{"entityId of an entity is id",
+			"type A implements Node { id: ID! entityId: UUID! }\ninput AFilter { entityId: UUIDFilter = null }",
+			"A: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}\nAFilter: {type: object, properties: {id: {$ref: '#/components/schemas/UUIDFilter'}}}", ""},
+		{"fieldId is id and entityId is entity_id beside it",
+			"type A implements Node { id: ID! fieldId: UUID! entityId: UUID! }\ninput AdminAFilter { fieldId: UUIDFilter = null entityId: UUIDFilter = null }\ninput AFilter { fieldId: UUIDFilter = null entityId: UUIDFilter = null }",
+			"A: {type: object, required: [id, entity_id], properties: {id: {type: string, format: uuid}, entity_id: {type: string, format: uuid}}}\nAFilter: {type: object, properties: {id: {$ref: '#/components/schemas/UUIDFilter'}, entity_id: {$ref: '#/components/schemas/UUIDFilter'}}}\nAdminAFilter: {allOf: [{$ref: '#/components/schemas/AFilter'}, {type: object, properties: {}}]}", ""},
+		{"fieldId alone is id",
+			"type A implements Node { id: ID! fieldId: UUID! }",
+			"A: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}", ""},
+		{"fieldId written as field_id",
+			"type A implements Node { id: ID! fieldId: UUID! }",
+			"A: {type: object, required: [field_id], properties: {field_id: {type: string, format: uuid}}}", "A.id: missing"},
+		{"an id of its own keeps entityId as entity_id",
+			"type A { id: UUID! entityId: UUID }",
+			"A: {type: object, required: [id], properties: {id: {type: string, format: uuid}, entity_id: {type: string, format: uuid, nullable: true}}}", ""},
+		{"entityId written as id beside an id of its own",
+			"type A { id: UUID! entityId: UUID }",
+			"A: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}", "A.entity_id: missing"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gql := gqlShapesOf(t, "scalar UUID\ninput UUIDFilter { equals: UUID = null }\n"+c.gql)
+			rest := restShapesOf(t, c.rest)
+			wantProblem(t, pairProblems(gql, rest), c.want)
+		})
+	}
+}
+
+func TestBigIntIsInt64(t *testing.T) {
+	gql := gqlShapesOf(t, "scalar BigInt\ninput A { size: BigInt! small: Int! }")
+	good := restShapesOf(t, "A: {type: object, required: [size, small], properties: {size: {type: integer, format: int64}, small: {type: integer}}}")
+	wantProblem(t, pairProblems(gql, good), "")
+	bad := restShapesOf(t, "A: {type: object, required: [size, small], properties: {size: {type: integer}, small: {type: integer}}}")
+	wantProblem(t, pairProblems(gql, bad), "A.size: type BigInt in GraphQL, Int in REST")
+	bad = restShapesOf(t, "A: {type: object, required: [size, small], properties: {size: {type: integer, format: int64}, small: {type: integer, format: int64}}}")
+	wantProblem(t, pairProblems(gql, bad), "A.small: type Int in GraphQL, BigInt in REST")
+}
+
+const gqlRefs = `
+scalar UUID
+interface Node { id: ID! }
+type Project implements Node { id: ID! }
+type Session implements Node {
+  id: ID!
+  project: Project
+  owner: Project
+  ownerId: UUID
+  scope: Node
+  members(limit: Int): [Project!]!
+}
+type CreateSessionPayload { session: Session project: Project }
+type SessionEdge { node: Session }
+`
+
+func TestToOneReferenceIsAnID(t *testing.T) {
+	cases := []struct {
+		name, rest, want string
+	}{
+		{"pass", "project_id: {type: string, format: uuid, nullable: true}\n      owner_id: {type: string, format: uuid}\n      scope_type: {type: string}\n      scope_id: {type: string, format: uuid}", ""},
+		{"the object is not the id", "project: {$ref: '#/components/schemas/Project'}\n      owner_id: {type: string, format: uuid}\n      scope_type: {type: string}\n      scope_id: {type: string, format: uuid}", "Session.project_id: missing"},
+		{"no id for a field with its own id field", "project_id: {type: string, format: uuid}\n      scope_type: {type: string}\n      scope_id: {type: string, format: uuid}", "Session.owner_id: missing"},
+		{"a Node needs a type and an id", "project_id: {type: string, format: uuid}\n      owner_id: {type: string, format: uuid}\n      scope_id: {type: string, format: uuid}", "Session.scope_type: missing"},
+		{"the object is REST only", "project_id: {type: string, format: uuid}\n      owner_id: {type: string, format: uuid}\n      scope_type: {type: string}\n      scope_id: {type: string, format: uuid}\n      project: {$ref: '#/components/schemas/Project'}", "Session.project: REST only"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rest := "Session:\n  type: object\n  properties:\n    " + strings.ReplaceAll(c.rest, "\n      ", "\n    ") + "\n"
+			gql := gqlShapesOf(t, gqlRefs+"\ntype Foo { x: Int }")
+			got := pairProblems(gql, restShapesOf(t, rest))
+			wantProblem(t, got, c.want)
+		})
+	}
+}
+
+func TestOneIDPerReference(t *testing.T) {
+	gql := gqlShapesOf(t, `
+scalar UUID
+interface Node { id: ID! }
+type User implements Node { id: ID! }
+type Role implements Node {
+  id: ID!
+  grantedByUser: User
+  grantedBy: UUID
+  sharer: User
+  sharerUserId: UUID
+}`)
+	one := "Role: {type: object, properties: {granted_by: {type: string, format: uuid}, sharer_user_id: {type: string, format: uuid}}}"
+	wantProblem(t, pairProblems(gql, restShapesOf(t, one)), "")
+	two := "Role: {type: object, properties: {granted_by: {type: string, format: uuid}, granted_by_user_id: {type: string, format: uuid}, sharer_user_id: {type: string, format: uuid}}}"
+	wantProblem(t, pairProblems(gql, restShapesOf(t, two)), "Role.granted_by_user_id: REST only")
+	two = "Role: {type: object, properties: {granted_by: {type: string, format: uuid}, sharer_user_id: {type: string, format: uuid}, sharer_id: {type: string, format: uuid}}}"
+	wantProblem(t, pairProblems(gql, restShapesOf(t, two)), "Role.sharer_id: REST only")
+}
+
+func TestEntityIDBesideEntityType(t *testing.T) {
+	gql := gqlShapesOf(t, "scalar UUID\ninput Target { entityType: String! entityId: UUID! }")
+	wantProblem(t, pairProblems(gql, restShapesOf(t, "Target: {type: object, required: [entity_type, entity_id], properties: {entity_type: {type: string}, entity_id: {type: string, format: uuid}}}")), "")
+	wantProblem(t, pairProblems(gql, restShapesOf(t, "Target: {type: object, required: [entity_type, id], properties: {entity_type: {type: string}, id: {type: string, format: uuid}}}")), "Target.entity_id: missing")
+}
+
+func TestToOneReferenceIsNullable(t *testing.T) {
+	gql := gqlShapesOf(t, `
+interface Node { id: ID! }
+type Project implements Node { id: ID! }
+type DeploymentRevision implements Node { id: ID! }
+type Deployment implements Node {
+  id: ID!
+  project: Project!
+  currentRevision: DeploymentRevision!
+  domain: Project
+}`)
+	got := refNullableProblems(gql)
+	if len(got) != 1 || !strings.Contains(got[0], "Deployment.project") {
+		t.Fatalf("problems = %v", got)
+	}
+}
+
+func TestEveryResolverFieldIsRegistered(t *testing.T) {
+	doc, err := parseGQL("test.graphqls", []byte(`
+interface Node { id: ID! }
+type Project implements Node { id: ID! }
+type ProjectPage { items: [Project!]! }
+type Info { size: Int! }
+type Domain implements Node {
+  id: ID!
+  name: String!
+  info: Info!
+  project: Project
+  projects(limit: Int): ProjectPage!
+  members: ProjectPage!
+}
+type CreatePayload { project: Project }
+type Query { domain: Domain }`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg := filepath.Join(root, gqlgenConfig)
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(models string) {
+		if err := os.WriteFile(cfg, []byte("models:\n"+models), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("  Domain:\n    fields:\n      project:\n        resolver: true\n      projects:\n        resolver: true\n")
+	got, err := resolverProblems(root, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "Domain.members") {
+		t.Fatalf("problems = %v", got)
+	}
+	write("  Domain:\n    fields:\n      project:\n        resolver: true\n      projects:\n        resolver: true\n      members:\n        resolver: true\n")
+	if got, _ = resolverProblems(root, doc); len(got) != 0 {
+		t.Fatalf("problems = %v", got)
+	}
+}

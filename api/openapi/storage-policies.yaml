@@ -1,0 +1,669 @@
+components:
+  schemas:
+    AdminAggregateStoragePoliciesInput:
+      description: The filter of the storage policy aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminStoragePolicyFilter'
+      type: object
+    AdminSearchStoragePoliciesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminStoragePolicyFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/StoragePolicyOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the storage policy search. The page arguments are those of PageInput.
+    AdminStoragePolicyFilter:
+      allOf:
+      - $ref: '#/components/schemas/StoragePolicyFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminStoragePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminStoragePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminStoragePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+        type: object
+      description: 'Filter for the top-level storage policy search: the properties of StoragePolicyFilter, labels, and AND, OR, NOT.'
+    CreateStoragePolicyInput:
+      description: Input for creating a storage policy.
+      properties:
+        max_quota_scope_size:
+          $ref: '#/components/schemas/BigInt'
+          description: Maximum size of a quota scope in bytes. 0 or more.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_vfolder_count:
+          description: Maximum number of folders. 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        name:
+          description: Name of the policy. 1 to 256 characters, unique.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        permissions:
+          description: The operations the policy allows. A value at most once.
+          items:
+            $ref: '#/components/schemas/StorageVolumePermission'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique
+      required:
+      - name
+      type: object
+    PartialBulkPurgeStoragePolicyInput:
+      description: Input for deleting several storage policies for good, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the storage policies to purge. At least one and at most 100, and a storage policy at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkStoragePolicyPayload:
+      description: 'Result of a partial bulk operation on storage policies. A storage policy that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all storage policies failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The storage policies not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The storage policies processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/StoragePolicy'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUpdateStoragePolicyInput:
+      description: Input for updating several storage policies, each answered for separately.
+      properties:
+        items:
+          description: The storage policies to update. At least one and at most 100, and a storage policy at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateStoragePolicyItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateStoragePolicyItemInput:
+      description: One storage policy of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the storage policy to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateStoragePolicyInput'
+          description: Fields to update on the storage policy.
+          x-go-type: '*UpdateStoragePolicyInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    ScopedSearchStoragePoliciesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedStoragePolicyFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/StoragePolicyOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/StoragePolicyScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, the filter, the order and the page of the scoped storage policy search. The page arguments are those of PageInput.
+    ScopedStoragePolicyFilter:
+      allOf:
+      - $ref: '#/components/schemas/StoragePolicyFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedStoragePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedStoragePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedStoragePolicyFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+        type: object
+      description: 'Filter for the scoped storage policy search: the properties of StoragePolicyFilter, labels, and AND, OR, NOT.'
+    StoragePolicy:
+      description: A storage policy, the limits of the folders and the operations that are allowed. A user, a project and a domain share it.
+      properties:
+        created_at:
+          description: Time the storage policy was created.
+          format: date-time
+          type: string
+        id:
+          description: UUID of the storage policy.
+          format: uuid
+          type: string
+        max_quota_scope_size:
+          allOf:
+          - $ref: '#/components/schemas/BigInt'
+          description: Maximum size of a quota scope in bytes. null is no limit.
+          nullable: true
+        max_vfolder_count:
+          description: Maximum number of folders. null is no limit.
+          nullable: true
+          type: integer
+        name:
+          description: Name of the policy. It cannot be changed.
+          type: string
+        permissions:
+          description: The operations the policy allows. An empty list allows none.
+          items:
+            $ref: '#/components/schemas/StorageVolumePermission'
+          type: array
+        updated_at:
+          description: Time the storage policy was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - permissions
+      - created_at
+      - updated_at
+      type: object
+    StoragePolicyAggregate:
+      description: The answer of the storage policy aggregate.
+      properties:
+        total:
+          $ref: '#/components/schemas/StoragePolicyAggregateValues'
+          description: The values of every storage policy that matches the filter.
+      required:
+      - total
+      type: object
+    StoragePolicyAggregateValues:
+      description: The values of the storage policies of the whole result.
+      properties:
+        count:
+          description: Number of storage policies. It equals the totalCount of adminStoragePolicies with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    StoragePolicyFilter:
+      description: Filter on the fields of a storage policy. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    StoragePolicyOrderBy:
+      description: Order of the storage policy search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name,excluded_with=Name
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    StoragePolicyPage:
+      description: One page of storage policies.
+      properties:
+        items:
+          description: The storage policies of the page.
+          items:
+            $ref: '#/components/schemas/StoragePolicy'
+          type: array
+        total_count:
+          description: Number of storage policies that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    StoragePolicyScope:
+      description: Scope of the scoped storage policy search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+      properties:
+        domain_ids:
+          description: The domains whose storage policies are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100
+        project_ids:
+          description: The projects whose storage policies are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100
+        user_ids:
+          description: The users whose storage policies are read.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100
+      type: object
+    UpdateStoragePolicyInput:
+      description: A field left out stays as it is, and a limit sent as null is cleared. permissions replaces the list.
+      properties:
+        max_quota_scope_size:
+          allOf:
+          - $ref: '#/components/schemas/BigInt'
+          description: Maximum size of a quota scope in bytes. 0 or more. null clears the limit.
+          nullable: true
+          x-go-type: patch.Value[int64]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_vfolder_count:
+          description: Maximum number of folders. 0 or more. null clears the limit.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        permissions:
+          description: The operations the policy allows. The list replaces the permissions.
+          items:
+            $ref: '#/components/schemas/StorageVolumePermission'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique
+      type: object
+paths:
+  /v2/storage-policies:
+    post:
+      operationId: adminCreateStoragePolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStoragePolicyInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicy'
+          description: The new storage policy.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A storage policy with this name exists.
+      summary: Create a storage policy (superadmin only).
+      tags:
+      - storage-policies
+  /v2/storage-policies/aggregate:
+    post:
+      operationId: adminAggregateStoragePolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateStoragePoliciesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicyAggregate'
+          description: The total.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Aggregate storage policies in total (a superadmin or a monitor, as the search).
+      tags:
+      - storage-policies
+  /v2/storage-policies/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeStoragePolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeStoragePolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkStoragePolicyPayload'
+          description: The storage policies removed, as they were just before, and the storage policies that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a storage policy is named twice.
+      summary: Delete several storage policies for good. Each item is answered for separately.
+      tags:
+      - storage-policies
+  /v2/storage-policies/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateStoragePolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateStoragePolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkStoragePolicyPayload'
+          description: The storage policies updated and the storage policies that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a storage policy is named twice.
+      summary: Update several storage policies. Each item is answered for separately.
+      tags:
+      - storage-policies
+  /v2/storage-policies/scoped/search:
+    post:
+      operationId: scopedSearchStoragePolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchStoragePoliciesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicyPage'
+          description: A page of storage policies.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the users, projects or domains named.
+      summary: Search the storage policies the named users, projects or domains reaches, combined with OR. With no limit the page has 10 storage policies.
+      tags:
+      - storage-policies
+  /v2/storage-policies/search:
+    post:
+      operationId: adminSearchStoragePolicies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchStoragePoliciesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicyPage'
+          description: A page of storage policies.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search storage policies (a superadmin or a monitor). With no limit the page has 10 storage policies.
+      tags:
+      - storage-policies
+  /v2/storage-policies/{storage_policy_id}:
+    get:
+      operationId: getStoragePolicy
+      parameters:
+      - in: path
+        name: storage_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicy'
+          description: The storage policy.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the storage policy.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such storage policy.
+      summary: Get a storage policy.
+      tags:
+      - storage-policies
+    patch:
+      operationId: updateStoragePolicy
+      parameters:
+      - in: path
+        name: storage_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStoragePolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicy'
+          description: The updated storage policy.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the storage policy.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such storage policy.
+      summary: Update a storage policy. A field left out stays as it is.
+      tags:
+      - storage-policies
+  /v2/storage-policies/{storage_policy_id}/purge:
+    post:
+      operationId: purgeStoragePolicy
+      parameters:
+      - in: path
+        name: storage_policy_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoragePolicy'
+          description: The storage policy just before it was removed.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the storage policy.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such storage policy.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A user, a project or a domain still uses the storage policy.
+      summary: Delete a storage policy for good. The row is removed inside the request and the answer is its value just before. A user, a project or a domain still uses the storage policy.
+      tags:
+      - storage-policies

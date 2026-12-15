@@ -1,0 +1,22 @@
+KernelOrderBy:
+  description: Order of the kernel search. Set exactly one property. In a list of these, the list order is the priority.
+  maxProperties: 1
+  minProperties: 1
+  properties:
+    cluster_idx:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt TerminatedAt StateChangedAt,excluded_with=CreatedAt TerminatedAt StateChangedAt
+    created_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=TerminatedAt StateChangedAt ClusterIdx,excluded_with=TerminatedAt StateChangedAt ClusterIdx
+    state_changed_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt TerminatedAt ClusterIdx,excluded_with=CreatedAt TerminatedAt ClusterIdx
+    terminated_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt StateChangedAt ClusterIdx,excluded_with=CreatedAt StateChangedAt ClusterIdx
+  type: object

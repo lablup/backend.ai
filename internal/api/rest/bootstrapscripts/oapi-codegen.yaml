@@ -1,0 +1,6 @@
+package: gen
+output: gen/bootstrap-scripts.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true

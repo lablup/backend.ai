@@ -1,0 +1,16 @@
+ImageRelationFilter:
+  type: object
+  properties:
+    some:
+      $ref: '#/components/schemas/ImageFilter'
+      description: The namespace has an image that matches.
+    every:
+      $ref: '#/components/schemas/ImageFilter'
+      description: Every image of the namespace matches. A namespace with none satisfies it; use exists to ask for one.
+    none:
+      $ref: '#/components/schemas/ImageFilter'
+      description: No image of the namespace matches.
+    exists:
+      description: true for a namespace that has one, false for a namespace with none.
+      type: boolean
+  description: Condition of a container registry namespace search on the images. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.

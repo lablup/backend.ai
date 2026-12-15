@@ -1,0 +1,12 @@
+KernelState:
+  description: 'The state of a kernel: `PENDING`, `PREPARING`, `PREPARED`, `CREATING`, `RUNNING`, `TERMINATING`, `TERMINATED` or `CANCELLED`. The worker sets it.'
+  enum:
+  - pending
+  - preparing
+  - prepared
+  - creating
+  - running
+  - terminating
+  - terminated
+  - cancelled
+  type: string

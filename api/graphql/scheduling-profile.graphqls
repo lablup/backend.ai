@@ -1,0 +1,631 @@
+"""
+Added in 27.01.0. Health check status of a route.
+"""
+enum RouteHealthStatus {
+  NOT_CHECKED
+  HEALTHY
+  UNHEALTHY
+  DEGRADED
+}
+
+"""
+Added in 27.01.0. The order in which a session is chosen to be preempted.
+"""
+enum PreemptionOrder {
+  OLDEST
+  NEWEST
+  FEWEST_SESSIONS
+  SMALLEST_RESOURCES
+}
+
+"""
+Added in 27.01.0. What happens to a preempted session.
+"""
+enum PreemptionMode {
+  TERMINATE
+  RESCHEDULE
+}
+
+"""
+Added in 27.01.0. The range of sessions a session may preempt, by the priority.
+"""
+enum PreemptionVictimScope {
+  USER
+  PROJECT
+  DOMAIN
+  RESOURCE_GROUP
+}
+
+"""
+Added in 27.01.0. The preemption settings of a scheduling profile.
+"""
+type SchedulingPreemption {
+  """
+  Whether a session may preempt another.
+  """
+  enabled: Boolean!
+  """
+  The order in which a session is chosen to be preempted.
+  """
+  order: PreemptionOrder!
+  """
+  What happens to a preempted session.
+  """
+  mode: PreemptionMode!
+  """
+  Seconds a session has run before it may be preempted.
+  """
+  minRuntimeSeconds: Float!
+  """
+  The range of sessions a session may preempt, by the priority.
+  """
+  victimScope: PreemptionVictimScope!
+}
+
+"""
+Added in 27.01.0. The weight of one slot in the fair share calculation.
+"""
+type FairShareResourceWeight {
+  """
+  Name of the resource slot.
+  """
+  slotName: String!
+  """
+  Weight of the slot.
+  """
+  weight: Decimal!
+}
+
+"""
+Added in 27.01.0. The weight of one slot in the fair share calculation.
+"""
+input FairShareResourceWeightInput {
+  """
+  Name of the resource slot. 1 to 64 characters.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Weight of the slot, more than 0.
+  """
+  weight: Decimal!
+}
+
+"""
+Added in 27.01.0. The fair share settings of a scheduling profile.
+"""
+type SchedulingFairShare {
+  """
+  Days after which a usage counts half.
+  """
+  halfLifeDays: Int!
+  """
+  Days of usage the calculation looks back.
+  """
+  lookbackDays: Int!
+  """
+  Weight of a target that has none.
+  """
+  defaultWeight: Decimal!
+  """
+  The weight of each slot.
+  """
+  resourceWeights: [FairShareResourceWeight!]!
+}
+
+"""
+Added in 27.01.0. The deployment settings of a scheduling profile.
+"""
+type SchedulingDeployment {
+  """
+  The policy for a deployment that names an agent and gives none.
+  """
+  defaultAgentSelectionPolicy: AgentSelectionPolicy!
+  """
+  Seconds a deployment may stay in deploying.
+  """
+  defaultDeployingTimeoutSeconds: Int!
+  """
+  The route health statuses that are cleaned up.
+  """
+  routeCleanupTargetStatuses: [RouteHealthStatus!]!
+}
+
+"""
+Added in 27.01.0. A scheduling profile, the settings of the order, the agent and the preemption of the pending sessions of a resource group. Several resource groups may share it.
+"""
+type SchedulingProfile implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the scheduling profile.
+  """
+  entityId: UUID!
+  """
+  Name of the profile.
+  """
+  name: String!
+  """
+  Name of the scheduler kind.
+  """
+  scheduler: String!
+  """
+  Settings of the scheduler.
+  """
+  schedulerSettings: JSON!
+  """
+  Name of the agent selector kind.
+  """
+  agentSelector: String!
+  """
+  Settings of the agent selector.
+  """
+  agentSelectorSettings: JSON!
+  """
+  Seconds a session may stay pending. 0 is no limit.
+  """
+  pendingTimeoutSeconds: Float!
+  """
+  Whether a session may take the fragments of a resource.
+  """
+  allowFractionalResourceFragmentation: Boolean!
+  """
+  Tier of a session that gives none.
+  """
+  defaultTier: Int!
+  """
+  Priority of a session that gives none.
+  """
+  defaultPriority: Int!
+  """
+  Whether a session that gives none may be preempted.
+  """
+  defaultIsPreemptible: Boolean!
+  """
+  The policy of a session that names an agent and gives none: `STRICT` or `PREFERRED`.
+  """
+  defaultAgentSelectionPolicy: AgentSelectionPolicy!
+  """
+  The timeout and the number of retries of each step of a session.
+  """
+  handlerOptions: JSON!
+  """
+  The preemption settings.
+  """
+  preemption: SchedulingPreemption!
+  """
+  The fair share settings.
+  """
+  fairShare: SchedulingFairShare!
+  """
+  The deployment settings.
+  """
+  deployment: SchedulingDeployment!
+  """
+  Time the scheduling profile was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the scheduling profile was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource groups that use the profile. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
+  """
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
+  """
+  The labels of the scheduling profile. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of scheduling profiles.
+"""
+type SchedulingProfilePage {
+  """
+  The scheduling profiles of the page.
+  """
+  items: [SchedulingProfile!]!
+  """
+  Number of scheduling profiles that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a scheduling profile. The conditions that are set apply together.
+"""
+input SchedulingProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  scheduler: StringFilter = null
+  agentSelector: StringFilter = null
+  """
+  Rows with this value of `preemption.enabled`.
+  """
+  preemptionEnabled: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level scheduling profile search: the fields of `SchedulingProfileFilter`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminSchedulingProfileFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  scheduler: StringFilter = null
+  agentSelector: StringFilter = null
+  """
+  Rows with this value of `preemption.enabled`.
+  """
+  preemptionEnabled: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminSchedulingProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminSchedulingProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminSchedulingProfileFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the scheduling profile search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SchedulingProfileOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+"""
+Added in 27.01.0. Input for creating a scheduling profile. A field left out takes its default.
+"""
+input CreateSchedulingProfileInput {
+  """
+  Name of the profile. 1 to 256 characters, unique.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Name of the scheduler kind. An unregistered name is invalid input.
+  """
+  scheduler: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the scheduler.
+  """
+  schedulerSettings: JSON = null
+  """
+  Name of the agent selector kind. An unregistered name is invalid input.
+  """
+  agentSelector: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the agent selector.
+  """
+  agentSelectorSettings: JSON = null
+  """
+  Seconds a session may stay pending. 0 is no limit.
+  """
+  pendingTimeoutSeconds: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Whether a session may take the fragments of a resource.
+  """
+  allowFractionalResourceFragmentation: Boolean = null
+  """
+  Tier of a session that gives none. 0 to 100.
+  """
+  defaultTier: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=100")
+  """
+  Priority of a session that gives none.
+  """
+  defaultPriority: Int = null
+  """
+  Whether a session that gives none may be preempted.
+  """
+  defaultIsPreemptible: Boolean = null
+  """
+  The policy of a session that names an agent and gives none.
+  """
+  defaultAgentSelectionPolicy: AgentSelectionPolicy = null
+  """
+  The timeout and the number of retries of each step of a session.
+  """
+  handlerOptions: JSON = null
+  """
+  The preemption settings.
+  """
+  preemption: SchedulingPreemptionInput = null
+  """
+  The fair share settings.
+  """
+  fairShare: SchedulingFairShareInput = null
+  """
+  The deployment settings.
+  """
+  deployment: SchedulingDeploymentInput = null
+}
+
+"""
+Added in 27.01.0. The preemption settings to set.
+"""
+input SchedulingPreemptionInput {
+  """
+  Whether a session may preempt another.
+  """
+  enabled: Boolean = null
+  """
+  The order in which a session is chosen to be preempted.
+  """
+  order: PreemptionOrder = null
+  """
+  What happens to a preempted session.
+  """
+  mode: PreemptionMode = null
+  """
+  Seconds a session has run before it may be preempted.
+  """
+  minRuntimeSeconds: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  The range of sessions a session may preempt, by the priority.
+  """
+  victimScope: PreemptionVictimScope = null
+}
+
+"""
+Added in 27.01.0. The fair share settings to set. The weights of the slots are set by `replaceSchedulingProfileFairShareWeights`.
+"""
+input SchedulingFairShareInput {
+  """
+  Days after which a usage counts half. 1 or more.
+  """
+  halfLifeDays: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Days of usage the calculation looks back. 1 or more.
+  """
+  lookbackDays: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Weight of a target that has none, more than 0.
+  """
+  defaultWeight: Decimal = null
+}
+
+"""
+Added in 27.01.0. The deployment settings to set.
+"""
+input SchedulingDeploymentInput {
+  """
+  The policy for a deployment that names an agent and gives none.
+  """
+  defaultAgentSelectionPolicy: AgentSelectionPolicy = null
+  """
+  Seconds a deployment may stay in deploying. 1 or more.
+  """
+  defaultDeployingTimeoutSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The route health statuses that are cleaned up.
+  """
+  routeCleanupTargetStatuses: [RouteHealthStatus!] = null
+}
+
+"""
+Added in 27.01.0. Input for updating a scheduling profile. A field left out stays as it is. A `schedulerSettings` or `agentSelectorSettings` sent replaces the whole settings. The change applies to every resource group that uses the profile from the next scheduling.
+"""
+input UpdateSchedulingProfileInput {
+  """
+  New name of the profile. 1 to 256 characters, unique.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Name of the scheduler kind. An unregistered name is invalid input.
+  """
+  scheduler: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the scheduler.
+  """
+  schedulerSettings: JSON = null
+  """
+  Name of the agent selector kind. An unregistered name is invalid input.
+  """
+  agentSelector: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the agent selector.
+  """
+  agentSelectorSettings: JSON = null
+  """
+  Seconds a session may stay pending. 0 is no limit.
+  """
+  pendingTimeoutSeconds: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Whether a session may take the fragments of a resource.
+  """
+  allowFractionalResourceFragmentation: Boolean = null
+  """
+  Tier of a session that gives none. 0 to 100.
+  """
+  defaultTier: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=100")
+  """
+  Priority of a session that gives none.
+  """
+  defaultPriority: Int = null
+  """
+  Whether a session that gives none may be preempted.
+  """
+  defaultIsPreemptible: Boolean = null
+  """
+  The policy of a session that names an agent and gives none.
+  """
+  defaultAgentSelectionPolicy: AgentSelectionPolicy = null
+  """
+  The timeout and the number of retries of each step of a session.
+  """
+  handlerOptions: JSON = null
+  """
+  The preemption settings.
+  """
+  preemption: SchedulingPreemptionInput = null
+  """
+  The fair share settings.
+  """
+  fairShare: SchedulingFairShareInput = null
+  """
+  The deployment settings.
+  """
+  deployment: SchedulingDeploymentInput = null
+}
+
+"""
+Added in 27.01.0. Input for replacing the slot weights of the fair share of a scheduling profile.
+"""
+input ReplaceSchedulingProfileFairShareWeightsInput {
+  """
+  The weights of the slots. The list replaces all weights. At most 100, and a slot at most once.
+  """
+  weights: [FairShareResourceWeightInput!]! @goTag(key: "validate", value: "max=100,unique=SlotName,dive")
+}
+
+"""
+Added in 27.01.0. A scheduler kind a scheduling profile may name.
+"""
+type SchedulerKind {
+  """
+  Name of the kind.
+  """
+  name: String!
+  """
+  JSON schema of the settings.
+  """
+  settingsSchema: JSON!
+  """
+  The keys of the settings a search may use.
+  """
+  queryKeys: [String!]!
+}
+
+"""
+Added in 27.01.0. An agent selector kind a scheduling profile may name.
+"""
+type AgentSelectorKind {
+  """
+  Name of the kind.
+  """
+  name: String!
+  """
+  JSON schema of the settings.
+  """
+  settingsSchema: JSON!
+  """
+  The keys of the settings a search may use.
+  """
+  queryKeys: [String!]!
+}
+
+"""
+Added in 27.01.0. The fields the scheduling profile aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `scheduler`, `agentSelector`.
+"""
+input SchedulingProfileGroupBy {
+  scheduler: StringGroup = null
+  agentSelector: StringGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the scheduling profile aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of scheduling profiles of a group, and the others by the value of the field.
+"""
+input SchedulingProfileAggregateOrderBy @oneOf {
+  scheduler: OrderDirection = null @goTag(key: "validate", value: "required_without_all=AgentSelector Count,excluded_with=AgentSelector Count")
+  agentSelector: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count Scheduler,excluded_with=Count Scheduler")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=AgentSelector Scheduler,excluded_with=AgentSelector Scheduler")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type SchedulingProfileGroupKey {
+  scheduler: String
+  agentSelector: String
+}
+
+"""
+Added in 27.01.0. The values of the scheduling profiles of the whole result.
+"""
+type SchedulingProfileAggregateValues {
+  """
+  Number of scheduling profiles. It equals the `totalCount` of `adminSchedulingProfiles` with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the scheduling profile aggregate: its key and the values of its scheduling profiles.
+"""
+type SchedulingProfileAggregateGroup {
+  key: SchedulingProfileGroupKey!
+  """
+  Number of scheduling profiles of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the scheduling profile aggregate.
+"""
+type SchedulingProfileAggregate {
+  """
+  The values of every scheduling profile that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: SchedulingProfileAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [SchedulingProfileAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a scheduling profile by its UUID.
+  """
+  schedulingProfile(id: UUID!): SchedulingProfile
+  """
+  Added in 27.01.0. Search scheduling profiles (a superadmin or a monitor). With no `limit` the page has 10 scheduling profiles. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminSchedulingProfiles(filter: AdminSchedulingProfileFilter = null, orderBy: [SchedulingProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SchedulingProfilePage!
+  """
+  Added in 27.01.0. Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as `adminSchedulingProfiles`). The filter is that of `adminSchedulingProfiles`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminSchedulingProfileAggregate(filter: AdminSchedulingProfileFilter = null, groupBy: SchedulingProfileGroupBy = null, orderBy: [SchedulingProfileAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): SchedulingProfileAggregate!
+  """
+  Added in 27.01.0. The scheduler kinds a profile may name. A kind that is turned off is shown to a superadmin only. Every authenticated user may read it.
+  """
+  schedulers: [SchedulerKind!]!
+  """
+  Added in 27.01.0. The agent selector kinds a profile may name. A kind that is turned off is shown to a superadmin only. Every authenticated user may read it.
+  """
+  agentSelectors: [AgentSelectorKind!]!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a scheduling profile (superadmin only). A kind that is not registered is invalid input.
+  """
+  adminCreateSchedulingProfile(input: CreateSchedulingProfileInput!): SchedulingProfile!
+  """
+  Added in 27.01.0. Update a scheduling profile. Only the fields sent are changed. It applies to every resource group that uses the profile.
+  """
+  updateSchedulingProfile(id: UUID!, input: UpdateSchedulingProfileInput!): SchedulingProfile!
+  """
+  Added in 27.01.0. Delete a scheduling profile for good. The row is removed inside the request and the answer is its value just before. A resource group still uses the scheduling profile.
+  """
+  purgeSchedulingProfile(id: UUID!): SchedulingProfile!
+  """
+  Added in 27.01.0. Replace the slot weights of the fair share of a scheduling profile (superadmin only).
+  """
+  replaceSchedulingProfileFairShareWeights(id: UUID!, input: ReplaceSchedulingProfileFairShareWeightsInput!): SchedulingProfile!
+}

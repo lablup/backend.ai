@@ -1,0 +1,14 @@
+KernelGroupOrderBy:
+  description: Order of the kernel group search. Set exactly one property. In a list of these, the list order is the priority.
+  maxProperties: 1
+  minProperties: 1
+  properties:
+    created_at:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Role,excluded_with=Role
+    role:
+      $ref: '#/components/schemas/OrderDirection'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+  type: object

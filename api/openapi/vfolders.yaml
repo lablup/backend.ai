@@ -1,0 +1,1518 @@
+components:
+  schemas:
+    VFolderUsageMode:
+      description: 'What a vfolder is for: general, model or data.'
+      enum:
+        - general
+        - model
+        - data
+      type: string
+    VFolderUsageModeEnumFilter:
+      description: 'Filter for VFolderUsageMode: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          '$ref': '#/components/schemas/VFolderUsageMode'
+        in:
+          description: At least one value.
+          items:
+            '$ref': '#/components/schemas/VFolderUsageMode'
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          '$ref': '#/components/schemas/VFolderUsageMode'
+        not_in:
+          description: At least one value.
+          items:
+            '$ref': '#/components/schemas/VFolderUsageMode'
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    VFolderState:
+      description: 'The state of a vfolder: creating (the worker makes or copies it), ready, failed (the creation failed), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the vfolder is gone when node returns nothing).'
+      enum:
+        - creating
+        - ready
+        - failed
+        - deleted
+        - purging
+      type: string
+    VFolderStateEnumFilter:
+      description: 'Filter for VFolderState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          '$ref': '#/components/schemas/VFolderState'
+        in:
+          description: At least one value.
+          items:
+            '$ref': '#/components/schemas/VFolderState'
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          '$ref': '#/components/schemas/VFolderState'
+        not_in:
+          description: At least one value.
+          items:
+            '$ref': '#/components/schemas/VFolderState'
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    VFolderDesiredState:
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
+      enum:
+        - purged
+      type: string
+    VFolderDesiredStateEnumFilter:
+      description: 'Filter for VFolderDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          '$ref': '#/components/schemas/VFolderDesiredState'
+        in:
+          description: At least one value.
+          items:
+            '$ref': '#/components/schemas/VFolderDesiredState'
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          '$ref': '#/components/schemas/VFolderDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            '$ref': '#/components/schemas/VFolderDesiredState'
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    VFolderMountPolicy:
+      description: How one user mounts a vfolder. It is a field of the vfolder, identified by the vfolder and the user.
+      properties:
+        vfolder_id:
+          description: UUID of the vfolder.
+          type: string
+          format: uuid
+        user_id:
+          description: UUID of the user.
+          type: string
+          format: uuid
+        permission:
+          '$ref': '#/components/schemas/VFolderMountPermission'
+        created_at:
+          description: Time the mount policy was created.
+          type: string
+          format: date-time
+        updated_at:
+          description: Time the mount policy was last updated.
+          type: string
+          format: date-time
+      required:
+        - vfolder_id
+        - user_id
+        - permission
+        - created_at
+        - updated_at
+      type: object
+    VFolder:
+      description: A folder a project owns. The vfolder of a user is owned by the personal project of the user.
+      properties:
+        id:
+          description: UUID of the vfolder.
+          type: string
+          format: uuid
+        name:
+          description: Name of the vfolder, 1 to 128 characters.
+          type: string
+        usage_mode:
+          '$ref': '#/components/schemas/VFolderUsageMode'
+        cloneable:
+          description: Whether the vfolder may be cloned.
+          type: boolean
+        default_mount_permission:
+          '$ref': '#/components/schemas/VFolderMountPermission'
+        project_id:
+          description: UUID of the project that owns the vfolder. The personal project for the vfolder of a user.
+          type: string
+          format: uuid
+        creator_id:
+          description: UUID of the user who created the vfolder. It does not decide the owner. null where the user is gone.
+          type: string
+          format: uuid
+          nullable: true
+        storage_volume_id:
+          description: UUID of the storage volume the vfolder is on. null for an unmanaged vfolder.
+          type: string
+          format: uuid
+          nullable: true
+        unmanaged_path:
+          description: The path of an unmanaged vfolder.
+          type: string
+          nullable: true
+        quota_scope_id:
+          description: 'The quota scope of the vfolder: user:<UUID> or project:<UUID>.'
+          type: string
+        desired_state:
+          allOf:
+            - '$ref': '#/components/schemas/VFolderDesiredState'
+          description: The purge request the worker handles. null while there is none. Read only.
+          nullable: true
+        state:
+          '$ref': '#/components/schemas/VFolderState'
+        created_at:
+          description: Time the vfolder was created.
+          type: string
+          format: date-time
+        updated_at:
+          description: Time the vfolder was last updated.
+          type: string
+          format: date-time
+        deleted_at:
+          description: Time the vfolder was soft deleted. null while it is not.
+          type: string
+          format: date-time
+          nullable: true
+        permissions:
+          description: The permissions the caller has on the vfolder.
+          items:
+            '$ref': '#/components/schemas/PermissionBit'
+          type: array
+        mount_permission:
+          '$ref': '#/components/schemas/VFolderMountPermission'
+      required:
+        - id
+        - name
+        - usage_mode
+        - cloneable
+        - default_mount_permission
+        - project_id
+        - quota_scope_id
+        - state
+        - created_at
+        - updated_at
+        - permissions
+        - mount_permission
+      type: object
+    VFolderPage:
+      description: One page of vfolders.
+      properties:
+        items:
+          items:
+            '$ref': '#/components/schemas/VFolder'
+          type: array
+        total_count:
+          description: Number of vfolders that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    VFolderFilter:
+      description: Filter on the fields of a vfolder. The conditions that are set apply together. Without a condition on state, only the vfolders with state ready are returned. Set state to see the creating and the failed.
+      properties:
+        id:
+          '$ref': '#/components/schemas/UUIDFilter'
+        name:
+          '$ref': '#/components/schemas/StringFilter'
+        project_id:
+          '$ref': '#/components/schemas/UUIDFilter'
+        creator_id:
+          '$ref': '#/components/schemas/UUIDFilter'
+        storage_volume_id:
+          '$ref': '#/components/schemas/UUIDFilter'
+        usage_mode:
+          '$ref': '#/components/schemas/VFolderUsageModeEnumFilter'
+        cloneable:
+          type: boolean
+        state:
+          '$ref': '#/components/schemas/VFolderStateEnumFilter'
+        desired_state:
+          '$ref': '#/components/schemas/VFolderDesiredStateEnumFilter'
+        created_at:
+          '$ref': '#/components/schemas/DateTimeFilter'
+        updated_at:
+          '$ref': '#/components/schemas/DateTimeFilter'
+        deleted_at:
+          '$ref': '#/components/schemas/DateTimeFilter'
+      type: object
+    AdminVFolderFilter:
+      allOf:
+        - '$ref': '#/components/schemas/VFolderFilter'
+        - properties:
+            auto_mounts:
+              '$ref': '#/components/schemas/VFolderAutoMountRelationFilter'
+            labels:
+              '$ref': '#/components/schemas/EntityLabelRelationFilter'
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                '$ref': '#/components/schemas/AdminVFolderFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                '$ref': '#/components/schemas/AdminVFolderFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                '$ref': '#/components/schemas/AdminVFolderFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the top-level search: the fields of VFolderFilter, auto_mounts, labels, and and, or, not.'
+    ScopedVFolderFilter:
+      allOf:
+        - '$ref': '#/components/schemas/VFolderFilter'
+        - properties:
+            auto_mounts:
+              '$ref': '#/components/schemas/VFolderAutoMountRelationFilter'
+            labels:
+              '$ref': '#/components/schemas/EntityLabelRelationFilter'
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                '$ref': '#/components/schemas/ScopedVFolderFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                '$ref': '#/components/schemas/ScopedVFolderFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                '$ref': '#/components/schemas/ScopedVFolderFilter'
+              type: array
+              minItems: 1
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: 'Filter for the scoped search: the fields of VFolderFilter, auto_mounts, labels, and and, or, not.'
+    VFolderOrderBy:
+      description: Order of the vfolder search. Set exactly one field. In a list of these, the list order is the priority.
+      properties:
+        name:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UsageMode State CreatedAt UpdatedAt DeletedAt,excluded_with=UsageMode State CreatedAt UpdatedAt DeletedAt
+        usage_mode:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State CreatedAt UpdatedAt DeletedAt,excluded_with=Name State CreatedAt UpdatedAt DeletedAt
+        state:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name UsageMode CreatedAt UpdatedAt DeletedAt,excluded_with=Name UsageMode CreatedAt UpdatedAt DeletedAt
+        created_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name UsageMode State UpdatedAt DeletedAt,excluded_with=Name UsageMode State UpdatedAt DeletedAt
+        updated_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name UsageMode State CreatedAt DeletedAt,excluded_with=Name UsageMode State CreatedAt DeletedAt
+        deleted_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name UsageMode State CreatedAt UpdatedAt,excluded_with=Name UsageMode State CreatedAt UpdatedAt
+      type: object
+      minProperties: 1
+      maxProperties: 1
+    VFolderScope:
+      description: The scope of the scoped vfolder search. The lists are ORed, and naming one the caller has no vfolder read permission on rejects the whole request. A user scope is the personal project of that user.
+      properties:
+        domain_ids:
+          description: UUIDs of the domains. At least one and at most 100, and a domain at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of the projects. At least one and at most 100, and a project at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of the users. At least one and at most 100, and a user at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique
+      type: object
+    CreateVFolderInput:
+      description: Input for creating a vfolder. The request answers creating; the worker makes the folder.
+      properties:
+        name:
+          description: Name, 1 to 128 characters. A reserved name is rejected, and a name the project uses answers a conflict.
+          type: string
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=128
+        project_id:
+          description: UUID of the project that owns the vfolder. Left out, the personal project of the caller.
+          type: string
+          format: uuid
+        storage_volume_id:
+          description: UUID of the storage volume. Left out, the default of the storage profile, then of the configuration.
+          type: string
+          format: uuid
+        usage_mode:
+          '$ref': '#/components/schemas/VFolderUsageMode'
+        default_mount_permission:
+          '$ref': '#/components/schemas/VFolderMountPermission'
+        cloneable:
+          description: Whether the vfolder may be cloned. false when left out.
+          type: boolean
+      required:
+        - name
+      type: object
+    CloneVFolderInput:
+      description: Input for cloning a vfolder into a personal vfolder of the caller.
+      properties:
+        name:
+          description: Name of the new vfolder, 1 to 128 characters.
+          type: string
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=128
+      required:
+        - name
+      type: object
+    UpdateVFolderInput:
+      description: Input for updating a vfolder. A field left out stays as it is. Only a vfolder that is ready or failed is updated.
+      properties:
+        name:
+          description: New name, 1 to 128 characters.
+          type: string
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+        cloneable:
+          description: Whether the vfolder may be cloned.
+          type: boolean
+        default_mount_permission:
+          '$ref': '#/components/schemas/VFolderMountPermission'
+      type: object
+    PurgeVFolderInput:
+      description: Options of the purge of a vfolder.
+      properties:
+        cascade_model_card:
+          description: Remove the model card that points to the vfolder in the same request. false when left out.
+          type: boolean
+        force:
+          description: Skip the check of an active deployment and do not wait for the mounts to end. false when left out.
+          type: boolean
+      type: object
+    PartialBulkCreateVFolderInput:
+      description: Input for creating several vfolders, each answered for separately.
+      properties:
+        items:
+          description: The vfolders to create. At least one and at most 100.
+          items:
+            '$ref': '#/components/schemas/CreateVFolderInput'
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,dive
+      required:
+        - items
+      type: object
+    PartialBulkUpdateVFolderItemInput:
+      description: One vfolder of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the vfolder to update.
+          type: string
+          format: uuid
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          '$ref': '#/components/schemas/UpdateVFolderInput'
+          x-go-type: '*UpdateVFolderInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - id
+        - input
+      type: object
+    PartialBulkUpdateVFolderInput:
+      description: Input for updating several vfolders, each answered for separately.
+      properties:
+        items:
+          description: The vfolders to update. At least one and at most 100, and a vfolder at most once.
+          items:
+            '$ref': '#/components/schemas/PartialBulkUpdateVFolderItemInput'
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+        - items
+      type: object
+    PartialBulkDeleteVFolderInput:
+      description: Input for soft deleting several vfolders, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the vfolders to soft delete. At least one and at most 100, and a vfolder at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkRestoreVFolderInput:
+      description: Input for restoring several soft deleted vfolders, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the vfolders to restore. At least one and at most 100, and a vfolder at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkPurgeVFolderInput:
+      description: Input for requesting the permanent deletion of several vfolders, each answered for separately. The options apply to every vfolder.
+      properties:
+        ids:
+          description: UUIDs of the vfolders to purge. At least one and at most 100, and a vfolder at most once.
+          items:
+            type: string
+            format: uuid
+          type: array
+          minItems: 1
+          maxItems: 100
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+        cascade_model_card:
+          description: Remove the model cards that point to the vfolders in the same request. false when left out.
+          type: boolean
+        force:
+          description: Skip the check of an active deployment and do not wait for the mounts to end. false when left out.
+          type: boolean
+      required:
+        - ids
+      type: object
+    PartialBulkCreateVFolderPayload:
+      description: 'Result of a partial bulk create of vfolders. An item that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check failed.'
+      properties:
+        successes:
+          description: The vfolders created, with state creating.
+          items:
+            '$ref': '#/components/schemas/VFolder'
+          type: array
+        failed:
+          description: The items not processed, each with its index in items and the reason.
+          items:
+            '$ref': '#/components/schemas/PartialBulkCreateFailure'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    PartialBulkVFolderPayload:
+      description: 'Result of a partial bulk operation on vfolders. A vfolder that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all failed, so the client has to check failed. After a purge request desired_state is purged.'
+      properties:
+        successes:
+          description: The vfolders processed, as they stand after the request.
+          items:
+            '$ref': '#/components/schemas/VFolder'
+          type: array
+        failed:
+          description: The vfolders not processed, each with the reason.
+          items:
+            '$ref': '#/components/schemas/PartialBulkFailure'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    UpdateVFolderMountPolicyInput:
+      description: Input for setting the mount permission of one user on a vfolder.
+      properties:
+        permission:
+          '$ref': '#/components/schemas/VFolderMountPermission'
+      required:
+        - permission
+      type: object
+    IssueVFolderFileTokenInput:
+      description: Input for issuing a file token of a vfolder.
+      properties:
+        operations:
+          description: The file operations the token allows. At least one.
+          items:
+            type: string
+          type: array
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        path_prefix:
+          description: The path the operations are limited to. . when left out.
+          type: string
+      required:
+        - operations
+      type: object
+    VFolderFileToken:
+      description: A token a client sends to the Storage Proxy to work on the files of a vfolder.
+      properties:
+        token:
+          description: The signed token.
+          type: string
+        url:
+          description: URL of the Storage Proxy to send the token to.
+          type: string
+        expires_at:
+          description: Time the token expires.
+          type: string
+          format: date-time
+      required:
+        - token
+        - url
+        - expires_at
+      type: object
+    VFolderGroupBy:
+      description: The fields the vfolder aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order state, desired_state, usage_mode, project_id, storage_volume_id, created_at.
+      properties:
+        state:
+          '$ref': '#/components/schemas/EnumGroup'
+        desired_state:
+          '$ref': '#/components/schemas/EnumGroup'
+        usage_mode:
+          '$ref': '#/components/schemas/EnumGroup'
+        project_id:
+          '$ref': '#/components/schemas/UUIDGroup'
+        storage_volume_id:
+          '$ref': '#/components/schemas/UUIDGroup'
+        created_at:
+          '$ref': '#/components/schemas/DateTimeGroup'
+      type: object
+    VFolderAggregateOrderBy:
+      description: Order of the groups of the vfolder aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in group_by is rejected) and count by the number of vfolders of a group.
+      properties:
+        state:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DesiredState UsageMode ProjectId StorageVolumeId CreatedAt Count,excluded_with=DesiredState UsageMode ProjectId StorageVolumeId CreatedAt Count
+        desired_state:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State UsageMode ProjectId StorageVolumeId CreatedAt Count,excluded_with=State UsageMode ProjectId StorageVolumeId CreatedAt Count
+        usage_mode:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState ProjectId StorageVolumeId CreatedAt Count,excluded_with=State DesiredState ProjectId StorageVolumeId CreatedAt Count
+        project_id:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState UsageMode StorageVolumeId CreatedAt Count,excluded_with=State DesiredState UsageMode StorageVolumeId CreatedAt Count
+        storage_volume_id:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState UsageMode ProjectId CreatedAt Count,excluded_with=State DesiredState UsageMode ProjectId CreatedAt Count
+        created_at:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState UsageMode ProjectId StorageVolumeId Count,excluded_with=State DesiredState UsageMode ProjectId StorageVolumeId Count
+        count:
+          '$ref': '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState UsageMode ProjectId StorageVolumeId CreatedAt,excluded_with=State DesiredState UsageMode ProjectId StorageVolumeId CreatedAt
+      type: object
+      minProperties: 1
+      maxProperties: 1
+    AdminAggregateVFoldersInput:
+      description: The filter, the group fields, the order and the group limit of the vfolder aggregate.
+      properties:
+        filter:
+          '$ref': '#/components/schemas/AdminVFolderFilter'
+        group_by:
+          '$ref': '#/components/schemas/VFolderGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            '$ref': '#/components/schemas/VFolderAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    VFolderGroupKey:
+      description: 'The key of a group: the value of each field in group_by. A field that is not in group_by and a field whose value is none are both null.'
+      properties:
+        state:
+          allOf:
+            - '$ref': '#/components/schemas/VFolderState'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        desired_state:
+          allOf:
+            - '$ref': '#/components/schemas/VFolderDesiredState'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        usage_mode:
+          allOf:
+            - '$ref': '#/components/schemas/VFolderUsageMode'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        project_id:
+          type: string
+          format: uuid
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        storage_volume_id:
+          type: string
+          format: uuid
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    VFolderAggregateValues:
+      description: The values of the vfolders of the whole result.
+      properties:
+        count:
+          description: Number of vfolders. It equals the total_count of the search with the same filter.
+          type: integer
+      required:
+        - count
+      type: object
+    VFolderAggregateGroup:
+      description: A group of the vfolder aggregate, its key and the values of its vfolders.
+      properties:
+        key:
+          '$ref': '#/components/schemas/VFolderGroupKey'
+        count:
+          description: Number of vfolders of the group.
+          type: integer
+      required:
+        - key
+        - count
+      type: object
+    VFolderAggregate:
+      description: The answer of the vfolder aggregate.
+      properties:
+        total:
+          '$ref': '#/components/schemas/VFolderAggregateValues'
+        groups:
+          description: The groups, in the order requested. Empty with no group_by.
+          items:
+            '$ref': '#/components/schemas/VFolderAggregateGroup'
+          type: array
+      required:
+        - total
+        - groups
+      type: object
+    AdminSearchVFoldersInput:
+      allOf:
+        - '$ref': '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              '$ref': '#/components/schemas/AdminVFolderFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                '$ref': '#/components/schemas/VFolderOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, order and page of the vfolder search. The page arguments are those of PageInput.
+    ScopedSearchVFoldersInput:
+      allOf:
+        - '$ref': '#/components/schemas/PageInput'
+        - properties:
+            scope:
+              '$ref': '#/components/schemas/VFolderScope'
+              x-go-type: '*VFolderScope'
+              x-oapi-codegen-extra-tags:
+                validate: required
+            filter:
+              '$ref': '#/components/schemas/ScopedVFolderFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                '$ref': '#/components/schemas/VFolderOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+          required:
+            - scope
+      description: The scope, filter, order and page of the vfolder search. The page arguments are those of PageInput.
+    MySearchVFoldersInput:
+      allOf:
+        - '$ref': '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              '$ref': '#/components/schemas/ScopedVFolderFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                '$ref': '#/components/schemas/VFolderOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, order and page of the vfolder of the caller search. The page arguments are those of PageInput.
+paths:
+  /v2/vfolders:
+    post:
+      operationId: createVFolder
+      summary: Create a vfolder. The answer has state creating.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/CreateVFolderInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The new vfolder, with state creating.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, the name is reserved, or the owner kind is not allowed.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not create a vfolder in the project or on the volume.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such project or storage volume.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The name is in use in the project, the storage volume is deleted, or the count limit is reached.
+  /v2/vfolders/search:
+    post:
+      operationId: adminSearchVFolders
+      summary: Search vfolders (a superadmin or a monitor). With no limit the page has 10 vfolders. Without a condition on state, only the ready vfolders are returned.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/AdminSearchVFoldersInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderPage'
+          description: A page of vfolders.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+  /v2/vfolders/scoped/search:
+    post:
+      operationId: scopedSearchVFolders
+      summary: Search the vfolders of the domains, projects and users the scope names.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/ScopedSearchVFoldersInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderPage'
+          description: A page of vfolders.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope is empty, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not read the vfolders of a scope.
+  /v2/vfolders/my/search:
+    post:
+      operationId: mySearchVFolders
+      summary: Search the vfolders of the personal project of the caller and the vfolders shared with the caller.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/MySearchVFoldersInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderPage'
+          description: A page of vfolders.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+  /v2/vfolders/aggregate:
+    post:
+      operationId: adminAggregateVFolders
+      summary: Aggregate vfolders in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/AdminAggregateVFoldersInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+  /v2/vfolders/partial-bulk-create:
+    post:
+      operationId: partialBulkCreateVFolder
+      summary: Create several vfolders. Each item is answered for separately.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkCreateVFolderInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkCreateVFolderPayload'
+          description: The vfolders created and the items that failed, each with its index and the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule, or the list is empty or over the limit.
+  /v2/vfolders/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateVFolder
+      summary: Update several vfolders. Each item is answered for separately.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkUpdateVFolderInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkVFolderPayload'
+          description: The vfolders processed and the vfolders that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or a vfolder is named twice. A field broke an input rule.
+  /v2/vfolders/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteVFolder
+      summary: Soft delete several vfolders. Each item is answered for separately.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkDeleteVFolderInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkVFolderPayload'
+          description: The vfolders processed and the vfolders that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or a vfolder is named twice.
+  /v2/vfolders/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreVFolder
+      summary: Restore several vfolders. Each item is answered for separately.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkRestoreVFolderInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkVFolderPayload'
+          description: The vfolders processed and the vfolders that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or a vfolder is named twice.
+  /v2/vfolders/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeVFolder
+      summary: Request the permanent deletion of several vfolders. Each item is answered for separately.
+      tags:
+        - vfolders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PartialBulkPurgeVFolderInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/PartialBulkVFolderPayload'
+          description: The vfolders processed and the vfolders that failed, each with the reason. The status is 202 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The list is empty or a vfolder is named twice.
+  /v2/vfolders/{vfolder_id}:
+    get:
+      operationId: getVFolder
+      summary: Get a vfolder. A soft deleted vfolder is returned too.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The vfolder.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not read the vfolder.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.
+    patch:
+      operationId: updateVFolder
+      summary: Update a vfolder. A field left out stays as it is.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/UpdateVFolderInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The updated vfolder.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not update the vfolder.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The vfolder is not ready or failed, or the name is in use.
+  /v2/vfolders/{vfolder_id}/clone:
+    post:
+      operationId: cloneVFolder
+      summary: Clone a vfolder into a personal vfolder of the caller.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/CloneVFolderInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The new vfolder, with state creating.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not read the vfolder or create a vfolder in the personal project.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The vfolder is not ready, not cloneable or unmanaged, or the name is in use.
+  /v2/vfolders/{vfolder_id}/delete:
+    post:
+      operationId: deleteVFolder
+      summary: Soft delete a vfolder. The request sets state to deleted.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The vfolder with state deleted.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not delete the vfolder.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The vfolder is not ready or failed, is mounted, or is the source of a clone.
+  /v2/vfolders/{vfolder_id}/restore:
+    post:
+      operationId: restoreVFolder
+      summary: Restore a soft deleted vfolder.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The vfolder with the state it had before the delete.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not restore the vfolder.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The project is not ready, or a purge is requested.
+  /v2/vfolders/{vfolder_id}/purge:
+    post:
+      operationId: purgeVFolder
+      summary: Request the permanent deletion of a soft deleted vfolder. The request does not wait for the worker.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/PurgeVFolderInput'
+        required: false
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolder'
+          description: The vfolder with desired_state purged.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not purge the vfolder.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The state of the vfolder is not deleted, an active deployment uses it, or a model card points to it.
+  /v2/vfolders/{vfolder_id}/mount-policies/{user_id}:
+    put:
+      operationId: updateVFolderMountPolicy
+      summary: Set the mount permission of one user on a vfolder. A policy that does not exist is created.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/UpdateVFolderMountPolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderMountPolicy'
+          description: The mount policy.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not update the vfolder or set that permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder or user.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The user owns the personal vfolder.
+  /v2/vfolders/{vfolder_id}/mount-policies/{user_id}/purge:
+    post:
+      operationId: purgeVFolderMountPolicy
+      summary: Remove the mount policy of one user on a vfolder.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderMountPolicy'
+          description: The mount policy as it was before the removal.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not update the vfolder.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder or mount policy.
+  /v2/vfolders/{vfolder_id}/file-token:
+    post:
+      operationId: issueVFolderFileToken
+      summary: Issue a token for working on the files of a vfolder.
+      tags:
+        - vfolders
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              '$ref': '#/components/schemas/IssueVFolderFileTokenInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/VFolderFileToken'
+          description: The token.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: The caller may not do the operations on the vfolder or the storage volume.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                '$ref': '#/components/schemas/Problem'
+          description: No such vfolder.

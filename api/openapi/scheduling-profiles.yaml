@@ -1,0 +1,948 @@
+components:
+  schemas:
+    AdminAggregateSchedulingProfilesInput:
+      description: The filter, the group fields, the order and the group limit of the scheduling profile aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminSchedulingProfileFilter'
+        group_by:
+          $ref: '#/components/schemas/SchedulingProfileGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/SchedulingProfileAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminSchedulingProfileFilter:
+      allOf:
+      - $ref: '#/components/schemas/SchedulingProfileFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSchedulingProfileFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSchedulingProfileFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminSchedulingProfileFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set some, every, none or exists; each of some, every and none needs at least one condition.
+        type: object
+      description: 'Filter for the top-level scheduling profile search: the properties of SchedulingProfileFilter, labels, and AND, OR, NOT.'
+    AdminSearchSchedulingProfilesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminSchedulingProfileFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/SchedulingProfileOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the scheduling profile search. The page arguments are those of PageInput.
+    AgentSelectorKind:
+      description: An agent selector kind a scheduling profile may name.
+      properties:
+        name:
+          description: Name of the kind.
+          type: string
+        query_keys:
+          description: The keys of the settings a search may use.
+          items:
+            type: string
+          type: array
+        settings_schema:
+          $ref: '#/components/schemas/JSON'
+          description: JSON schema of the settings.
+      required:
+      - name
+      - settings_schema
+      - query_keys
+      type: object
+    CreateSchedulingProfileInput:
+      description: Input for creating a scheduling profile. A field left out takes its default.
+      properties:
+        agent_selector:
+          description: Name of the agent selector kind. An unregistered name is invalid input.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        agent_selector_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the agent selector.
+        allow_fractional_resource_fragmentation:
+          description: Whether a session may take the fragments of a resource.
+          type: boolean
+        default_agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+          description: The policy of a session that names an agent and gives none.
+        default_is_preemptible:
+          description: Whether a session that gives none may be preempted.
+          type: boolean
+        default_priority:
+          description: Priority of a session that gives none.
+          type: integer
+        default_tier:
+          description: Tier of a session that gives none. 0 to 100.
+          maximum: 100
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=100
+        deployment:
+          $ref: '#/components/schemas/SchedulingDeploymentInput'
+          description: The deployment settings.
+        fair_share:
+          $ref: '#/components/schemas/SchedulingFairShareInput'
+          description: The fair share settings.
+        handler_options:
+          $ref: '#/components/schemas/JSON'
+          description: The timeout and the number of retries of each step of a session.
+        name:
+          description: Name of the profile. 1 to 256 characters, unique.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        pending_timeout_seconds:
+          description: Seconds a session may stay pending. 0 is no limit.
+          minimum: 0
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        preemption:
+          $ref: '#/components/schemas/SchedulingPreemptionInput'
+          description: The preemption settings.
+        scheduler:
+          description: Name of the scheduler kind. An unregistered name is invalid input.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        scheduler_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the scheduler.
+      required:
+      - name
+      type: object
+    FairShareResourceWeight:
+      description: The weight of one slot in the fair share calculation.
+      properties:
+        slot_name:
+          description: Name of the resource slot.
+          type: string
+        weight:
+          $ref: '#/components/schemas/Decimal'
+          description: Weight of the slot.
+      required:
+      - slot_name
+      - weight
+      type: object
+    FairShareResourceWeightInput:
+      description: The weight of one slot in the fair share calculation.
+      properties:
+        slot_name:
+          description: Name of the resource slot. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+        weight:
+          $ref: '#/components/schemas/Decimal'
+          description: Weight of the slot, more than 0.
+          x-oapi-codegen-extra-tags:
+            validate: decimal
+      required:
+      - slot_name
+      - weight
+      type: object
+    PreemptionMode:
+      description: What happens to a preempted session.
+      enum:
+      - terminate
+      - reschedule
+      type: string
+    PreemptionOrder:
+      description: The order in which a session is chosen to be preempted.
+      enum:
+      - oldest
+      - newest
+      - fewest_sessions
+      - smallest_resources
+      type: string
+    PreemptionVictimScope:
+      description: The range of sessions a session may preempt, by the priority.
+      enum:
+      - user
+      - project
+      - domain
+      - resource_group
+      type: string
+    ReplaceSchedulingProfileFairShareWeightsInput:
+      description: Input for replacing the slot weights of the fair share of a scheduling profile.
+      properties:
+        weights:
+          description: The weights of the slots. The list replaces all weights. At most 100, and a slot at most once.
+          items:
+            $ref: '#/components/schemas/FairShareResourceWeightInput'
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: max=100,unique=SlotName,dive
+      required:
+      - weights
+      type: object
+    RouteHealthStatus:
+      description: Health check status of a route.
+      enum:
+      - not_checked
+      - healthy
+      - unhealthy
+      - degraded
+      type: string
+    SchedulerKind:
+      description: A scheduler kind a scheduling profile may name.
+      properties:
+        name:
+          description: Name of the kind.
+          type: string
+        query_keys:
+          description: The keys of the settings a search may use.
+          items:
+            type: string
+          type: array
+        settings_schema:
+          $ref: '#/components/schemas/JSON'
+          description: JSON schema of the settings.
+      required:
+      - name
+      - settings_schema
+      - query_keys
+      type: object
+    SchedulingDeployment:
+      description: The deployment settings of a scheduling profile.
+      properties:
+        default_agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+          description: The policy for a deployment that names an agent and gives none.
+        default_deploying_timeout_seconds:
+          description: Seconds a deployment may stay in deploying.
+          type: integer
+        route_cleanup_target_statuses:
+          description: The route health statuses that are cleaned up.
+          items:
+            $ref: '#/components/schemas/RouteHealthStatus'
+          type: array
+      required:
+      - default_agent_selection_policy
+      - default_deploying_timeout_seconds
+      - route_cleanup_target_statuses
+      type: object
+    SchedulingDeploymentInput:
+      description: The deployment settings to set.
+      properties:
+        default_agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+          description: The policy for a deployment that names an agent and gives none.
+        default_deploying_timeout_seconds:
+          description: Seconds a deployment may stay in deploying. 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        route_cleanup_target_statuses:
+          description: The route health statuses that are cleaned up.
+          items:
+            $ref: '#/components/schemas/RouteHealthStatus'
+          type: array
+      type: object
+    SchedulingFairShare:
+      description: The fair share settings of a scheduling profile.
+      properties:
+        default_weight:
+          $ref: '#/components/schemas/Decimal'
+          description: Weight of a target that has none.
+        half_life_days:
+          description: Days after which a usage counts half.
+          type: integer
+        lookback_days:
+          description: Days of usage the calculation looks back.
+          type: integer
+        resource_weights:
+          description: The weight of each slot.
+          items:
+            $ref: '#/components/schemas/FairShareResourceWeight'
+          type: array
+      required:
+      - half_life_days
+      - lookback_days
+      - default_weight
+      - resource_weights
+      type: object
+    SchedulingFairShareInput:
+      description: The fair share settings to set. The weights of the slots are set by replaceSchedulingProfileFairShareWeights.
+      properties:
+        default_weight:
+          $ref: '#/components/schemas/Decimal'
+          description: Weight of a target that has none, more than 0.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+        half_life_days:
+          description: Days after which a usage counts half. 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        lookback_days:
+          description: Days of usage the calculation looks back. 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SchedulingPreemption:
+      description: The preemption settings of a scheduling profile.
+      properties:
+        enabled:
+          description: Whether a session may preempt another.
+          type: boolean
+        min_runtime_seconds:
+          description: Seconds a session has run before it may be preempted.
+          type: number
+        mode:
+          $ref: '#/components/schemas/PreemptionMode'
+          description: What happens to a preempted session.
+        order:
+          $ref: '#/components/schemas/PreemptionOrder'
+          description: The order in which a session is chosen to be preempted.
+        victim_scope:
+          $ref: '#/components/schemas/PreemptionVictimScope'
+          description: The range of sessions a session may preempt, by the priority.
+      required:
+      - enabled
+      - order
+      - mode
+      - min_runtime_seconds
+      - victim_scope
+      type: object
+    SchedulingPreemptionInput:
+      description: The preemption settings to set.
+      properties:
+        enabled:
+          description: Whether a session may preempt another.
+          type: boolean
+        min_runtime_seconds:
+          description: Seconds a session has run before it may be preempted.
+          minimum: 0
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        mode:
+          $ref: '#/components/schemas/PreemptionMode'
+          description: What happens to a preempted session.
+        order:
+          $ref: '#/components/schemas/PreemptionOrder'
+          description: The order in which a session is chosen to be preempted.
+        victim_scope:
+          $ref: '#/components/schemas/PreemptionVictimScope'
+          description: The range of sessions a session may preempt, by the priority.
+      type: object
+    SchedulingProfile:
+      description: A scheduling profile, the settings of the order, the agent and the preemption of the pending sessions of a resource group. Several resource groups may share it.
+      properties:
+        agent_selector:
+          description: Name of the agent selector kind.
+          type: string
+        agent_selector_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the agent selector.
+        allow_fractional_resource_fragmentation:
+          description: Whether a session may take the fragments of a resource.
+          type: boolean
+        created_at:
+          description: Time the scheduling profile was created.
+          format: date-time
+          type: string
+        default_agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+          description: 'The policy of a session that names an agent and gives none: STRICT or PREFERRED.'
+        default_is_preemptible:
+          description: Whether a session that gives none may be preempted.
+          type: boolean
+        default_priority:
+          description: Priority of a session that gives none.
+          type: integer
+        default_tier:
+          description: Tier of a session that gives none.
+          type: integer
+        deployment:
+          $ref: '#/components/schemas/SchedulingDeployment'
+          description: The deployment settings.
+        fair_share:
+          $ref: '#/components/schemas/SchedulingFairShare'
+          description: The fair share settings.
+        handler_options:
+          $ref: '#/components/schemas/JSON'
+          description: The timeout and the number of retries of each step of a session.
+        id:
+          description: UUID of the scheduling profile.
+          format: uuid
+          type: string
+        name:
+          description: Name of the profile.
+          type: string
+        pending_timeout_seconds:
+          description: Seconds a session may stay pending. 0 is no limit.
+          type: number
+        preemption:
+          $ref: '#/components/schemas/SchedulingPreemption'
+          description: The preemption settings.
+        scheduler:
+          description: Name of the scheduler kind.
+          type: string
+        scheduler_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the scheduler.
+        updated_at:
+          description: Time the scheduling profile was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - scheduler
+      - scheduler_settings
+      - agent_selector
+      - agent_selector_settings
+      - pending_timeout_seconds
+      - allow_fractional_resource_fragmentation
+      - default_tier
+      - default_priority
+      - default_is_preemptible
+      - default_agent_selection_policy
+      - handler_options
+      - preemption
+      - fair_share
+      - deployment
+      - created_at
+      - updated_at
+      type: object
+    SchedulingProfileAggregate:
+      description: The answer of the scheduling profile aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no groupBy.
+          items:
+            $ref: '#/components/schemas/SchedulingProfileAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/SchedulingProfileAggregateValues'
+          description: The values of every scheduling profile that matches the filter. A limit cuts the groups and not the total.
+      required:
+      - total
+      - groups
+      type: object
+    SchedulingProfileAggregateGroup:
+      description: A group of the scheduling profile aggregate, its key and the values of its scheduling profiles.
+      properties:
+        count:
+          description: Number of scheduling profiles of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/SchedulingProfileGroupKey'
+      required:
+      - key
+      - count
+      type: object
+    SchedulingProfileAggregateOrderBy:
+      description: Order of the groups of the scheduling profile aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in groupBy is rejected), count by the number of scheduling profiles of a group, and the others by the value of the field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        agent_selector:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Count Scheduler,excluded_with=Count Scheduler
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=AgentSelector Scheduler,excluded_with=AgentSelector Scheduler
+        scheduler:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=AgentSelector Count,excluded_with=AgentSelector Count
+      type: object
+    SchedulingProfileAggregateValues:
+      description: The values of the scheduling profiles of the whole result.
+      properties:
+        count:
+          description: Number of scheduling profiles. It equals the totalCount of adminSchedulingProfiles with the same filter.
+          type: integer
+      required:
+      - count
+      type: object
+    SchedulingProfileFilter:
+      description: Filter on the fields of a scheduling profile. The conditions that are set apply together.
+      properties:
+        agent_selector:
+          $ref: '#/components/schemas/StringFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        preemption_enabled:
+          description: Rows with this value of preemption.enabled.
+          type: boolean
+        scheduler:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    SchedulingProfileGroupBy:
+      description: The fields the scheduling profile aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order scheduler, agent_selector.
+      properties:
+        agent_selector:
+          $ref: '#/components/schemas/StringGroup'
+        scheduler:
+          $ref: '#/components/schemas/StringGroup'
+      type: object
+    SchedulingProfileGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        agent_selector:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        scheduler:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    SchedulingProfileOrderBy:
+      description: Order of the scheduling profile search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name,excluded_with=Name
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    SchedulingProfilePage:
+      description: One page of scheduling profiles.
+      properties:
+        items:
+          description: The scheduling profiles of the page.
+          items:
+            $ref: '#/components/schemas/SchedulingProfile'
+          type: array
+        total_count:
+          description: Number of scheduling profiles that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    UpdateSchedulingProfileInput:
+      description: A field left out stays as it is. A scheduler_settings or agent_selector_settings sent replaces the whole settings. The change applies to every resource group that uses the profile from the next scheduling.
+      properties:
+        agent_selector:
+          description: Name of the agent selector kind. An unregistered name is invalid input.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        agent_selector_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the agent selector.
+        allow_fractional_resource_fragmentation:
+          description: Whether a session may take the fragments of a resource.
+          type: boolean
+        default_agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+          description: The policy of a session that names an agent and gives none.
+        default_is_preemptible:
+          description: Whether a session that gives none may be preempted.
+          type: boolean
+        default_priority:
+          description: Priority of a session that gives none.
+          type: integer
+        default_tier:
+          description: Tier of a session that gives none. 0 to 100.
+          maximum: 100
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=100
+        deployment:
+          $ref: '#/components/schemas/SchedulingDeploymentInput'
+          description: The deployment settings.
+        fair_share:
+          $ref: '#/components/schemas/SchedulingFairShareInput'
+          description: The fair share settings.
+        handler_options:
+          $ref: '#/components/schemas/JSON'
+          description: The timeout and the number of retries of each step of a session.
+        name:
+          description: New name of the profile. 1 to 256 characters, unique.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        pending_timeout_seconds:
+          description: Seconds a session may stay pending. 0 is no limit.
+          minimum: 0
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        preemption:
+          $ref: '#/components/schemas/SchedulingPreemptionInput'
+          description: The preemption settings.
+        scheduler:
+          description: Name of the scheduler kind. An unregistered name is invalid input.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        scheduler_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the scheduler.
+      type: object
+paths:
+  /v2/scheduling-profiles:
+    post:
+      operationId: adminCreateSchedulingProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSchedulingProfileInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfile'
+          description: The new scheduling profile.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A scheduling profile with this name exists.
+      summary: Create a scheduling profile (superadmin only). A kind that is not registered is invalid input.
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/agent-selectors:
+    get:
+      operationId: listAgentSelectorKinds
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AgentSelectorKind'
+                type: array
+          description: The kinds.
+      summary: List the agent selectors kinds a profile may name.
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/aggregate:
+    post:
+      operationId: adminAggregateSchedulingProfiles
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateSchedulingProfilesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfileAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/schedulers:
+    get:
+      operationId: listSchedulerKinds
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SchedulerKind'
+                type: array
+          description: The kinds.
+      summary: List the schedulers kinds a profile may name.
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/search:
+    post:
+      operationId: adminSearchSchedulingProfiles
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSchedulingProfilesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfilePage'
+          description: A page of scheduling profiles.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search scheduling profiles (a superadmin or a monitor). With no limit the page has 10 scheduling profiles.
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/{scheduling_profile_id}:
+    get:
+      operationId: getSchedulingProfile
+      parameters:
+      - in: path
+        name: scheduling_profile_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfile'
+          description: The scheduling profile.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the scheduling profile.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such scheduling profile.
+      summary: Get a scheduling profile.
+      tags:
+      - scheduling-profiles
+    patch:
+      operationId: updateSchedulingProfile
+      parameters:
+      - in: path
+        name: scheduling_profile_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSchedulingProfileInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfile'
+          description: The updated scheduling profile.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the scheduling profile.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such scheduling profile.
+      summary: Update a scheduling profile. A field left out stays as it is. It applies to every resource group that uses the profile.
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/{scheduling_profile_id}/fair-share-weights:
+    put:
+      operationId: replaceSchedulingProfileFairShareWeights
+      parameters:
+      - in: path
+        name: scheduling_profile_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceSchedulingProfileFairShareWeightsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfile'
+          description: The scheduling profile.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule or a slot is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such scheduling profile or resource slot type.
+      summary: Replace the slot weights of the fair share of a scheduling profile (superadmin only).
+      tags:
+      - scheduling-profiles
+  /v2/scheduling-profiles/{scheduling_profile_id}/purge:
+    post:
+      operationId: purgeSchedulingProfile
+      parameters:
+      - in: path
+        name: scheduling_profile_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingProfile'
+          description: The scheduling profile just before it was removed.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the scheduling profile.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such scheduling profile.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A resource group still uses the scheduling profile.
+      summary: Delete a scheduling profile for good. The row is removed inside the request and the answer is its value just before. A resource group still uses the scheduling profile.
+      tags:
+      - scheduling-profiles

@@ -1,0 +1,24 @@
+DeploymentDesiredStateEnumFilter:
+  description: "Filter for DeploymentDesiredState: equals, in, not_equals and not_in. The operators that are set apply together."
+  properties:
+    equals:
+      $ref: '#/components/schemas/DeploymentDesiredState'
+    in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/DeploymentDesiredState'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+    not_equals:
+      $ref: '#/components/schemas/DeploymentDesiredState'
+    not_in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/DeploymentDesiredState'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+  type: object

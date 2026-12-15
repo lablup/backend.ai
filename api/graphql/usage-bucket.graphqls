@@ -1,0 +1,728 @@
+"""
+Added in 27.01.0. The usage of a domain in a resource group over a period, recorded by the worker. The row stays when the domain or the resource group is deleted. It is read only.
+"""
+type DomainUsageBucket implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the usage bucket.
+  """
+  fieldId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  First day of the bucket.
+  """
+  periodStart: Date!
+  """
+  Last day of the bucket.
+  """
+  periodEnd: Date!
+  """
+  The usage of each slot, in the amount times seconds.
+  """
+  resourceUsage: [ResourceSlotQuantity!]!
+  """
+  The capacity of each slot when the bucket was written.
+  """
+  capacitySnapshot: [ResourceSlotQuantity!]!
+  """
+  The usage of each slot per day, computed on read.
+  """
+  averageDailyUsage: [ResourceSlotQuantity!]!
+  """
+  The usage divided by the capacity, computed on read. A slot with no capacity is left out.
+  """
+  usageCapacityRatio: [ResourceSlotQuantity!]!
+  """
+  Time the domain usage bucket was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the domain usage bucket was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group. `null` if it was deleted.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The domain. `null` if it was deleted.
+  """
+  domain: Domain
+}
+
+"""
+Added in 27.01.0. One page of domain usage buckets.
+"""
+type DomainUsageBucketPage {
+  """
+  The domain usage buckets of the page.
+  """
+  items: [DomainUsageBucket!]!
+  """
+  Number of domain usage buckets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a domain usage bucket. The conditions that are set apply together.
+"""
+input DomainUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level domain usage bucket search: the fields of `DomainUsageBucketFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminDomainUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDomainUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDomainUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDomainUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped domain usage bucket search: the fields of `DomainUsageBucketFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedDomainUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedDomainUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedDomainUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedDomainUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the domain usage bucket search. Set exactly one field. In a list of these, the list order is the priority. The default order is `periodStart` descending.
+"""
+input DomainUsageBucketOrderBy @oneOf {
+  periodStart: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=PeriodStart,excluded_with=PeriodStart")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped domain usage bucket search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input DomainUsageBucketScope {
+  """
+  The resource groups whose domain usage buckets are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. The fields the domain usage bucket aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `periodStart`, `slotName`, `domainId`.
+"""
+input DomainUsageBucketGroupBy {
+  periodStart: DateTimeGroup = null
+  slotName: ToManyGroup = null
+  domainId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the domain usage bucket aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of domain usage buckets of a group, and the others by the value of the field.
+"""
+input DomainUsageBucketAggregateOrderBy @oneOf {
+  periodStart: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count DomainID ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count DomainID ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count DomainID PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum,excluded_with=Count DomainID PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum")
+  domainId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DomainID PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=DomainID PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  resourceUsageSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count DomainID PeriodStart ResourceUsageMax ResourceUsageMin SlotName,excluded_with=Count DomainID PeriodStart ResourceUsageMax ResourceUsageMin SlotName")
+  resourceUsageMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count DomainID PeriodStart ResourceUsageMax ResourceUsageSum SlotName,excluded_with=Count DomainID PeriodStart ResourceUsageMax ResourceUsageSum SlotName")
+  resourceUsageMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count DomainID PeriodStart ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count DomainID PeriodStart ResourceUsageMin ResourceUsageSum SlotName")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `DateTime` key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type DomainUsageBucketGroupKey {
+  periodStart: DateTime
+  slotName: String
+  domainId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the domain usage buckets of the whole result.
+"""
+type DomainUsageBucketAggregateValues {
+  """
+  Number of domain usage buckets. It equals the `totalCount` of `adminDomainUsageBuckets` with the same filter.
+  """
+  count: Int!
+  resourceUsage: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. A group of the domain usage bucket aggregate: its key and the values of its domain usage buckets.
+"""
+type DomainUsageBucketAggregateGroup {
+  key: DomainUsageBucketGroupKey!
+  """
+  Number of domain usage buckets of the group.
+  """
+  count: Int!
+  resourceUsage: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. The answer of the domain usage bucket aggregate.
+"""
+type DomainUsageBucketAggregate {
+  """
+  The values of every domain usage bucket that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: DomainUsageBucketAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [DomainUsageBucketAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The usage of a project in a resource group over a period, recorded by the worker. The row stays when the project or the resource group is deleted. It is read only.
+"""
+type ProjectUsageBucket implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the usage bucket.
+  """
+  fieldId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  First day of the bucket.
+  """
+  periodStart: Date!
+  """
+  Last day of the bucket.
+  """
+  periodEnd: Date!
+  """
+  The usage of each slot, in the amount times seconds.
+  """
+  resourceUsage: [ResourceSlotQuantity!]!
+  """
+  The capacity of each slot when the bucket was written.
+  """
+  capacitySnapshot: [ResourceSlotQuantity!]!
+  """
+  The usage of each slot per day, computed on read.
+  """
+  averageDailyUsage: [ResourceSlotQuantity!]!
+  """
+  The usage divided by the capacity, computed on read. A slot with no capacity is left out.
+  """
+  usageCapacityRatio: [ResourceSlotQuantity!]!
+  """
+  Time the project usage bucket was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the project usage bucket was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group. `null` if it was deleted.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The domain. `null` if it was deleted.
+  """
+  domain: Domain
+  """
+  The project. `null` if it was deleted.
+  """
+  project: Project
+}
+
+"""
+Added in 27.01.0. One page of project usage buckets.
+"""
+type ProjectUsageBucketPage {
+  """
+  The project usage buckets of the page.
+  """
+  items: [ProjectUsageBucket!]!
+  """
+  Number of project usage buckets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a project usage bucket. The conditions that are set apply together.
+"""
+input ProjectUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level project usage bucket search: the fields of `ProjectUsageBucketFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminProjectUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminProjectUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminProjectUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminProjectUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped project usage bucket search: the fields of `ProjectUsageBucketFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedProjectUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedProjectUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedProjectUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedProjectUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the project usage bucket search. Set exactly one field. In a list of these, the list order is the priority. The default order is `periodStart` descending.
+"""
+input ProjectUsageBucketOrderBy @oneOf {
+  periodStart: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=PeriodStart,excluded_with=PeriodStart")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped project usage bucket search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input ProjectUsageBucketScope {
+  """
+  The resource groups whose project usage buckets are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. The fields the project usage bucket aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `periodStart`, `slotName`, `projectId`.
+"""
+input ProjectUsageBucketGroupBy {
+  periodStart: DateTimeGroup = null
+  slotName: ToManyGroup = null
+  projectId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the project usage bucket aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of project usage buckets of a group, and the others by the value of the field.
+"""
+input ProjectUsageBucketAggregateOrderBy @oneOf {
+  periodStart: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count ProjectID ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count ProjectID ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ProjectID ResourceUsageMax ResourceUsageMin ResourceUsageSum,excluded_with=Count PeriodStart ProjectID ResourceUsageMax ResourceUsageMin ResourceUsageSum")
+  projectId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=PeriodStart ProjectID ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=PeriodStart ProjectID ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  resourceUsageSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ProjectID ResourceUsageMax ResourceUsageMin SlotName,excluded_with=Count PeriodStart ProjectID ResourceUsageMax ResourceUsageMin SlotName")
+  resourceUsageMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ProjectID ResourceUsageMax ResourceUsageSum SlotName,excluded_with=Count PeriodStart ProjectID ResourceUsageMax ResourceUsageSum SlotName")
+  resourceUsageMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ProjectID ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count PeriodStart ProjectID ResourceUsageMin ResourceUsageSum SlotName")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `DateTime` key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type ProjectUsageBucketGroupKey {
+  periodStart: DateTime
+  slotName: String
+  projectId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the project usage buckets of the whole result.
+"""
+type ProjectUsageBucketAggregateValues {
+  """
+  Number of project usage buckets. It equals the `totalCount` of `adminProjectUsageBuckets` with the same filter.
+  """
+  count: Int!
+  resourceUsage: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. A group of the project usage bucket aggregate: its key and the values of its project usage buckets.
+"""
+type ProjectUsageBucketAggregateGroup {
+  key: ProjectUsageBucketGroupKey!
+  """
+  Number of project usage buckets of the group.
+  """
+  count: Int!
+  resourceUsage: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. The answer of the project usage bucket aggregate.
+"""
+type ProjectUsageBucketAggregate {
+  """
+  The values of every project usage bucket that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ProjectUsageBucketAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ProjectUsageBucketAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The usage of a user in a resource group over a period, recorded by the worker. The row stays when the user or the resource group is deleted. It is read only.
+"""
+type UserUsageBucket implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the usage bucket.
+  """
+  fieldId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  First day of the bucket.
+  """
+  periodStart: Date!
+  """
+  Last day of the bucket.
+  """
+  periodEnd: Date!
+  """
+  The usage of each slot, in the amount times seconds.
+  """
+  resourceUsage: [ResourceSlotQuantity!]!
+  """
+  The capacity of each slot when the bucket was written.
+  """
+  capacitySnapshot: [ResourceSlotQuantity!]!
+  """
+  The usage of each slot per day, computed on read.
+  """
+  averageDailyUsage: [ResourceSlotQuantity!]!
+  """
+  The usage divided by the capacity, computed on read. A slot with no capacity is left out.
+  """
+  usageCapacityRatio: [ResourceSlotQuantity!]!
+  """
+  Time the user usage bucket was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the user usage bucket was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The resource group. `null` if it was deleted.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The domain. `null` if it was deleted.
+  """
+  domain: Domain
+  """
+  The user. `null` if it was deleted.
+  """
+  user: User
+  """
+  The project. `null` if it was deleted.
+  """
+  project: Project
+}
+
+"""
+Added in 27.01.0. One page of user usage buckets.
+"""
+type UserUsageBucketPage {
+  """
+  The user usage buckets of the page.
+  """
+  items: [UserUsageBucket!]!
+  """
+  Number of user usage buckets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an user usage bucket. The conditions that are set apply together.
+"""
+input UserUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  userId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level user usage bucket search: the fields of `UserUsageBucketFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminUserUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  userId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminUserUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminUserUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminUserUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped user usage bucket search: the fields of `UserUsageBucketFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedUserUsageBucketFilter {
+  fieldId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  domainId: UUIDFilter = null
+  userId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  periodStart: DateFilter = null
+  periodEnd: DateFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedUserUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedUserUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedUserUsageBucketFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the user usage bucket search. Set exactly one field. In a list of these, the list order is the priority. The default order is `periodStart` descending.
+"""
+input UserUsageBucketOrderBy @oneOf {
+  periodStart: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=PeriodStart,excluded_with=PeriodStart")
+}
+
+"""
+Added in 27.01.0. Scope of the scoped user usage bucket search. The scopes of the lists are ORed, and every scope named is authorized before the read runs. At least one list with at least one value.
+"""
+input UserUsageBucketScope {
+  """
+  The resource groups whose user usage buckets are read. At least one and at most 100.
+  """
+  resourceGroupIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100")
+}
+
+"""
+Added in 27.01.0. The fields the user usage bucket aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `periodStart`, `slotName`, `userId`.
+"""
+input UserUsageBucketGroupBy {
+  periodStart: DateTimeGroup = null
+  slotName: ToManyGroup = null
+  userId: UUIDGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the user usage bucket aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. The group fields order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of user usage buckets of a group, and the others by the value of the field.
+"""
+input UserUsageBucketAggregateOrderBy @oneOf {
+  periodStart: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserID,excluded_with=Count ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserID")
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum UserID,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum UserID")
+  userId: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserID,excluded_with=PeriodStart ResourceUsageMax ResourceUsageMin ResourceUsageSum SlotName UserID")
+  resourceUsageSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageMin SlotName UserID,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageMin SlotName UserID")
+  resourceUsageMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMax ResourceUsageSum SlotName UserID,excluded_with=Count PeriodStart ResourceUsageMax ResourceUsageSum SlotName UserID")
+  resourceUsageMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count PeriodStart ResourceUsageMin ResourceUsageSum SlotName UserID,excluded_with=Count PeriodStart ResourceUsageMin ResourceUsageSum SlotName UserID")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `DateTime` key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type UserUsageBucketGroupKey {
+  periodStart: DateTime
+  slotName: String
+  userId: UUID
+}
+
+"""
+Added in 27.01.0. The values of the user usage buckets of the whole result.
+"""
+type UserUsageBucketAggregateValues {
+  """
+  Number of user usage buckets. It equals the `totalCount` of `adminUserUsageBuckets` with the same filter.
+  """
+  count: Int!
+  resourceUsage: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. A group of the user usage bucket aggregate: its key and the values of its user usage buckets.
+"""
+type UserUsageBucketAggregateGroup {
+  key: UserUsageBucketGroupKey!
+  """
+  Number of user usage buckets of the group.
+  """
+  count: Int!
+  resourceUsage: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. The answer of the user usage bucket aggregate.
+"""
+type UserUsageBucketAggregate {
+  """
+  The values of every user usage bucket that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: UserUsageBucketAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [UserUsageBucketAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search domain usage buckets (a superadmin or a monitor). With no `limit` the page has 10 domain usage buckets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
+  """
+  adminDomainUsageBuckets(filter: AdminDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  """
+  Added in 27.01.0. Search the domain usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 domain usage buckets.
+  """
+  scopedDomainUsageBuckets(scope: DomainUsageBucketScope!, filter: ScopedDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  """
+  Added in 27.01.0. Aggregate domain usage buckets in total and by group (a superadmin or a monitor, as `adminDomainUsageBuckets`). The filter is that of `adminDomainUsageBuckets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminDomainUsageBucketAggregate(filter: AdminDomainUsageBucketFilter = null, groupBy: DomainUsageBucketGroupBy = null, orderBy: [DomainUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DomainUsageBucketAggregate!
+  """
+  Added in 27.01.0. Search project usage buckets (a superadmin or a monitor). With no `limit` the page has 10 project usage buckets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
+  """
+  adminProjectUsageBuckets(filter: AdminProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  """
+  Added in 27.01.0. Search the project usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 project usage buckets.
+  """
+  scopedProjectUsageBuckets(scope: ProjectUsageBucketScope!, filter: ScopedProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  """
+  Added in 27.01.0. Aggregate project usage buckets in total and by group (a superadmin or a monitor, as `adminProjectUsageBuckets`). The filter is that of `adminProjectUsageBuckets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminProjectUsageBucketAggregate(filter: AdminProjectUsageBucketFilter = null, groupBy: ProjectUsageBucketGroupBy = null, orderBy: [ProjectUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ProjectUsageBucketAggregate!
+  """
+  Added in 27.01.0. Search user usage buckets (a superadmin or a monitor). With no `limit` the page has 10 user usage buckets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
+  """
+  adminUserUsageBuckets(filter: AdminUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  """
+  Added in 27.01.0. Search the user usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 user usage buckets.
+  """
+  scopedUserUsageBuckets(scope: UserUsageBucketScope!, filter: ScopedUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  """
+  Added in 27.01.0. Aggregate user usage buckets in total and by group (a superadmin or a monitor, as `adminUserUsageBuckets`). The filter is that of `adminUserUsageBuckets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminUserUsageBucketAggregate(filter: AdminUserUsageBucketFilter = null, groupBy: UserUsageBucketGroupBy = null, orderBy: [UserUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): UserUsageBucketAggregate!
+}

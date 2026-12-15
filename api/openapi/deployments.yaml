@@ -1,0 +1,3681 @@
+components:
+  schemas:
+    ActivateDeploymentRevisionInput:
+      description: Input for activating a revision.
+      properties:
+        revision_id:
+          description: UUID of a revision of the deployment.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - revision_id
+      type: object
+    AddDeploymentRevisionInput:
+      description: "Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request."
+      properties:
+        activate:
+          description: 'Whether the revision becomes the target revision of the deployment in the same transaction. Default `false`.'
+          type: boolean
+        bootstrap_script:
+          description: Bootstrap script, at most 16384 characters.
+          maxLength: 16384
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=16384
+        callback_url:
+          description: URL the replicas call back.
+          type: string
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+          description: Cluster mode.
+        cluster_size:
+          description: Number of nodes, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: Environment variables, names and text values.
+        image_id:
+          description: UUID of the image. The caller needs the read permission of the image.
+          format: uuid
+          type: string
+        model_definition:
+          $ref: '#/components/schemas/JSON'
+          description: "The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`."
+        model_mount_config:
+          $ref: '#/components/schemas/ModelMountConfigInput'
+          x-go-type: '*ModelMountConfigInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        mounts:
+          description: The extra folders to mount.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        preset_values:
+          description: The values of the runtime variant presets. Each preset belongs to the runtime variant.
+          items:
+            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: Resource options, names and values.
+        resource_slots:
+          description: The resources of the revision.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        revision_preset_id:
+          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+          format: uuid
+          type: string
+        runtime_variant_id:
+          description: "UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected."
+          format: uuid
+          type: string
+        startup_command:
+          description: Startup command.
+          type: string
+        termination_grace_period:
+          description: Seconds to wait before a replica is killed, 0 or more. Default 30.
+          minimum: 0
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+      required:
+      - model_mount_config
+      type: object
+    AdminAggregateDeploymentsInput:
+      description: The filter, the group fields, the order and the group limit of the deployment aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminDeploymentFilter'
+        group_by:
+          $ref: '#/components/schemas/DeploymentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: 'Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.'
+          items:
+            $ref: '#/components/schemas/DeploymentAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminDeploymentFilter:
+      allOf:
+      - $ref: '#/components/schemas/DeploymentFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          agents:
+            $ref: '#/components/schemas/DeploymentAgentRelationFilter'
+            description: 'The relations of the deployment to agents. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+          replicas:
+            $ref: '#/components/schemas/ReplicaRelationFilter'
+            description: 'The replicas of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+          revisions:
+            $ref: '#/components/schemas/DeploymentRevisionRelationFilter'
+            description: 'The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+        type: object
+      description: "Filter for the top-level search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`."
+    AdminDeploymentRevisionFilter:
+      allOf:
+      - $ref: '#/components/schemas/DeploymentRevisionFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentRevisionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentRevisionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDeploymentRevisionFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: "Filter for the top-level search of a deployment revision: the fields of `DeploymentRevisionFilter`, `AND`, `OR`, `NOT`."
+    AdminReplicaFilter:
+      allOf:
+      - $ref: '#/components/schemas/ReplicaFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminReplicaFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminReplicaFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminReplicaFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: "Filter for the top-level search of a replica: the fields of `ReplicaFilter`, `AND`, `OR`, `NOT`."
+    AdminSearchDeploymentRevisionsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminDeploymentRevisionFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentRevisionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the revision search. The page arguments are those of PageInput.
+    AdminSearchDeploymentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminDeploymentFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the deployment search. The page arguments are those of PageInput.
+    AdminSearchReplicasInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminReplicaFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/ReplicaOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the replica search. The page arguments are those of PageInput.
+    ClusterModeEnumFilter:
+      description: "Filter for ClusterMode: equals, in, not_equals and not_in. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: '#/components/schemas/ClusterMode'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ClusterMode'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ClusterMode'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ClusterMode'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    CreateDeploymentAccessTokenInput:
+      description: Input for creating an access token.
+      properties:
+        expires_at:
+          description: Time the token expires. Leave it out for no expiry.
+          format: date-time
+          type: string
+      type: object
+    CreateDeploymentAccessTokenPayload:
+      description: The new access token and its token text.
+      properties:
+        access_token:
+          $ref: '#/components/schemas/DeploymentAccessToken'
+        token:
+          description: The token text. It is shown once.
+          type: string
+      required:
+      - access_token
+      - token
+      type: object
+    CreateDeploymentAutoScalingRuleInput:
+      description: 'Input for creating an auto scaling rule. At least one of `minThreshold` and `maxThreshold` is needed, and `minReplicas` is at most `maxReplicas`.'
+      properties:
+        cooldown_seconds:
+          description: Seconds to wait after the rule acts, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        max_replicas:
+          description: The largest number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        max_threshold:
+          $ref: '#/components/schemas/Decimal'
+          description: The number of replicas goes up when the metric is above this.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+        metric_preset_id:
+          description: UUID of the metric preset. It has to target sessions.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        min_replicas:
+          description: The least number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        min_threshold:
+          $ref: '#/components/schemas/Decimal'
+          description: The number of replicas goes down when the metric is below this.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+        step_size:
+          description: Number of replicas to add or remove at once, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+      required:
+      - metric_preset_id
+      - step_size
+      - cooldown_seconds
+      type: object
+    CreateDeploymentInput:
+      description: 'Input for creating a deployment. A value left out comes from the revision preset, then from the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.'
+      properties:
+        agent_ids:
+          description: UUIDs of the agents to link. They have to be in the resource group.
+          items:
+            format: uuid
+            type: string
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique
+        initial_revision:
+          $ref: '#/components/schemas/InitialDeploymentRevisionInput'
+          x-go-type: '*InitialDeploymentRevisionInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        name:
+          description: Name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        open_to_public:
+          description: Whether the deployment is open to the public.
+          type: boolean
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        replica_count:
+          description: Number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        revision_history_limit:
+          description: Number of revisions to keep, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        strategy:
+          description: 'Deployment strategy, a name `deploymentStrategies` returns.'
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy, validated against the strategy.
+        tags:
+          description: Tags.
+          items:
+            type: string
+          type: array
+      required:
+      - project_id
+      - resource_group_id
+      - name
+      - initial_revision
+      type: object
+    Deployment:
+      description: A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+      properties:
+        agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+        created_at:
+          description: Time the deployment was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user who created the deployment.
+          format: uuid
+          nullable: true
+          type: string
+        current_revision_id:
+          description: UUID of the current revision of the primary replica group.
+          format: uuid
+          nullable: true
+          type: string
+        deploying_timeout_seconds:
+          description: Seconds a deployment may take before it is rolled back.
+          type: integer
+        desired_replica_count:
+          description: 'Number of replicas auto scaling wants. `null` is `replicaCount`.'
+          nullable: true
+          type: integer
+        desired_state:
+          $ref: '#/components/schemas/DeploymentDesiredState'
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+        name:
+          description: Name of the deployment.
+          type: string
+        open_to_public:
+          description: Whether the deployment is open to the public.
+          type: boolean
+        owner_id:
+          description: UUID of the user the sessions run as.
+          format: uuid
+          type: string
+        primary_replica_group_id:
+          description: UUID of the primary replica group.
+          format: uuid
+          nullable: true
+          type: string
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        replica_count:
+          description: Number of replicas the user wants.
+          type: integer
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        revision_history_limit:
+          description: Number of revisions to keep.
+          type: integer
+        state:
+          $ref: '#/components/schemas/DeploymentState'
+        strategy:
+          description: "Deployment strategy: `rolling`, `blue_green` or `canary`."
+          type: string
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+        tags:
+          description: Tags of the deployment.
+          items:
+            type: string
+          type: array
+        target_replica_group_id:
+          description: UUID of the replica group being deployed.
+          format: uuid
+          nullable: true
+          type: string
+        target_revision_id:
+          description: UUID of the target revision. It stays after the deployment is done.
+          format: uuid
+          nullable: true
+          type: string
+        terminated_at:
+          description: Time the deployment was terminated.
+          format: date-time
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the deployment was last updated.
+          format: date-time
+          type: string
+        url:
+          description: URL of the deployment. It is set after the route is recorded.
+          nullable: true
+          type: string
+      required:
+      - id
+      - name
+      - domain_id
+      - project_id
+      - resource_group_id
+      - owner_id
+      - tags
+      - desired_state
+      - state
+      - replica_count
+      - open_to_public
+      - strategy
+      - strategy_settings
+      - revision_history_limit
+      - deploying_timeout_seconds
+      - agent_selection_policy
+      - created_at
+      - updated_at
+      type: object
+    DeploymentAccessToken:
+      description: An access token of a deployment. The token text is shown once, when the token is created.
+      properties:
+        created_at:
+          description: Time the token was created.
+          format: date-time
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+        expires_at:
+          description: 'Time the token expires. `null` is no expiry.'
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the access token.
+          format: uuid
+          type: string
+      required:
+      - id
+      - deployment_id
+      - created_at
+      type: object
+    DeploymentAccessTokenPage:
+      description: One page of access tokens.
+      properties:
+        items:
+          description: The access tokens of the page.
+          items:
+            $ref: '#/components/schemas/DeploymentAccessToken'
+          type: array
+        total_count:
+          description: Number of access tokens that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DeploymentAgent:
+      description: 'A relation between one deployment and one agent. The pair of both ends identifies it, and `id` is made from the pair.'
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+      required:
+      - deployment_id
+      - agent_id
+      type: object
+    DeploymentAgentFailure:
+      description: One pair a partial bulk link or unlink did not process.
+      properties:
+        agent_id:
+          description: UUID of the agent of the pair.
+          format: uuid
+          type: string
+        deployment_id:
+          description: UUID of the deployment of the pair.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+      required:
+      - deployment_id
+      - agent_id
+      - message
+      type: object
+    DeploymentAgentFilter:
+      description: Filter on the fields of a relation between a deployment and an agent. The conditions that are set apply together.
+      properties:
+        agent_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        deployment_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    DeploymentAgentPage:
+      description: One page of relations between deployments and agents.
+      properties:
+        items:
+          description: The relations between deployments and agents of the page.
+          items:
+            $ref: '#/components/schemas/DeploymentAgent'
+          type: array
+        total_count:
+          description: Number of relations between deployments and agents that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DeploymentAgentPairInput:
+      description: One deployment and one agent, the two ends of a relation.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - deployment_id
+      - agent_id
+      type: object
+    DeploymentAgentRelationFilter:
+      description: 'Condition of a search on the relations of a deployment to agents. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.'
+      properties:
+        every:
+          $ref: '#/components/schemas/DeploymentAgentFilter'
+          description: 'Every relation of the row matches. A row with no relation satisfies it; use `exists` to ask for one.'
+        exists:
+          description: '`true` for a row with a relation, `false` for a row with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/DeploymentAgentFilter'
+          description: No relation of the row matches.
+        some:
+          $ref: '#/components/schemas/DeploymentAgentFilter'
+          description: The row has a relation that matches.
+      type: object
+    DeploymentAggregate:
+      description: The answer of the deployments aggregate.
+      properties:
+        groups:
+          description: 'The groups, in the order requested. Empty with no `groupBy`.'
+          items:
+            $ref: '#/components/schemas/DeploymentAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/DeploymentAggregateValues'
+      required:
+      - total
+      - groups
+      type: object
+    DeploymentAggregateGroup:
+      description: "A group of the deployments aggregate: its key and the values of its rows."
+      properties:
+        count:
+          description: Number of deployments of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/DeploymentGroupKey'
+      required:
+      - key
+      - count
+      type: object
+    DeploymentAggregateOrderBy:
+      description: 'Order of the groups of the deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.'
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count
+        desired_state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count
+        strategy:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count
+      type: object
+    DeploymentAggregateScope:
+      description: The scope an answer of a scoped aggregate is for. Exactly one field is set.
+      properties:
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          nullable: true
+          type: string
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          nullable: true
+          type: string
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          nullable: true
+          type: string
+      type: object
+    DeploymentAggregateScopeInput:
+      description: One scope of a scoped aggregate. Set exactly one field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectId UserId,excluded_with=ProjectId UserId
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainId UserId,excluded_with=DomainId UserId
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainId ProjectId,excluded_with=DomainId ProjectId
+      type: object
+    DeploymentAggregateValues:
+      description: The values of the deployments of the whole result.
+      properties:
+        count:
+          description: 'Number of deployments. It equals the `totalCount` of the search with the same filter.'
+          type: integer
+      required:
+      - count
+      type: object
+    DeploymentAutoScalingRule:
+      description: A rule that sets the number of replicas from a metric.
+      properties:
+        cooldown_seconds:
+          description: Seconds to wait after the rule acts.
+          type: integer
+        created_at:
+          description: Time the rule was created.
+          format: date-time
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the rule.
+          format: uuid
+          type: string
+        last_triggered_at:
+          description: Time the rule last acted.
+          format: date-time
+          nullable: true
+          type: string
+        max_replicas:
+          description: The largest number of replicas.
+          nullable: true
+          type: integer
+        max_threshold:
+          allOf:
+          - $ref: '#/components/schemas/Decimal'
+          description: The number of replicas goes up when the metric is above this.
+          nullable: true
+        metric_preset_id:
+          description: UUID of the metric preset. It targets sessions.
+          format: uuid
+          type: string
+        min_replicas:
+          description: The least number of replicas.
+          nullable: true
+          type: integer
+        min_threshold:
+          allOf:
+          - $ref: '#/components/schemas/Decimal'
+          description: The number of replicas goes down when the metric is below this.
+          nullable: true
+        step_size:
+          description: Number of replicas to add or remove at once.
+          type: integer
+        updated_at:
+          description: Time the rule was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - deployment_id
+      - step_size
+      - cooldown_seconds
+      - metric_preset_id
+      - created_at
+      - updated_at
+      type: object
+    DeploymentAutoScalingRulePage:
+      description: One page of auto scaling rules.
+      properties:
+        items:
+          description: The auto scaling rules of the page.
+          items:
+            $ref: '#/components/schemas/DeploymentAutoScalingRule'
+          type: array
+        total_count:
+          description: Number of auto scaling rules that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DeploymentGroupBy:
+      description: "The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`."
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeGroup'
+        desired_state:
+          $ref: '#/components/schemas/EnumGroup'
+        state:
+          $ref: '#/components/schemas/EnumGroup'
+        strategy:
+          $ref: '#/components/schemas/StringGroup'
+      type: object
+    DeploymentGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+      properties:
+        created_at:
+          format: date-time
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        desired_state:
+          allOf:
+          - $ref: '#/components/schemas/DeploymentDesiredState'
+          nullable: true
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/DeploymentState'
+          nullable: true
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        strategy:
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    DeploymentOrderBy:
+      description: Order of the deployment search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt
+        terminated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt
+      type: object
+    DeploymentPage:
+      description: One page of deployments.
+      properties:
+        items:
+          description: The deployments of the page.
+          items:
+            $ref: '#/components/schemas/Deployment'
+          type: array
+        total_count:
+          description: Number of deployments that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DeploymentRevision:
+      description: A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
+      properties:
+        bootstrap_script:
+          description: Bootstrap script.
+          nullable: true
+          type: string
+        callback_url:
+          description: URL the replicas call back.
+          nullable: true
+          type: string
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        cluster_size:
+          description: Number of nodes.
+          type: integer
+        created_at:
+          description: Time the revision was created.
+          format: date-time
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+        environ:
+          $ref: '#/components/schemas/JSON'
+        id:
+          description: UUID of the revision.
+          format: uuid
+          type: string
+        image_id:
+          description: 'UUID of the image. `null` after the image is purged.'
+          format: uuid
+          nullable: true
+          type: string
+        model_definition:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: 'The merged model definition. `null` until the worker has read the model folder.'
+          nullable: true
+        model_mount_config:
+          $ref: '#/components/schemas/ModelMountConfig'
+        mounts:
+          description: The extra folders.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionMount'
+          type: array
+        preset_values:
+          description: The values of the runtime variant presets.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionPresetValue'
+          type: array
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          nullable: true
+          type: string
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+        resource_slots:
+          description: The resources of the revision.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        revision_number:
+          description: Number of the revision in its deployment, from 1.
+          type: integer
+        revision_preset_id:
+          description: UUID of the deployment revision preset the revision started from.
+          format: uuid
+          nullable: true
+          type: string
+        runtime_variant_id:
+          description: UUID of the runtime variant.
+          format: uuid
+          type: string
+        startup_command:
+          description: Startup command.
+          nullable: true
+          type: string
+        termination_grace_period:
+          description: Seconds to wait before a replica is killed.
+          type: number
+      required:
+      - id
+      - deployment_id
+      - revision_number
+      - cluster_mode
+      - cluster_size
+      - resource_opts
+      - resource_slots
+      - runtime_variant_id
+      - environ
+      - preset_values
+      - model_mount_config
+      - mounts
+      - termination_grace_period
+      - created_at
+      type: object
+    DeploymentRevisionFilter:
+      description: Filter on the fields of a deployment revision. The conditions that are set apply together.
+      properties:
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterModeEnumFilter'
+        cluster_size:
+          $ref: '#/components/schemas/IntFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        deployment_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        image_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        model_vfolder_id:
+          $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the model folder.
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        revision_number:
+          $ref: '#/components/schemas/IntFilter'
+        revision_preset_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        runtime_variant_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    DeploymentRevisionMount:
+      description: An extra folder a revision mounts.
+      properties:
+        mount_destination:
+          description: 'Path the folder is mounted at. `null` lets the session choose the default path.'
+          nullable: true
+          type: string
+        mount_permission:
+          $ref: '#/components/schemas/VFolderMountPermission'
+        subpath:
+          description: Path inside the folder.
+          nullable: true
+          type: string
+        vfolder_id:
+          description: 'UUID of the folder. `null` after the folder is purged.'
+          format: uuid
+          nullable: true
+          type: string
+      required:
+      - mount_permission
+      type: object
+    DeploymentRevisionMountInput:
+      description: An extra folder a revision mounts.
+      properties:
+        mount_destination:
+          description: Path the folder is mounted at, at most 1024 characters.
+          maxLength: 1024
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=1024
+        mount_permission:
+          $ref: '#/components/schemas/VFolderMountPermission'
+          description: "Permission of the mount: `read_only` or `read_write`. It is lowered to the caller's permission."
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=read_only read_write
+        subpath:
+          description: Path inside the folder, at most 1024 characters.
+          maxLength: 1024
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=1024
+        vfolder_id:
+          description: UUID of the folder. The caller needs the read permission of the folder.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - vfolder_id
+      type: object
+    DeploymentRevisionOrderBy:
+      description: Order of the deployment revision search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=RevisionNumber,excluded_with=RevisionNumber
+        revision_number:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    DeploymentRevisionPage:
+      description: One page of deployment revisions.
+      properties:
+        items:
+          description: The deployment revisions of the page.
+          items:
+            $ref: '#/components/schemas/DeploymentRevision'
+          type: array
+        total_count:
+          description: Number of deployment revisions that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    DeploymentRevisionPresetValue:
+      description: The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
+      properties:
+        key:
+          description: Name of the environment variable or argument.
+          type: string
+        preset_target:
+          $ref: '#/components/schemas/PresetTarget'
+        runtime_variant_preset_id:
+          description: 'UUID of the runtime variant preset. `null` after the preset is purged.'
+          format: uuid
+          nullable: true
+          type: string
+        value:
+          description: The value, as text.
+          type: string
+        value_type:
+          $ref: '#/components/schemas/PresetValueType'
+      required:
+      - preset_target
+      - value_type
+      - key
+      - value
+      type: object
+    DeploymentRevisionRelationFilter:
+      description: 'Condition of a search on the revisions of a deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.'
+      properties:
+        every:
+          $ref: '#/components/schemas/DeploymentRevisionFilter'
+          description: 'Every revision of the row matches. A row with no revision satisfies it; use `exists` to ask for one.'
+        exists:
+          description: '`true` for a row with a revision, `false` for a row with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/DeploymentRevisionFilter'
+          description: No revision of the row matches.
+        some:
+          $ref: '#/components/schemas/DeploymentRevisionFilter'
+          description: The row has a revision that matches.
+      type: object
+    DeploymentScope:
+      description: The scopes whose deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+      properties:
+        domain_ids:
+          description: UUIDs of domains. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of projects. At least one and at most 100, and a project at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of users. At least one and at most 100, and a user at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique
+      type: object
+    DeploymentStrategy:
+      description: A deployment strategy the server offers.
+      properties:
+        name:
+          description: 'Name of the strategy, as `strategy` takes it.'
+          type: string
+        settings_schema:
+          $ref: '#/components/schemas/JSON'
+      required:
+      - name
+      - settings_schema
+      type: object
+    DeploymentStrategyList:
+      description: The deployment strategies the server offers.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DeploymentStrategy'
+          type: array
+      required:
+      - items
+      type: object
+    InitialDeploymentRevisionInput:
+      description: The first revision of a deployment, made with it. It is always activated.
+      properties:
+        bootstrap_script:
+          description: Bootstrap script, at most 16384 characters.
+          maxLength: 16384
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=16384
+        callback_url:
+          description: URL the replicas call back.
+          type: string
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+          description: Cluster mode.
+        cluster_size:
+          description: Number of nodes, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: Environment variables, names and text values.
+        image_id:
+          description: UUID of the image. The caller needs the read permission of the image.
+          format: uuid
+          type: string
+        model_definition:
+          $ref: '#/components/schemas/JSON'
+          description: "The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`."
+        model_mount_config:
+          $ref: '#/components/schemas/ModelMountConfigInput'
+          x-go-type: '*ModelMountConfigInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        mounts:
+          description: The extra folders to mount.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        preset_values:
+          description: The values of the runtime variant presets. Each preset belongs to the runtime variant.
+          items:
+            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: Resource options, names and values.
+        resource_slots:
+          description: The resources of the revision.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        revision_preset_id:
+          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+          format: uuid
+          type: string
+        runtime_variant_id:
+          description: "UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected."
+          format: uuid
+          type: string
+        startup_command:
+          description: Startup command.
+          type: string
+        termination_grace_period:
+          description: Seconds to wait before a replica is killed, 0 or more. Default 30.
+          minimum: 0
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+      required:
+      - model_mount_config
+      type: object
+    LinkDeploymentAgentInput:
+      description: The agent to link to the deployment named in the path.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - agent_id
+      type: object
+    ModelMountConfig:
+      description: The model folder of a revision and where it is mounted.
+      properties:
+        definition_path:
+          description: Path of the model definition file in the folder.
+          nullable: true
+          type: string
+        mount_destination:
+          description: 'Path the folder is mounted at. Default `/models`.'
+          type: string
+        permission:
+          $ref: '#/components/schemas/VFolderMountPermission'
+        subpath:
+          description: 'Path inside the folder. `null` is the root.'
+          nullable: true
+          type: string
+        vfolder_id:
+          description: 'UUID of the folder. `null` after the folder is purged.'
+          format: uuid
+          nullable: true
+          type: string
+      required:
+      - mount_destination
+      - permission
+      type: object
+    ModelMountConfigInput:
+      description: The model folder of a revision and where it is mounted.
+      properties:
+        definition_path:
+          description: Path of the model definition file in the folder, at most 128 characters.
+          maxLength: 128
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=128
+        mount_destination:
+          description: 'Path the folder is mounted at, at most 1024 characters. Default `/models`.'
+          maxLength: 1024
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=1024
+        permission:
+          $ref: '#/components/schemas/VFolderMountPermission'
+          description: "Permission of the mount: `read_only` or `read_write`. Without it the permission of the caller is used, and a value above the caller's is rejected."
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=read_only read_write
+        subpath:
+          description: Path inside the folder, at most 1024 characters. Leave it out for the root.
+          maxLength: 1024
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=1024
+        vfolder_id:
+          description: UUID of the model folder. The caller needs the read permission of the folder.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - vfolder_id
+      type: object
+    MySearchDeploymentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedDeploymentFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the deployments of the caller. The page arguments are those of PageInput.
+    PartialBulkDeploymentAccessTokenPayload:
+      description: "Result of a partial bulk operation on access tokens. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The access tokens this request removed, as they were before the purge.
+          items:
+            $ref: '#/components/schemas/DeploymentAccessToken'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkDeploymentAutoScalingRulePayload:
+      description: "Result of a partial bulk operation on auto scaling rules. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The rules processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/DeploymentAutoScalingRule'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkDeploymentPayload:
+      description: "Result of a partial bulk operation on deployments. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: 'The deployments processed, as they stand after the request. After a termination request `desiredState` is `TERMINATED`.'
+          items:
+            $ref: '#/components/schemas/Deployment'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkLinkDeploymentAgentInput:
+      description: Input for relating several deployments and agents, each pair answered for separately.
+      properties:
+        items:
+          description: The deployment and agent pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DeploymentAgentPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkLinkDeploymentAgentPayload:
+      description: "Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DeploymentAgentFailure'
+          type: array
+        successes:
+          description: The relations this request created.
+          items:
+            $ref: '#/components/schemas/DeploymentAgent'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeDeploymentAccessTokenInput:
+      description: Input for purge several access tokens, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkPurgeDeploymentAutoScalingRuleInput:
+      description: Input for purge several auto scaling rules, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the auto scaling rules to purge. At least one and at most 100, and a auto scaling rule at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkTerminateDeploymentInput:
+      description: Input for requesting the termination of several deployments, each answered for separately.
+      properties:
+        force:
+          description: 'Terminate without waiting for the resources to be released. Default `false`.'
+          type: boolean
+        ids:
+          description: UUIDs of the deployments to terminate. At least one and at most 100, and a deployment at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUnlinkDeploymentAgentInput:
+      description: Input for unrelating several deployments and agents, each pair answered for separately.
+      properties:
+        items:
+          description: The deployment and agent pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DeploymentAgentPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkDeploymentAgentPayload:
+      description: "Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`."
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DeploymentAgentFailure'
+          type: array
+        successes:
+          description: The relations this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedDeploymentAgent'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkUpdateDeploymentAutoScalingRuleInput:
+      description: Input for updating several auto scaling rules, each answered for separately.
+      properties:
+        items:
+          description: The auto scaling rules to update. At least one and at most 100, and a auto scaling rule at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateDeploymentAutoScalingRuleItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateDeploymentAutoScalingRuleItemInput:
+      description: One auto scaling rule of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the auto scaling rule to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateDeploymentAutoScalingRuleInput'
+          x-go-type: '*UpdateDeploymentAutoScalingRuleInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    PartialBulkUpdateDeploymentInput:
+      description: Input for updating several deployments, each answered for separately.
+      properties:
+        items:
+          description: The deployments to update. At least one and at most 100, and a deployment at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateDeploymentItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateDeploymentItemInput:
+      description: One deployment of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the deployment to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateDeploymentInput'
+          x-go-type: '*UpdateDeploymentInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - id
+      - input
+      type: object
+    Replica:
+      description: One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+      properties:
+        created_at:
+          description: Time the replica was created.
+          format: date-time
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+        health_state:
+          description: 'The observed health state of the replica. `null` before the first check or when no check runs.'
+          nullable: true
+          type: string
+        id:
+          description: UUID of the replica.
+          format: uuid
+          type: string
+        replica_group_id:
+          description: UUID of the replica group.
+          format: uuid
+          type: string
+        revision_id:
+          description: 'UUID of the revision. `null` after the revision is removed.'
+          format: uuid
+          nullable: true
+          type: string
+        session_id:
+          description: UUID of the session.
+          format: uuid
+          nullable: true
+          type: string
+        state:
+          $ref: '#/components/schemas/ReplicaState'
+        traffic:
+          $ref: '#/components/schemas/ReplicaTraffic'
+        updated_at:
+          description: Time the replica was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - deployment_id
+      - replica_group_id
+      - state
+      - traffic
+      - created_at
+      - updated_at
+      type: object
+    ReplicaFilter:
+      description: Filter on the fields of a replica. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        deployment_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        health_state:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        replica_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        revision_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        session_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        state:
+          $ref: '#/components/schemas/ReplicaStateEnumFilter'
+        traffic:
+          $ref: '#/components/schemas/ReplicaTrafficEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    ReplicaGroup:
+      description: A set of replicas of a deployment. It holds the number of replicas wanted for each revision and is the unit of the traffic weight.
+      properties:
+        created_at:
+          description: Time the replica group was created.
+          format: date-time
+          type: string
+        current_revision_id:
+          description: UUID of the current revision.
+          format: uuid
+          nullable: true
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+        desired_current_replica_count:
+          description: Number of replicas wanted for the current revision.
+          type: integer
+        desired_target_replica_count:
+          description: Number of replicas wanted for the target revision.
+          type: integer
+        id:
+          description: UUID of the replica group.
+          format: uuid
+          type: string
+        session_group_id:
+          description: "UUID of the session group the replicas' sessions belong to."
+          format: uuid
+          type: string
+        state:
+          $ref: '#/components/schemas/ReplicaGroupState'
+        target_revision_id:
+          description: 'UUID of the revision being deployed. `null` when no deployment is under way.'
+          format: uuid
+          nullable: true
+          type: string
+        traffic_weight:
+          description: Share of the traffic, 0 to 100.
+          type: integer
+        updated_at:
+          description: Time the replica group was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - deployment_id
+      - desired_current_replica_count
+      - desired_target_replica_count
+      - traffic_weight
+      - session_group_id
+      - state
+      - created_at
+      - updated_at
+      type: object
+    ReplicaGroupFilter:
+      description: Filter on the fields of a replica group. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        current_revision_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        state:
+          $ref: '#/components/schemas/ReplicaGroupStateEnumFilter'
+        target_revision_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        traffic_weight:
+          $ref: '#/components/schemas/IntFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    ReplicaGroupOrderBy:
+      description: Order of the replica group search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt,excluded_with=UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    ReplicaGroupPage:
+      description: One page of replica groups.
+      properties:
+        items:
+          description: The replica groups of the page.
+          items:
+            $ref: '#/components/schemas/ReplicaGroup'
+          type: array
+        total_count:
+          description: Number of replica groups that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ReplicaGroupState:
+      description: "The state of a replica group: `DEPLOYING`, `READY`, `TERMINATING` or `TERMINATED`. Read only."
+      enum:
+      - deploying
+      - ready
+      - terminating
+      - terminated
+      type: string
+    ReplicaGroupStateEnumFilter:
+      description: "Filter for ReplicaGroupState: equals, in, not_equals and not_in. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: '#/components/schemas/ReplicaGroupState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ReplicaGroupState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ReplicaGroupState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ReplicaGroupState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ReplicaOrderBy:
+      description: Order of the replica search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt,excluded_with=UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    ReplicaPage:
+      description: One page of replicas.
+      properties:
+        items:
+          description: The replicas of the page.
+          items:
+            $ref: '#/components/schemas/Replica'
+          type: array
+        total_count:
+          description: Number of replicas that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ReplicaRelationFilter:
+      description: 'Condition of a search on the replicas of a deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.'
+      properties:
+        every:
+          $ref: '#/components/schemas/ReplicaFilter'
+          description: 'Every replica of the row matches. A row with no replica satisfies it; use `exists` to ask for one.'
+        exists:
+          description: '`true` for a row with a replica, `false` for a row with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/ReplicaFilter'
+          description: No replica of the row matches.
+        some:
+          $ref: '#/components/schemas/ReplicaFilter'
+          description: The row has a replica that matches.
+      type: object
+    ReplicaState:
+      description: "The state of a replica: `CREATING`, `RUNNING`, `TERMINATING` or `TERMINATED`. Read only."
+      enum:
+      - creating
+      - running
+      - terminating
+      - terminated
+      type: string
+    ReplicaStateEnumFilter:
+      description: "Filter for ReplicaState: equals, in, not_equals and not_in. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: '#/components/schemas/ReplicaState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ReplicaState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ReplicaState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ReplicaState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ReplicaTraffic:
+      description: "Whether the replica gets traffic: `ACTIVE` or `INACTIVE`. It is the value the worker aims for."
+      enum:
+      - active
+      - inactive
+      type: string
+    ReplicaTrafficEnumFilter:
+      description: "Filter for ReplicaTraffic: equals, in, not_equals and not_in. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: '#/components/schemas/ReplicaTraffic'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ReplicaTraffic'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ReplicaTraffic'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ReplicaTraffic'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ScopedAggregateDeploymentsInput:
+      description: The filter, the group fields, the order and the group limit of the deployment aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/ScopedDeploymentFilter'
+        group_by:
+          $ref: '#/components/schemas/DeploymentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: 'Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.'
+          items:
+            $ref: '#/components/schemas/DeploymentAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+        scope:
+          description: The scopes to aggregate, at least one and at most 100, and a scope at most once.
+          items:
+            $ref: '#/components/schemas/DeploymentAggregateScopeInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - scope
+      type: object
+    ScopedDeploymentAggregate:
+      description: "The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed."
+      properties:
+        error:
+          description: Reason the scope could not be answered. `null` when it was.
+          nullable: true
+          type: string
+        groups:
+          description: 'The groups, in the order requested. Empty with no `groupBy` or an `error`.'
+          items:
+            $ref: '#/components/schemas/DeploymentAggregateGroup'
+          type: array
+        scope:
+          $ref: '#/components/schemas/DeploymentAggregateScope'
+        total:
+          allOf:
+          - $ref: '#/components/schemas/DeploymentAggregateValues'
+          description: 'The values of every row of the scope that matches the filter. `null` when `error` is set.'
+          nullable: true
+      required:
+      - scope
+      - groups
+      type: object
+    ScopedDeploymentAggregateList:
+      description: The answers of a scoped aggregate, in the order of the scopes requested.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ScopedDeploymentAggregate'
+          type: array
+      required:
+      - items
+      type: object
+    ScopedDeploymentFilter:
+      allOf:
+      - $ref: '#/components/schemas/DeploymentFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          agents:
+            $ref: '#/components/schemas/DeploymentAgentRelationFilter'
+            description: 'The relations of the deployment to agents. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+          replicas:
+            $ref: '#/components/schemas/ReplicaRelationFilter'
+            description: 'The replicas of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+          revisions:
+            $ref: '#/components/schemas/DeploymentRevisionRelationFilter'
+            description: 'The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+        type: object
+      description: "Filter for the scoped search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`."
+    ScopedSearchDeploymentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedDeploymentFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/DeploymentScope'
+            x-go-type: '*DeploymentScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, the filter, the order and the page of the deployment search. The page arguments are those of PageInput.
+    SearchDeploymentAccessTokensInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      description: The page of the search of the access tokens of one deployment. The page arguments are those of PageInput.
+    SearchDeploymentAgentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/DeploymentAgentFilter'
+        type: object
+      description: The filter and the page of the search of the relations of one deployment to agents. The page arguments are those of PageInput.
+    SearchDeploymentAutoScalingRulesInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      description: The page of the search of the auto scaling rules of one deployment. The page arguments are those of PageInput.
+    SearchDeploymentRevisionsOfDeploymentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/DeploymentRevisionFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/DeploymentRevisionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the revisions of one deployment. The page arguments are those of PageInput.
+    SearchReplicaGroupsOfDeploymentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ReplicaGroupFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/ReplicaGroupOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the replica groups of one deployment. The page arguments are those of PageInput.
+    SearchReplicasOfDeploymentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ReplicaFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/ReplicaOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the replicas of one deployment. The page arguments are those of PageInput.
+    TerminateDeploymentInput:
+      description: Input for terminating a deployment.
+      properties:
+        force:
+          description: 'Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.'
+          type: boolean
+      type: object
+    UnlinkedDeploymentAgent:
+      description: A relation an unlink removed.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        deployment_id:
+          description: UUID of the deployment.
+          format: uuid
+          type: string
+      required:
+      - deployment_id
+      - agent_id
+      type: object
+    UpdateDeploymentAutoScalingRuleInput:
+      description: 'Input for updating an auto scaling rule. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The result needs at least one threshold.'
+      properties:
+        cooldown_seconds:
+          description: Seconds to wait after the rule acts, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        max_replicas:
+          description: The largest number of replicas, 0 or more.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: 'patch.Value[int]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        max_threshold:
+          allOf:
+          - $ref: '#/components/schemas/Decimal'
+          description: The number of replicas goes up when the metric is above this.
+          nullable: true
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+        metric_preset_id:
+          description: UUID of the metric preset. It has to target sessions.
+          format: uuid
+          type: string
+        min_replicas:
+          description: The least number of replicas, 0 or more.
+          minimum: 0
+          nullable: true
+          type: integer
+          x-go-type: 'patch.Value[int]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+          x-omitzero: true
+        min_threshold:
+          allOf:
+          - $ref: '#/components/schemas/Decimal'
+          description: The number of replicas goes down when the metric is below this.
+          nullable: true
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,decimal
+        step_size:
+          description: Number of replicas to add or remove at once, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    UpdateDeploymentInput:
+      description: 'Input for updating a deployment. A field left out stays as it is. Changing `replicaCount` clears `desiredReplicaCount`, and changing `strategy` needs `strategySettings`.'
+      properties:
+        agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+          description: How the linked agents are used.
+        deploying_timeout_seconds:
+          description: Seconds a deployment may take before it is rolled back, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        name:
+          description: New name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        open_to_public:
+          description: Whether the deployment is open to the public.
+          type: boolean
+        replica_count:
+          description: Number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        revision_history_limit:
+          description: Number of revisions to keep, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        strategy:
+          description: Deployment strategy.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy.
+        tags:
+          description: Tags.
+          items:
+            type: string
+          type: array
+      type: object
+    UpdateReplicaGroupInput:
+      description: Input for updating a replica group.
+      properties:
+        traffic_weight:
+          description: Share of the traffic, 0 to 100.
+          maximum: 100
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=0,max=100
+      required:
+      - traffic_weight
+      type: object
+paths:
+  /v2/deployment-access-tokens/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeDeploymentAccessToken
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeDeploymentAccessTokenInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentAccessTokenPayload'
+          description: The access tokens removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge.
+      summary: Purge several access tokens. Each item is answered for separately.
+      tags:
+      - deployments
+  /v2/deployment-access-tokens/{deployment_access_token_id}/purge:
+    post:
+      operationId: purgeDeploymentAccessToken
+      parameters:
+      - in: path
+        name: deployment_access_token_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAccessToken'
+          description: The access token as it was before the purge.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such access token.
+      summary: Delete an access token at once.
+      tags:
+      - deployments
+  /v2/deployment-auto-scaling-rules/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeDeploymentAutoScalingRule
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeDeploymentAutoScalingRuleInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentAutoScalingRulePayload'
+          description: The auto scaling rules removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge.
+      summary: Purge several auto scaling rules. Each item is answered for separately.
+      tags:
+      - deployments
+  /v2/deployment-auto-scaling-rules/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateDeploymentAutoScalingRule
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateDeploymentAutoScalingRuleInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentAutoScalingRulePayload'
+          description: The auto scaling rules updated and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a DeploymentAutoScalingRule is named twice.
+      summary: Update several auto scaling rules. Each item is answered for separately.
+      tags:
+      - deployments
+  /v2/deployment-auto-scaling-rules/{deployment_auto_scaling_rule_id}:
+    patch:
+      operationId: updateDeploymentAutoScalingRule
+      parameters:
+      - in: path
+        name: deployment_auto_scaling_rule_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateDeploymentAutoScalingRuleInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAutoScalingRule'
+          description: The updated rule.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the metric preset does not target sessions.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such rule.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: Update an auto scaling rule. A field left out stays as it is.
+      tags:
+      - deployments
+  /v2/deployment-auto-scaling-rules/{deployment_auto_scaling_rule_id}/purge:
+    post:
+      operationId: purgeDeploymentAutoScalingRule
+      parameters:
+      - in: path
+        name: deployment_auto_scaling_rule_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAutoScalingRule'
+          description: The rule removed.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such rule.
+      summary: Delete an auto scaling rule at once.
+      tags:
+      - deployments
+  /v2/deployment-revisions/search:
+    post:
+      operationId: adminSearchDeploymentRevisions
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminSearchDeploymentRevisionsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search the deployment revisions (a superadmin or a monitor). With no limit the page has 10 revisions.
+      tags:
+      - deployments
+  /v2/deployment-revisions/{deployment_revision_id}:
+    get:
+      operationId: getDeploymentRevision
+      parameters:
+      - in: path
+        name: deployment_revision_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevision'
+          description: The revision.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision.
+      summary: Get a deployment revision.
+      tags:
+      - deployments
+  /v2/deployments:
+    post:
+      operationId: createDeployment
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Deployment'
+          description: The new deployment.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the project, the image or a folder.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project, the resource group, the image or a folder does not exist.
+      summary: Create a deployment.
+      tags:
+      - deployments
+  /v2/deployments/agents/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkDeploymentAgent
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkLinkDeploymentAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkLinkDeploymentAgentPayload'
+          description: The relations created and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names an item twice.
+      summary: Relate several deployments and agents. Each pair is answered for separately.
+      tags:
+      - deployments
+  /v2/deployments/agents/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkDeploymentAgent
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkDeploymentAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkDeploymentAgentPayload'
+          description: The relations removed and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names an item twice.
+      summary: Unrelate several deployments and agents. Each pair is answered for separately.
+      tags:
+      - deployments
+  /v2/deployments/aggregate:
+    post:
+      operationId: adminAggregateDeployments
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminAggregateDeploymentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAggregate'
+          description: The total and the groups.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: 'Aggregate deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.'
+      tags:
+      - deployments
+  /v2/deployments/my/search:
+    post:
+      operationId: mySearchDeployments
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/MySearchDeploymentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search the deployments of the caller. With no limit the page has 10 deployments.
+      tags:
+      - deployments
+  /v2/deployments/partial-bulk-terminate:
+    post:
+      operationId: partialBulkTerminateDeployment
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkTerminateDeploymentInput'
+        required: true
+      responses:
+        '202':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentPayload'
+          description: The deployments with desired_state terminated and the deployments that failed, each with the reason. The status is 202 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a deployment is named twice.
+      summary: Request the termination of several deployments. Each item is answered for separately.
+      tags:
+      - deployments
+  /v2/deployments/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateDeployment
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentPayload'
+          description: The deployments updated and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a Deployment is named twice.
+      summary: Update several deployments. Each item is answered for separately.
+      tags:
+      - deployments
+  /v2/deployments/scoped/aggregate:
+    post:
+      operationId: scopedAggregateDeployments
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ScopedAggregateDeploymentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ScopedDeploymentAggregateList'
+          description: One answer for each scope.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope list is empty or names a scope twice, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+      summary: Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
+      tags:
+      - deployments
+  /v2/deployments/scoped/search:
+    post:
+      operationId: scopedSearchDeployments
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ScopedSearchDeploymentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a scope list is empty, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission in a scope named.
+      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+      tags:
+      - deployments
+  /v2/deployments/search:
+    post:
+      operationId: adminSearchDeployments
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminSearchDeploymentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.
+      tags:
+      - deployments
+  /v2/deployments/strategies:
+    get:
+      operationId: listDeploymentStrategies
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentStrategyList'
+          description: The strategies.
+      summary: List the deployment strategies the server offers (any signed-in user).
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}:
+    get:
+      operationId: getDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Deployment'
+          description: The deployment.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Get a deployment.
+      tags:
+      - deployments
+    patch:
+      operationId: updateDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Deployment'
+          description: The updated deployment.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: Update a deployment. A field left out stays as it is.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/access-tokens:
+    post:
+      operationId: createDeploymentAccessToken
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentAccessTokenInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/CreateDeploymentAccessTokenPayload'
+          description: The new access token and its token text.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: Create an access token of a deployment. The token text is in the answer once.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/access-tokens/search:
+    post:
+      operationId: searchDeploymentAccessTokens
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchDeploymentAccessTokensInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAccessTokenPage'
+          description: A page of tokens.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/activate-revision:
+    post:
+      operationId: activateDeploymentRevision
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ActivateDeploymentRevisionInput'
+        required: true
+      responses:
+        '202':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Deployment'
+          description: The deployment. The worker deploys the revision.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment, or the revision is not one of it.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The revision is the current one with no deployment under way, or the termination is requested.
+      summary: Make a revision of the deployment its target revision.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/agents/link:
+    post:
+      operationId: linkDeploymentAgent
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/LinkDeploymentAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAgent'
+          description: The relation.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the deployment or the agent.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The deployment or the agent does not exist.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The pair is related already, or the termination of the deployment is requested.
+      summary: Relate the deployment and one agent.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/agents/search:
+    post:
+      operationId: searchDeploymentAgents
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchDeploymentAgentsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAgentPage'
+          description: A page of relations.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Search the relations of one deployment to agents. With no limit the page has 10 relations.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/agents/unlink:
+    post:
+      operationId: unlinkDeploymentAgent
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/LinkDeploymentAgentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/UnlinkedDeploymentAgent'
+          description: The relation removed, by the ends it had.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the deployment or the agent.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The deployment, the agent or the relation does not exist.
+      summary: Unrelate the deployment and one agent.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/auto-scaling-rules:
+    post:
+      operationId: createDeploymentAutoScalingRule
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentAutoScalingRuleInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAutoScalingRule'
+          description: The new rule.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the metric preset does not target sessions.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment or metric preset.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: Create an auto scaling rule of a deployment.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/auto-scaling-rules/search:
+    post:
+      operationId: searchDeploymentAutoScalingRules
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchDeploymentAutoScalingRulesInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentAutoScalingRulePage'
+          description: A page of rules.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/replica-groups/search:
+    post:
+      operationId: searchReplicaGroupsOfDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchReplicaGroupsOfDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ReplicaGroupPage'
+          description: A page of replica groups.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Search the replica groups of one deployment. With no limit the page has 10 replica groups.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/replicas/search:
+    post:
+      operationId: searchReplicasOfDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchReplicasOfDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ReplicaPage'
+          description: A page of replicas.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Search the replicas of one deployment. With no limit the page has 10 replicas.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/revisions:
+    post:
+      operationId: addDeploymentRevision
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AddDeploymentRevisionInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevision'
+          description: The new revision.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the deployment, the image or a folder.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The deployment, the image or a folder does not exist.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: Add a revision to a deployment.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/revisions/search:
+    post:
+      operationId: searchDeploymentRevisionsOfDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchDeploymentRevisionsOfDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/DeploymentRevisionPage'
+          description: A page of revisions.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Search the revisions of one deployment. With no limit the page has 10 revisions. The default order is revision number descending.
+      tags:
+      - deployments
+  /v2/deployments/{deployment_id}/terminate:
+    post:
+      operationId: terminateDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/TerminateDeploymentInput'
+        required: false
+      responses:
+        '202':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Deployment'
+          description: The deployment with desired_state terminated.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not terminate the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+      summary: Request the termination of a deployment. The request does not wait for the worker.
+      tags:
+      - deployments
+  /v2/replica-groups/{replica_group_id}:
+    get:
+      operationId: getReplicaGroup
+      parameters:
+      - in: path
+        name: replica_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ReplicaGroup'
+          description: The replica group.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such replica group.
+      summary: Get a replica group.
+      tags:
+      - deployments
+    patch:
+      operationId: updateReplicaGroup
+      parameters:
+      - in: path
+        name: replica_group_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateReplicaGroupInput'
+        required: true
+      responses:
+        '202':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ReplicaGroup'
+          description: The replica group. The worker applies the weight.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such replica group.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The group is not the target group, is not ready, or the strategy promotes by itself.
+      summary: Raise the traffic weight of the target replica group of a deployment under way.
+      tags:
+      - deployments
+  /v2/replicas/search:
+    post:
+      operationId: adminSearchReplicas
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AdminSearchReplicasInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ReplicaPage'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search the replicas (a superadmin or a monitor). With no limit the page has 10 replicas.
+      tags:
+      - deployments
+  /v2/replicas/{replica_id}:
+    get:
+      operationId: getReplica
+      parameters:
+      - in: path
+        name: replica_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Replica'
+          description: The replica.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such replica.
+      summary: Get a replica.
+      tags:
+      - deployments

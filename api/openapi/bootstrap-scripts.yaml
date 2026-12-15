@@ -1,0 +1,583 @@
+components:
+  schemas:
+    AddBootstrapScriptRevisionInput:
+      description: Input for adding the next revision of a bootstrap script.
+      properties:
+        script:
+          description: The script. At most 65,536 characters. CRLF is turned into LF and the ends are trimmed.
+          maxLength: 65536
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: max=65536
+      required:
+      - script
+      type: object
+    BootstrapScript:
+      description: A script of a user that runs when a session of the user starts. The default script of a user is applied when a session is created.
+      properties:
+        created_at:
+          description: Time the script was created.
+          format: date-time
+          type: string
+        id:
+          description: UUID of the bootstrap script.
+          format: uuid
+          type: string
+        is_default:
+          description: Whether the script is the default of the user.
+          type: boolean
+        latest_revision_id:
+          description: UUID of the latest revision.
+          format: uuid
+          type: string
+        user_id:
+          description: UUID of the owner.
+          format: uuid
+          type: string
+      required:
+      - id
+      - user_id
+      - is_default
+      - created_at
+      - latest_revision_id
+      type: object
+    BootstrapScriptFilter:
+      description: Filter on the fields of a bootstrap script. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        is_default:
+          type: boolean
+      type: object
+    BootstrapScriptOrderBy:
+      description: Order of the bootstrap script search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      type: object
+    BootstrapScriptPage:
+      description: One page of bootstrap scripts.
+      properties:
+        items:
+          description: The bootstrap scripts of the page.
+          items:
+            $ref: '#/components/schemas/BootstrapScript'
+          type: array
+        total_count:
+          description: Number of bootstrap scripts that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    BootstrapScriptRevision:
+      description: One write of the script of a bootstrap script.
+      properties:
+        bootstrap_script_id:
+          description: UUID of the bootstrap script.
+          format: uuid
+          type: string
+        created_at:
+          description: Time the revision was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user who wrote the revision.
+          format: uuid
+          nullable: true
+          type: string
+        id:
+          description: UUID of the revision.
+          format: uuid
+          type: string
+        revision_number:
+          description: Number of the revision.
+          type: integer
+        script:
+          description: The script. At most 65,536 characters.
+          type: string
+      required:
+      - id
+      - bootstrap_script_id
+      - revision_number
+      - script
+      - created_at
+      type: object
+    BootstrapScriptRevisionFilter:
+      description: Filter on the fields of a revision. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        revision_number:
+          $ref: '#/components/schemas/IntFilter'
+      type: object
+    BootstrapScriptRevisionOrderBy:
+      description: Order of the revision search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=RevisionNumber,excluded_with=RevisionNumber
+        revision_number:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt,excluded_with=CreatedAt
+      type: object
+    BootstrapScriptRevisionPage:
+      description: One page of revisions.
+      properties:
+        items:
+          description: The revisions of the page.
+          items:
+            $ref: '#/components/schemas/BootstrapScriptRevision'
+          type: array
+        total_count:
+          description: Number of revisions that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    BootstrapScriptScope:
+      description: The scope of a scoped bootstrap script search. At least one id is needed.
+      properties:
+        user_ids:
+          description: UUIDs of the users. At least one and at most 100, and an user at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - user_ids
+      type: object
+    CreateBootstrapScriptInput:
+      description: Input for creating a bootstrap script with its first revision. The script is not the default.
+      properties:
+        script:
+          description: The script. At most 65,536 characters. CRLF is turned into LF and the ends are trimmed.
+          maxLength: 65536
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: max=65536
+        user_id:
+          description: UUID of the owner.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - user_id
+      - script
+      type: object
+    MySearchBootstrapScriptsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedBootstrapScriptFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/BootstrapScriptOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of bootstrap scripts. The page arguments are those of PageInput.
+    ScopedBootstrapScriptFilter:
+      allOf:
+      - $ref: '#/components/schemas/BootstrapScriptFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedBootstrapScriptFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedBootstrapScriptFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedBootstrapScriptFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the scoped search of a bootstrap script: the properties of BootstrapScriptFilter, the relations, and AND, OR, NOT.'
+    ScopedSearchBootstrapScriptsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedBootstrapScriptFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/BootstrapScriptOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          scope:
+            $ref: '#/components/schemas/BootstrapScriptScope'
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: The scope, filter, the order and the page of the search of bootstrap scripts. The page arguments are those of PageInput.
+    SearchBootstrapScriptRevisionsOfBootstrapScriptInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/BootstrapScriptRevisionFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/BootstrapScriptRevisionOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the revisions of the bootstrap script. The page arguments are those of PageInput.
+paths:
+  /v2/bootstrap-scripts:
+    post:
+      operationId: createBootstrapScript
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBootstrapScriptInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScript'
+          description: The new bootstrap script.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Create a bootstrap script with its first revision.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/my/search:
+    post:
+      operationId: mySearchBootstrapScripts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchBootstrapScriptsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScriptPage'
+          description: A page of bootstrap scripts.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search bootstrap scripts of the caller.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/scoped/search:
+    post:
+      operationId: scopedSearchBootstrapScripts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchBootstrapScriptsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScriptPage'
+          description: A page of bootstrap scripts.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search bootstrap scripts of one user (the caller needs the read permission of the user).
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/{bootstrap_script_id}:
+    get:
+      operationId: getBootstrapScript
+      parameters:
+      - in: path
+        name: bootstrap_script_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScript'
+          description: The bootstrap script.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get a bootstrap script. The caller needs the update permission of the owner.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/{bootstrap_script_id}/purge:
+    post:
+      operationId: purgeBootstrapScript
+      parameters:
+      - in: path
+        name: bootstrap_script_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScript'
+          description: The bootstrap script.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The script is the default of the user.
+      summary: Delete a bootstrap script with its revisions. Needs the update permission of the owner. The default script answers a conflict.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/{bootstrap_script_id}/revisions:
+    post:
+      operationId: addBootstrapScriptRevision
+      parameters:
+      - in: path
+        name: bootstrap_script_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddBootstrapScriptRevisionInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScriptRevision'
+          description: The new revision.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Add the next revision of a bootstrap script.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/{bootstrap_script_id}/revisions/search:
+    post:
+      operationId: searchBootstrapScriptRevisionsOfBootstrapScript
+      parameters:
+      - in: path
+        name: bootstrap_script_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchBootstrapScriptRevisionsOfBootstrapScriptInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScriptRevisionPage'
+          description: A page of the revisions of the bootstrap script.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the revisions of the bootstrap script. The caller needs the read permission of the bootstrap script.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/{bootstrap_script_id}/switch-default:
+    post:
+      operationId: switchDefaultBootstrapScript
+      parameters:
+      - in: path
+        name: bootstrap_script_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScript'
+          description: The bootstrap script.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Make a script the default of its user. The default row of the user is upserted. Needs the update permission of the owner.
+      tags:
+      - bootstrap-scripts
+  /v2/bootstrap-scripts/{bootstrap_script_id}/unset-default:
+    post:
+      operationId: unsetDefaultBootstrapScript
+      parameters:
+      - in: path
+        name: bootstrap_script_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapScript'
+          description: The bootstrap script.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Unset the default of a user if the script is the default. A script that is not the default answers the script. Needs the update permission of the owner.
+      tags:
+      - bootstrap-scripts

@@ -1,0 +1,10 @@
+ProjectContainerRegistryFilter:
+  description: Filter on the properties of a relation between a project and a container registry namespace. The conditions that are set apply together.
+  properties:
+    namespace_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    project_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    is_default:
+      type: boolean
+  type: object

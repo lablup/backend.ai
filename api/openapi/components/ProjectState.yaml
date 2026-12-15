@@ -1,0 +1,7 @@
+ProjectState:
+  description: "The state of a project: READY (kept), DELETED (soft deleted, restorable) or PURGING (cleanup in progress, set by the worker; the project is gone when node returns nothing)."
+  enum:
+  - ready
+  - deleted
+  - purging
+  type: string

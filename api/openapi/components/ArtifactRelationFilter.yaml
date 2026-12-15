@@ -1,0 +1,13 @@
+ArtifactRelationFilter:
+  description: Condition of a search on the artifacts of a row. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+  properties:
+    some:
+      '$ref': '#/components/schemas/ArtifactFilter'
+    every:
+      '$ref': '#/components/schemas/ArtifactFilter'
+    none:
+      '$ref': '#/components/schemas/ArtifactFilter'
+    exists:
+      description: true for a row with a related row, false for a row with none.
+      type: boolean
+  type: object

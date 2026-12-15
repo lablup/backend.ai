@@ -1,0 +1,280 @@
+"""
+Added in 27.01.0. A label, a key and a value, on an entity. A label is a field of the entity it is on.
+"""
+type EntityLabel implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the label row.
+  """
+  fieldId: UUID!
+  """
+  Entity type of the entity the label is on, a registered entity type.
+  """
+  entityType: String!
+  """
+  UUID of the entity the label is on.
+  """
+  entityId: UUID!
+  """
+  Label key, 1 to 255 characters, case sensitive.
+  """
+  key: String!
+  """
+  Label value, 1 to 255 characters, case sensitive.
+  """
+  value: String!
+  """
+  Time the label was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the label was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of labels.
+"""
+type EntityLabelPage {
+  """
+  The labels of the page.
+  """
+  items: [EntityLabel!]!
+  """
+  Number of labels that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a label. The conditions that are set apply together.
+"""
+input EntityLabelFilter {
+  key: StringFilter = null
+  value: StringFilter = null
+  entityType: StringFilter = null
+  entityId: UUIDFilter = null
+  fieldId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped label search: the fields of `EntityLabelFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedEntityLabelFilter {
+  key: StringFilter = null
+  value: StringFilter = null
+  entityType: StringFilter = null
+  entityId: UUIDFilter = null
+  fieldId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedEntityLabelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedEntityLabelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedEntityLabelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition on the labels of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input EntityLabelRelationFilter {
+  """
+  The parent has labels that matches.
+  """
+  some: EntityLabelFilter = null
+  """
+  Every labels of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: EntityLabelFilter = null
+  """
+  No labels of the parent matches.
+  """
+  none: EntityLabelFilter = null
+  """
+  `true` for a parent with labels, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the label search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input EntityLabelOrderBy @oneOf {
+  key: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Value CreatedAt,excluded_with=Value CreatedAt")
+  value: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Key CreatedAt,excluded_with=Key CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Key Value,excluded_with=Key Value")
+}
+
+"""
+Added in 27.01.0. One entity to search or set the labels of.
+"""
+input EntityLabelTargetInput {
+  """
+  Entity type, a registered entity type.
+  """
+  type: String! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the entity.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scope of the scoped label search.
+"""
+input EntityLabelScope {
+  """
+  The entities to search the labels of. At least one and at most 100.
+  """
+  targets: [EntityLabelTargetInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. Input for setting a label: a new key is added and a key that is there takes the new value.
+"""
+input SetEntityLabelInput {
+  """
+  The entity the label is on.
+  """
+  target: EntityLabelTargetInput! @goTag(key: "validate", value: "required")
+  """
+  Label key, 1 to 255 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=255")
+  """
+  Label value, 1 to 255 characters.
+  """
+  value: String! @goTag(key: "validate", value: "min=1,max=255")
+}
+
+"""
+Added in 27.01.0. One label of a partial bulk set.
+"""
+input PartialBulkSetEntityLabelItemInput {
+  """
+  The entity the label is on.
+  """
+  target: EntityLabelTargetInput! @goTag(key: "validate", value: "required")
+  """
+  Label key, 1 to 255 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=255")
+  """
+  Label value, 1 to 255 characters.
+  """
+  value: String! @goTag(key: "validate", value: "min=1,max=255")
+}
+
+"""
+Added in 27.01.0. Input for setting several labels. The labels of one entity succeed or fail together, and a target and key pair at most once.
+"""
+input PartialBulkSetEntityLabelInput {
+  """
+  The labels to set. At least one and at most 100.
+  """
+  items: [PartialBulkSetEntityLabelItemInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. One label a partial bulk set did not process.
+"""
+type PartialBulkSetEntityLabelFailure {
+  """
+  Entity type the label is on.
+  """
+  entityType: String!
+  """
+  UUID of the entity the label is on.
+  """
+  entityId: UUID!
+  """
+  Label key.
+  """
+  key: String!
+  """
+  Reason the label failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk set. A label that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all labels failed, so the client has to check `failed`.
+"""
+type PartialBulkSetEntityLabelPayload {
+  """
+  The labels this request set, as they stand after the request.
+  """
+  successes: [EntityLabel!]!
+  """
+  The labels not processed, each with the reason.
+  """
+  failed: [PartialBulkSetEntityLabelFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several entity labels, each answered for separately.
+"""
+input PartialBulkPurgeEntityLabelInput {
+  """
+  UUIDs of the entity labels to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on entity labels. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkEntityLabelPayload {
+  """
+  The entity labels processed, as they stand after the request.
+  """
+  successes: [EntityLabel!]!
+  """
+  The entity labels not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a entity label by its UUID. The caller needs the read permission on the entity the label is on.
+  """
+  entityLabel(id: UUID!): EntityLabel
+  """
+  Added in 27.01.0. Search the labels of entities. `scope.targets` has at least one and at most 100 entities, and the caller needs the read permission on every one: one that cannot be read refuses the whole request. With no `limit` the page has 10 rows.
+  """
+  scopedEntityLabels(scope: EntityLabelScope!, filter: ScopedEntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Set a label on an entity. A key that is there takes the new value, and a value that does not change leaves `updatedAt` as it is. The caller needs the update permission on the entity. An entity under purge is refused.
+  """
+  setEntityLabel(input: SetEntityLabelInput!): EntityLabel!
+  """
+  Added in 27.01.0. Set several labels. The caller needs the update permission on each entity. The labels of one entity succeed or fail together, and a target and key pair named twice is refused.
+  """
+  partialBulkSetEntityLabel(input: PartialBulkSetEntityLabelInput!): PartialBulkSetEntityLabelPayload!
+  """
+  Added in 27.01.0. Delete a label. The caller needs the update permission on the entity the label is on. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeEntityLabel(id: UUID!): EntityLabel!
+  """
+  Added in 27.01.0. Delete several labels. The caller needs the update permission on each entity. Each item is answered for separately.
+  """
+  partialBulkPurgeEntityLabel(input: PartialBulkPurgeEntityLabelInput!): PartialBulkEntityLabelPayload!
+}

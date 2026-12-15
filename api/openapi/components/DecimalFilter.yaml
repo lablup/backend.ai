@@ -1,0 +1,52 @@
+DecimalFilter:
+  description: Filter for decimal fields supporting equality and comparison operations.
+  properties:
+    equals:
+      anyOf:
+        - $ref: "#/components/schemas/Decimal"
+        - type: "null"
+      default: null
+      description: Exact match
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+    greater_than:
+      anyOf:
+        - $ref: "#/components/schemas/Decimal"
+        - type: "null"
+      default: null
+      description: Greater than this value
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+    greater_than_or_equal:
+      anyOf:
+        - $ref: "#/components/schemas/Decimal"
+        - type: "null"
+      default: null
+      description: Greater than or equal to this value
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+    less_than:
+      anyOf:
+        - $ref: "#/components/schemas/Decimal"
+        - type: "null"
+      default: null
+      description: Less than this value
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+    less_than_or_equal:
+      anyOf:
+        - $ref: "#/components/schemas/Decimal"
+        - type: "null"
+      default: null
+      description: Less than or equal to this value
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+    not_equals:
+      anyOf:
+        - $ref: "#/components/schemas/Decimal"
+        - type: "null"
+      default: null
+      description: Not equal to this value
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,decimal
+  type: object

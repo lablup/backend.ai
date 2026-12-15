@@ -1,0 +1,438 @@
+"""
+Added in 27.01.0. A permission of a role, a field of the role.
+"""
+type Permission implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the permission.
+  """
+  fieldId: UUID!
+  """
+  UUID of the role that holds the permission.
+  """
+  roleId: UUID!
+  """
+  Entity type the permission applies to.
+  """
+  entityType: String!
+  """
+  The operation the permission allows.
+  """
+  permission: PermissionBit!
+  """
+  Whether the permission applies to every field of the entity. `false` limits it to `fieldPaths`.
+  """
+  allFields: Boolean!
+  """
+  The field paths a permission with `allFields` `false` applies to. Read only.
+  """
+  fieldPaths: [String!]!
+  """
+  Time the permission was created.
+  """
+  createdAt: DateTime!
+  """
+  The role that holds the permission.
+  """
+  role: Role
+}
+
+"""
+Added in 27.01.0. One page of permissions.
+"""
+type PermissionPage {
+  """
+  The permissions of the page.
+  """
+  items: [Permission!]!
+  """
+  Number of permissions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a permission. The conditions that are set apply together.
+"""
+input PermissionFilter {
+  fieldId: UUIDFilter = null
+  roleId: UUIDFilter = null
+  entityType: StringFilter = null
+  permission: PermissionBitEnumFilter = null
+  allFields: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level permission search: the fields of `PermissionFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminPermissionFilter {
+  fieldId: UUIDFilter = null
+  roleId: UUIDFilter = null
+  entityType: StringFilter = null
+  permission: PermissionBitEnumFilter = null
+  allFields: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminPermissionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminPermissionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminPermissionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped permission search: the fields of `PermissionFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedPermissionFilter {
+  fieldId: UUIDFilter = null
+  roleId: UUIDFilter = null
+  entityType: StringFilter = null
+  permission: PermissionBitEnumFilter = null
+  allFields: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedPermissionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedPermissionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedPermissionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition on the permissions of a parent. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input PermissionRelationFilter {
+  """
+  The parent has permissions that matches.
+  """
+  some: PermissionFilter = null
+  """
+  Every permissions of the parent matches. A parent with none satisfies it; use `exists` to ask for one.
+  """
+  every: PermissionFilter = null
+  """
+  No permissions of the parent matches.
+  """
+  none: PermissionFilter = null
+  """
+  `true` for a parent with permissions, `false` for a parent with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Order of the permission search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input PermissionOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped permission search. The ids are ORed, and at least one id is needed.
+"""
+input PermissionScope {
+  """
+  UUIDs of the roles. At most 100.
+  """
+  roleIds: [UUID!]! @goTag(key: "validate", value: "required,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. A permission to give a role. The permission applies to every field of the entity type. A type that is not in the permission matrix is rejected.
+"""
+input RolePermissionInput {
+  """
+  Entity type the permission applies to.
+  """
+  entityType: String! @goTag(key: "validate", value: "min=1")
+  """
+  The operation the permission allows.
+  """
+  permission: PermissionBit!
+}
+
+"""
+Added in 27.01.0. One permission a partial bulk add or remove did not process.
+"""
+type PartialBulkPermissionFailure {
+  """
+  Entity type of the permission, for an add.
+  """
+  entityType: String
+  """
+  Operation of the permission, for an add.
+  """
+  permission: PermissionBit
+  """
+  UUID of the permission, for a remove.
+  """
+  permissionId: UUID
+  """
+  Reason the permission failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for adding permissions to a role, each answered for separately.
+"""
+input PartialBulkAddRolePermissionInput {
+  """
+  UUID of the role.
+  """
+  roleId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The permissions to add. At least one and at most 100.
+  """
+  permissions: [RolePermissionInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. Input for removing permissions from roles, each answered for separately.
+"""
+input PartialBulkRemoveRolePermissionInput {
+  """
+  UUIDs of the permissions to remove. At least one and at most 100, and a row at most once.
+  """
+  permissionIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk add or remove of permissions of roles. A permission that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkRolePermissionPayload {
+  """
+  The permissions this request created, or removed as they were before the removal.
+  """
+  successes: [Permission!]!
+  """
+  The permissions not processed, each with the reason.
+  """
+  failed: [PartialBulkPermissionFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for replacing the whole permission list of a role in one transaction.
+"""
+input ReplaceRolePermissionsInput {
+  """
+  UUID of the role.
+  """
+  roleId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The new permission list. An entity type that is not in the list loses its permissions.
+  """
+  permissions: [RolePermissionInput!]! @goTag(key: "validate", value: "dive")
+  """
+  The `updatedAt` of the role the caller read. A different value answers a conflict.
+  """
+  expectedUpdatedAt: DateTime = null
+}
+
+"""
+Added in 27.01.0. One scope and entity type to ask the held permissions of.
+"""
+input HeldPermissionQueryInput {
+  """
+  Type of the scope.
+  """
+  scopeType: String! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the scope.
+  """
+  scopeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Entity type.
+  """
+  entityType: String! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. Input for reading the permissions the caller holds.
+"""
+input MyHeldPermissionsInput {
+  """
+  The scopes and entity types to ask. At least one.
+  """
+  items: [HeldPermissionQueryInput!]! @goTag(key: "validate", value: "min=1,dive")
+}
+
+"""
+Added in 27.01.0. The permissions the caller holds on one entity type of one scope.
+"""
+type HeldPermission {
+  """
+  Type of the scope.
+  """
+  scopeType: String!
+  """
+  UUID of the scope.
+  """
+  scopeId: UUID!
+  """
+  Entity type.
+  """
+  entityType: String!
+  """
+  The operations the caller holds.
+  """
+  permissions: [PermissionBit!]!
+}
+
+"""
+Added in 27.01.0. The permissions the caller holds, in the order of the request.
+"""
+type MyHeldPermissionsPayload {
+  """
+  One answer per asked scope and entity type.
+  """
+  items: [HeldPermission!]!
+}
+
+"""
+Added in 27.01.0. The operations a type of scope allows on one entity type.
+"""
+type PermissionMatrixRow {
+  """
+  Type of the scope.
+  """
+  scopeType: String!
+  """
+  Entity type.
+  """
+  entityType: String!
+  """
+  The operations a permission can give.
+  """
+  permissions: [PermissionBit!]!
+}
+
+"""
+Added in 27.01.0. The permission matrix, computed from the registered operations.
+"""
+type PermissionMatrix {
+  """
+  One row per scope type and entity type.
+  """
+  items: [PermissionMatrixRow!]!
+}
+
+"""
+Added in 27.01.0. A pair of a scope type and an entity type a permission can be given for.
+"""
+type ScopeEntityCombination {
+  """
+  Type of the scope.
+  """
+  scopeType: String!
+  """
+  Entity type.
+  """
+  entityType: String!
+}
+
+"""
+Added in 27.01.0. The pairs of a scope type and an entity type a permission can be given for.
+"""
+type ScopeEntityCombinations {
+  """
+  The pairs.
+  """
+  items: [ScopeEntityCombination!]!
+}
+
+"""
+Added in 27.01.0. A pair of an entity type and an operation a permission can give.
+"""
+type EntityOperationCombination {
+  """
+  Entity type.
+  """
+  entityType: String!
+  """
+  The operation.
+  """
+  permission: PermissionBit!
+}
+
+"""
+Added in 27.01.0. The pairs of an entity type and an operation a permission can give.
+"""
+type EntityOperationCombinations {
+  """
+  The pairs.
+  """
+  items: [EntityOperationCombination!]!
+}
+
+"""
+Added in 27.01.0. The names of the registered entity types.
+"""
+type EntityTypes {
+  """
+  The names, as a label, a share or a role takes them.
+  """
+  items: [String!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the permissions of all roles (a superadmin, a monitor, or a role with the global read of permissions). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminPermissions(filter: AdminPermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
+  """
+  Added in 27.01.0. Search the permissions of roles. The caller needs the read permission on every role named. With no `limit` the page has 10 rows.
+  """
+  scopedPermissions(scope: PermissionScope!, filter: ScopedPermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
+  """
+  Added in 27.01.0. Get the permission matrix: the entity types and operations of every scope type, computed from the registered operations. Every authenticated user may call it.
+  """
+  permissionMatrix: PermissionMatrix!
+  """
+  Added in 27.01.0. Get the pairs of a scope type and an entity type a permission can be given for, from the registered operations. Every authenticated user may call it.
+  """
+  rbacScopeEntityCombinations: ScopeEntityCombinations!
+  """
+  Added in 27.01.0. Get the pairs of an entity type and an operation a permission can give, from the registered operations. Every authenticated user may call it.
+  """
+  rbacEntityOperationCombinations: EntityOperationCombinations!
+  """
+  Added in 27.01.0. Get the names of the registered entity types, as a label, a share or a role takes them. Every authenticated user may call it.
+  """
+  entityTypes: EntityTypes!
+  """
+  Added in 27.01.0. Get the permissions the caller holds on the scopes and entity types asked.
+  """
+  myHeldPermissions(input: MyHeldPermissionsInput!): MyHeldPermissionsPayload!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Add permissions to a role. The caller needs the update permission on the role. A duplicate owner, entity type and operation is in `failed` with a conflict, and an entity type that is not in the permission matrix is in `failed` as invalid.
+  """
+  partialBulkAddRolePermission(input: PartialBulkAddRolePermissionInput!): PartialBulkRolePermissionPayload!
+  """
+  Added in 27.01.0. Remove permissions from roles. The caller needs the update permission on the role of each permission.
+  """
+  partialBulkRemoveRolePermission(input: PartialBulkRemoveRolePermissionInput!): PartialBulkRolePermissionPayload!
+  """
+  Added in 27.01.0. Replace the whole permission list of a role in one transaction. The caller needs the update permission on the role. A different `expectedUpdatedAt` answers a conflict. A permission of an entity type that is not in the list is removed.
+  """
+  replaceRolePermissions(input: ReplaceRolePermissionsInput!): Role!
+}

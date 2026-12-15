@@ -1,0 +1,14 @@
+ImagePage:
+  type: object
+  properties:
+    items:
+      items:
+        $ref: '#/components/schemas/Image'
+      type: array
+    total_count:
+      description: Number of images that match the filter, not only those of the page.
+      type: integer
+  description: One page of images.
+  required:
+  - items
+  - total_count

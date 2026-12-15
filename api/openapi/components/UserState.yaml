@@ -1,0 +1,7 @@
+UserState:
+  description: "The state of a user: READY (kept), DELETED (soft deleted, restorable) or PURGING (cleanup in progress, set by the worker; the user is gone when node returns nothing)."
+  enum:
+  - ready
+  - deleted
+  - purging
+  type: string

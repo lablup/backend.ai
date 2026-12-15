@@ -1,0 +1,17 @@
+SessionResourceAllocation:
+  description: The requested and used resource slots of the current kernels of a session, summed by slot.
+  properties:
+    requested:
+      description: The requested quantity of each slot.
+      items:
+        $ref: '#/components/schemas/ResourceSlotQuantity'
+      type: array
+    used:
+      description: The used quantity of each slot.
+      items:
+        $ref: '#/components/schemas/ResourceSlotQuantity'
+      type: array
+  required:
+  - requested
+  - used
+  type: object

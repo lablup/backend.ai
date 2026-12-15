@@ -1,0 +1,10 @@
+IdleCheckPhase:
+  description: 'The result of the last check of a session: `NOT_CHECKED`, `READY_TO_CHECK`, `ACTIVE`, `IDLE`, `IDLE_EXPIRED` or `EXCLUDED`.'
+  enum:
+  - not_checked
+  - ready_to_check
+  - active
+  - idle
+  - idle_expired
+  - excluded
+  type: string

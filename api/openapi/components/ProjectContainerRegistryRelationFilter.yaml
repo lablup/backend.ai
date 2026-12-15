@@ -1,0 +1,16 @@
+ProjectContainerRegistryRelationFilter:
+  description: Condition of a project search on the relations to container registry namespaces. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+  properties:
+    every:
+      $ref: '#/components/schemas/ProjectContainerRegistryFilter'
+      description: Every relation of the project matches. A project with no relation satisfies it; use exists to ask for a relation.
+    exists:
+      description: true for a project with a relation, false for a project with none.
+      type: boolean
+    none:
+      $ref: '#/components/schemas/ProjectContainerRegistryFilter'
+      description: No relation of the project matches.
+    some:
+      $ref: '#/components/schemas/ProjectContainerRegistryFilter'
+      description: The project has a relation that matches.
+  type: object

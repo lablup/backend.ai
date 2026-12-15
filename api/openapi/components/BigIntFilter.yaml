@@ -1,0 +1,40 @@
+BigIntFilter:
+  description: Filter for 64-bit integer fields supporting equality and comparison operations.
+  properties:
+    equals:
+      anyOf:
+        - $ref: "#/components/schemas/BigInt"
+        - type: "null"
+      default: null
+      description: Exact match
+    greater_than:
+      anyOf:
+        - $ref: "#/components/schemas/BigInt"
+        - type: "null"
+      default: null
+      description: Greater than this value
+    greater_than_or_equal:
+      anyOf:
+        - $ref: "#/components/schemas/BigInt"
+        - type: "null"
+      default: null
+      description: Greater than or equal to this value
+    less_than:
+      anyOf:
+        - $ref: "#/components/schemas/BigInt"
+        - type: "null"
+      default: null
+      description: Less than this value
+    less_than_or_equal:
+      anyOf:
+        - $ref: "#/components/schemas/BigInt"
+        - type: "null"
+      default: null
+      description: Less than or equal to this value
+    not_equals:
+      anyOf:
+        - $ref: "#/components/schemas/BigInt"
+        - type: "null"
+      default: null
+      description: Not equal to this value
+  type: object

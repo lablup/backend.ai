@@ -6,7 +6,7 @@
 // DomainContainerRegistry), and `Domain.containerRegistries` reads through a loader keyed by the
 // parent and the arguments (registry_lists.go). NewHandler creates the loaders for each request and puts them in the
 // context, so every `node` and `nodes` field of the request reads a type in one bulk read; an
-// id of another type is null, an id that does not decode is an error, `nodes` takes at most
+// id of another type is null, an id that does not decode is an error, `nodes` takes 1 to
 // MaxNodes ids, and Options.NodeWait is the wait for more ids. It
 // imports internal/domain, the generated executor in internal/api/graphql/gen,
 // internal/api/compat, internal/api/domainapi, internal/api/pageinput and

@@ -1,0 +1,2587 @@
+components:
+  schemas:
+    AdminAgentFilter:
+      allOf:
+        - $ref: '#/components/schemas/AgentFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAgentFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAgentFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminAgentFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            kernels:
+              $ref: '#/components/schemas/KernelRelationFilter'
+              description: The kernels on the agent.
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+              description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+            sessions:
+              $ref: '#/components/schemas/SessionRelationFilter'
+              description: The sessions that have a kernel on the agent.
+          type: object
+      description: 'Filter for the top-level search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
+    AdminAggregateAgentsInput:
+      description: The filter, the group fields, the order and the group limit of the agent aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminAgentFilter'
+        group_by:
+          $ref: '#/components/schemas/AgentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/AgentAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminSearchAgentsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminAgentFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/AgentOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the search of agents. The page arguments are those of PageInput.
+    Agent:
+      description: A node that runs kernels. One resource group owns it.
+      properties:
+        addr:
+          description: Address the node reports. `null` when the node has none.
+          nullable: true
+          type: string
+        architecture:
+          description: 'CPU architecture of the node: `x86_64` or `aarch64`.'
+          type: string
+        compute_plugins:
+          description: The compute plugins the agent reports.
+          items:
+            $ref: '#/components/schemas/AgentComputePlugin'
+          type: array
+        created_at:
+          description: Time the agent was created.
+          format: date-time
+          type: string
+        first_contact_at:
+          description: Time of the first report.
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        name:
+          description: Name of the agent, unique across the system. Do not read a kind or a cluster out of it.
+          type: string
+        public_host:
+          description: Public host of the node.
+          nullable: true
+          type: string
+        region:
+          description: Region the node reports. `null` when the node has none.
+          nullable: true
+          type: string
+        resource_group_id:
+          description: UUID of the resource group the agent belongs to.
+          format: uuid
+          type: string
+        resources:
+          description: The resource slots of the agent.
+          items:
+            $ref: '#/components/schemas/AgentResource'
+          type: array
+        schedulable:
+          description: Whether new sessions may be placed on the agent. An administrator sets it.
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        updated_at:
+          description: Time the agent was last updated.
+          format: date-time
+          type: string
+        version:
+          description: Version of the program that runs kernels on the node.
+          type: string
+      required:
+        - id
+        - name
+        - resource_group_id
+        - schedulable
+        - status
+        - architecture
+        - version
+        - compute_plugins
+        - resources
+        - created_at
+        - updated_at
+      type: object
+    AgentAggregate:
+      description: The answer of the agent aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy`.
+          items:
+            $ref: '#/components/schemas/AgentAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/AgentAggregateValues'
+      required:
+        - total
+        - groups
+      type: object
+    AgentAggregateGroup:
+      description: 'A group of the agent aggregate: its key and the values of its agents.'
+      properties:
+        count:
+          description: Number of agents of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/AgentGroupKey'
+      required:
+        - key
+        - count
+      type: object
+    AgentAggregateOrderBy:
+      description: Order of the groups of the agent aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        architecture:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status ResourceGroupId Schedulable Count,excluded_with=Status ResourceGroupId Schedulable Count
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status ResourceGroupId Schedulable Architecture,excluded_with=Status ResourceGroupId Schedulable Architecture
+        resource_group_id:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status Schedulable Architecture Count,excluded_with=Status Schedulable Architecture Count
+        schedulable:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Status ResourceGroupId Architecture Count,excluded_with=Status ResourceGroupId Architecture Count
+        status:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ResourceGroupId Schedulable Architecture Count,excluded_with=ResourceGroupId Schedulable Architecture Count
+      type: object
+    AgentAggregateValues:
+      description: The values of the agents of the whole result.
+      properties:
+        count:
+          description: Number of agents. It equals the `totalCount` of the search with the same filter.
+          type: integer
+      required:
+        - count
+      type: object
+    AgentComputePlugin:
+      description: A compute plugin an agent reports and its value.
+      properties:
+        plugin_name:
+          description: Name of the compute plugin.
+          type: string
+        value:
+          description: The value the agent reports for the plugin, as a JSON string.
+          type: string
+      required:
+        - plugin_name
+        - value
+      type: object
+    AgentFilter:
+      description: Filter on the fields of an agent. The conditions that are set apply together.
+      properties:
+        architecture:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        region:
+          $ref: '#/components/schemas/StringFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        schedulable:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AgentStatusEnumFilter'
+      type: object
+    AgentGroupBy:
+      description: The fields the agent aggregate groups by. Set a field to group by it. At most two fields.
+      properties:
+        architecture:
+          $ref: '#/components/schemas/StringGroup'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDGroup'
+        schedulable:
+          $ref: '#/components/schemas/BooleanGroup'
+        status:
+          $ref: '#/components/schemas/EnumGroup'
+      type: object
+    AgentGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      properties:
+        architecture:
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        resource_group_id:
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        schedulable:
+          nullable: true
+          type: boolean
+          x-go-type: patch.Value[bool]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        status:
+          allOf:
+            - $ref: '#/components/schemas/AgentStatus'
+          nullable: true
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    AgentOrderBy:
+      description: Order of the agent search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name FirstContactAt,excluded_with=Name FirstContactAt
+        first_contact_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt,excluded_with=Name CreatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt FirstContactAt,excluded_with=CreatedAt FirstContactAt
+      type: object
+    AgentPage:
+      description: One page of Agents.
+      properties:
+        items:
+          description: The Agents of the page.
+          items:
+            $ref: '#/components/schemas/Agent'
+          type: array
+        total_count:
+          description: Number of Agents that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    AgentResource:
+      description: The capacity and the occupied quantity of one resource slot of an agent.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        capacity:
+          $ref: '#/components/schemas/Decimal'
+        created_at:
+          description: Time the row was created.
+          format: date-time
+          type: string
+        free:
+          $ref: '#/components/schemas/Decimal'
+        id:
+          description: UUID of the agent resource.
+          format: uuid
+          type: string
+        prereserved:
+          $ref: '#/components/schemas/Decimal'
+        reserved:
+          $ref: '#/components/schemas/Decimal'
+        slot_name:
+          description: Name of the resource slot.
+          type: string
+        updated_at:
+          description: Time the row was last updated.
+          format: date-time
+          type: string
+        used:
+          $ref: '#/components/schemas/Decimal'
+      required:
+        - id
+        - agent_id
+        - slot_name
+        - capacity
+        - prereserved
+        - reserved
+        - used
+        - free
+        - created_at
+        - updated_at
+      type: object
+    AgentResourceGroupMovePolicy:
+      description: 'What to do with the sessions that block an agent from leaving its resource group: `TERMINATE` or `RESCHEDULE` (not supported yet, rejected as invalid input).'
+      enum:
+        - terminate
+        - reschedule
+      type: string
+    AgentScope:
+      description: The scope of a scoped agent search. The ids of every list are ORed, and at least one id is needed. A domain, a project or a user reads the agents of the resource groups related to it.
+      properties:
+        domain_ids:
+          description: UUIDs of the domains. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds ResourceGroupIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of the projects. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ResourceGroupIds UserIds,omitnil,min=1,max=100,unique
+        resource_group_ids:
+          description: UUIDs of the resource groups. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of the users. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds ResourceGroupIds,omitnil,min=1,max=100,unique
+      type: object
+    AgentSelectionPolicy:
+      description: 'Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.'
+      enum:
+        - strict
+        - preferred
+      type: string
+    AgentStatus:
+      description: 'The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.'
+      enum:
+        - alive
+        - lost
+        - restarting
+        - terminated
+      type: string
+    AgentStatusEnumFilter:
+      description: 'Filter for AgentStatus: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/AgentStatus'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AgentStatus'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/AgentStatus'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/AgentStatus'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    BooleanGroup:
+      description: Group an aggregate by a Boolean field. The rows with no value are the group with a null key.
+      properties:
+        include_null:
+          default: true
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    ClusterMode:
+      description: 'How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.'
+      enum:
+        - single_node
+        - multi_node
+      type: string
+    DateTimeFilter:
+      description: Filter for datetime fields supporting range and equality operations.
+      properties:
+        after:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: After this datetime (exclusive)
+          title: After
+        before:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Before this datetime (exclusive)
+          title: Before
+        equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Exact datetime match
+          title: Equals
+        not_equals:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Not equal to this datetime
+          title: Not Equals
+      title: DateTimeFilter
+      type: object
+    Decimal:
+      description: Decimal (fixed-point), written as a string.
+      pattern: ^-?[0-9]+(\.[0-9]+)?$
+      type: string
+    EntityLabelFilter:
+      description: Filter on the fields of a label. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        entity_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        entity_type:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        key:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        value:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    EntityLabelRelationFilter:
+      description: Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+      properties:
+        every:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: Every labels of the parent matches. A parent with none satisfies it; use exists to ask for one.
+        exists:
+          description: true for a parent with labels, false for a parent with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: No labels of the parent matches.
+        some:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: The parent has labels that matches.
+      type: object
+    EnumGroup:
+      description: Group an aggregate by an enum field.
+      properties:
+        include_empty:
+          description: 'Reserved: also return the enum values with no rows. true is rejected until it is supported.'
+          type: boolean
+      type: object
+    FieldError:
+      description: An input field that broke a rule.
+      properties:
+        field:
+          description: The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+          type: string
+        param:
+          description: The parameter of the rule, for example 64 for max.
+          type: string
+        rule:
+          description: The rule the field broke, for example min, max, email.
+          type: string
+      required:
+        - field
+        - rule
+      type: object
+    Image:
+      description: A container image.
+      properties:
+        accelerators:
+          description: Accelerator types the image supports, such as cuda. Read from the label ai.backend.accelerators.
+          items:
+            type: string
+          type: array
+        architecture:
+          description: CPU architecture.
+          type: string
+        config_digest:
+          description: Config digest of the image.
+          type: string
+        created_at:
+          description: Time the image was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user a customized image was committed for. Null where the image is not customized or the user is gone.
+          format: uuid
+          nullable: true
+          type: string
+        customized:
+          description: Whether a session commit made the image.
+          type: boolean
+        desired_state:
+          allOf:
+            - $ref: '#/components/schemas/ImageDesiredState'
+          description: The purge request the worker handles. Absent while there is none.
+          nullable: true
+        id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        image:
+          description: Namespace and path of the image within the registry.
+          type: string
+        is_local:
+          description: Whether the image exists only on the agents.
+          type: boolean
+        label_overrides:
+          description: The labels an administrator set. A session takes the value of a key from here before labels, and a label whose value is null is not used. A scan does not change them.
+          items:
+            $ref: '#/components/schemas/ImageLabelOverride'
+          type: array
+        labels:
+          description: The labels the last scan read from the image. Read only.
+          items:
+            $ref: '#/components/schemas/ImageLabel'
+          type: array
+        last_used_at:
+          description: Time of the most recent session created with the image, or the time the image was registered when none was.
+          format: date-time
+          type: string
+        name:
+          description: Canonical name of the image.
+          type: string
+        namespace_id:
+          description: UUID of the container registry namespace that holds the image.
+          format: uuid
+          type: string
+        project:
+          description: Project (namespace) within the registry.
+          nullable: true
+          type: string
+        registry_host:
+          description: Hostname of the registry in the canonical name.
+          type: string
+        resource_limits:
+          description: The minimum and maximum of each resource slot an administrator set for a session of the image. The minimum the image needs is in the labels ai.backend.resource.min.*.
+          items:
+            $ref: '#/components/schemas/ImageResourceLimit'
+          type: array
+        size_bytes:
+          description: Size of the image in bytes.
+          format: int64
+          type: integer
+        state:
+          $ref: '#/components/schemas/ImageState'
+        tag:
+          description: Tag of the image.
+          nullable: true
+          type: string
+        type:
+          $ref: '#/components/schemas/ImageType'
+        updated_at:
+          description: Time the image was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - registry_host
+        - image
+        - architecture
+        - config_digest
+        - size_bytes
+        - is_local
+        - type
+        - accelerators
+        - labels
+        - label_overrides
+        - resource_limits
+        - customized
+        - namespace_id
+        - state
+        - last_used_at
+        - created_at
+        - updated_at
+      type: object
+    ImageDesiredState:
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
+      enum:
+        - purged
+      type: string
+    ImageDesiredStateEnumFilter:
+      description: 'Filter for ImageDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageDesiredState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ImageFilter:
+      description: Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
+      properties:
+        accelerators:
+          $ref: '#/components/schemas/StringFilter'
+        architecture:
+          $ref: '#/components/schemas/StringFilter'
+        config_digest:
+          $ref: '#/components/schemas/StringFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        creator_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        customized:
+          type: boolean
+        desired_state:
+          $ref: '#/components/schemas/ImageDesiredStateEnumFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        image:
+          $ref: '#/components/schemas/StringFilter'
+        is_local:
+          type: boolean
+        last_used_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        namespace_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project:
+          $ref: '#/components/schemas/StringFilter'
+        registry_host:
+          $ref: '#/components/schemas/StringFilter'
+        state:
+          $ref: '#/components/schemas/ImageStateEnumFilter'
+        tag:
+          $ref: '#/components/schemas/StringFilter'
+        type:
+          $ref: '#/components/schemas/ImageTypeEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    ImageLabel:
+      description: A label of an image.
+      properties:
+        key:
+          description: Key of the label.
+          type: string
+        value:
+          description: Value of the label.
+          type: string
+      required:
+        - key
+        - value
+      type: object
+    ImageLabelOverride:
+      description: A label an administrator set on an image.
+      properties:
+        key:
+          description: Key of the label.
+          type: string
+        value:
+          description: Value of the label. null means a session does not use the label.
+          nullable: true
+          type: string
+      required:
+        - key
+      type: object
+    ImageOrderBy:
+      description: Order of the Image search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        architecture:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=UpdatedAt Name Image RegistryHost Architecture LastUsedAt
+        image:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt
+        last_used_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image RegistryHost Architecture,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost Architecture
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt
+        registry_host:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image Architecture LastUsedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt Name Image RegistryHost Architecture LastUsedAt
+      type: object
+    ImagePage:
+      description: One page of images.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Image'
+          type: array
+        total_count:
+          description: Number of images that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    ImageResourceLimit:
+      description: The limit of one resource slot of an image.
+      properties:
+        max:
+          description: The maximum a session takes, a decimal number. null where there is none.
+          nullable: true
+          type: string
+        min:
+          description: The minimum a session takes, a decimal number. null where there is none.
+          nullable: true
+          type: string
+        slot_name:
+          description: Name of the resource slot, such as cpu.
+          type: string
+      required:
+        - slot_name
+      type: object
+    ImageState:
+      description: 'The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).'
+      enum:
+        - ready
+        - deleted
+        - purging
+      type: string
+    ImageStateEnumFilter:
+      description: 'Filter for ImageState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ImageType:
+      description: The type category of an image.
+      enum:
+        - compute
+        - system
+        - service
+      type: string
+    ImageTypeEnumFilter:
+      description: 'Filter for ImageType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    IntFilter:
+      description: Filter for integer fields supporting equality and comparison operations.
+      properties:
+        equals:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Exact match
+        greater_than:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Greater than this value
+        greater_than_or_equal:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Greater than or equal to this value
+        less_than:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Less than this value
+        less_than_or_equal:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Less than or equal to this value
+        not_equals:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Not equal to this value
+      type: object
+    Kernel:
+      description: One kernel of a session. A rerun ends the previous kernel and makes a new row.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          nullable: true
+          type: string
+        cluster_hostname:
+          description: Host name of the kernel in the cluster.
+          type: string
+        cluster_idx:
+          description: Index of the kernel in its role.
+          type: integer
+        cluster_role:
+          description: Role of the kernel group.
+          type: string
+        container_id:
+          description: Identifier the runtime gave the container.
+          nullable: true
+          type: string
+        created_at:
+          description: Time the kernel was created.
+          format: date-time
+          type: string
+        exit_code:
+          description: Exit code of the kernel.
+          nullable: true
+          type: integer
+        id:
+          description: UUID of the kernel.
+          format: uuid
+          type: string
+        kernel_group_id:
+          description: UUID of the kernel group.
+          format: uuid
+          type: string
+        local_rank:
+          description: Index of the kernel in the session.
+          type: integer
+        result:
+          $ref: '#/components/schemas/SessionResult'
+        session_id:
+          description: UUID of the session.
+          format: uuid
+          type: string
+        started_at:
+          description: Time the kernel started running.
+          format: date-time
+          nullable: true
+          type: string
+        state:
+          $ref: '#/components/schemas/KernelState'
+        state_changed_at:
+          description: Time `state` last changed.
+          format: date-time
+          type: string
+        terminated_at:
+          description: Time the kernel ended.
+          format: date-time
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the kernel was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - session_id
+        - kernel_group_id
+        - cluster_role
+        - cluster_idx
+        - local_rank
+        - cluster_hostname
+        - state
+        - state_changed_at
+        - result
+        - created_at
+        - updated_at
+      type: object
+    KernelFilter:
+      description: Filter on the fields of a kernel. The conditions that are set apply together.
+      properties:
+        agent_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        kernel_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        result:
+          $ref: '#/components/schemas/SessionResultEnumFilter'
+        session_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        started_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        state:
+          $ref: '#/components/schemas/KernelStateEnumFilter'
+        terminated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    KernelOrderBy:
+      description: Order of the kernel search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        cluster_idx:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt TerminatedAt StateChangedAt,excluded_with=CreatedAt TerminatedAt StateChangedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=TerminatedAt StateChangedAt ClusterIdx,excluded_with=TerminatedAt StateChangedAt ClusterIdx
+        state_changed_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt TerminatedAt ClusterIdx,excluded_with=CreatedAt TerminatedAt ClusterIdx
+        terminated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt StateChangedAt ClusterIdx,excluded_with=CreatedAt StateChangedAt ClusterIdx
+      type: object
+    KernelPage:
+      description: One page of Kernels.
+      properties:
+        items:
+          description: The Kernels of the page.
+          items:
+            $ref: '#/components/schemas/Kernel'
+          type: array
+        total_count:
+          description: Number of Kernels that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    KernelRelationFilter:
+      description: Condition on the related kernels. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/KernelFilter'
+          description: Every item of kernels matches. An entity with no item satisfies it; use `exists` to ask for an item.
+        exists:
+          description: '`true` for an entity with an item, `false` for an entity with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/KernelFilter'
+          description: No item of kernels matches.
+        some:
+          $ref: '#/components/schemas/KernelFilter'
+          description: kernels has an item that matches.
+      type: object
+    KernelState:
+      description: 'The state of a kernel: `PENDING`, `PREPARING`, `PREPARED`, `CREATING`, `RUNNING`, `TERMINATING`, `TERMINATED` or `CANCELLED`. The worker sets it.'
+      enum:
+        - pending
+        - preparing
+        - prepared
+        - creating
+        - running
+        - terminating
+        - terminated
+        - cancelled
+      type: string
+    KernelStateEnumFilter:
+      description: 'Filter for KernelState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/KernelState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/KernelState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/KernelState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/KernelState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    OrderDirection:
+      description: Order direction for sorting.
+      enum:
+        - asc
+        - desc
+      title: OrderDirection
+      type: string
+    PageInput:
+      description: The page arguments of a search. With no argument the page is limit 10, offset 0.
+      properties:
+        limit:
+          description: The number of rows of the page.
+          minimum: 0
+          type: integer
+        offset:
+          description: The number of rows to skip.
+          minimum: 0
+          type: integer
+      type: object
+    PartialBulkAgentPayload:
+      description: 'Result of a partial bulk operation on agents. A agent that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The agents not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The agents processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/Agent'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    PartialBulkFailure:
+      description: One entity a partial bulk operation named and did not process.
+      properties:
+        id:
+          description: ID of the entity the failed item named.
+          format: uuid
+          type: string
+        message:
+          description: Reason the item failed.
+          type: string
+      required:
+        - id
+        - message
+      type: object
+    PartialBulkPurgeAgentInput:
+      description: Input for delete several agents that are `LOST` or `TERMINATED`, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the agents to delete. At least one and at most 100, and a agent at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+        - ids
+      type: object
+    PartialBulkUpdateAgentInput:
+      description: Input for updating several agents, each answered for separately.
+      properties:
+        items:
+          description: The agents to update. At least one and at most 100, and an agent at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateAgentItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+        - items
+      type: object
+    PartialBulkUpdateAgentItemInput:
+      description: One agent of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the agent to update.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateAgentInput'
+          x-go-type: '*UpdateAgentInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - id
+        - input
+      type: object
+    Problem:
+      description: The body of an error response (application/problem+json).
+      properties:
+        data:
+          $ref: '#/components/schemas/ProblemData'
+        error_code:
+          description: '{domain}_{operation}_{detail}, for example domain_read_not-found.'
+          type: string
+        msg:
+          description: The reason. Present on a 4xx response only.
+          type: string
+        title:
+          description: The HTTP status text.
+          type: string
+        type:
+          description: A URI that names the problem.
+          type: string
+      required:
+        - type
+        - title
+        - error_code
+      type: object
+    ProblemData:
+      description: Extra data of a problem.
+      properties:
+        errors:
+          description: The fields that broke a rule, Present on an input validation error.
+          items:
+            $ref: '#/components/schemas/FieldError'
+          type: array
+      type: object
+    ResourceSlotQuantity:
+      description: An amount of one resource slot, such as cpu, mem or cuda.device.
+      properties:
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+          description: Amount of the slot, in the unit of its slot type.
+        slot_name:
+          description: Name of the resource slot, such as cpu, mem or cuda.device.
+          type: string
+      required:
+        - slot_name
+        - quantity
+      type: object
+    ScopedAgentFilter:
+      allOf:
+        - $ref: '#/components/schemas/AgentFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedAgentFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedAgentFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedAgentFilter'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            kernels:
+              $ref: '#/components/schemas/KernelRelationFilter'
+              description: The kernels on the agent.
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+              description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+            sessions:
+              $ref: '#/components/schemas/SessionRelationFilter'
+              description: The sessions that have a kernel on the agent.
+          type: object
+      description: 'Filter for the scoped search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
+    ScopedSearchAgentsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedAgentFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/AgentOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+            scope:
+              $ref: '#/components/schemas/AgentScope'
+              x-oapi-codegen-extra-tags:
+                validate: required
+          required:
+            - scope
+          type: object
+      description: The scope, filter, the order and the page of the search of agents. The page arguments are those of PageInput.
+    SearchImagesOfAgentInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ImageFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ImageOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the search of the images on the node of the agent. The page arguments are those of PageInput.
+    SearchKernelsOfAgentInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/KernelFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/KernelOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the search of the kernels on the agent. Without a condition on state, only the current kernels are returned. The page arguments are those of PageInput.
+    SearchSessionsOfAgentInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/SessionFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/SessionOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the search of the sessions that have a kernel on the agent. The page arguments are those of PageInput.
+    ServiceArgumentInterpolation:
+      description: Variable syntax of the service arguments, fixed for the session.
+      properties:
+        delimiters:
+          description: Delimiters that mark the variables to fill in the service arguments.
+          items:
+            $ref: '#/components/schemas/ServiceArgumentInterpolationDelimiter'
+          type: array
+      required:
+        - delimiters
+      type: object
+    ServiceArgumentInterpolationDelimiter:
+      description: A pair of delimiters that marks a variable in the service arguments.
+      properties:
+        end:
+          description: Closing delimiter.
+          type: string
+        start:
+          description: Opening delimiter.
+          type: string
+      required:
+        - start
+        - end
+      type: object
+    Session:
+      description: A request to run kernels. The api writes the row and `desiredState`; the worker creates and deletes the kernels and changes `state`.
+      properties:
+        agent_selection_policy:
+          $ref: '#/components/schemas/AgentSelectionPolicy'
+        batch:
+          allOf:
+            - $ref: '#/components/schemas/SessionBatch'
+          description: Batch settings. `null` for a session that is not `BATCH`.
+          nullable: true
+        callback_url:
+          description: Webhook URL.
+          nullable: true
+          type: string
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        cluster_size:
+          description: Number of kernels.
+          type: integer
+        created_at:
+          description: Time the session was created.
+          format: date-time
+          type: string
+        dependencies:
+          description: The sessions this session waits for.
+          items:
+            $ref: '#/components/schemas/Session'
+          type: array
+        designated_agents:
+          description: The agents the session names.
+          items:
+            $ref: '#/components/schemas/Agent'
+          type: array
+        desired_state:
+          $ref: '#/components/schemas/SessionDesiredState'
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the session.
+          format: uuid
+          type: string
+        interpolation:
+          allOf:
+            - $ref: '#/components/schemas/ServiceArgumentInterpolation'
+          description: Variable syntax of the service arguments.
+          nullable: true
+        is_preemptible:
+          description: Whether the session may be preempted.
+          type: boolean
+        main_kernel_group_id:
+          description: UUID of the main kernel group.
+          format: uuid
+          type: string
+        name:
+          description: Name of the session. Unique among the unfinished sessions of a user.
+          type: string
+        network_id:
+          description: UUID of the network.
+          format: uuid
+          nullable: true
+          type: string
+        network_type:
+          allOf:
+            - $ref: '#/components/schemas/SessionNetworkType'
+          description: Type of the network of the session.
+          nullable: true
+        priority:
+          description: Priority compared when a session is preempted.
+          type: integer
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        replica_id:
+          description: UUID of the replica.
+          format: uuid
+          nullable: true
+          type: string
+        resource_allocation:
+          $ref: '#/components/schemas/SessionResourceAllocation'
+          description: The requested and used resource slots of the current kernels, summed by slot.
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        result:
+          $ref: '#/components/schemas/SessionResult'
+        session_group_id:
+          description: UUID of the session group.
+          format: uuid
+          nullable: true
+          type: string
+        session_type:
+          $ref: '#/components/schemas/SessionType'
+        started_at:
+          description: Time the session started running.
+          format: date-time
+          nullable: true
+          type: string
+        state:
+          $ref: '#/components/schemas/SessionState'
+        tag:
+          description: User-defined tag.
+          nullable: true
+          type: string
+        terminated_at:
+          description: Time the session ended.
+          format: date-time
+          nullable: true
+          type: string
+        tier:
+          description: Tier of the session, 0 to 100.
+          type: integer
+        updated_at:
+          description: Time the session was last updated.
+          format: date-time
+          type: string
+        use_sudo:
+          description: Whether the session allows sudo, as fixed when it was created. Read only.
+          type: boolean
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+        - session_type
+        - tier
+        - priority
+        - is_preemptible
+        - cluster_mode
+        - cluster_size
+        - use_sudo
+        - agent_selection_policy
+        - desired_state
+        - state
+        - result
+        - created_at
+        - updated_at
+        - resource_allocation
+        - designated_agents
+        - dependencies
+        - domain_id
+        - project_id
+        - resource_group_id
+        - main_kernel_group_id
+      type: object
+    SessionBatch:
+      description: The batch settings of a `BATCH` session.
+      properties:
+        batch_timeout_sec:
+          description: Seconds after the start at which the session is terminated.
+          nullable: true
+          type: integer
+        requested_starts_at:
+          description: Time the session is asked to start at.
+          format: date-time
+          nullable: true
+          type: string
+      type: object
+    SessionDesiredState:
+      description: 'The request the worker handles for a session: `RUNNING`, `STOPPED` or `TERMINATED`.'
+      enum:
+        - running
+        - stopped
+        - terminated
+      type: string
+    SessionDesiredStateEnumFilter:
+      description: 'Filter for SessionDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SessionDesiredState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SessionDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SessionFilter:
+      description: Filter on the fields of a session. The conditions that are set apply together.
+      properties:
+        batch_timeout_sec:
+          $ref: '#/components/schemas/IntFilter'
+        cluster_size:
+          $ref: '#/components/schemas/IntFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        desired_state:
+          $ref: '#/components/schemas/SessionDesiredStateEnumFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        is_preemptible:
+          type: boolean
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        network_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        network_type:
+          $ref: '#/components/schemas/SessionNetworkTypeEnumFilter'
+        priority:
+          $ref: '#/components/schemas/IntFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        replica_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        requested_starts_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        result:
+          $ref: '#/components/schemas/SessionResultEnumFilter'
+        session_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        session_type:
+          $ref: '#/components/schemas/SessionTypeEnumFilter'
+        started_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        state:
+          $ref: '#/components/schemas/SessionStateEnumFilter'
+        tag:
+          $ref: '#/components/schemas/StringFilter'
+        terminated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        tier:
+          $ref: '#/components/schemas/IntFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        user_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    SessionNetworkType:
+      description: 'The network of a session: `VOLATILE` (made for the session), `PERSISTENT` (a `Network` of a project) or `HOST`.'
+      enum:
+        - volatile
+        - persistent
+        - host
+      type: string
+    SessionNetworkTypeEnumFilter:
+      description: 'Filter for SessionNetworkType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SessionNetworkType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionNetworkType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SessionNetworkType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionNetworkType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SessionOrderBy:
+      description: Order of the session search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier Priority State UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+        priority:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+        requested_starts_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt StartedAt TerminatedAt
+        started_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier Priority State CreatedAt UpdatedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt TerminatedAt RequestedStartsAt
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier Priority CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+        terminated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier Priority State CreatedAt UpdatedAt StartedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt UpdatedAt StartedAt RequestedStartsAt
+        tier:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Priority State CreatedAt UpdatedAt StartedAt TerminatedAt RequestedStartsAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name Tier Priority State CreatedAt StartedAt TerminatedAt RequestedStartsAt,excluded_with=Name Tier Priority State CreatedAt StartedAt TerminatedAt RequestedStartsAt
+      type: object
+    SessionPage:
+      description: One page of Sessions.
+      properties:
+        items:
+          description: The Sessions of the page.
+          items:
+            $ref: '#/components/schemas/Session'
+          type: array
+        total_count:
+          description: Number of Sessions that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    SessionRelationFilter:
+      description: Condition on the related sessions. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+      properties:
+        every:
+          $ref: '#/components/schemas/SessionFilter'
+          description: Every item of sessions matches. An entity with no item satisfies it; use `exists` to ask for an item.
+        exists:
+          description: '`true` for an entity with an item, `false` for an entity with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/SessionFilter'
+          description: No item of sessions matches.
+        some:
+          $ref: '#/components/schemas/SessionFilter'
+          description: sessions has an item that matches.
+      type: object
+    SessionResourceAllocation:
+      description: The requested and used resource slots of the current kernels of a session, summed by slot.
+      properties:
+        requested:
+          description: The requested quantity of each slot.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        used:
+          description: The used quantity of each slot.
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+      required:
+        - requested
+        - used
+      type: object
+    SessionResult:
+      description: 'How a session or a kernel ended: `UNDEFINED` (not ended or no verdict), `SUCCESS` or `FAILURE`.'
+      enum:
+        - undefined
+        - success
+        - failure
+      type: string
+    SessionResultEnumFilter:
+      description: 'Filter for SessionResult: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SessionResult'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionResult'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SessionResult'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionResult'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SessionState:
+      description: 'The state of a session: `PENDING`, `RESERVED`, `PREPARING`, `CREATING`, `RUNNING`, `STOPPING`, `STOPPED`, `TERMINATING`, `TERMINATED` or `CANCELLED`. The worker sets it.'
+      enum:
+        - pending
+        - reserved
+        - preparing
+        - creating
+        - running
+        - stopping
+        - stopped
+        - terminating
+        - terminated
+        - cancelled
+      type: string
+    SessionStateEnumFilter:
+      description: 'Filter for SessionState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SessionState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SessionState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    SessionType:
+      description: 'The type of a session: `INTERACTIVE`, `BATCH`, `INFERENCE` or `SYSTEM`. A request creates `INTERACTIVE` and `BATCH` sessions; the worker creates the others.'
+      enum:
+        - interactive
+        - batch
+        - inference
+        - system
+      type: string
+    SessionTypeEnumFilter:
+      description: 'Filter for SessionType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/SessionType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/SessionType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/SessionType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    StringFilter:
+      description: |-
+        Comprehensive string field filter supporting multiple match operations.
+
+        Provides flexible string matching with four operation types (equals, contains,
+        starts_with, ends_with), each available in case-sensitive, case-insensitive,
+        and negated variants for complete filtering control.
+      properties:
+        contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-sensitive)
+          title: Contains
+        ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-sensitive)
+          title: Ends With
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-sensitive)
+          title: Equals
+        i_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Contains (case-insensitive)
+          title: I Contains
+        i_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Ends with (case-insensitive)
+          title: I Ends With
+        i_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match (case-insensitive)
+          title: I Equals
+        i_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-insensitive)
+          title: I In
+        i_not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-insensitive)
+          title: I Not Contains
+        i_not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-insensitive)
+          title: I Not Ends With
+        i_not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-insensitive)
+          title: I Not Equals
+        i_not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-insensitive)
+          title: I Not In
+        i_not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-insensitive)
+          title: I Not Starts With
+        i_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-insensitive)
+          title: I Starts With
+        in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is in the provided list (case-sensitive)
+          title: In
+        not_contains:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not contains (case-sensitive)
+          title: Not Contains
+        not_ends_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not ends with (case-sensitive)
+          title: Not Ends With
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not equals (case-sensitive)
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Value is not in the provided list (case-sensitive)
+          title: Not In
+        not_starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Not starts with (case-sensitive)
+          title: Not Starts With
+        starts_with:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Starts with (case-sensitive)
+          title: Starts With
+      title: StringFilter
+      type: object
+    StringGroup:
+      description: Group an aggregate by a string field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    UUIDFilter:
+      description: |-
+        Filter for UUID fields supporting equality and set operations.
+
+        Provides UUID matching with equals/not_equals and in/not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Exact UUID match
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is in list
+          title: In
+        not_equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Not equals UUID
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is not in list
+          title: Not In
+      title: UUIDFilter
+      type: object
+    UUIDGroup:
+      description: Group an aggregate by a UUID field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    UpdateAgentInput:
+      description: Input for updating an agent. A field left out stays as it is.
+      properties:
+        schedulable:
+          description: Whether new sessions may be placed on the agent.
+          type: boolean
+      type: object
+    UpdateAgentResourceGroupInput:
+      description: Input for moving an agent to another resource group.
+      properties:
+        force:
+          description: When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed.
+          type: boolean
+        policy:
+          $ref: '#/components/schemas/AgentResourceGroupMovePolicy'
+        resource_group_id:
+          description: UUID of the resource group to move the agent into.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - resource_group_id
+      type: object
+    UpdateAgentResourceGroupPayload:
+      description: Result of moving an agent to another resource group.
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+        conflicting_session_ids:
+          description: UUIDs of the sessions that blocked the move.
+          items:
+            format: uuid
+            type: string
+          type: array
+        terminating_session_ids:
+          description: UUIDs of the blocking sessions whose `desiredState` the move set to `TERMINATED`.
+          items:
+            format: uuid
+            type: string
+          type: array
+      required:
+        - agent
+        - conflicting_session_ids
+        - terminating_session_ids
+      type: object
+info:
+  title: agents
+  version: "0"
+openapi: 3.0.3
+paths:
+  /v2/agents/{agent_id}:
+    get:
+      operationId: getAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get an agent. The caller needs the read permission of the agent.
+      tags:
+        - agents
+    patch:
+      operationId: updateAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/installed-images/search:
+    post:
+      operationId: searchImagesOfAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchImagesOfAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of the images on the node of the agent.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the images on the node of the agent. The caller needs the read permission of the agent and of each image.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/kernels/search:
+    post:
+      operationId: searchKernelsOfAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchKernelsOfAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KernelPage'
+          description: A page of the kernels on the agent. Without a condition on state, only the current kernels are returned.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the kernels on the agent. Without a condition on state, only the current kernels are returned. The caller needs the read permission of the agent and of the session of each kernel.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/purge:
+    post:
+      operationId: purgeAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+          description: The agent.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The status of the agent is not lost or terminated, or kernels refer to it.
+      summary: Delete an agent that is `LOST` or `TERMINATED`, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels still refer to.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/sessions/search:
+    post:
+      operationId: searchSessionsOfAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchSessionsOfAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+          description: A page of the sessions that have a kernel on the agent.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the sessions that have a kernel on the agent. The caller needs the read permission of the agent.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/update-resource-group:
+    post:
+      operationId: updateAgentResourceGroup
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentResourceGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateAgentResourceGroupPayload'
+          description: The answer.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The agent has an active kernel or a designation of another resource group and force is not true.
+      summary: Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. The policy `RESCHEDULE` is rejected as invalid input.
+      tags:
+        - agents
+  /v2/agents/aggregate:
+    post:
+      operationId: adminAggregateAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateAgentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentAggregate'
+          description: The total and the groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Aggregate agents in total and by group (as `adminAgents`).
+      tags:
+        - agents
+  /v2/agents/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkAgentPayload'
+          description: The agents processed and the agents that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Delete several agents that are `LOST` or `TERMINATED`. Each item is answered for separately.
+      tags:
+        - agents
+  /v2/agents/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkAgentPayload'
+          description: The agents updated and the agents that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Update several agents. Each item is answered for separately.
+      tags:
+        - agents
+  /v2/agents/scoped/search:
+    post:
+      operationId: scopedSearchAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchAgentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+          description: A page of agents.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search agents in a scope (the caller needs the read permission of the scope).
+      tags:
+        - agents
+  /v2/agents/search:
+    post:
+      operationId: adminSearchAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAgentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPage'
+          description: A page of agents.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search agents (a superadmin, a monitor or a role with the global read of agents).
+      tags:
+        - agents

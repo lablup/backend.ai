@@ -1,0 +1,9 @@
+PermissionBit:
+  description: "The operation a permission allows."
+  enum:
+  - read
+  - update
+  - create
+  - soft_delete
+  - hard_delete
+  type: string

@@ -1,0 +1,477 @@
+"""
+Added in 27.01.0. The quantity one kernel requested, reserved and used of one resource slot.
+"""
+type ResourceAllocation implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the resource allocation.
+  """
+  fieldId: UUID!
+  """
+  UUID of the kernel.
+  """
+  kernelId: UUID!
+  """
+  Name of the resource slot.
+  """
+  slotName: String!
+  """
+  Requested quantity.
+  """
+  requested: Decimal!
+  """
+  Quantity held while the session waits for a preemption.
+  """
+  prereserved: Decimal!
+  """
+  Quantity reserved when the kernel was placed.
+  """
+  reserved: Decimal!
+  """
+  Quantity in use. `null` before the kernel starts.
+  """
+  used: Decimal
+  """
+  Time the quantity was held.
+  """
+  prereservedAt: DateTime
+  """
+  Time the quantity was reserved.
+  """
+  reservedAt: DateTime
+  """
+  Time the quantity was put to use.
+  """
+  usedAt: DateTime
+  """
+  Time the quantity was freed.
+  """
+  freedAt: DateTime
+  """
+  Time the row was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of ResourceAllocations.
+"""
+type ResourceAllocationPage {
+  """
+  The ResourceAllocations of the page.
+  """
+  items: [ResourceAllocation!]!
+  """
+  Number of ResourceAllocations that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a resource allocation. The conditions that are set apply together.
+"""
+input ResourceAllocationFilter {
+  fieldId: UUIDFilter = null
+  kernelId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  slotName: StringFilter = null
+  requested: DecimalFilter = null
+  used: DecimalFilter = null
+  freedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a resource allocation: the fields of `ResourceAllocationFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminResourceAllocationFilter {
+  fieldId: UUIDFilter = null
+  kernelId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  slotName: StringFilter = null
+  requested: DecimalFilter = null
+  used: DecimalFilter = null
+  freedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminResourceAllocationFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminResourceAllocationFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminResourceAllocationFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a resource allocation: the fields of `ResourceAllocationFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedResourceAllocationFilter {
+  fieldId: UUIDFilter = null
+  kernelId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  slotName: StringFilter = null
+  requested: DecimalFilter = null
+  used: DecimalFilter = null
+  freedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedResourceAllocationFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedResourceAllocationFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedResourceAllocationFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the resource allocation search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ResourceAllocationOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Requested Used,excluded_with=SlotName Requested Used")
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt Requested Used,excluded_with=CreatedAt Requested Used")
+  requested: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt SlotName Used,excluded_with=CreatedAt SlotName Used")
+  used: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt SlotName Requested,excluded_with=CreatedAt SlotName Requested")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped resource allocation search. At least one id is needed.
+"""
+input ResourceAllocationScope {
+  """
+  UUIDs of the sessions. At least one and at most 100, and a session at most once.
+  """
+  sessionIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped resource allocation aggregate. Set exactly one field.
+"""
+input ResourceAllocationAggregateScope @oneOf {
+  """
+  UUID of the session.
+  """
+  sessionId: UUID = null @goTag(key: "validate", value: "required_without_all=UserID ProjectID DomainID,excluded_with=UserID ProjectID DomainID")
+  """
+  UUID of the user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID ProjectID DomainID,excluded_with=SessionID ProjectID DomainID")
+  """
+  UUID of the project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID DomainID,excluded_with=SessionID UserID DomainID")
+  """
+  UUID of the domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID ProjectID,excluded_with=SessionID UserID ProjectID")
+}
+
+"""
+Added in 27.01.0. The fields the resource allocation aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+"""
+input ResourceAllocationGroupBy {
+  slotName: StringGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the resource allocation aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected), `count` by the number of resource allocations of a group, and the others by the value of the field.
+"""
+input ResourceAllocationAggregateOrderBy @oneOf {
+  slotName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  requestedSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName Count RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  requestedMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName Count RequestedSum RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  requestedMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName Count RequestedSum RequestedMin ReservedSum ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  reservedSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin RequestedMax ReservedMin ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName Count RequestedSum RequestedMin RequestedMax ReservedMin ReservedMax UsedSum UsedMin UsedMax")
+  reservedMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMax UsedSum UsedMin UsedMax,excluded_with=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMax UsedSum UsedMin UsedMax")
+  reservedMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin UsedSum UsedMin UsedMax,excluded_with=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin UsedSum UsedMin UsedMax")
+  usedSum: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedMin UsedMax,excluded_with=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedMin UsedMax")
+  usedMin: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMax,excluded_with=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMax")
+  usedMax: OrderDirection = null @goTag(key: "validate", value: "required_without_all=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin,excluded_with=SlotName Count RequestedSum RequestedMin RequestedMax ReservedSum ReservedMin ReservedMax UsedSum UsedMin")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ResourceAllocationGroupKey {
+  slotName: String
+}
+
+"""
+Added in 27.01.0. The values of the resource allocations of the whole result.
+"""
+type ResourceAllocationAggregateValues {
+  """
+  Number of resource allocations. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+  requested: AggregateDecimal!
+  reserved: AggregateDecimal!
+  used: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. A group of the resource allocation aggregate: its key and the values of its resource allocations.
+"""
+type ResourceAllocationAggregateGroup {
+  key: ResourceAllocationGroupKey!
+  """
+  Number of resource allocations of the group.
+  """
+  count: Int!
+  requested: AggregateDecimal!
+  reserved: AggregateDecimal!
+  used: AggregateDecimal!
+}
+
+"""
+Added in 27.01.0. The answer of the resource allocation aggregate.
+"""
+type ResourceAllocationAggregate {
+  """
+  The values of every resource allocation that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ResourceAllocationAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ResourceAllocationAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The scope an entry of a scoped aggregate answers for.
+"""
+type ResourceAllocationScopeRef {
+  """
+  Kind of the scope, for example `domain`.
+  """
+  type: String!
+  """
+  UUID of the scope.
+  """
+  id: UUID!
+}
+
+"""
+Added in 27.01.0. The answer of the scoped aggregate of resource allocations for one scope. A scope the caller may not read is answered with `error` and no `total`.
+"""
+type ScopedResourceAllocationAggregate {
+  """
+  The scope of the entry.
+  """
+  scope: ResourceAllocationScopeRef!
+  """
+  Reason the scope could not be answered. `null` when it was.
+  """
+  error: String
+  """
+  The values of every resource allocation of the scope that matches the filter.
+  """
+  total: ResourceAllocationAggregateValues
+  """
+  The groups, in the order requested. Empty with no `groupBy` or with an error.
+  """
+  groups: [ResourceAllocationAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. The limits and the usage of one scope.
+"""
+type ScopeResourceUsage {
+  """
+  Limits the policy defines.
+  """
+  limits: [ResourceLimit!]!
+  """
+  Resources occupied now.
+  """
+  used: [ResourceSlotQuantity!]!
+  """
+  Resources assignable within the limits (limits minus used).
+  """
+  assignable: [ResourceLimit!]!
+}
+
+"""
+Added in 27.01.0. The physical resources of the agents of a resource group.
+"""
+type ResourceGroupUsage {
+  """
+  Total capacity of the agents.
+  """
+  capacity: [ResourceSlotQuantity!]!
+  """
+  Resources occupied by sessions.
+  """
+  used: [ResourceSlotQuantity!]!
+  """
+  Free resources (capacity minus used).
+  """
+  free: [ResourceSlotQuantity!]!
+  """
+  Largest free resources of a single agent.
+  """
+  maxPerNode: [ResourceSlotQuantity!]!
+}
+
+"""
+Added in 27.01.0. The limits and the usage by scope.
+"""
+type EffectiveResourceLimitsBreakdown {
+  """
+  Limits of the user resource policy.
+  """
+  user: ScopeResourceUsage!
+  """
+  Limits of the project. `null` when the project resources are not visible.
+  """
+  project: ScopeResourceUsage
+  """
+  Limits of the domain.
+  """
+  domain: ScopeResourceUsage!
+  """
+  Physical resources of the resource group. `null` when the agents are hidden.
+  """
+  resourceGroup: ResourceGroupUsage
+}
+
+"""
+Added in 27.01.0. The resources assignable when every scope constraint applies.
+"""
+type EffectiveResourceLimits {
+  """
+  Assignable resources, the minimum across the scopes.
+  """
+  assignable: [ResourceLimit!]!
+  """
+  The limits and the usage by scope.
+  """
+  breakdown: EffectiveResourceLimitsBreakdown!
+}
+
+"""
+Added in 27.01.0. Input for the resource limits of the caller.
+"""
+input EffectiveResourceLimitsInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input for the resource limits of a user.
+"""
+input AdminEffectiveResourceLimitsInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. A resource preset and whether it can be used.
+"""
+type ResourcePresetAvailability {
+  """
+  UUID of the resource preset.
+  """
+  id: UUID!
+  """
+  Name of the resource preset.
+  """
+  name: String!
+  """
+  Resource slots of the preset.
+  """
+  resourceSlots: [ResourceSlotQuantity!]!
+  """
+  Shared memory in bytes.
+  """
+  sharedMemory: BigInt
+  """
+  UUID of the resource group. `null` for a global preset.
+  """
+  resourceGroupId: UUID
+  """
+  Whether the preset can be used for a session.
+  """
+  available: Boolean!
+}
+
+"""
+Added in 27.01.0. Input for the availability of the resource presets.
+"""
+input ResourcePresetAvailabilitiesInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The resource presets with their availability.
+"""
+type ResourcePresetAvailabilitiesPayload {
+  """
+  The presets.
+  """
+  presets: [ResourcePresetAvailability!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search resource allocations (a superadmin, a monitor or a role with the global read of resource allocations). With no `limit` the page has 10 resource allocations.
+  """
+  adminResourceAllocations(filter: AdminResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  """
+  Added in 27.01.0. Search resource allocations of one session (the caller needs the read permission of the session). With no `limit` the page has 10 resource allocations.
+  """
+  scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  """
+  Added in 27.01.0. Aggregate resource allocations in total and by group (as `adminResourceAllocations`). A resource group is read by a condition of the filter. The filter is that of `adminResourceAllocations`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceAllocationAggregate!
+  """
+  Added in 27.01.0. Aggregate resource allocations in total and by group for each scope named, answered per scope in the request order. `scope` takes at least one and at most 100 scopes. A scope the caller may not read is answered with `error` and the other scopes are still answered. The rules of `groupBy`, `orderBy` and `limit` are those of `adminResourceAllocationAggregate`.
+  """
+  scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedResourceAllocationAggregate!]!
+  """
+  Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied.
+  """
+  effectiveResourceLimits(input: EffectiveResourceLimitsInput!): EffectiveResourceLimits!
+  """
+  Added in 27.01.0. Get the resources a user can assign (superadmin only).
+  """
+  adminEffectiveResourceLimits(input: AdminEffectiveResourceLimitsInput!): EffectiveResourceLimits!
+  """
+  Added in 27.01.0. List the resource presets with whether each can be used for a session in a project and a resource group.
+  """
+  resourcePresetAvailabilities(input: ResourcePresetAvailabilitiesInput!): ResourcePresetAvailabilitiesPayload!
+}

@@ -1,0 +1,625 @@
+"""
+Added in 27.01.0. The state of a session template: `READY` or `DELETED` (soft deleted, restorable).
+"""
+enum SessionTemplateState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. Filter for `SessionTemplateState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionTemplateStateEnumFilter {
+  equals: SessionTemplateState = null
+  """
+  At least one value.
+  """
+  in: [SessionTemplateState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionTemplateState = null
+  """
+  At least one value.
+  """
+  notIn: [SessionTemplateState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One environment variable of a kernel group of a template.
+"""
+type SessionTemplateEnviron {
+  """
+  Name of the variable.
+  """
+  key: String!
+  """
+  Value of the variable.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One resource slot quantity of a kernel group of a template.
+"""
+type SessionTemplateResourceSlot {
+  """
+  Name of the resource slot.
+  """
+  slotName: String!
+  """
+  Quantity.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 27.01.0. One virtual folder mount of a kernel group of a template.
+"""
+type SessionTemplateVFolderMount {
+  """
+  Path inside the folder that is mounted.
+  """
+  subpath: String!
+  """
+  Mount path inside the container.
+  """
+  mountDestination: String!
+  """
+  Mount permission.
+  """
+  mountPermission: VFolderMountPermission
+  """
+  The virtual folder.
+  """
+  vfolder: VFolder
+}
+
+"""
+Added in 27.01.0. The settings of one role of a session template.
+"""
+type SessionTemplateKernelGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the kernel group.
+  """
+  fieldId: UUID!
+  """
+  Role of the group. A template of one group has `main`.
+  """
+  role: String!
+  """
+  Number of kernels of the group.
+  """
+  replicaCount: Int!
+  """
+  Command the kernel runs.
+  """
+  startupCommand: String
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String
+  """
+  Environment variables.
+  """
+  environ: [SessionTemplateEnviron!]!
+  """
+  Requested resource slots.
+  """
+  resourceSlots: [SessionTemplateResourceSlot!]!
+  """
+  Virtual folders to mount.
+  """
+  vfolderMounts: [SessionTemplateVFolderMount!]!
+  """
+  Shared memory size.
+  """
+  shmem: BinarySizeInfo
+  """
+  The image. `null` after the image is purged.
+  """
+  image: Image
+}
+
+"""
+Added in 27.01.0. A saved session creation setting that a request can use again.
+"""
+type SessionTemplate implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the session template.
+  """
+  entityId: UUID!
+  """
+  Name of the template. At most 128 characters.
+  """
+  name: String!
+  """
+  Type of the session.
+  """
+  sessionType: SessionType!
+  """
+  How the kernels are placed.
+  """
+  clusterMode: ClusterMode!
+  """
+  User-defined tag.
+  """
+  tag: String
+  """
+  State of the template.
+  """
+  state: SessionTemplateState!
+  """
+  Time the template was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the template was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the template was soft deleted.
+  """
+  deletedAt: DateTime
+  """
+  The owner of the template.
+  """
+  user: User
+  """
+  The project of the template.
+  """
+  project: Project
+  """
+  The domain of the template.
+  """
+  domain: Domain
+  """
+  The resource group of the template.
+  """
+  resourceGroup: ResourceGroup
+  """
+  The agents the template names.
+  """
+  designatedAgents: [Agent!]!
+  """
+  The kernel groups of the template.
+  """
+  kernelGroups: [SessionTemplateKernelGroup!]!
+  """
+  The labels on the entity.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of session templates.
+"""
+type SessionTemplatePage {
+  """
+  The session templates of the page.
+  """
+  items: [SessionTemplate!]!
+  """
+  Number of session templates that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition on the related kernel groups of the templates. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input SessionTemplateKernelGroupRelationFilter {
+  """
+  kernel groups of the templates has an item that matches.
+  """
+  some: SessionTemplateKernelGroupFilter = null
+  """
+  Every item of kernel groups of the templates matches. An entity with no item satisfies it; use `exists` to ask for an item.
+  """
+  every: SessionTemplateKernelGroupFilter = null
+  """
+  No item of kernel groups of the templates matches.
+  """
+  none: SessionTemplateKernelGroupFilter = null
+  """
+  `true` for an entity with an item, `false` for an entity with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a kernel group of a template. The conditions that are set apply together.
+"""
+input SessionTemplateKernelGroupFilter {
+  fieldId: UUIDFilter = null
+  role: StringFilter = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a session template. The conditions that are set apply together.
+"""
+input SessionTemplateFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  sessionType: SessionTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the templates with `state` `READY` are returned.
+  """
+  state: SessionTemplateStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a session template: the fields of `SessionTemplateFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input AdminSessionTemplateFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  sessionType: SessionTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the templates with `state` `READY` are returned.
+  """
+  state: SessionTemplateStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The kernel groups of the template.
+  """
+  kernelGroups: SessionTemplateKernelGroupRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminSessionTemplateFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminSessionTemplateFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminSessionTemplateFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a session template: the fields of `SessionTemplateFilter`, the relations, and `AND`, `OR`, `NOT`.
+"""
+input ScopedSessionTemplateFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  sessionType: SessionTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the templates with `state` `READY` are returned.
+  """
+  state: SessionTemplateStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  The kernel groups of the template.
+  """
+  kernelGroups: SessionTemplateKernelGroupRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedSessionTemplateFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedSessionTemplateFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedSessionTemplateFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the session template search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input SessionTemplateOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped session template search. The ids of every list are ORed, and at least one id is needed.
+"""
+input SessionTemplateScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. One environment variable of a kernel group of a session template.
+"""
+input SessionTemplateEnvironInput {
+  """
+  Name of the variable. 1 to 256 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Value of the variable.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One resource slot quantity of a kernel group of a session template.
+"""
+input SessionTemplateResourceSlotInput {
+  """
+  Name of the resource slot. 1 to 64 characters.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Requested quantity.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 27.01.0. One virtual folder mount of a kernel group of a session template.
+"""
+input SessionTemplateVFolderMountInput {
+  """
+  UUID of the virtual folder.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Path inside the folder to mount. Left out mounts the folder root.
+  """
+  subpath: String = null
+  """
+  Mount path inside the container. Left out uses the default path.
+  """
+  mountDestination: String = null
+  """
+  Mount permission.
+  """
+  mountPermission: VFolderMountPermission = null
+}
+
+"""
+Added in 27.01.0. One kernel group of a session template.
+"""
+input SessionTemplateKernelGroupInput {
+  """
+  Role of the group. The roles are distinct and `main` is there once, with `replicaCount` 1. 1 to 16 characters.
+  """
+  role: String! @goTag(key: "validate", value: "min=1,max=16")
+  """
+  Number of kernels of the group. At least 1.
+  """
+  replicaCount: Int! @goTag(key: "validate", value: "min=1")
+  """
+  UUID of the image.
+  """
+  imageId: UUID = null
+  """
+  Shared memory size.
+  """
+  shmem: BinarySizeInput = null
+  """
+  Command the kernel runs.
+  """
+  startupCommand: String = null
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String = null
+  """
+  Environment variables.
+  """
+  environ: [SessionTemplateEnvironInput!] = null @goTag(key: "validate", value: "omitnil,unique=Key,dive")
+  """
+  Requested resource slots.
+  """
+  resourceSlots: [SessionTemplateResourceSlotInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
+  """
+  Virtual folders to mount.
+  """
+  vfolderMounts: [SessionTemplateVFolderMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+}
+
+"""
+Added in 27.01.0. Input for creating a session template. The caller needs the read permission of the image, the virtual folders and the resource group named.
+"""
+input CreateSessionTemplateInput {
+  """
+  Name of the template. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  UUID of the project.
+  """
+  projectId: UUID = null
+  """
+  UUID of the user to create the template for. Left out is the caller.
+  """
+  userId: UUID = null
+  """
+  Type of the session.
+  """
+  sessionType: SessionType!
+  """
+  How the kernels are placed.
+  """
+  clusterMode: ClusterMode!
+  """
+  User-defined tag. At most 64 characters.
+  """
+  tag: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID = null
+  """
+  UUIDs of the agents to name.
+  """
+  agentIds: [UUID!] = null
+  """
+  The kernel groups. At least one.
+  """
+  kernelGroups: [SessionTemplateKernelGroupInput!]! @goTag(key: "validate", value: "min=1,unique=Role,dive")
+}
+
+"""
+Added in 27.01.0. Input for updating a session template. A field left out stays as it is. `kernelGroups`, when given, replaces all the groups.
+"""
+input UpdateSessionTemplateInput {
+  """
+  New name. 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  Type of the session.
+  """
+  sessionType: SessionType = null
+  """
+  How the kernels are placed.
+  """
+  clusterMode: ClusterMode = null
+  """
+  User-defined tag. At most 64 characters.
+  """
+  tag: String = null @goTag(key: "validate", value: "omitnil,max=64") @goField(omittable: true)
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID = null @goField(omittable: true)
+  """
+  UUIDs of the agents to name.
+  """
+  agentIds: [UUID!] = null
+  """
+  The kernel groups. At least one.
+  """
+  kernelGroups: [SessionTemplateKernelGroupInput!] = null @goTag(key: "validate", value: "omitnil,min=1,unique=Role,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on session templates. A session template that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkSessionTemplatePayload {
+  """
+  The session templates processed, as they stand after the request.
+  """
+  successes: [SessionTemplate!]!
+  """
+  The session templates not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for soft delete several session templates, each answered for separately.
+"""
+input PartialBulkDeleteSessionTemplateInput {
+  """
+  UUIDs of the session templates to soft delete. At least one and at most 100, and a session template at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restore several soft deleted session templates, each answered for separately.
+"""
+input PartialBulkRestoreSessionTemplateInput {
+  """
+  UUIDs of the session templates to restore. At least one and at most 100, and a session template at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for delete several soft deleted session templates, each answered for separately.
+"""
+input PartialBulkPurgeSessionTemplateInput {
+  """
+  UUIDs of the session templates to purge. At least one and at most 100, and a session template at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a session template by its UUID. A soft deleted template is returned too.
+  """
+  sessionTemplate(id: UUID!): SessionTemplate
+  """
+  Added in 27.01.0. Search session templates (a superadmin, a monitor or a role with the global read of session templates). Without a condition on `state`, only the `READY` templates are returned. With no `limit` the page has 10 session templates.
+  """
+  adminSessionTemplates(filter: AdminSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
+  """
+  Added in 27.01.0. Search session templates in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` templates are returned. With no `limit` the page has 10 session templates.
+  """
+  scopedSessionTemplates(scope: SessionTemplateScope!, filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
+  """
+  Added in 27.01.0. Search session templates of the caller. Without a condition on `state`, only the `READY` templates are returned. With no `limit` the page has 10 session templates.
+  """
+  mySessionTemplates(filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a session template. Needs the create permission of the template in the user or the project scope.
+  """
+  createSessionTemplate(input: CreateSessionTemplateInput!): SessionTemplate!
+  """
+  Added in 27.01.0. Update a session template. Needs the update permission of the template.
+  """
+  updateSessionTemplate(id: UUID!, input: UpdateSessionTemplateInput!): SessionTemplate!
+  """
+  Added in 27.01.0. Soft delete a session template. The request sets `state` to `DELETED`. Needs the soft delete permission of the template.
+  """
+  deleteSessionTemplate(id: UUID!): SessionTemplate!
+  """
+  Added in 27.01.0. Restore a soft deleted session template. The request sets `state` to `READY`. Needs the update permission of the template. The user and the project must be `READY`.
+  """
+  restoreSessionTemplate(id: UUID!): SessionTemplate!
+  """
+  Added in 27.01.0. Delete a soft deleted session template. Needs the purge permission of the template. A template whose `state` is not `DELETED` answers a conflict.
+  """
+  purgeSessionTemplate(id: UUID!): SessionTemplate!
+  """
+  Added in 27.01.0. Soft delete several session templates. Each item is answered for separately.
+  """
+  partialBulkDeleteSessionTemplate(input: PartialBulkDeleteSessionTemplateInput!): PartialBulkSessionTemplatePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted session templates. Each item is answered for separately.
+  """
+  partialBulkRestoreSessionTemplate(input: PartialBulkRestoreSessionTemplateInput!): PartialBulkSessionTemplatePayload!
+  """
+  Added in 27.01.0. Delete several soft deleted session templates. Each item is answered for separately.
+  """
+  partialBulkPurgeSessionTemplate(input: PartialBulkPurgeSessionTemplateInput!): PartialBulkSessionTemplatePayload!
+}

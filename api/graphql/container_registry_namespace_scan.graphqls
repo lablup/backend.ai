@@ -1,0 +1,80 @@
+"""
+Added in 27.01.0. One scan of a container registry namespace: the whole namespace, or one image and tag when `reference` is set. A client follows the progress by reading the scan again.
+"""
+type ContainerRegistryNamespaceScan implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the scan.
+  """
+  fieldId: UUID!
+  """
+  UUID of the container registry namespace that is scanned.
+  """
+  namespaceId: UUID!
+  """
+  The image and tag of a scan of one image. `null` for a scan of the whole namespace.
+  """
+  reference: String
+  """
+  Number of images the scan wrote.
+  """
+  scannedCount: Int!
+  """
+  Number of images the scan skipped, as their names do not match the namespace.
+  """
+  skippedCount: Int!
+  """
+  Number of images the scan failed to read.
+  """
+  failedCount: Int!
+  """
+  The result the worker works towards: `SUCCEEDED`. `null` once the scan is finished. Read only.
+  """
+  desiredState: ContainerRegistryNamespaceScanDesiredState
+  """
+  The state of the scan. Read only.
+  """
+  state: ContainerRegistryNamespaceScanState!
+  """
+  Time the scan was requested.
+  """
+  createdAt: DateTime!
+  """
+  Time the scan was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `SUCCEEDED` (the scan runs to its end).
+"""
+enum ContainerRegistryNamespaceScanDesiredState {
+  SUCCEEDED
+}
+
+"""
+Added in 27.01.0. The state of a scan: `PENDING` (waits for the worker), `RUNNING`, `SUCCEEDED` or `FAILED` (an authentication failure, a setting error or a time out; the reason is in the transition history).
+"""
+enum ContainerRegistryNamespaceScanState {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+"""
+Added in 27.01.0. One page of container registry namespace scans.
+"""
+type ContainerRegistryNamespaceScanPage {
+  """
+  The scans of the page.
+  """
+  items: [ContainerRegistryNamespaceScan!]!
+  """
+  Number of scans of the namespace, not only those of the page.
+  """
+  totalCount: Int!
+}

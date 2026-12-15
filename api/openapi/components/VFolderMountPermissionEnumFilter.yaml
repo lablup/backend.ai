@@ -1,0 +1,24 @@
+VFolderMountPermissionEnumFilter:
+  description: 'Filter for VFolderMountPermission: equals, in, not_equals and not_in. The operators that are set apply together.'
+  properties:
+    equals:
+      '$ref': '#/components/schemas/VFolderMountPermission'
+    in:
+      description: At least one value.
+      items:
+        '$ref': '#/components/schemas/VFolderMountPermission'
+      type: array
+      minItems: 1
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+    not_equals:
+      '$ref': '#/components/schemas/VFolderMountPermission'
+    not_in:
+      description: At least one value.
+      items:
+        '$ref': '#/components/schemas/VFolderMountPermission'
+      type: array
+      minItems: 1
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+  type: object

@@ -1,0 +1,6 @@
+package: gen
+output: gen/storage-groups.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true

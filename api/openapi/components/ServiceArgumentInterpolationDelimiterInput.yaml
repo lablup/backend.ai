@@ -1,0 +1,19 @@
+ServiceArgumentInterpolationDelimiterInput:
+  description: A pair of delimiters that marks a variable in the service arguments.
+  properties:
+    end:
+      description: Closing delimiter.
+      minLength: 1
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: min=1
+    start:
+      description: Opening delimiter.
+      minLength: 1
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: min=1
+  required:
+  - start
+  - end
+  type: object

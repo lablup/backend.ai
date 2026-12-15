@@ -1,0 +1,543 @@
+"""
+Added in 27.01.0. Who may see a model card: `PUBLIC` or `INTERNAL`. The value is stored and no read rule uses it yet.
+"""
+enum ModelCardAccessLevel {
+  PUBLIC
+  INTERNAL
+}
+
+"""
+Added in 27.01.0. Filter for `ModelCardAccessLevel`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ModelCardAccessLevelEnumFilter {
+  equals: ModelCardAccessLevel = null
+  """
+  At least one value.
+  """
+  in: [ModelCardAccessLevel!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ModelCardAccessLevel = null
+  """
+  At least one value.
+  """
+  notIn: [ModelCardAccessLevel!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The least quantity of one resource a model needs.
+"""
+type ModelCardResourceRequirement {
+  """
+  Name of the resource slot.
+  """
+  slotName: String!
+  """
+  The least quantity.
+  """
+  minQuantity: Decimal!
+}
+
+"""
+Added in 27.01.0. The least quantity of one resource a model needs.
+"""
+input ModelCardResourceRequirementInput {
+  """
+  Name of the resource slot. 1 to 64 characters.
+  """
+  slotName: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The least quantity, 0 or more.
+  """
+  minQuantity: Decimal!
+}
+
+"""
+Added in 27.01.0. A model in a folder of a project: its description and the least resources it needs.
+"""
+type ModelCard implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the model card.
+  """
+  entityId: UUID!
+  """
+  Name of the model card, unique within the project.
+  """
+  name: String!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the folder that holds the model.
+  """
+  vfolderId: UUID!
+  """
+  UUID of the user who created the model card.
+  """
+  creatorId: UUID
+  """
+  Author of the model.
+  """
+  author: String
+  """
+  Title of the model.
+  """
+  title: String
+  """
+  Version of the model.
+  """
+  modelVersion: String
+  """
+  Description.
+  """
+  description: String
+  """
+  Task of the model.
+  """
+  task: String
+  """
+  Category of the model.
+  """
+  category: String
+  """
+  Architecture of the model.
+  """
+  architecture: String
+  """
+  License of the model.
+  """
+  license: String
+  """
+  Frameworks the model runs on.
+  """
+  framework: [String!]!
+  """
+  Labels of the model.
+  """
+  label: [String!]!
+  """
+  Text of the readme.
+  """
+  readme: String
+  """
+  Who may see the model card.
+  """
+  accessLevel: ModelCardAccessLevel!
+  """
+  The least resources the model needs.
+  """
+  resourceRequirements: [ModelCardResourceRequirement!]!
+  """
+  Time the model card was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the model card was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The project of the model card.
+  """
+  project: Project
+  """
+  The folder that holds the model. `null` when the caller may not read the folder.
+  """
+  vfolder: VFolder
+  """
+  The user who created the model card.
+  """
+  creator: User
+  """
+  The deployment revision presets whose resources meet every least quantity of the model card. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
+  """
+  availablePresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  """
+  The labels of the model card. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of model cards.
+"""
+type ModelCardPage {
+  """
+  The model cards of the page.
+  """
+  items: [ModelCard!]!
+  """
+  Number of model cards that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The scopes whose model cards a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+"""
+input ModelCardScope {
+  """
+  UUIDs of domains. At least one and at most 100, and a domain at most once.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of projects. At least one and at most 100, and a project at most once.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of users. At least one and at most 100, and a user at most once.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a model card. The conditions that are set apply together.
+"""
+input ModelCardFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  projectId: UUIDFilter = null
+  vfolderId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  author: StringFilter = null
+  title: StringFilter = null
+  modelVersion: StringFilter = null
+  task: StringFilter = null
+  category: StringFilter = null
+  architecture: StringFilter = null
+  """
+  Matches the model cards that have a framework satisfying the condition.
+  """
+  framework: StringFilter = null
+  """
+  Matches the model cards that have a label satisfying the condition.
+  """
+  label: StringFilter = null
+  license: StringFilter = null
+  accessLevel: ModelCardAccessLevelEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a model card: the fields of `ModelCardFilter`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminModelCardFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  projectId: UUIDFilter = null
+  vfolderId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  author: StringFilter = null
+  title: StringFilter = null
+  modelVersion: StringFilter = null
+  task: StringFilter = null
+  category: StringFilter = null
+  architecture: StringFilter = null
+  """
+  Matches the model cards that have a framework satisfying the condition.
+  """
+  framework: StringFilter = null
+  """
+  Matches the model cards that have a label satisfying the condition.
+  """
+  label: StringFilter = null
+  license: StringFilter = null
+  accessLevel: ModelCardAccessLevelEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminModelCardFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminModelCardFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminModelCardFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a model card: the fields of `ModelCardFilter`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input ScopedModelCardFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  projectId: UUIDFilter = null
+  vfolderId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  author: StringFilter = null
+  title: StringFilter = null
+  modelVersion: StringFilter = null
+  task: StringFilter = null
+  category: StringFilter = null
+  architecture: StringFilter = null
+  """
+  Matches the model cards that have a framework satisfying the condition.
+  """
+  framework: StringFilter = null
+  """
+  Matches the model cards that have a label satisfying the condition.
+  """
+  label: StringFilter = null
+  license: StringFilter = null
+  accessLevel: ModelCardAccessLevelEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedModelCardFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedModelCardFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedModelCardFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the model card search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ModelCardOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a model card. The project is a model store project and the folder is a model folder of that project.
+"""
+input CreateModelCardInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name. 1 to 512 characters, unique within the project.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=512")
+  """
+  UUID of the folder that holds the model.
+  """
+  vfolderId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Author, at most 256 characters.
+  """
+  author: String = null @goTag(key: "validate", value: "omitnil,max=256")
+  """
+  Title, at most 512 characters.
+  """
+  title: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  """
+  Version of the model, at most 64 characters.
+  """
+  modelVersion: String = null @goTag(key: "validate", value: "omitnil,max=64")
+  """
+  Description.
+  """
+  description: String = null
+  """
+  Task, at most 128 characters.
+  """
+  task: String = null @goTag(key: "validate", value: "omitnil,max=128")
+  """
+  Category, at most 128 characters.
+  """
+  category: String = null @goTag(key: "validate", value: "omitnil,max=128")
+  """
+  Architecture, at most 128 characters.
+  """
+  architecture: String = null @goTag(key: "validate", value: "omitnil,max=128")
+  """
+  Frameworks.
+  """
+  framework: [String!] = null
+  """
+  Labels.
+  """
+  label: [String!] = null
+  """
+  License, at most 128 characters.
+  """
+  license: String = null @goTag(key: "validate", value: "omitnil,max=128")
+  """
+  Text of the readme.
+  """
+  readme: String = null
+  """
+  Who may see the model card. Default `INTERNAL`.
+  """
+  accessLevel: ModelCardAccessLevel = null
+  """
+  The least resources the model needs.
+  """
+  resourceRequirements: [ModelCardResourceRequirementInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+}
+
+"""
+Added in 27.01.0. Input for updating a model card. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The project cannot change. `resourceRequirements` is replaced by the value sent, and a new `vfolderId` has to meet the rules of creation.
+"""
+input UpdateModelCardInput {
+  """
+  New name. 1 to 512 characters, unique within the project.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=512")
+  """
+  UUID of the folder that holds the model.
+  """
+  vfolderId: UUID = null
+  """
+  Author, at most 256 characters.
+  """
+  author: String = null @goTag(key: "validate", value: "omitnil,max=256") @goField(omittable: true)
+  """
+  Title, at most 512 characters.
+  """
+  title: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
+  """
+  Version of the model, at most 64 characters.
+  """
+  modelVersion: String = null @goTag(key: "validate", value: "omitnil,max=64") @goField(omittable: true)
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  Task, at most 128 characters.
+  """
+  task: String = null @goTag(key: "validate", value: "omitnil,max=128") @goField(omittable: true)
+  """
+  Category, at most 128 characters.
+  """
+  category: String = null @goTag(key: "validate", value: "omitnil,max=128") @goField(omittable: true)
+  """
+  Architecture, at most 128 characters.
+  """
+  architecture: String = null @goTag(key: "validate", value: "omitnil,max=128") @goField(omittable: true)
+  """
+  Frameworks.
+  """
+  framework: [String!] = null
+  """
+  Labels.
+  """
+  label: [String!] = null
+  """
+  License, at most 128 characters.
+  """
+  license: String = null @goTag(key: "validate", value: "omitnil,max=128") @goField(omittable: true)
+  """
+  Text of the readme.
+  """
+  readme: String = null @goField(omittable: true)
+  """
+  Who may see the model card.
+  """
+  accessLevel: ModelCardAccessLevel = null
+  """
+  The least resources the model needs.
+  """
+  resourceRequirements: [ModelCardResourceRequirementInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+}
+
+"""
+Added in 27.01.0. One model card of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateModelCardItemInput {
+  """
+  UUID of the model card to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the model card.
+  """
+  input: UpdateModelCardInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several model cards, each answered for separately.
+"""
+input PartialBulkUpdateModelCardInput {
+  """
+  The model cards to update. At least one and at most 100, and a model card at most once.
+  """
+  items: [PartialBulkUpdateModelCardItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on model cards. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkModelCardPayload {
+  """
+  The model cards processed, as they stand after the request.
+  """
+  successes: [ModelCard!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for purge several model cards, each answered for separately.
+"""
+input PartialBulkPurgeModelCardInput {
+  """
+  UUIDs of the model cards to purge. At least one and at most 100, and a model card at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a model card by its UUID.
+  """
+  modelCard(id: UUID!): ModelCard
+  """
+  Added in 27.01.0. Search model cards (a superadmin or a monitor). With no `limit` the page has 10 model cards. The default order is `createdAt` descending.
+  """
+  adminModelCards(filter: AdminModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
+  """
+  Added in 27.01.0. Search the model cards of the scopes named. The caller needs the read permission of model cards in every scope named. With no `limit` the page has 10 model cards. The default order is `createdAt` descending.
+  """
+  scopedModelCards(scope: ModelCardScope!, filter: ScopedModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a model card in a model store project. The caller needs the permission to create model cards in the project and to read the folder. A name in use in the project answers a conflict.
+  """
+  createModelCard(input: CreateModelCardInput!): ModelCard!
+  """
+  Added in 27.01.0. Update a model card. Only the fields sent are changed.
+  """
+  updateModelCard(id: UUID!, input: UpdateModelCardInput!): ModelCard!
+  """
+  Added in 27.01.0. Delete a model card and its requirements at once. The folder stays.
+  """
+  purgeModelCard(id: UUID!): ModelCard!
+  """
+  Added in 27.01.0. Update several model cards. Each item is answered for separately.
+  """
+  partialBulkUpdateModelCard(input: PartialBulkUpdateModelCardInput!): PartialBulkModelCardPayload!
+  """
+  Added in 27.01.0. Delete several model cards at once. Each item is answered for separately.
+  """
+  partialBulkPurgeModelCard(input: PartialBulkPurgeModelCardInput!): PartialBulkModelCardPayload!
+}

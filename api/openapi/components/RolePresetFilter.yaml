@@ -1,0 +1,23 @@
+RolePresetFilter:
+  description: "Filter on the fields of a role preset. The conditions that are set apply together."
+  properties:
+    auto_assign:
+      type: boolean
+    auto_assign_to_owner:
+      type: boolean
+    created_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    id:
+      $ref: "#/components/schemas/UUIDFilter"
+    name:
+      $ref: "#/components/schemas/StringFilter"
+    scope_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    scope_type:
+      $ref: "#/components/schemas/StringFilter"
+    state:
+      $ref: "#/components/schemas/RolePresetStateEnumFilter"
+      description: "Without a condition on state, only the presets with state READY are returned."
+    updated_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+  type: object

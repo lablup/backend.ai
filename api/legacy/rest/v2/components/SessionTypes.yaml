@@ -1,8 +1,0 @@
-SessionTypes:
-  enum:
-    - interactive
-    - batch
-    - inference
-    - system
-  title: SessionTypes
-  type: string

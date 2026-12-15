@@ -1,0 +1,208 @@
+"""
+Added in 27.01.0. A kind of client that logs in. Every account reads the list and a superadmin manages it.
+"""
+type LoginClientType implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the login client type.
+  """
+  entityId: UUID!
+  """
+  Name of the client kind, 1 to 64 characters, unique.
+  """
+  name: String!
+  """
+  Description.
+  """
+  description: String
+  """
+  Time the login client type was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the login client type was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The labels of the login client type. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of login client types.
+"""
+type LoginClientTypePage {
+  """
+  The login client types of the page.
+  """
+  items: [LoginClientType!]!
+  """
+  Number of login client types that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a login client type. The conditions that are set apply together.
+"""
+input LoginClientTypeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level login client type search: the fields of `LoginClientTypeFilter`, labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminLoginClientTypeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminLoginClientTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminLoginClientTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminLoginClientTypeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  The labels of the login client type.
+  """
+  labels: EntityLabelRelationFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the login client type search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input LoginClientTypeOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a login client type.
+"""
+input CreateLoginClientTypeInput {
+  """
+  Name, 1 to 64 characters, unique. A taken name answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Description.
+  """
+  description: String = null
+}
+
+"""
+Added in 27.01.0. Input for updating a login client type. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+"""
+input UpdateLoginClientTypeInput {
+  """
+  New name, 1 to 64 characters, unique. A taken name answers a conflict.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One login client type of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateLoginClientTypeItemInput {
+  """
+  UUID of the login client type to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the login client type.
+  """
+  input: UpdateLoginClientTypeInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several login client types, each answered for separately.
+"""
+input PartialBulkUpdateLoginClientTypeInput {
+  """
+  The login client types to update. At least one and at most 100, and a row at most once.
+  """
+  items: [PartialBulkUpdateLoginClientTypeItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on login client types. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkLoginClientTypePayload {
+  """
+  The login client types processed, as they stand after the request.
+  """
+  successes: [LoginClientType!]!
+  """
+  The login client types not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several login client types, each answered for separately.
+"""
+input PartialBulkPurgeLoginClientTypeInput {
+  """
+  UUIDs of the login client types to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a login client type by its UUID. The caller needs the read permission on the login client type.
+  """
+  loginClientType(id: UUID!): LoginClientType
+  """
+  Added in 27.01.0. Search the login client types. Every authenticated account may call it. With no `limit` the page has 10 rows.
+  """
+  publicLoginClientTypes(filter: LoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginClientTypePage!
+  """
+  Added in 27.01.0. Search login client types (a superadmin, a monitor, or a role with the global read of login client types). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminLoginClientTypes(filter: AdminLoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginClientTypePage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a login client type (a superadmin, or a role with the global create permission).
+  """
+  adminCreateLoginClientType(input: CreateLoginClientTypeInput!): LoginClientType!
+  """
+  Added in 27.01.0. Update a login client type. Only the fields sent are changed.
+  """
+  updateLoginClientType(id: UUID!, input: UpdateLoginClientTypeInput!): LoginClientType!
+  """
+  Added in 27.01.0. Update several login client types. Each item is answered for separately.
+  """
+  partialBulkUpdateLoginClientType(input: PartialBulkUpdateLoginClientTypeInput!): PartialBulkLoginClientTypePayload!
+  """
+  Added in 27.01.0. Delete a login client type. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeLoginClientType(id: UUID!): LoginClientType!
+  """
+  Added in 27.01.0. Delete several login client types. Each item is answered for separately.
+  """
+  partialBulkPurgeLoginClientType(input: PartialBulkPurgeLoginClientTypeInput!): PartialBulkLoginClientTypePayload!
+}

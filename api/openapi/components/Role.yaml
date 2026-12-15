@@ -1,0 +1,54 @@
+Role:
+  description: "A role, a set of permissions owned by a scope."
+  properties:
+    auto_assign:
+      description: "Whether the role is granted to every new member of its scope."
+      type: boolean
+    created_at:
+      description: "Time the role was created."
+      format: date-time
+      type: string
+    description:
+      description: "Description of the role."
+      nullable: true
+      type: string
+    id:
+      description: "UUID of the role."
+      format: uuid
+      type: string
+    name:
+      description: "Role name, at most 64 characters. Not unique."
+      type: string
+    role_preset_id:
+      description: "UUID of the role preset the role was made from."
+      format: uuid
+      nullable: true
+      type: string
+    scope_id:
+      description: "UUID of the scope that owns the role."
+      format: uuid
+      type: string
+    scope_type:
+      description: "Type of the scope that owns the role: domain, project, user, global or public."
+      type: string
+    source:
+      $ref: "#/components/schemas/RoleSource"
+      description: "Where the role comes from."
+    state:
+      $ref: "#/components/schemas/RoleState"
+      description: "The state of the role. Read only."
+    updated_at:
+      description: "Time the role was last updated."
+      format: date-time
+      type: string
+  required:
+  - id
+  - name
+  - source
+  - state
+  - auto_assign
+  - scope_type
+  - scope_id
+  - created_at
+  - updated_at
+  type: object

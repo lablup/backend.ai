@@ -1,0 +1,7 @@
+ArtifactRemoteState:
+  description: 'The state of the revision in the remote Backend.AI: scanned, available or failed.'
+  enum:
+    - scanned
+    - available
+    - failed
+  type: string

@@ -1,0 +1,6 @@
+package: gen
+output: gen/login-sessions.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true

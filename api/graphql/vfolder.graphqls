@@ -1,0 +1,771 @@
+"""
+Added in 27.01.0. What a vfolder is for: `GENERAL`, `MODEL` or `DATA`.
+"""
+enum VFolderUsageMode {
+  GENERAL
+  MODEL
+  DATA
+}
+
+"""
+Added in 27.01.0. Filter for `VFolderUsageMode`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input VFolderUsageModeEnumFilter {
+  equals: VFolderUsageMode = null
+  """
+  At least one value.
+  """
+  in: [VFolderUsageMode!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: VFolderUsageMode = null
+  """
+  At least one value.
+  """
+  notIn: [VFolderUsageMode!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The state of a vfolder: `CREATING` (the worker makes or copies it), `READY`, `FAILED` (the creation failed), `DELETED` (soft deleted, restorable) or `PURGING` (cleanup in progress, set by the worker; the vfolder is gone when `node` returns nothing).
+"""
+enum VFolderState {
+  CREATING
+  READY
+  FAILED
+  DELETED
+  PURGING
+}
+
+"""
+Added in 27.01.0. Filter for `VFolderState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input VFolderStateEnumFilter {
+  equals: VFolderState = null
+  """
+  At least one value.
+  """
+  in: [VFolderState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: VFolderState = null
+  """
+  At least one value.
+  """
+  notIn: [VFolderState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum VFolderDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. Filter for `VFolderDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input VFolderDesiredStateEnumFilter {
+  equals: VFolderDesiredState = null
+  """
+  At least one value.
+  """
+  in: [VFolderDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: VFolderDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [VFolderDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. How a vfolder is mounted: `NONE` (not at all), `READ_ONLY` or `READ_WRITE`.
+"""
+enum VFolderMountPermission {
+  NONE
+  READ_ONLY
+  READ_WRITE
+}
+
+"""
+Added in 27.01.0. How one user mounts a vfolder. It is a field of the vfolder, identified by the vfolder and the user.
+"""
+type VFolderMountPolicy {
+  """
+  UUID of the vfolder.
+  """
+  vfolderId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  The mount permission of the user on the vfolder.
+  """
+  permission: VFolderMountPermission!
+  """
+  Time the mount policy was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the mount policy was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The user of the mount policy. `null` where the caller may not read it.
+  """
+  user: User
+}
+
+"""
+Added in 27.01.0. A folder a project owns. The vfolder of a user is owned by the personal project of the user.
+"""
+type VFolder implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the vfolder.
+  """
+  entityId: UUID!
+  """
+  Name of the vfolder, 1 to 128 characters.
+  """
+  name: String!
+  """
+  What the vfolder is for.
+  """
+  usageMode: VFolderUsageMode!
+  """
+  Whether the vfolder may be cloned.
+  """
+  cloneable: Boolean!
+  """
+  The mount permission of a user the vfolder has no mount policy for.
+  """
+  defaultMountPermission: VFolderMountPermission!
+  """
+  UUID of the project that owns the vfolder. The personal project for the vfolder of a user.
+  """
+  projectId: UUID!
+  """
+  UUID of the user who created the vfolder. It does not decide the owner. `null` where the user is gone.
+  """
+  creatorId: UUID
+  """
+  UUID of the storage volume the vfolder is on. `null` for an unmanaged vfolder.
+  """
+  storageVolumeId: UUID
+  """
+  The path of an unmanaged vfolder.
+  """
+  unmanagedPath: String
+  """
+  The quota scope of the vfolder: `user:<UUID>` or `project:<UUID>`.
+  """
+  quotaScopeId: String!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: VFolderDesiredState
+  """
+  The state of the vfolder. Read only.
+  """
+  state: VFolderState!
+  """
+  Time the vfolder was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the vfolder was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the vfolder was soft deleted. `null` while it is not.
+  """
+  deletedAt: DateTime
+  """
+  The permissions the caller has on the vfolder.
+  """
+  permissions: [PermissionBit!]!
+  """
+  The mount permission of the caller: `NONE` without the read permission, `READ_WRITE` for the owner of a personal vfolder, then the mount policy of the caller, then `defaultMountPermission`.
+  """
+  mountPermission: VFolderMountPermission!
+  """
+  The project of the vfolder. `null` where the caller may not read it.
+  """
+  project: Project
+  """
+  The creator of the vfolder. `null` where the user is gone or the caller may not read it.
+  """
+  creator: User
+  """
+  The storage volume of the vfolder. `null` for an unmanaged vfolder or where the caller may not read it.
+  """
+  storageVolume: StorageVolume
+  """
+  The mount policies of the vfolder. With no `limit` the page has 10 policies.
+  """
+  mountPolicies(limit: Int = null, offset: Int = null): VFolderMountPolicyPage!
+  """
+  The auto mounts of the vfolder. `filter` selects auto mounts; with no `limit` the page has 10 auto mounts.
+  """
+  autoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  """
+  Added in 27.01.0. The sessions that mount the vfolder. `filter` selects sessions; with no `limit` the page has 10 sessions.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
+  """
+  Added in 27.01.0. The model cards of the vfolder. `filter` selects model cards; with no `limit` the page has 10 model cards.
+  """
+  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
+  """
+  The labels of the vfolder. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of mount policies.
+"""
+type VFolderMountPolicyPage {
+  """
+  The mount policies of the page.
+  """
+  items: [VFolderMountPolicy!]!
+  """
+  Number of mount policies of the vfolder, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One page of vfolders.
+"""
+type VFolderPage {
+  """
+  The vfolders of the page.
+  """
+  items: [VFolder!]!
+  """
+  Number of vfolders that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a vfolder. The conditions that are set apply together. Without a condition on `state`, only the vfolders with `state` `READY` are returned. Set `state` to see the `CREATING` and the `FAILED`.
+"""
+input VFolderFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  projectId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  storageVolumeId: UUIDFilter = null
+  usageMode: VFolderUsageModeEnumFilter = null
+  cloneable: Boolean = null
+  """
+  Without a condition on `state`, only the vfolders with `state` `READY` are returned.
+  """
+  state: VFolderStateEnumFilter = null
+  desiredState: VFolderDesiredStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `VFolderFilter`, `autoMounts`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminVFolderFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  projectId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  storageVolumeId: UUIDFilter = null
+  usageMode: VFolderUsageModeEnumFilter = null
+  cloneable: Boolean = null
+  """
+  Without a condition on `state`, only the vfolders with `state` `READY` are returned.
+  """
+  state: VFolderStateEnumFilter = null
+  desiredState: VFolderDesiredStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  The auto mounts of the vfolder. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  autoMounts: VFolderAutoMountRelationFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminVFolderFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminVFolderFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminVFolderFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search: the fields of `VFolderFilter`, `autoMounts`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedVFolderFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  projectId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  storageVolumeId: UUIDFilter = null
+  usageMode: VFolderUsageModeEnumFilter = null
+  cloneable: Boolean = null
+  """
+  Without a condition on `state`, only the vfolders with `state` `READY` are returned.
+  """
+  state: VFolderStateEnumFilter = null
+  desiredState: VFolderDesiredStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  deletedAt: DateTimeFilter = null
+  """
+  The auto mounts of the vfolder. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  autoMounts: VFolderAutoMountRelationFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedVFolderFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedVFolderFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedVFolderFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the vfolder search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input VFolderOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=UsageMode State CreatedAt UpdatedAt DeletedAt,excluded_with=UsageMode State CreatedAt UpdatedAt DeletedAt")
+  usageMode: OrderDirection @goTag(key: "validate", value: "required_without_all=Name State CreatedAt UpdatedAt DeletedAt,excluded_with=Name State CreatedAt UpdatedAt DeletedAt")
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UsageMode CreatedAt UpdatedAt DeletedAt,excluded_with=Name UsageMode CreatedAt UpdatedAt DeletedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UsageMode State UpdatedAt DeletedAt,excluded_with=Name UsageMode State UpdatedAt DeletedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UsageMode State CreatedAt DeletedAt,excluded_with=Name UsageMode State CreatedAt DeletedAt")
+  deletedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name UsageMode State CreatedAt UpdatedAt,excluded_with=Name UsageMode State CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of the scoped vfolder search. The lists are ORed, and naming one the caller has no vfolder read permission on rejects the whole request. A `user` scope is the personal project of that user.
+"""
+input VFolderScope {
+  """
+  UUIDs of the domains. At least one and at most 100, and a domain at most once.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At least one and at most 100, and a project at most once.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At least one and at most 100, and a user at most once.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a vfolder. The request answers `CREATING`; the worker makes the folder.
+"""
+input CreateVFolderInput {
+  """
+  Name, 1 to 128 characters. A reserved name is rejected, and a name the project uses answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  UUID of the project that owns the vfolder. Left out, the personal project of the caller.
+  """
+  projectId: UUID = null
+  """
+  UUID of the storage volume. Left out, the default of the storage profile, then of the configuration.
+  """
+  storageVolumeId: UUID = null
+  """
+  What the vfolder is for. `GENERAL` when left out.
+  """
+  usageMode: VFolderUsageMode = null
+  """
+  The mount permission of a user with no mount policy. Left out, the value of the storage profile; else `NONE` for a personal vfolder and `READ_WRITE` for a project.
+  """
+  defaultMountPermission: VFolderMountPermission = null
+  """
+  Whether the vfolder may be cloned. `false` when left out.
+  """
+  cloneable: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for cloning a vfolder into a personal vfolder of the caller.
+"""
+input CloneVFolderInput {
+  """
+  Name of the new vfolder, 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+}
+
+"""
+Added in 27.01.0. Input for updating a vfolder. A field left out stays as it is. Only a vfolder that is `READY` or `FAILED` is updated.
+"""
+input UpdateVFolderInput {
+  """
+  New name, 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  Whether the vfolder may be cloned.
+  """
+  cloneable: Boolean = null
+  """
+  The mount permission of a user with no mount policy.
+  """
+  defaultMountPermission: VFolderMountPermission = null
+}
+
+"""
+Added in 27.01.0. Options of the purge of a vfolder.
+"""
+input PurgeVFolderInput {
+  """
+  Remove the model card that points to the vfolder in the same request. `false` when left out.
+  """
+  cascadeModelCard: Boolean = null
+  """
+  Skip the check of an active deployment and do not wait for the mounts to end. `false` when left out.
+  """
+  force: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for creating several vfolders, each answered for separately.
+"""
+input PartialBulkCreateVFolderInput {
+  """
+  The vfolders to create. At least one and at most 100.
+  """
+  items: [CreateVFolderInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
+Added in 27.01.0. One vfolder of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateVFolderItemInput {
+  """
+  UUID of the vfolder to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the vfolder.
+  """
+  input: UpdateVFolderInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several vfolders, each answered for separately.
+"""
+input PartialBulkUpdateVFolderInput {
+  """
+  The vfolders to update. At least one and at most 100, and a vfolder at most once.
+  """
+  items: [PartialBulkUpdateVFolderItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several vfolders, each answered for separately.
+"""
+input PartialBulkDeleteVFolderInput {
+  """
+  UUIDs of the vfolders to soft delete. At least one and at most 100, and a vfolder at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted vfolders, each answered for separately.
+"""
+input PartialBulkRestoreVFolderInput {
+  """
+  UUIDs of the vfolders to restore. At least one and at most 100, and a vfolder at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for requesting the permanent deletion of several vfolders, each answered for separately. The options apply to every vfolder.
+"""
+input PartialBulkPurgeVFolderInput {
+  """
+  UUIDs of the vfolders to purge. At least one and at most 100, and a vfolder at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+  """
+  Remove the model cards that point to the vfolders in the same request. `false` when left out.
+  """
+  cascadeModelCard: Boolean = null
+  """
+  Skip the check of an active deployment and do not wait for the mounts to end. `false` when left out.
+  """
+  force: Boolean = null
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk create of vfolders. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkCreateVFolderPayload {
+  """
+  The vfolders created, with `state` `CREATING`.
+  """
+  successes: [VFolder!]!
+  """
+  The items not processed, each with its index in `items` and the reason.
+  """
+  failed: [PartialBulkCreateFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on vfolders. A vfolder that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`. After a purge request `desiredState` is `PURGED`.
+"""
+type PartialBulkVFolderPayload {
+  """
+  The vfolders processed, as they stand after the request.
+  """
+  successes: [VFolder!]!
+  """
+  The vfolders not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for setting the mount permission of one user on a vfolder.
+"""
+input UpdateVFolderMountPolicyInput {
+  """
+  The mount permission of the user.
+  """
+  permission: VFolderMountPermission!
+}
+
+"""
+Added in 27.01.0. Input for issuing a file token of a vfolder.
+"""
+input IssueVFolderFileTokenInput {
+  """
+  The file operations the token allows. At least one.
+  """
+  operations: [String!]! @goTag(key: "validate", value: "min=1")
+  """
+  The path the operations are limited to. `.` when left out.
+  """
+  pathPrefix: String = null
+}
+
+"""
+Added in 27.01.0. A token a client sends to the Storage Proxy to work on the files of a vfolder.
+"""
+type VFolderFileToken {
+  """
+  The signed token.
+  """
+  token: String!
+  """
+  URL of the Storage Proxy to send the token to.
+  """
+  url: String!
+  """
+  Time the token expires.
+  """
+  expiresAt: DateTime!
+}
+
+"""
+Added in 27.01.0. The fields the vfolder aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `usageMode`, `projectId`, `storageVolumeId`, `createdAt`.
+"""
+input VFolderGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  usageMode: EnumGroup = null
+  projectId: UUIDGroup = null
+  storageVolumeId: UUIDGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the vfolder aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of vfolders of a group.
+"""
+input VFolderAggregateOrderBy @oneOf {
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=DesiredState UsageMode ProjectID StorageVolumeID CreatedAt Count,excluded_with=DesiredState UsageMode ProjectID StorageVolumeID CreatedAt Count")
+  desiredState: OrderDirection @goTag(key: "validate", value: "required_without_all=State UsageMode ProjectID StorageVolumeID CreatedAt Count,excluded_with=State UsageMode ProjectID StorageVolumeID CreatedAt Count")
+  usageMode: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState ProjectID StorageVolumeID CreatedAt Count,excluded_with=State DesiredState ProjectID StorageVolumeID CreatedAt Count")
+  projectId: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState UsageMode StorageVolumeID CreatedAt Count,excluded_with=State DesiredState UsageMode StorageVolumeID CreatedAt Count")
+  storageVolumeId: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState UsageMode ProjectID CreatedAt Count,excluded_with=State DesiredState UsageMode ProjectID CreatedAt Count")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState UsageMode ProjectID StorageVolumeID Count,excluded_with=State DesiredState UsageMode ProjectID StorageVolumeID Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState UsageMode ProjectID StorageVolumeID CreatedAt,excluded_with=State DesiredState UsageMode ProjectID StorageVolumeID CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type VFolderGroupKey {
+  state: VFolderState
+  desiredState: VFolderDesiredState
+  usageMode: VFolderUsageMode
+  projectId: UUID
+  storageVolumeId: UUID
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the vfolders of the whole result.
+"""
+type VFolderAggregateValues {
+  """
+  Number of vfolders. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the vfolder aggregate: its key and the values of its vfolders.
+"""
+type VFolderAggregateGroup {
+  key: VFolderGroupKey!
+  """
+  Number of vfolders of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the vfolder aggregate.
+"""
+type VFolderAggregate {
+  """
+  The values of every vfolder that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: VFolderAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [VFolderAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Aggregate vfolders in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready vfolders count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminVFolderAggregate(filter: AdminVFolderFilter = null, groupBy: VFolderGroupBy = null, orderBy: [VFolderAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): VFolderAggregate!
+
+  """
+  Added in 27.01.0. Get a vfolder by its UUID. A soft deleted vfolder is returned too.
+  """
+  vfolder(id: UUID!): VFolder
+
+  """
+  Added in 27.01.0. Search vfolders (a superadmin or a monitor). With no `limit` the page has 10 vfolders. Without a condition on `state`, only the ready vfolders are returned.
+  """
+  adminVFolders(filter: AdminVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
+
+  """
+  Added in 27.01.0. Search the vfolders of the domains, projects and users the scope names. The caller needs the read permission on the vfolders of each scope.
+  """
+  scopedVFolders(scope: VFolderScope!, filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
+
+  """
+  Added in 27.01.0. Search the vfolders of the personal project of the caller and the vfolders shared with the caller.
+  """
+  myVFolders(filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a vfolder. The permission to create is asked of the project. The answer has `state` `CREATING`: the worker makes the folder.
+  """
+  createVFolder(input: CreateVFolderInput!): VFolder!
+
+  """
+  Added in 27.01.0. Clone a vfolder into a personal vfolder of the caller on the same storage volume. The source must be `READY`, cloneable and managed. The answer has `state` `CREATING`.
+  """
+  cloneVFolder(id: UUID!, input: CloneVFolderInput!): VFolder!
+
+  """
+  Added in 27.01.0. Update a vfolder. Only the fields sent are changed. A vfolder that is not `READY` or `FAILED` answers a conflict.
+  """
+  updateVFolder(id: UUID!, input: UpdateVFolderInput!): VFolder!
+
+  """
+  Added in 27.01.0. Soft delete a vfolder that is `READY` or `FAILED`. The request sets `state` to `DELETED`. A vfolder that is mounted, or the source of a clone in progress, answers a conflict.
+  """
+  deleteVFolder(id: UUID!): VFolder!
+
+  """
+  Added in 27.01.0. Restore a soft deleted vfolder. The request sets `state` back to the value before the delete. A project that is not ready and a purge that is requested answer a conflict.
+  """
+  restoreVFolder(id: UUID!): VFolder!
+
+  """
+  Added in 27.01.0. Request the permanent deletion of a soft deleted vfolder. The request sets `desiredState` to `PURGED` and does not wait for the worker. An active deployment that uses the vfolder and a model card that points to it answer a conflict unless the options say otherwise.
+  """
+  purgeVFolder(id: UUID!, input: PurgeVFolderInput = null): VFolder!
+
+  """
+  Added in 27.01.0. Create several vfolders. Each item is answered for separately.
+  """
+  partialBulkCreateVFolder(input: PartialBulkCreateVFolderInput!): PartialBulkCreateVFolderPayload!
+
+  """
+  Added in 27.01.0. Update several vfolders. Each item is answered for separately.
+  """
+  partialBulkUpdateVFolder(input: PartialBulkUpdateVFolderInput!): PartialBulkVFolderPayload!
+
+  """
+  Added in 27.01.0. Soft delete several vfolders. Each item is answered for separately.
+  """
+  partialBulkDeleteVFolder(input: PartialBulkDeleteVFolderInput!): PartialBulkVFolderPayload!
+
+  """
+  Added in 27.01.0. Restore several vfolders. Each item is answered for separately.
+  """
+  partialBulkRestoreVFolder(input: PartialBulkRestoreVFolderInput!): PartialBulkVFolderPayload!
+
+  """
+  Added in 27.01.0. Request the permanent deletion of several vfolders. Each item is answered for separately.
+  """
+  partialBulkPurgeVFolder(input: PartialBulkPurgeVFolderInput!): PartialBulkVFolderPayload!
+
+  """
+  Added in 27.01.0. Set the mount permission of one user on a vfolder. A policy that does not exist is created. A policy cannot be set for the owner of a personal vfolder.
+  """
+  updateVFolderMountPolicy(vfolderId: UUID!, userId: UUID!, input: UpdateVFolderMountPolicyInput!): VFolderMountPolicy!
+
+  """
+  Added in 27.01.0. Remove the mount policy of one user on a vfolder. The answer is the policy as it was before the removal. A policy that does not exist answers not found.
+  """
+  purgeVFolderMountPolicy(vfolderId: UUID!, userId: UUID!): VFolderMountPolicy!
+
+  """
+  Added in 27.01.0. Issue a token for working on the files of a vfolder. The client sends it to the Storage Proxy. The permission on the vfolder, and on the storage volume for an upload and a download, is asked of the caller.
+  """
+  issueVFolderFileToken(id: UUID!, input: IssueVFolderFileTokenInput!): VFolderFileToken!
+
+}

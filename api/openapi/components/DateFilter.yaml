@@ -1,0 +1,28 @@
+DateFilter:
+  description: Filter for date fields (not datetime) supporting range and equality operations.
+  properties:
+    after:
+      anyOf:
+        - $ref: "#/components/schemas/Date"
+        - type: "null"
+      default: null
+      description: After this date (exclusive)
+    before:
+      anyOf:
+        - $ref: "#/components/schemas/Date"
+        - type: "null"
+      default: null
+      description: Before this date (exclusive)
+    equals:
+      anyOf:
+        - $ref: "#/components/schemas/Date"
+        - type: "null"
+      default: null
+      description: Exact date match
+    not_equals:
+      anyOf:
+        - $ref: "#/components/schemas/Date"
+        - type: "null"
+      default: null
+      description: Not equal to this date
+  type: object

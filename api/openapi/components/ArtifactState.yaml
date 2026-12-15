@@ -1,0 +1,6 @@
+ArtifactState:
+  description: 'The state of an artifact: ready (kept) or deleted (soft deleted, restorable).'
+  enum:
+    - ready
+    - deleted
+  type: string

@@ -1,0 +1,367 @@
+"""
+Added in 27.01.0. A storage artifacts are put in: an object storage (`object_storage`) or a file system path of a Storage Proxy (`vfs_storage`).
+"""
+type ArtifactStorage implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the artifact storage.
+  """
+  entityId: UUID!
+  """
+  Name of the artifact storage, unique across the system.
+  """
+  name: String!
+  """
+  Name of the entity extension: `object_storage` or `vfs_storage`. It does not change after the storage is created.
+  """
+  type: String!
+  """
+  The public values of the entity extension. `object_storage` has `endpoint` and `region`, `vfs_storage` has `base_path`.
+  """
+  settings: JSON!
+  """
+  Name of the Storage Proxy that reaches the storage.
+  """
+  storageProxyName: String!
+  """
+  UUID of the credential. Only `object_storage` takes one.
+  """
+  credentialId: UUID
+  """
+  Time the artifact storage was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the artifact storage was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The credential of the storage. `null` where the storage has none or the caller may not read it. No secret value is returned.
+  """
+  credential: Credential
+  """
+  The storage namespaces of the storage. `filter` selects namespaces; with no `limit` the page has 10 namespaces.
+  """
+  namespaces(filter: StorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageNamespacePage!
+  """
+  The labels of the artifact storage. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of artifact storages.
+"""
+type ArtifactStoragePage {
+  """
+  The artifact storages of the page.
+  """
+  items: [ArtifactStorage!]!
+  """
+  Number of artifact storages that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an artifact storage. The conditions that are set apply together.
+"""
+input ArtifactStorageFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  storageProxyName: StringFilter = null
+  credentialId: UUIDFilter = null
+  """
+  Equality on the query keys of the settings, an object such as `{"region": "us-east-1"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
+  """
+  settings: JSON = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search: the fields of `ArtifactStorageFilter`, `namespaces`, `labels`, and `AND`, `OR`, `NOT`.
+"""
+input AdminArtifactStorageFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  type: StringFilter = null
+  storageProxyName: StringFilter = null
+  credentialId: UUIDFilter = null
+  """
+  Equality on the query keys of the settings, an object such as `{"region": "us-east-1"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
+  """
+  settings: JSON = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The storage namespaces of the storage. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  namespaces: StorageNamespaceRelationFilter = null
+  """
+  The labels of the entity. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminArtifactStorageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminArtifactStorageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminArtifactStorageFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the artifact storage search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ArtifactStorageOrderBy @oneOf {
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=Type CreatedAt UpdatedAt,excluded_with=Type CreatedAt UpdatedAt")
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type UpdatedAt,excluded_with=Name Type UpdatedAt")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Name Type CreatedAt,excluded_with=Name Type CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating an artifact storage.
+"""
+input CreateArtifactStorageInput {
+  """
+  Name, 1 to 256 characters, unique across the system.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Name of the entity extension, 1 to 64 characters. A disabled or unknown one is rejected.
+  """
+  type: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The settings of the entity extension, an object. The entity extension rejects an unknown field.
+  """
+  settings: JSON! @goTag(key: "validate", value: "required")
+  """
+  Name of the Storage Proxy that reaches the storage, 1 to 256 characters.
+  """
+  storageProxyName: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  UUID of the credential. A credential type the entity extension does not take is rejected.
+  """
+  credentialId: UUID = null
+}
+
+"""
+Added in 27.01.0. Input for updating an artifact storage. A field left out stays as it is. `type` cannot change.
+"""
+input UpdateArtifactStorageInput {
+  """
+  New name, 1 to 256 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  The settings of the entity extension. The object replaces the old one whole.
+  """
+  settings: JSON = null
+  """
+  Name of the Storage Proxy, 1 to 256 characters.
+  """
+  storageProxyName: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  UUID of the credential. `null` detaches it.
+  """
+  credentialId: UUID = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One artifact storage of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateArtifactStorageItemInput {
+  """
+  UUID of the artifact storage to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the artifact storage.
+  """
+  input: UpdateArtifactStorageInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several artifact storages, each answered for separately.
+"""
+input PartialBulkUpdateArtifactStorageInput {
+  """
+  The artifact storages to update. At least one and at most 100, and a storage at most once.
+  """
+  items: [PartialBulkUpdateArtifactStorageItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for purging several artifact storages, each answered for separately.
+"""
+input PartialBulkPurgeArtifactStorageInput {
+  """
+  UUIDs of the artifact storages to purge. At least one and at most 100, and a storage at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on artifact storages. After a purge `successes` holds the storages as they were before the removal. A storage that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkArtifactStoragePayload {
+  """
+  The artifact storages processed, as they stand after the request.
+  """
+  successes: [ArtifactStorage!]!
+  """
+  The artifact storages not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. An entity extension of the artifact storage.
+"""
+type ArtifactStorageType {
+  """
+  Name of the entity extension.
+  """
+  name: String!
+  """
+  Whether the entity extension is enabled. A disabled one is shown to a superadmin and a monitor only.
+  """
+  enabled: Boolean!
+  """
+  The JSON Schema of `settings`.
+  """
+  settingsSchema: JSON!
+  """
+  The credential types the entity extension takes.
+  """
+  credentialTypes: [String!]!
+  """
+  The keys of `settings` that a search filter may use.
+  """
+  queryKeys: [String!]!
+}
+
+"""
+Added in 27.01.0. The fields the artifact storage aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `type`, `createdAt`, `updatedAt`.
+"""
+input ArtifactStorageGroupBy {
+  type: StringGroup = null
+  createdAt: DateTimeGroup = null
+  updatedAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the artifact storage aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. A group field orders by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of artifact storages of a group.
+"""
+input ArtifactStorageAggregateOrderBy @oneOf {
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt Count,excluded_with=CreatedAt UpdatedAt Count")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Type UpdatedAt Count,excluded_with=Type UpdatedAt Count")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=Type CreatedAt Count,excluded_with=Type CreatedAt Count")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=Type CreatedAt UpdatedAt,excluded_with=Type CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type ArtifactStorageGroupKey {
+  type: String
+  createdAt: DateTime
+  updatedAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the artifact storages of the whole result.
+"""
+type ArtifactStorageAggregateValues {
+  """
+  Number of artifact storages. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the artifact storage aggregate: its key and the values of its artifact storages.
+"""
+type ArtifactStorageAggregateGroup {
+  key: ArtifactStorageGroupKey!
+  """
+  Number of artifact storages of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the artifact storage aggregate.
+"""
+type ArtifactStorageAggregate {
+  """
+  The values of every artifact storage that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ArtifactStorageAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ArtifactStorageAggregateGroup!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Aggregate artifact storages in total and by group (a superadmin or a monitor, as the search). The filter is that of the search. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminArtifactStorageAggregate(filter: AdminArtifactStorageFilter = null, groupBy: ArtifactStorageGroupBy = null, orderBy: [ArtifactStorageAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ArtifactStorageAggregate!
+
+  """
+  Added in 27.01.0. Get an artifact storage by its UUID.
+  """
+  artifactStorage(id: UUID!): ArtifactStorage
+
+  """
+  Added in 27.01.0. Search artifact storages (a superadmin or a monitor). With no `limit` the page has 10 storages. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminArtifactStorages(filter: AdminArtifactStorageFilter = null, orderBy: [ArtifactStorageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactStoragePage!
+
+  """
+  Added in 27.01.0. List the entity extensions of the artifact storage. A disabled one is shown to a superadmin only.
+  """
+  artifactStorageTypes: [ArtifactStorageType!]!
+
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an artifact storage (superadmin only).
+  """
+  adminCreateArtifactStorage(input: CreateArtifactStorageInput!): ArtifactStorage!
+
+  """
+  Added in 27.01.0. Update an artifact storage. Only the fields sent are changed.
+  """
+  updateArtifactStorage(id: UUID!, input: UpdateArtifactStorageInput!): ArtifactStorage!
+
+  """
+  Added in 27.01.0. Purge an artifact storage in the request. The answer is the storage as it was before the removal. A storage with namespaces answers a conflict. The credential and the files stay.
+  """
+  purgeArtifactStorage(id: UUID!): ArtifactStorage!
+
+  """
+  Added in 27.01.0. Update several artifact storages. Each item is answered for separately.
+  """
+  partialBulkUpdateArtifactStorage(input: PartialBulkUpdateArtifactStorageInput!): PartialBulkArtifactStoragePayload!
+
+  """
+  Added in 27.01.0. Purge several artifact storages. Each item is answered for separately, and `successes` holds the storages as they were before the removal. A storage with namespaces is a conflict.
+  """
+  partialBulkPurgeArtifactStorage(input: PartialBulkPurgeArtifactStorageInput!): PartialBulkArtifactStoragePayload!
+
+}

@@ -1,0 +1,232 @@
+"""
+Added in 27.01.0. The status of a login session: `ACTIVE`, `INVALIDATED` (ended by a logout, a limit or an expiry) or `REVOKED`.
+"""
+enum LoginSessionStatus {
+  ACTIVE
+  INVALIDATED
+  REVOKED
+}
+
+"""
+Added in 27.01.0. Filter for `LoginSessionStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input LoginSessionStatusEnumFilter {
+  equals: LoginSessionStatus = null
+  """
+  At least one value.
+  """
+  in: [LoginSessionStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: LoginSessionStatus = null
+  """
+  At least one value.
+  """
+  notIn: [LoginSessionStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A login state of a user, a field of the user.
+"""
+type LoginSession implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the login session.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  UUID of the login client type.
+  """
+  loginClientTypeId: UUID
+  """
+  The status of the session.
+  """
+  status: LoginSessionStatus!
+  """
+  Time of the last access. It changes only after half of the idle limit has passed.
+  """
+  lastAccessedAt: DateTime
+  """
+  Time the session ended.
+  """
+  invalidatedAt: DateTime
+  """
+  Time the session was created.
+  """
+  createdAt: DateTime!
+  """
+  The user of the session.
+  """
+  user: User
+  """
+  The login client type of the session.
+  """
+  loginClientType: LoginClientType
+}
+
+"""
+Added in 27.01.0. One page of login sessions.
+"""
+type LoginSessionPage {
+  """
+  The login sessions of the page.
+  """
+  items: [LoginSession!]!
+  """
+  Number of login sessions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a login session. The conditions that are set apply together.
+"""
+input LoginSessionFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  loginClientTypeId: UUIDFilter = null
+  status: LoginSessionStatusEnumFilter = null
+  lastAccessedAt: DateTimeFilter = null
+  invalidatedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level login session search: the fields of `LoginSessionFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminLoginSessionFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  loginClientTypeId: UUIDFilter = null
+  status: LoginSessionStatusEnumFilter = null
+  lastAccessedAt: DateTimeFilter = null
+  invalidatedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminLoginSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminLoginSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminLoginSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped login session search: the fields of `LoginSessionFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedLoginSessionFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  loginClientTypeId: UUIDFilter = null
+  status: LoginSessionStatusEnumFilter = null
+  lastAccessedAt: DateTimeFilter = null
+  invalidatedAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedLoginSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedLoginSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedLoginSessionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the login session search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input LoginSessionOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped login session search. The ids are ORed, and at least one id is needed.
+"""
+input LoginSessionScope {
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of revoking every login session of a user.
+"""
+type RevokedLoginSessionsPayload {
+  """
+  The sessions this request revoked.
+  """
+  revokedSessions: [LoginSession!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `revoke` of several login sessions, each answered for separately.
+"""
+input PartialBulkRevokeLoginSessionInput {
+  """
+  UUIDs of the login sessions to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on login sessions. A row that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check `failed`.
+"""
+type PartialBulkLoginSessionPayload {
+  """
+  The login sessions processed, as they stand after the request.
+  """
+  successes: [LoginSession!]!
+  """
+  The login sessions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the login sessions of all users (a superadmin, a monitor, or a role with the global read of login sessions). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminLoginSessions(filter: AdminLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
+  """
+  Added in 27.01.0. Search the login sessions of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
+  """
+  scopedLoginSessions(scope: LoginSessionScope!, filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
+  """
+  Added in 27.01.0. Search the login sessions of the caller. With no `limit` the page has 10 rows. It is refused with 403 while the caller acts as another user.
+  """
+  myLoginSessions(filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Revoke a login session. The caller needs the update permission on the user of the session. A session that has ended is returned as it is. The request records `REVOKED_BY_USER` for the caller's own session and `REVOKED_BY_ADMIN` for another user's.
+  """
+  revokeLoginSession(id: UUID!): LoginSession!
+  """
+  Added in 27.01.0. Revoke several login sessions. Each item is answered for separately.
+  """
+  partialBulkRevokeLoginSession(input: PartialBulkRevokeLoginSessionInput!): PartialBulkLoginSessionPayload!
+  """
+  Added in 27.01.0. Revoke every login session of a user. The caller needs the update permission on the user. For the caller's own user the current session stays.
+  """
+  revokeUserLoginSessions(id: UUID!): RevokedLoginSessionsPayload!
+  """
+  Added in 27.01.0. Clear the failed login records of a user, so the user may log in again. The caller needs the global update permission.
+  """
+  unblockUserLogin(id: UUID!): User!
+}

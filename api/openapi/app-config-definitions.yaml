@@ -1,0 +1,313 @@
+components:
+  schemas:
+    AdminAppConfigDefinitionFilter:
+      allOf:
+      - $ref: "#/components/schemas/AppConfigDefinitionFilter"
+      - properties:
+          labels:
+            $ref: "#/components/schemas/EntityLabelRelationFilter"
+          AND:
+            description: "All of these conditions apply. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminAppConfigDefinitionFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminAppConfigDefinitionFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies. At least one condition."
+            items:
+              $ref: "#/components/schemas/AdminAppConfigDefinitionFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "Filter for the top-level definition search: the fields of AppConfigDefinitionFilter, labels, and AND, OR, NOT."
+    AdminSearchAppConfigDefinitionsInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/AdminAppConfigDefinitionFilter"
+          order_by:
+            description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+            items:
+              $ref: "#/components/schemas/AppConfigDefinitionOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the app config definition search. The page arguments are those of PageInput."
+    AppConfigDefinition:
+      description: "The name of a config the settings are stored under."
+      properties:
+        created_at:
+          description: "Time the definition was created."
+          format: date-time
+          type: string
+        id:
+          description: "UUID of the definition."
+          format: uuid
+          type: string
+        name:
+          description: "Name, 1 to 128 characters. The name does not change."
+          type: string
+        updated_at:
+          description: "Time the definition was last updated."
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - created_at
+      - updated_at
+      type: object
+    AppConfigDefinitionOrderBy:
+      description: "Order of the definition search. Set exactly one field. In a list of these, the list order is the priority."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Name,excluded_with=Name"
+        name:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=CreatedAt,excluded_with=CreatedAt"
+      type: object
+    AppConfigDefinitionPage:
+      description: "One page of app config definitions."
+      properties:
+        items:
+          description: "The app config definitions of the page."
+          items:
+            $ref: "#/components/schemas/AppConfigDefinition"
+          type: array
+        total_count:
+          description: "Number of app config definitions that match the filter, not only those of the page."
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    CreateAppConfigDefinitionInput:
+      description: "Input for creating a definition."
+      properties:
+        name:
+          description: "Name, 1 to 128 characters. A name that is taken answers a conflict."
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=128"
+      required:
+      - name
+      type: object
+    PartialBulkAppConfigDefinitionPayload:
+      description: "Result of a partial bulk operation on app config definitions. A row that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all rows failed, so the client has to check failed."
+      properties:
+        failed:
+          description: "The app config definitions not processed, each with the reason."
+          items:
+            $ref: "#/components/schemas/PartialBulkFailure"
+          type: array
+        successes:
+          description: "The app config definitions processed, as they stand after the request."
+          items:
+            $ref: "#/components/schemas/AppConfigDefinition"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeAppConfigDefinitionInput:
+      description: "Input for the bulk purge of several app config definitions, each answered for separately."
+      properties:
+        ids:
+          description: "UUIDs of the app config definitions to process. At least one and at most 100, and a row at most once."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+paths:
+  /v2/app-config-definitions:
+    post:
+      operationId: adminCreateAppConfigDefinition
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAppConfigDefinitionInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigDefinition"
+          description: "The new app config definition."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Create a definition (a superadmin, or a role with the global create permission)."
+      tags:
+      - app-config-definitions
+  /v2/app-config-definitions/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeAppConfigDefinition
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkPurgeAppConfigDefinitionInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkAppConfigDefinitionPayload"
+          description: "The app config definitions processed and the ones that failed, each with the reason. The status does not change when some or all failed, so check failed."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The list is empty, over the limit or names a row twice."
+      summary: "Delete several definitions. Each item is answered for separately."
+      tags:
+      - app-config-definitions
+  /v2/app-config-definitions/search:
+    post:
+      operationId: adminSearchAppConfigDefinitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSearchAppConfigDefinitionsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigDefinitionPage"
+          description: "A page of app config definitions."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search app config definitions (a superadmin, a monitor, or a role with the global read of definitions). With no limit the page has 10 rows."
+      tags:
+      - app-config-definitions
+  "/v2/app-config-definitions/{app_config_definition_id}":
+    get:
+      operationId: getAppConfigDefinition
+      parameters:
+      - in: path
+        name: app_config_definition_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigDefinition"
+          description: "The app config definition."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+      summary: "Get a app config definition."
+      tags:
+      - app-config-definitions
+  "/v2/app-config-definitions/{app_config_definition_id}/purge":
+    post:
+      operationId: purgeAppConfigDefinition
+      parameters:
+      - in: path
+        name: app_config_definition_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigDefinition"
+          description: "The definition as it was before the deletion."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Delete a definition. The fragments and the allow list items of its name and their nodes are deleted in the same transaction. The request does not wait for a worker."
+      tags:
+      - app-config-definitions

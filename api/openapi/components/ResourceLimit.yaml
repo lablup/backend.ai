@@ -1,0 +1,14 @@
+ResourceLimit:
+  description: A limit on one resource slot. A slot with no limit has a null quantity.
+  properties:
+    quantity:
+      allOf:
+      - $ref: '#/components/schemas/Decimal'
+      description: Limit of the slot, in the unit of its slot type. null is no limit.
+      nullable: true
+    slot_name:
+      description: Name of the resource slot, such as cpu, mem or cuda.device.
+      type: string
+  required:
+  - slot_name
+  type: object

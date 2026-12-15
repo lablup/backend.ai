@@ -1,0 +1,12 @@
+RoleUserFilter:
+  description: "Filter on the fields of a relation between a role and a user. The conditions that are set apply together."
+  properties:
+    granted_at:
+      $ref: "#/components/schemas/DateTimeFilter"
+    granted_by:
+      $ref: "#/components/schemas/UUIDFilter"
+    role_id:
+      $ref: "#/components/schemas/UUIDFilter"
+    user_id:
+      $ref: "#/components/schemas/UUIDFilter"
+  type: object

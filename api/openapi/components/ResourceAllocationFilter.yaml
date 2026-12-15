@@ -1,0 +1,18 @@
+ResourceAllocationFilter:
+  description: Filter on the fields of a resource allocation. The conditions that are set apply together.
+  properties:
+    freed_at:
+      $ref: '#/components/schemas/DateTimeFilter'
+    id:
+      $ref: '#/components/schemas/UUIDFilter'
+    kernel_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    requested:
+      $ref: '#/components/schemas/DecimalFilter'
+    resource_group_id:
+      $ref: '#/components/schemas/UUIDFilter'
+    slot_name:
+      $ref: '#/components/schemas/StringFilter'
+    used:
+      $ref: '#/components/schemas/DecimalFilter'
+  type: object

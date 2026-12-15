@@ -442,7 +442,6 @@ components:
         - target_type
         - target_id
         - category
-        - actor
         - to_state
         - result
         - attempts
@@ -450,7 +449,7 @@ components:
         - updated_at
       type: object
     TransitionHistoryActor:
-      description: Who made the change, told by type. A user actor has a user_id, a worker actor has none.
+      description: Who made the change, told by type. A user actor has a user_id, a worker actor has none. Absent for an observed_state record.
       discriminator:
         mapping:
           user: '#/components/schemas/TransitionHistoryUserActor'
@@ -490,10 +489,11 @@ components:
             validate: omitnil,min=1
       type: object
     TransitionHistoryCategory:
-      description: 'Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.'
+      description: 'Which field of the entity a record is about: desired_state (a change of its desiredState, a request), state (a change of its state) or observed_state (a change of a state observed from outside, with no requester). from_state and to_state hold values of that field.'
       enum:
         - desired_state
         - state
+        - observed_state
       type: string
     TransitionHistoryCategoryEnumFilter:
       description: 'Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.'

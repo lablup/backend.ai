@@ -1,0 +1,16 @@
+ContainerRegistryNamespaceRelationFilter:
+  type: object
+  properties:
+    some:
+      $ref: '#/components/schemas/ContainerRegistryNamespaceFilter'
+      description: The container registry server has a namespace that matches.
+    every:
+      $ref: '#/components/schemas/ContainerRegistryNamespaceFilter'
+      description: Every one of the namespaces of the container registry server matches. A container registry server with none satisfies it; use exists to ask for one.
+    none:
+      $ref: '#/components/schemas/ContainerRegistryNamespaceFilter'
+      description: None of the namespaces of the container registry server matches.
+    exists:
+      description: true for a container registry server that has one, false for a container registry server with none.
+      type: boolean
+  description: Condition of a container registry server search on the namespaces. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.

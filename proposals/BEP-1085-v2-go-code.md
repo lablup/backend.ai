@@ -97,7 +97,7 @@ A PR that ports one main entity to v2 uses the store structure that the domain p
 | history | Only a state change is written to `transition_history` and read through history search. There is no per-entity history read | A per-entity history table is a copy target of BEP-1095 |
 | Entity link | An FK column or a relation table (`migrations/AGENTS.md`). The relation operations are link, unlink, enable and disable and ask the permission on both ends | An id or a name in an array or JSONB moves to a relation table before porting |
 | Resource value | An entity keeps only the values of its own nature | A resource value column stays in the table and the resource policy migration moves it |
-| API schema | The schema PR of an entity deletes that entity's file in `api/legacy/` | None |
+| API schema | The schema declaration deletes the files of the entities it replaces in `api/legacy/` | None |
 | PR unit | One foundation feature and one entity are one PR each | When one entity is large, split it by operation shape |
 
 Rejected alternative: the entity PR adds the operation shapes it needs, so the same shape ends up built differently per entity.

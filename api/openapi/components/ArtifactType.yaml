@@ -1,0 +1,7 @@
+ArtifactType:
+  description: 'The type of an artifact: model, package or image.'
+  enum:
+    - model
+    - package
+    - image
+  type: string

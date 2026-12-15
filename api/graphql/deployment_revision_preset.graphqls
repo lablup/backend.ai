@@ -1,0 +1,481 @@
+"""
+Added in 27.01.0. A value of a runtime variant preset a deployment revision preset sets.
+"""
+type RuntimeVariantPresetValue {
+  """
+  UUID of the runtime variant preset.
+  """
+  runtimeVariantPresetId: UUID!
+  """
+  The value, as text. It has to match the `valueType` of the runtime variant preset.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. A value of a runtime variant preset.
+"""
+input RuntimeVariantPresetValueInput {
+  """
+  UUID of the runtime variant preset. It has to belong to the runtime variant of the preset.
+  """
+  runtimeVariantPresetId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The value, as text. It has to match the `valueType` of the runtime variant preset.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
+"""
+type PresetDeploymentDefaults {
+  """
+  Whether the deployment is open to the public. `null` is `false` at creation.
+  """
+  openToPublic: Boolean
+  """
+  Number of replicas.
+  """
+  replicaCount: Int!
+  """
+  Number of revisions to keep. `null` is 10 at creation.
+  """
+  revisionHistoryLimit: Int
+  """
+  Deployment strategy: `rolling`, `blue_green` or `canary`.
+  """
+  strategy: String!
+  """
+  Settings of the strategy.
+  """
+  strategySettings: JSON!
+}
+
+"""
+Added in 27.01.0. The values a deployment created from the preset starts with.
+"""
+input PresetDeploymentDefaultsInput {
+  """
+  Whether the deployment is open to the public.
+  """
+  openToPublic: Boolean = null
+  """
+  Number of replicas, 0 or more. Default 1.
+  """
+  replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Deployment strategy, a registered name. Default `rolling`. Changing it needs `strategySettings`.
+  """
+  strategy: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the strategy, validated against the strategy. At most 8192 bytes.
+  """
+  strategySettings: JSON = null
+}
+
+"""
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `openToPublic` and `revisionHistoryLimit` sent as `null` are cleared.
+"""
+input UpdatePresetDeploymentDefaultsInput {
+  """
+  Whether the deployment is open to the public. `null` clears it.
+  """
+  openToPublic: Boolean = null @goField(omittable: true)
+  """
+  Number of replicas, 0 or more.
+  """
+  replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Number of revisions to keep, 1 or more. `null` clears it.
+  """
+  revisionHistoryLimit: Int = null @goTag(key: "validate", value: "omitnil,min=1") @goField(omittable: true)
+  """
+  Deployment strategy, a registered name. Changing it needs `strategySettings`.
+  """
+  strategy: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the strategy, validated against the strategy. At most 8192 bytes.
+  """
+  strategySettings: JSON = null
+}
+
+"""
+Added in 27.01.0. A template for creating a deployment: the revision values and the defaults of the deployment, for one runtime variant.
+"""
+type DeploymentRevisionPreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the preset.
+  """
+  entityId: UUID!
+  """
+  UUID of the runtime variant.
+  """
+  runtimeVariantId: UUID!
+  """
+  Name of the preset, unique within its runtime variant.
+  """
+  name: String!
+  """
+  Description of the preset.
+  """
+  description: String
+  """
+  Position in the list of the runtime variant. A smaller value comes first.
+  """
+  rank: Int!
+  """
+  UUID of the image.
+  """
+  imageId: UUID!
+  """
+  Cluster mode of the revision.
+  """
+  clusterMode: ClusterMode!
+  """
+  Number of nodes of the cluster, 1 or more.
+  """
+  clusterSize: Int!
+  """
+  Resource options, names and values.
+  """
+  resourceOpts: JSON!
+  """
+  The resources of the revision.
+  """
+  resourceSlots: [ResourceSlotQuantity!]!
+  """
+  Startup command.
+  """
+  startupCommand: String
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON!
+  """
+  The model definition of the revision.
+  """
+  modelDefinition: JSON
+  """
+  The values of the runtime variant presets.
+  """
+  presetValues: [RuntimeVariantPresetValue!]!
+  """
+  The defaults of the deployment.
+  """
+  deploymentDefaults: PresetDeploymentDefaults!
+  """
+  Time the preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the preset was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The runtime variant of the preset.
+  """
+  runtimeVariant: RuntimeVariant
+  """
+  The image. `null` when the caller may not read the image.
+  """
+  image: Image
+  """
+  The labels of the deployment revision preset. With no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. One page of deployment revision presets.
+"""
+type DeploymentRevisionPresetPage {
+  """
+  The deployment revision presets of the page.
+  """
+  items: [DeploymentRevisionPreset!]!
+  """
+  Number of deployment revision presets that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a deployment revision preset. The conditions that are set apply together.
+"""
+input DeploymentRevisionPresetFilter {
+  entityId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null
+  imageId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a deployment revision preset: the fields of `DeploymentRevisionPresetFilter`, `labels`, `AND`, `OR`, `NOT`.
+"""
+input AdminDeploymentRevisionPresetFilter {
+  entityId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null
+  imageId: UUIDFilter = null
+  name: StringFilter = null
+  description: StringFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeploymentRevisionPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeploymentRevisionPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeploymentRevisionPresetFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the deployment revision preset search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeploymentRevisionPresetOrderBy @oneOf {
+  rank: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank Name UpdatedAt,excluded_with=Rank Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank Name CreatedAt,excluded_with=Rank Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a deployment revision preset. The rank is not an input: it is the largest rank of the runtime variant plus 100.
+"""
+input CreateDeploymentRevisionPresetInput {
+  """
+  UUID of the runtime variant.
+  """
+  runtimeVariantId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name. 1 to 256 characters, unique within the runtime variant.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  Description.
+  """
+  description: String = null
+  """
+  UUID of the image.
+  """
+  imageId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Cluster mode. Default `SINGLE_NODE`.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Number of nodes, 1 or more. Default 1.
+  """
+  clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Resource options, names and values.
+  """
+  resourceOpts: JSON = null
+  """
+  The resources.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Startup command.
+  """
+  startupCommand: String = null
+  """
+  Bootstrap script, at most 16384 characters.
+  """
+  bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=16384")
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON = null
+  """
+  The model definition. With `models`, each needs `service`.
+  """
+  modelDefinition: JSON = null
+  """
+  The values of the runtime variant presets.
+  """
+  presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  The defaults of the deployment.
+  """
+  deploymentDefaults: PresetDeploymentDefaultsInput = null
+}
+
+"""
+Added in 27.01.0. Input for updating a deployment revision preset. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The runtime variant cannot change. `resourceSlots`, `presetValues`, `environ` and `resourceOpts` are replaced by the value sent.
+"""
+input UpdateDeploymentRevisionPresetInput {
+  """
+  New name. 1 to 256 characters, unique within the runtime variant.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Position in the list of the runtime variant. A smaller value comes first.
+  """
+  rank: Int = null
+  """
+  Description.
+  """
+  description: String = null @goField(omittable: true)
+  """
+  UUID of the image.
+  """
+  imageId: UUID = null
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Number of nodes, 1 or more.
+  """
+  clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Resource options, names and values.
+  """
+  resourceOpts: JSON = null
+  """
+  The resources.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Startup command.
+  """
+  startupCommand: String = null @goField(omittable: true)
+  """
+  Bootstrap script, at most 16384 characters.
+  """
+  bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=16384") @goField(omittable: true)
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON = null
+  """
+  The model definition.
+  """
+  modelDefinition: JSON = null @goField(omittable: true)
+  """
+  The values of the runtime variant presets.
+  """
+  presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  The defaults of the deployment. Changing `strategy` needs `strategySettings`.
+  """
+  deploymentDefaults: UpdatePresetDeploymentDefaultsInput = null
+}
+
+"""
+Added in 27.01.0. One deployment revision preset of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateDeploymentRevisionPresetItemInput {
+  """
+  UUID of the deployment revision preset to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the deployment revision preset.
+  """
+  input: UpdateDeploymentRevisionPresetInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several deployment revision presets, each answered for separately.
+"""
+input PartialBulkUpdateDeploymentRevisionPresetInput {
+  """
+  The deployment revision presets to update. At least one and at most 100, and a deployment revision preset at most once.
+  """
+  items: [PartialBulkUpdateDeploymentRevisionPresetItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on deployment revision presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkDeploymentRevisionPresetPayload {
+  """
+  The presets processed, as they stand after the request.
+  """
+  successes: [DeploymentRevisionPreset!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for purge several deployment revision presets, each answered for separately.
+"""
+input PartialBulkPurgeDeploymentRevisionPresetInput {
+  """
+  UUIDs of the deployment revision presets to purge. At least one and at most 100, and a deployment revision preset at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a deployment revision preset by its UUID (any signed-in user).
+  """
+  deploymentRevisionPreset(id: UUID!): DeploymentRevisionPreset
+  """
+  Added in 27.01.0. Search the deployment revision presets (any signed-in user). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
+  """
+  publicDeploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  """
+  Added in 27.01.0. Search the deployment revision presets (a superadmin or a monitor). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
+  """
+  adminDeploymentRevisionPresets(filter: AdminDeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a deployment revision preset (superadmin only). The slots and the preset values are created in the same transaction. A name in use in the runtime variant answers a conflict.
+  """
+  adminCreateDeploymentRevisionPreset(input: CreateDeploymentRevisionPresetInput!): DeploymentRevisionPreset!
+  """
+  Added in 27.01.0. Update a deployment revision preset. Only the fields sent are changed.
+  """
+  updateDeploymentRevisionPreset(id: UUID!, input: UpdateDeploymentRevisionPresetInput!): DeploymentRevisionPreset!
+  """
+  Added in 27.01.0. Delete a deployment revision preset and its slots and values at once.
+  """
+  purgeDeploymentRevisionPreset(id: UUID!): DeploymentRevisionPreset!
+  """
+  Added in 27.01.0. Update several deployment revision presets. Each item is answered for separately.
+  """
+  partialBulkUpdateDeploymentRevisionPreset(input: PartialBulkUpdateDeploymentRevisionPresetInput!): PartialBulkDeploymentRevisionPresetPayload!
+  """
+  Added in 27.01.0. Delete several deployment revision presets at once. Each item is answered for separately.
+  """
+  partialBulkPurgeDeploymentRevisionPreset(input: PartialBulkPurgeDeploymentRevisionPresetInput!): PartialBulkDeploymentRevisionPresetPayload!
+}

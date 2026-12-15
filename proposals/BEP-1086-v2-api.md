@@ -85,7 +85,7 @@ api is generated from the schema source in `api/graphql/` and `api/openapi/`, wh
 
 | Item aligned when an entity moves | Rule |
 |---|---|
-| Fields | `modifiedAt` becomes `updatedAt`, and the time of an operation is `<operation>At`. Fields are flat, and only values that are null together or have a meaning only together are grouped in an object. A field without a basis in main or a BEP is not added. Unused fields are left out of the new type, and fields to keep are checked one by one in the schema PR. The description of a new GQL item is `Added in 27.01.0`. A GQL type and a REST schema with the same name have the same fields, types, required fields and enum values (GQL in camelCase with upper-case enums, REST in snake_case with lower-case enums), and `apischema check` checks it. As exceptions, GQL `entityId` pairs with REST `id` (uuid), and the `id` (Relay ID) of a GQL type that implements `Node` is not compared. The merged public schemas drop the code generation directives (`@goTag`, `@goField`) and the generator extension keys (`x-oapi-codegen-*`) |
+| Fields | `modifiedAt` becomes `updatedAt`, and the time of an operation is `<operation>At`. Fields are flat, and only values that are null together or have a meaning only together are grouped in an object. A field without a basis in main or a BEP is not added. Unused fields are left out of the new type, and fields to keep are checked one by one in the spec of the entity. The description of a new GQL item is `Added in 27.01.0`. A GQL type and a REST schema with the same name have the same fields, types, required fields and enum values (GQL in camelCase with upper-case enums, REST in snake_case with lower-case enums), and `apischema check` checks it. As exceptions, GQL `fieldId` (and `entityId` of an entity) pairs with REST `id` (uuid), a to-one reference is the REST id `<x>_id`, and the `id` (Relay ID) of a GQL type that implements `Node` is not compared. The merged public schemas drop the code generation directives (`@goTag`, `@goField`) and the generator extension keys (`x-oapi-codegen-*`) |
 | State names | The fields of the new API are `desiredState` (read only, null with no request to handle) and `state`, and the enums are `<X>DesiredState` and `<X>State`. The legacy API keeps `status` and serves converted values |
 | Existing inactive rows | A domain with `is_active = false` gets `deleted` in `state`, NULL in `desired_state`, and `deleted_at` set to the migration time. No automatic purge |
 | Kernel id | A rerun creates a new kernel id (Python sets the same row back to `pending`). The kernel list of a session returns only the current kernels by default |
@@ -133,7 +133,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 ## Implementation Order
 
 1. Common layer and error format: gate, audit record, guard, error codes and page work on one entity (issue TBD)
-2. Standard operations and bulk: one entity's schema PR passes the relay compile (issue TBD)
+2. Standard operations and bulk: the declared schema passes the relay compile (issue TBD)
 3. Scoped writes and relation operations: scoped writes, link, unlink, enable, disable and each bulk work (issue TBD)
 4. aggregate: admin and scoped aggregate work (issue TBD)
 5. State change reads: a query that reads only the state fields works with polling (issue TBD)
