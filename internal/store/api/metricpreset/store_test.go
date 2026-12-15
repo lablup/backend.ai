@@ -23,7 +23,7 @@ import (
 func template() metricpreset.CreateInput {
 	return metricpreset.CreateInput{
 		Name: "cpu", MetricName: "cpu_util", QueryTemplate: "avg(m{${{labels}}}) by (${{group_by}})",
-		FilterLabels: []string{"backendai_session_id"}, GroupLabels: []string{},
+		FilterLabels: []string{"backendai_agent_id"}, GroupLabels: []string{},
 	}
 }
 
@@ -227,7 +227,7 @@ func TestAgentPresetTakesNoSessionLabel(t *testing.T) {
 	e := newEnv(t)
 	agent := metricpreset.TargetAgent
 	in := template()
-	in.TargetType, in.FilterLabels = &agent, []string{"session"}
+	in.TargetType, in.FilterLabels = &agent, []string{"backendai_session_id"}
 	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("create = %v, want InvalidInput", err)
 	}
@@ -241,11 +241,11 @@ func TestAgentPresetTakesNoSessionLabel(t *testing.T) {
 		t.Fatalf("update of the target type = %v, want InvalidInput", err)
 	}
 	if _, err := e.store.Update(e.admin, created.ID, metricpreset.UpdateInput{
-		TargetType: patch.Set(agent), FilterLabels: patch.Set([]string{"host"}),
+		TargetType: patch.Set(agent), FilterLabels: patch.Set([]string{"backendai_agent_id"}),
 	}); err != nil {
 		t.Fatalf("update of the target type and the labels = %v", err)
 	}
-	if _, err := e.store.Update(e.admin, created.ID, metricpreset.UpdateInput{GroupLabels: patch.Set([]string{"user"})}); !errors.Is(err, errcode.InvalidInput) {
+	if _, err := e.store.Update(e.admin, created.ID, metricpreset.UpdateInput{GroupLabels: patch.Set([]string{"backendai_user_id"})}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("update of the group labels = %v, want InvalidInput", err)
 	}
 }

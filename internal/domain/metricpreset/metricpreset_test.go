@@ -55,7 +55,10 @@ func TestCreateInput(t *testing.T) {
 		"block template": func(in *metricpreset.CreateInput) { in.QueryTemplate = "{% if x %}m{${{labels}}}{% endif %}" },
 		"comment":        func(in *metricpreset.CreateInput) { in.QueryTemplate = "{# note #}m{${{labels}}}" },
 		"agent label": func(in *metricpreset.CreateInput) {
-			in.TargetType, in.FilterLabels = &agent, []string{"session"}
+			in.TargetType, in.FilterLabels = &agent, []string{"backendai_session_id"}
+		},
+		"agent group label": func(in *metricpreset.CreateInput) {
+			in.TargetType, in.GroupLabels = &agent, []string{"backendai_agent_id", "backendai_kernel_id"}
 		},
 		"target type":  func(in *metricpreset.CreateInput) { in.TargetType = &bad },
 		"time window":  func(in *metricpreset.CreateInput) { in.TimeWindow = &badWindow },
@@ -72,6 +75,7 @@ func TestCreateInput(t *testing.T) {
 	}
 	ok := valid
 	ok.TimeWindow, ok.TargetType = &window, &agent
+	ok.FilterLabels, ok.GroupLabels = []string{"backendai_agent_id", "backendai_resource_group_id"}, []string{"backendai_agent_id"}
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("a time window and a target type were refused: %v", err)
 	}

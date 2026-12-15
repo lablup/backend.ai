@@ -216,9 +216,9 @@ func checkTargetType(op errcode.Operation, t TargetType) error {
 	return nil
 }
 
-// CheckLabels refuses the labels of a session, a kernel, a user, a project, a domain and a
-// deployment in the filter and group labels of an agent preset. The labels are the ones
-// the preset ends up with, so an update checks the changed values joined with the current row.
+// CheckLabels refuses the labels `backendai_session_id`, `backendai_kernel_id`,
+// `backendai_user_id`, `backendai_project_id` and `backendai_deployment_id` in the filter and
+// group labels of an agent preset. An update checks the labels the preset ends up with.
 func CheckLabels(op errcode.Operation, target *TargetType, filter, group []string) error {
 	if target == nil || *target != TargetAgent {
 		return nil
@@ -226,7 +226,7 @@ func CheckLabels(op errcode.Operation, target *TargetType, filter, group []strin
 	for _, labels := range [][]string{filter, group} {
 		for _, l := range labels {
 			switch l {
-			case "session", "kernel", "user", "project", "domain", "deployment":
+			case "backendai_session_id", "backendai_kernel_id", "backendai_user_id", "backendai_project_id", "backendai_deployment_id":
 				return invalid(op, fmt.Sprintf("an agent preset does not take the label %q", l))
 			}
 		}
