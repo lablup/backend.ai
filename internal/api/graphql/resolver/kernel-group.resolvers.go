@@ -56,11 +56,7 @@ func (r *kernelGroupResolver) Kernels(ctx context.Context, obj *gen.KernelGroup,
 	if err != nil {
 		return nil, err
 	}
-	ops, err := r.sessions()
-	if err != nil {
-		return nil, err
-	}
-	kernels, err := r.kernelsOf(ctx, ops, obj.SessionID)
+	kernels, err := r.kernelsOf(ctx, obj.SessionID)
 	if err != nil {
 		return nil, err
 	}

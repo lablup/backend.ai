@@ -29,6 +29,10 @@ type Ops interface {
 	// Details reads the detail of each session of ids in one read. A session the acting user
 	// cannot read is in Failed.
 	Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error)
+	// KernelGroupsOf reads the kernel groups of each session of ids in one read.
+	KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error)
+	// CurrentKernelsOf reads the current kernels of each session of ids in one read.
+	CurrentKernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// CurrentKernels reads the current kernels of a session.

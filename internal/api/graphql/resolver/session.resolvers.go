@@ -278,11 +278,7 @@ func (r *sessionResolver) Kernels(ctx context.Context, obj *gen.Session, filter 
 	if err != nil {
 		return nil, err
 	}
-	ops, err := r.sessions()
-	if err != nil {
-		return nil, err
-	}
-	kernels, err := r.kernelsOf(ctx, ops, obj.EntityID)
+	kernels, err := r.kernelsOf(ctx, obj.EntityID)
 	if err != nil {
 		return nil, err
 	}

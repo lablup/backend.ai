@@ -80,7 +80,11 @@ func (h *Handler) dependencies(ctx context.Context, details map[entity.SessionID
 	if err != nil {
 		return nil, err
 	}
-	dd, err := sessionapi.DetailsOf(ctx, h.ops, ids)
+	readable := make([]entity.SessionID, len(got.Successes))
+	for i, s := range got.Successes {
+		readable[i] = s.ID
+	}
+	dd, err := sessionapi.DetailsOf(ctx, h.ops, readable)
 	if err != nil {
 		return nil, err
 	}
@@ -235,9 +239,9 @@ func idPtr[K entity.Kind](id *openapi_types.UUID) *entity.ID[K] {
 // createInput converts the body of a create.
 func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	out := session.CreateInput{
-		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), UserID: nil, Name: b.Name, Tag: b.Tag,
+		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), UserID: idPtr[entity.UserKind](b.UserId), Name: b.Name, Tag: b.Tag,
 		CallbackURL: b.CallbackUrl, IsPreemptible: b.IsPreemptible, SessionTemplateID: b.SessionTemplateId,
-		ClusterSize: int32Ptr(b.ClusterSize), Tier: nil, Priority: int32Ptr(b.Priority),
+		ClusterSize: int32Ptr(b.ClusterSize), Tier: int32Ptr(b.Tier), Priority: int32Ptr(b.Priority),
 		ResourceGroupID: idPtr[entity.ResourceGroupKind](b.ResourceGroupId), NetworkID: idPtr[entity.NetworkKind](b.NetworkId),
 		SessionGroupID: idPtr[entity.SessionGroupKind](b.SessionGroupId),
 		AgentIDs:       uuids[entity.AgentKind](b.AgentIds), Dependencies: uuids[entity.SessionKind](b.Dependencies),

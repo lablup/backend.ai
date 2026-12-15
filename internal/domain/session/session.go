@@ -194,13 +194,24 @@ type SlotTotal struct {
 }
 
 // Detail is what a session response shows besides the row: the domain of its project, the id of
-// its main kernel group, the requested and used slots of its current kernels, the sessions it
-// depends on and the agents it is designated to.
+// its main kernel group, the requested and used slots of its current kernels and the sessions it
+// depends on.
 type Detail struct {
 	SessionID         entity.SessionID
 	DomainID          entity.DomainID
 	MainKernelGroupID entity.KernelGroupID
 	Allocation        []SlotTotal
 	Dependencies      []entity.SessionID
-	AgentIDs          []entity.AgentID
+}
+
+// KernelGroupList is the kernel groups of one session, the main group first.
+type KernelGroupList struct {
+	SessionID entity.SessionID
+	Groups    []KernelGroup
+}
+
+// KernelList is the current kernels of one session, in the order of the local rank.
+type KernelList struct {
+	SessionID entity.SessionID
+	Kernels   []Kernel
 }

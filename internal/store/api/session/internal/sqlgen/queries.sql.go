@@ -852,8 +852,8 @@ SELECT k.id, k.session_id, k.kernel_group_id, g.role, k.cluster_idx, k.local_ran
     k.is_current, k.state, k.state_changed_at, k.result, k.exit_code, k.started_at, k.terminated_at, k.created_at, k.updated_at
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.session_id = $1 AND k.is_current
-ORDER BY k.local_rank
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current
+ORDER BY k.session_id, k.local_rank
 `
 
 type ListCurrentKernelsRow struct {
@@ -876,8 +876,8 @@ type ListCurrentKernelsRow struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
-func (q *Queries) ListCurrentKernels(ctx context.Context, db DBTX, sessionID entity.SessionID) ([]ListCurrentKernelsRow, error) {
-	rows, err := db.Query(ctx, listCurrentKernels, sessionID)
+func (q *Queries) ListCurrentKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListCurrentKernelsRow, error) {
+	rows, err := db.Query(ctx, listCurrentKernels, sessionIds)
 	if err != nil {
 		return nil, err
 	}
@@ -917,8 +917,8 @@ func (q *Queries) ListCurrentKernels(ctx context.Context, db DBTX, sessionID ent
 const listKernelGroups = `-- name: ListKernelGroups :many
 SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
 FROM kernel_groups
-WHERE session_id = $1
-ORDER BY (role = 'main') DESC, role
+WHERE session_id = ANY($1::uuid[])
+ORDER BY session_id, (role = 'main') DESC, role
 `
 
 type ListKernelGroupsRow struct {
@@ -936,8 +936,8 @@ type ListKernelGroupsRow struct {
 	CreatedAt       pgtype.Timestamptz
 }
 
-func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionID entity.SessionID) ([]ListKernelGroupsRow, error) {
-	rows, err := db.Query(ctx, listKernelGroups, sessionID)
+func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListKernelGroupsRow, error) {
+	rows, err := db.Query(ctx, listKernelGroups, sessionIds)
 	if err != nil {
 		return nil, err
 	}
@@ -1088,6 +1088,7 @@ const listRequiredResourceSlotTypes = `-- name: ListRequiredResourceSlotTypes :m
 SELECT id, slot_name
 FROM resource_slot_types
 WHERE required AND enabled
+ORDER BY rank
 `
 
 type ListRequiredResourceSlotTypesRow struct {
@@ -1136,33 +1137,6 @@ func (q *Queries) ListResourceSlotTypes(ctx context.Context, db DBTX, names []st
 	for rows.Next() {
 		var i ListResourceSlotTypesRow
 		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionAgents = `-- name: ListSessionAgents :many
-SELECT session_id, agent_id
-FROM session_agent_relations
-WHERE session_id = ANY($1::uuid[])
-ORDER BY session_id, agent_id
-`
-
-func (q *Queries) ListSessionAgents(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]SessionAgentRelation, error) {
-	rows, err := db.Query(ctx, listSessionAgents, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SessionAgentRelation{}
-	for rows.Next() {
-		var i SessionAgentRelation
-		if err := rows.Scan(&i.SessionID, &i.AgentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1535,7 +1509,7 @@ func (q *Queries) RequestTerminateSession(ctx context.Context, db DBTX, arg Requ
 }
 
 const sumCurrentAllocations = `-- name: SumCurrentAllocations :many
-SELECT t.slot_name, sum(ra.requested)::text AS requested, sum(ra.used)::text AS used
+SELECT t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
 FROM kernels k
 JOIN resource_allocations ra ON ra.kernel_id = k.id
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
@@ -1571,7 +1545,7 @@ func (q *Queries) SumCurrentAllocations(ctx context.Context, db DBTX, sessionID 
 }
 
 const sumCurrentAllocationsOfSessions = `-- name: SumCurrentAllocationsOfSessions :many
-SELECT k.session_id, t.slot_name, sum(ra.requested)::text AS requested, sum(ra.used)::text AS used
+SELECT k.session_id, t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
 FROM kernels k
 JOIN resource_allocations ra ON ra.kernel_id = k.id
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id

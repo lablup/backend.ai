@@ -221,7 +221,8 @@ WHERE slot_name = ANY(@names::varchar[]) AND enabled;
 -- name: ListRequiredResourceSlotTypes :many
 SELECT id, slot_name
 FROM resource_slot_types
-WHERE required AND enabled;
+WHERE required AND enabled
+ORDER BY rank;
 
 -- name: GetCreateImage :one
 SELECT id, name, architecture, state
@@ -261,19 +262,19 @@ WHERE user_id = @user_id AND name = @name AND state NOT IN ('terminated', 'cance
 -- name: ListKernelGroups :many
 SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
 FROM kernel_groups
-WHERE session_id = @session_id
-ORDER BY (role = 'main') DESC, role;
+WHERE session_id = ANY(@session_ids::uuid[])
+ORDER BY session_id, (role = 'main') DESC, role;
 
 -- name: ListCurrentKernels :many
 SELECT k.id, k.session_id, k.kernel_group_id, g.role, k.cluster_idx, k.local_rank, k.cluster_hostname, k.agent_id,
     k.is_current, k.state, k.state_changed_at, k.result, k.exit_code, k.started_at, k.terminated_at, k.created_at, k.updated_at
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.session_id = @session_id AND k.is_current
-ORDER BY k.local_rank;
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+ORDER BY k.session_id, k.local_rank;
 
 -- name: SumCurrentAllocations :many
-SELECT t.slot_name, sum(ra.requested)::text AS requested, sum(ra.used)::text AS used
+SELECT t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
 FROM kernels k
 JOIN resource_allocations ra ON ra.kernel_id = k.id
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
@@ -293,12 +294,6 @@ FROM session_dependencies
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, depends_on;
 
--- name: ListSessionAgents :many
-SELECT session_id, agent_id
-FROM session_agent_relations
-WHERE session_id = ANY(@session_ids::uuid[])
-ORDER BY session_id, agent_id;
-
 -- name: ListSessionDomains :many
 SELECT s.id, p.domain_id
 FROM sessions s
@@ -311,7 +306,7 @@ FROM kernel_groups
 WHERE session_id = ANY(@session_ids::uuid[]) AND role = 'main';
 
 -- name: SumCurrentAllocationsOfSessions :many
-SELECT k.session_id, t.slot_name, sum(ra.requested)::text AS requested, sum(ra.used)::text AS used
+SELECT k.session_id, t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
 FROM kernels k
 JOIN resource_allocations ra ON ra.kernel_id = k.id
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id

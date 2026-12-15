@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -72,17 +71,14 @@ func kernelNode(k session.Kernel) *gen.Kernel {
 	return out
 }
 
-// kernelGroupsOf reads the kernel groups of a session.
+// kernelGroupsOf reads the kernel groups of a session through the loader.
 func (r *Resolver) kernelGroupsOf(ctx context.Context, id uuid.UUID) ([]session.KernelGroup, error) {
-	ops, err := r.sessions()
-	if err != nil {
-		return nil, err
-	}
-	return ops.KernelGroups(ctx, sessionID(id))
+	return r.sessionLoadersOf().groups.Load(ctx, id)
 }
 
-func (r *Resolver) kernelsOf(ctx context.Context, ops sessionapi.Ops, id uuid.UUID) ([]session.Kernel, error) {
-	return ops.CurrentKernels(ctx, sessionID(id))
+// kernelsOf reads the current kernels of a session through the loader.
+func (r *Resolver) kernelsOf(ctx context.Context, id uuid.UUID) ([]session.Kernel, error) {
+	return r.sessionLoadersOf().kernels.Load(ctx, id)
 }
 
 func kernelGroupQuery(filter *gen.KernelGroupFilter, orderBy []*gen.KernelGroupOrderBy, limit, offset *int) (session.KernelGroupQuery, error) {

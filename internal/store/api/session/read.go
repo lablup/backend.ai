@@ -45,12 +45,24 @@ func (r ownedRead[T]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 }
 
 func (s *Store) readKernelGroups(ctx context.Context, tx pgx.Tx, id entity.SessionID) ([]session.KernelGroup, error) {
-	rows, err := s.q.ListKernelGroups(ctx, tx, id)
+	lists, err := s.kernelGroupLists(ctx, tx, []entity.SessionID{id})
+	if err != nil || len(lists) == 0 {
+		return nil, err
+	}
+	return lists[0].Groups, nil
+}
+
+// kernelGroupLists reads the kernel groups of each session of ids, one list per id in order.
+func (s *Store) kernelGroupLists(ctx context.Context, tx pgx.Tx, ids []entity.SessionID) ([]session.KernelGroupList, error) {
+	rows, err := s.q.ListKernelGroups(ctx, tx, sessionUUIDs(ids))
 	if err != nil {
 		return nil, db.TranslateError(err, session.Type(), errcode.Read)
 	}
-	out := make([]session.KernelGroup, len(rows))
-	for i, r := range rows {
+	out, at := make([]session.KernelGroupList, len(ids)), indexOf(ids)
+	for i, id := range ids {
+		out[i].SessionID = id
+	}
+	for _, r := range rows {
 		g := session.KernelGroup{
 			ID: entity.NewFieldID[entity.KernelGroupKind](r.ID), SessionID: r.SessionID, Role: r.Role,
 			ReplicaCount: r.ReplicaCount, ImageID: r.ImageID, PreopenPorts: r.PreopenPorts, CreatedAt: r.CreatedAt.Time,
@@ -70,18 +82,31 @@ func (s *Store) readKernelGroups(ctx context.Context, tx pgx.Tx, id entity.Sessi
 		if r.BootstrapScript.Valid {
 			g.BootstrapScript = &r.BootstrapScript.String
 		}
-		out[i] = g
+		l := &out[at[r.SessionID]]
+		l.Groups = append(l.Groups, g)
 	}
 	return out, nil
 }
 
 func (s *Store) readCurrentKernels(ctx context.Context, tx pgx.Tx, id entity.SessionID) ([]session.Kernel, error) {
-	rows, err := s.q.ListCurrentKernels(ctx, tx, id)
+	lists, err := s.kernelLists(ctx, tx, []entity.SessionID{id})
+	if err != nil || len(lists) == 0 {
+		return nil, err
+	}
+	return lists[0].Kernels, nil
+}
+
+// kernelLists reads the current kernels of each session of ids, one list per id in order.
+func (s *Store) kernelLists(ctx context.Context, tx pgx.Tx, ids []entity.SessionID) ([]session.KernelList, error) {
+	rows, err := s.q.ListCurrentKernels(ctx, tx, sessionUUIDs(ids))
 	if err != nil {
 		return nil, db.TranslateError(err, session.Type(), errcode.Read)
 	}
-	out := make([]session.Kernel, len(rows))
-	for i, r := range rows {
+	out, at := make([]session.KernelList, len(ids)), indexOf(ids)
+	for i, id := range ids {
+		out[i].SessionID = id
+	}
+	for _, r := range rows {
 		k := session.Kernel{
 			ID: entity.NewFieldID[entity.KernelKind](r.ID), SessionID: r.SessionID,
 			KernelGroupID: entity.NewFieldID[entity.KernelGroupKind](r.KernelGroupID), ClusterRole: r.Role,
@@ -98,9 +123,60 @@ func (s *Store) readCurrentKernels(ctx context.Context, tx pgx.Tx, id entity.Ses
 		if r.TerminatedAt.Valid {
 			k.TerminatedAt = &r.TerminatedAt.Time
 		}
-		out[i] = k
+		l := &out[at[r.SessionID]]
+		l.Kernels = append(l.Kernels, k)
 	}
 	return out, nil
+}
+
+func sessionUUIDs(ids []entity.SessionID) []uuid.UUID {
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = id.UUID()
+	}
+	return out
+}
+
+func indexOf(ids []entity.SessionID) map[entity.SessionID]int {
+	out := make(map[entity.SessionID]int, len(ids))
+	for i, id := range ids {
+		out[id] = i
+	}
+	return out
+}
+
+// KernelGroupsOf reads the kernel groups of each session of ids in one read. A session the
+// caller cannot read is in Failed. The caller needs the READ of each session.
+func (s *Store) KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, nestedRead[session.KernelGroupList]{ids: ids, read: s.kernelGroupLists})
+}
+
+// CurrentKernelsOf reads the current kernels of each session of ids in one read. A session the
+// caller cannot read is in Failed. The caller needs the READ of each session.
+func (s *Store) CurrentKernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, nestedRead[session.KernelList]{ids: ids, read: s.kernelLists})
+}
+
+// nestedRead is a read of the rows several sessions own, under the READ of each session.
+type nestedRead[T any] struct {
+	ids  []entity.SessionID
+	read func(ctx context.Context, tx pgx.Tx, ids []entity.SessionID) ([]T, error)
+}
+
+func (nestedRead[T]) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: session.BulkGetOperation()}
+}
+
+func (nestedRead[T]) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r nestedRead[T]) Parents() []entity.SessionID { return r.ids }
+
+func (nestedRead[T]) Targets(context.Context, pgx.Tx, []entity.SessionID) ([]entity.RuntimeID, error) {
+	return nil, nil
+}
+
+func (r nestedRead[T]) Read(ctx context.Context, tx pgx.Tx, parents []entity.SessionID, _ pipeline.Readable) ([]T, error) {
+	return r.read(ctx, tx, parents)
 }
 
 // Details reads the detail of each session of ids in one read: its domain, main kernel group,
@@ -165,14 +241,6 @@ func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 	for _, d := range deps {
 		x := &out[at[d.SessionID]]
 		x.Dependencies = append(x.Dependencies, d.DependsOn)
-	}
-	agents, err := r.s.q.ListSessionAgents(ctx, tx, uuids)
-	if err != nil {
-		return nil, wrap(err)
-	}
-	for _, a := range agents {
-		x := &out[at[a.SessionID]]
-		x.AgentIDs = append(x.AgentIDs, a.AgentID)
 	}
 	return out, nil
 }
