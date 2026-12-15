@@ -28,7 +28,8 @@ func TestCheckServicePorts(t *testing.T) {
 		{"high port", "a:tcp:65535", false},
 		{"duplicate port", "a:tcp:8080,b:http:8080", false},
 		{"missing port", "a:tcp", false},
-		{"trailing comma", "a:tcp:8080,", false},
+		{"trailing comma", "a:tcp:8080,", true},
+		{"unicode name", "서비스:http:8080", true},
 		{"unclosed list", "a:tcp:[8080", false},
 		{"signed port", "a:tcp:+8080", false},
 	}

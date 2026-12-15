@@ -15,7 +15,7 @@
 //     session profile keep no image. A row that refers to an image by a restricting foreign
 //     key (a deployment revision preset) fails the delete with the foreign key violation each
 //     attempt.
-//   - The registry is not asked to delete the tag, and the owner purge of a namespace is not
+//   - The registry is not asked to delete the tag (UntagImage is a follow-up), and the owner purge of a namespace is not
 //     handled here: the Machine has the two transitions of lifecycle.Transitions.
 //   - The exponent of the backoff is capped at 30, so a target that failed many times does
 //     not overflow the computation.

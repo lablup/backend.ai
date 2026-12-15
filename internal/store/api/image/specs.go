@@ -3,6 +3,7 @@ package imagestore
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -25,6 +26,13 @@ type updateSpec struct {
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[image.Image], error) {
+	// The lock serializes the update with the other writes of the image, so the accelerators
+	// are computed from the labels the statement updates.
+	if _, found, err := db.Optional(u.s.q.LockImage(ctx, tx, u.id)); err != nil {
+		return row.Updated[image.Image]{}, db.TranslateError(err, image.EntityType(), errcode.Update)
+	} else if !found {
+		return row.Updated[image.Image]{}, nil
+	}
 	cur, found, err := db.Optional(u.s.q.GetImage(ctx, tx, u.id))
 	if err != nil {
 		return row.Updated[image.Image]{}, db.TranslateError(err, image.EntityType(), errcode.Update)
@@ -60,7 +68,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[image.Im
 func (u updateSpec) params(cur sqlgen.GetImageRow) (sqlgen.UpdateImageParams, error) {
 	p := sqlgen.UpdateImageParams{ID: u.id}
 	if t, ok := u.in.Type.Get(); ok {
-		p.Type = pgtype.Text{String: string(t), Valid: true}
+		p.Type = pgtype.Text{String: strings.ToUpper(string(t)), Valid: true}
 	}
 	overrides, ok := u.in.LabelOverrides.Get()
 	if !ok {
@@ -253,6 +261,10 @@ func (softDeleteStatement) already(cur image.Image) bool {
 type restoreStatement struct{}
 
 func (restoreStatement) change(ctx context.Context, tx pgx.Tx, s *Store, id entity.ImageID) (entity.ImageID, error) {
+	// A share lock on the namespace keeps its state while the image is restored.
+	if _, err := s.q.NamespaceIsReady(ctx, tx, id); err != nil {
+		return entity.ImageID{}, err
+	}
 	return s.q.RestoreImage(ctx, tx, id)
 }
 
@@ -263,6 +275,15 @@ func (restoreStatement) already(cur image.Image) bool { return cur.State == life
 type purgeRequestStatement struct{}
 
 func (purgeRequestStatement) change(ctx context.Context, tx pgx.Tx, s *Store, id entity.ImageID) (entity.ImageID, error) {
+	// A deployment revision preset refers to the image with a restricting foreign key, so the
+	// worker could never delete it. The row lock of the request is held here.
+	used, err := s.q.ImageUsedByPreset(ctx, tx, id)
+	if err != nil {
+		return entity.ImageID{}, err
+	}
+	if used {
+		return entity.ImageID{}, image.UsedByPreset()
+	}
 	return s.q.RequestPurgeImage(ctx, tx, id)
 }
 

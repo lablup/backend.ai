@@ -286,3 +286,29 @@ func TestImagesOfSeveralNamespacesShowOnlyTheReadableOnes(t *testing.T) {
 		t.Fatalf("scoped search = %+v, %v", res, err)
 	}
 }
+
+func TestUpdateChangesTheTypeOfAReadyImage(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	got, err := e.Store.Update(e.Admin, id, image.UpdateInput{Type: patch.Set(image.TypeService)})
+	if err != nil || got.Type != image.TypeService {
+		t.Fatalf("Update = %+v, %v, want the type service", got, err)
+	}
+}
+
+func TestRemovingAnAliasOfAnImageWithAPurgeRequestIsAConflict(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	added, err := e.Store.AddAlias(e.Admin, image.AddAliasInput{ImageID: id, Alias: "py"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Store.SoftDelete(e.Admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Store.Purge(e.Admin, id); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.Store.RemoveAlias(e.Admin, added.ID)
+	wantKind(t, err, errcode.Conflict)
+}

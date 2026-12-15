@@ -118,6 +118,17 @@ func (q *Queries) GetImageAlias(ctx context.Context, db DBTX, id uuid.UUID) (Get
 	return i, err
 }
 
+const imageUsedByPreset = `-- name: ImageUsedByPreset :one
+SELECT EXISTS (SELECT 1 FROM deployment_revision_presets p WHERE p.image_id = $1) AS used
+`
+
+func (q *Queries) ImageUsedByPreset(ctx context.Context, db DBTX, id entity.ImageID) (bool, error) {
+	row := db.QueryRow(ctx, imageUsedByPreset, id)
+	var used bool
+	err := row.Scan(&used)
+	return used, err
+}
+
 const insertImageAlias = `-- name: InsertImageAlias :many
 INSERT INTO image_aliases (image_id, alias)
 VALUES ($1, $2)
@@ -270,6 +281,7 @@ SELECT n.state = 'ready' AS ready
 FROM images i
 JOIN container_registry_namespaces n ON n.id = i.namespace_id
 WHERE i.id = $1
+FOR SHARE OF n
 `
 
 func (q *Queries) NamespaceIsReady(ctx context.Context, db DBTX, id entity.ImageID) (bool, error) {

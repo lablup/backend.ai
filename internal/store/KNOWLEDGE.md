@@ -205,6 +205,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
 - An entity that has a child table read with each row (`image_resource_limits`) does not implement `Searchable`. Its get, update and lifetime run through standard, and its searches are `pipeline` read types that fill the child rows of a page with one more statement.
+- An update takes the row lock before it reads the values it derives from (`images.accelerators` from the labels), and a request that a restricting foreign key would keep in `purging` (a purge request on an image a deployment revision preset refers to) is a conflict under the same lock.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## The worker records transitions too

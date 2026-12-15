@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // The label keys the rules read.
@@ -160,9 +161,6 @@ func cutPorts(s string) (portCut, error) {
 	case rest == "":
 	case rest[0] == ',':
 		rest = rest[1:]
-		if rest == "" {
-			return portCut{}, errFormat
-		}
 	default:
 		return portCut{}, errFormat
 	}
@@ -174,9 +172,7 @@ func isWord(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
-		default:
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' {
 			return false
 		}
 	}

@@ -229,3 +229,10 @@ func NamespaceNotReady() error {
 func UnknownResourceSlot() error {
 	return invalid(errcode.Update, "a resource limit names a resource slot that does not exist")
 }
+
+// UsedByPreset is the conflict of a purge request on an image a deployment revision preset
+// refers to.
+func UsedByPreset() error {
+	return errcode.NewEntity(EntityType(), errcode.Purge, errcode.Conflict).
+		WithMsg("a deployment revision preset refers to the image")
+}

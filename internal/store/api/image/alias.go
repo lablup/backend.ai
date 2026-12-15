@@ -79,6 +79,13 @@ func (w removeAliasWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if err != nil {
 		return image.Alias{}, db.TranslateError(err, image.EntityType(), errcode.Purge)
 	}
+	cur, err := w.s.q.LockImage(ctx, tx, r.ImageID)
+	if err != nil {
+		return image.Alias{}, db.TranslateError(err, image.EntityType(), errcode.Purge)
+	}
+	if cur.DesiredState.String != "" || lifecycle.State(cur.State) == lifecycle.StatePurging {
+		return image.Alias{}, image.Conflicts().Update()
+	}
 	n, err := w.s.q.DeleteImageAlias(ctx, tx, w.id.UUID())
 	if err != nil {
 		return image.Alias{}, db.TranslateError(err, image.EntityType(), errcode.Purge)

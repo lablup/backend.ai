@@ -2,6 +2,7 @@ package imagesrest
 
 import (
 	"context"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/imageapi"
 	"github.com/lablup/backend.ai/internal/api/rest/images/gen"
@@ -124,7 +125,7 @@ func groupKey(groups []query.Group[image.GroupField], keys []query.GroupKey) gen
 		k := keys[i]
 		switch g.Field {
 		case image.GroupType:
-			out.Type = textKey(k)
+			out.Type = lowerKey(textKey(k))
 		case image.GroupArchitecture:
 			out.Architecture = textKey(k)
 		case image.GroupNamespaceID:
@@ -148,4 +149,13 @@ func idKey(k query.GroupKey) patch.Value[string] {
 		return patch.Null[string]()
 	}
 	return patch.Set(k.UUID.String())
+}
+
+// lowerKey lowers the text of a key: the column stores the type in upper case and the REST
+// value is lower case.
+func lowerKey(v patch.Value[string]) patch.Value[string] {
+	if s, ok := v.Get(); ok {
+		return patch.Set(strings.ToLower(s))
+	}
+	return v
 }

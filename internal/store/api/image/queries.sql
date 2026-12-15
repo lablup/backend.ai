@@ -43,7 +43,11 @@ RETURNING id;
 SELECT n.state = 'ready' AS ready
 FROM images i
 JOIN container_registry_namespaces n ON n.id = i.namespace_id
-WHERE i.id = @id;
+WHERE i.id = @id
+FOR SHARE OF n;
+
+-- name: ImageUsedByPreset :one
+SELECT EXISTS (SELECT 1 FROM deployment_revision_presets p WHERE p.image_id = @id) AS used;
 
 -- name: ListImageLimits :many
 -- A bound that is NULL is the empty text.

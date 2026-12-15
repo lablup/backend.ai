@@ -103,8 +103,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | `ImageAlias` 의 Relay id 는 image uuid 와 alias uuid 의 쌍(`EncodePairID`)이고, `ImageAlias` loader 는 쌍들을 alias 목록 하나로 읽는다 | `internal/api/graphql/resolver/image.go` |
 | update 는 `type`, `label_overrides`, 자원 제한을 변경한다. 스캔이 정한 값(주소, digest, `is_local`, `labels`)은 입력이 없다. `accelerators` 는 update 마다 스캔한 label `ai.backend.accelerators` 와 같은 key 의 override 로 다시 계산하고 override 가 먼저이며, `null` override 는 없음이다 | `internal/domain/image/labels.go`, `internal/store/api/image/specs.go` |
 | `labelOverrides` 의 label `ai.backend.service-ports` 는 형식, protocol, 1025 이상 65534 이하, 예약 port 2000~2003, 2200, 7681, 두 서비스가 같은 port 를 쓰는 경우를 검사한다. `pty` 는 건너뛴다 | `internal/domain/image/labels.go` |
-| purge 요청이 있거나 진행 중인 image 는 update 와 alias 추가를 받지 않고, restore 는 namespace 가 ready 여야 한다. 모두 conflict 이다 | `internal/domain/image/rules.go`, `internal/store/api/image/rows.go` |
+| purge 요청이 있거나 진행 중인 image 는 update 와 alias 추가를 받지 않고, restore 는 namespace 가 ready 여야 한다. deployment revision preset 이 참조하는 image 의 purge 요청도 conflict 이다. 제한 FK 때문에 purging 에 머물기 때문이다. 모두 conflict 이다 | `internal/domain/image/rules.go`, `internal/store/api/image/rows.go` |
 | alias 추가와 삭제는 image entity type 전체에 대한 쓰기(UPDATE, superadmin)이고 감사 기록은 image 를 참조한다 | `internal/store/api/image/alias.go` |
-| worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고, namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
+| worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고(UntagImage 는 후속), namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
 | `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
 
