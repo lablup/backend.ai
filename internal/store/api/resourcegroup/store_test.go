@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcegroupstore "github.com/lablup/backend.ai/internal/store/api/resourcegroup"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -338,4 +339,11 @@ func TestPurgeIsBlockedByASessionTemplate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	e.create(t, "alpha")
+	spec, orders := resourcegroupstore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
