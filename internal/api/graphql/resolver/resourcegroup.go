@@ -1,10 +1,18 @@
 package resolver
 
-import "github.com/vikstrous/dataloadgen"
+import (
+	"github.com/vikstrous/dataloadgen"
 
-// resourceGroupResolvers is the part of the Resolver the ResourceGroup resolvers read: its Ops fields
-// and, in addNodeLoaders, its node loaders. It is empty until the entity moves.
-type resourceGroupResolvers struct{}
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
+)
 
-func (*resourceGroupResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[string]*nodeLoader) {
+// resourceGroupResolvers is the part of the Resolver the ResourceGroup resolvers read: its Ops
+// field and, in addNodeLoaders, its node loader.
+type resourceGroupResolvers struct {
+	// ResourceGroups runs the operations of the resource group.
+	ResourceGroups resourcegroupapi.Ops
+}
+
+func (*resourceGroupResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[resourceGroupTypeName] = dataloadgen.NewLoader(r.resourceGroupNodes, opts...)
 }

@@ -21,6 +21,8 @@ sources:
   - proposals/BEP-1065-encrypted-secret-key-storage.md
   - internal/manager/app/main.go
   - internal/worker/app/main.go
+  - internal/store/api/resourcegroup
+  - internal/api/rest/resourcegroups
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-09
@@ -110,3 +112,11 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The manager and the worker take the `secret-encryption` config (`write-provider-type`, `config-provider`) in one format, from one JSON file (`-secret-encryption-file`). It differs from the unified TOML config of BEP-1065, so the same key list is kept in the TOML and in the JSON | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.md` |
 | While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/provider.go` |
 | At start the write provider and the key ids are logged at info and the key values are not | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+
+## Resource group moved with gaps
+
+| Decision | Source |
+|---|---|
+| `resourceInfo` is read per request from `agent_resources` of the alive agents: capacity of the schedulable agents, used of all, `maxPerNode` the largest capacity of a slot. Reserved slots are not subtracted | `internal/store/api/resourcegroup/info.go` |
+| The aggregate groups by `scheduling_profile_id` only. A group by `is_active` or `is_public` is rejected, because the search frame has no boolean group | `internal/store/api/resourcegroup/search.go` |
+| The relations of a resource group, the scoped search and the lists under a parent answer 501 until the Story of the relations | `internal/api/rest/resourcegroups/notimplemented.go` |

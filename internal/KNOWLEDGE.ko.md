@@ -78,3 +78,11 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
 | Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+
+## 자원 그룹은 빈 곳을 두고 옮겼다
+
+| 결정 | 근거 |
+|---|---|
+| `resourceInfo` 는 요청마다 살아 있는 agent 의 `agent_resources` 에서 읽는다: capacity 는 schedulable agent, used 는 모든 agent, `maxPerNode` 는 slot 별 가장 큰 capacity. 예약 slot 은 빼지 않는다 | `internal/store/api/resourcegroup/info.go` |
+| aggregate 는 `scheduling_profile_id` 로만 묶는다. `is_active`, `is_public` 로 묶으면 거부한다. 검색 틀에 boolean 묶음이 없기 때문이다 | `internal/store/api/resourcegroup/search.go` |
+| 자원 그룹의 relation, scoped search, 부모 아래 목록은 relation Story 전까지 501 이다 | `internal/api/rest/resourcegroups/notimplemented.go` |

@@ -1,0 +1,67 @@
+package resourcegroupstore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// resourceGroupRows is the resource_groups table as the standard operations see it:
+// standard.Rows, standard.Edit and standard.Searchable.
+type resourceGroupRows struct {
+	s *Store
+}
+
+func (resourceGroupRows) Type() entity.Type { return resourcegroup.Type() }
+
+func (resourceGroupRows) Ops() standard.Ops {
+	return standard.Ops{
+		Get:               resourcegroup.GetOperation(),
+		Update:            resourcegroup.UpdateOperation(),
+		Purge:             resourcegroup.PurgeOperation(),
+		BulkGet:           resourcegroup.BulkGetOperation(),
+		PartialBulkUpdate: resourcegroup.PartialBulkUpdateOperation(),
+		PartialBulkPurge:  resourcegroup.PartialBulkPurgeOperation(),
+	}
+}
+
+func (resourceGroupRows) ValidateIDs(op errcode.Operation, ids []entity.ResourceGroupID) error {
+	return resourcegroup.ValidateBulkIDs(op, ids)
+}
+
+func (r resourceGroupRows) Read(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID, op errcode.Operation) (resourcegroup.ResourceGroup, error) {
+	got, err := r.s.q.GetResourceGroup(ctx, tx, id)
+	if err != nil {
+		return resourcegroup.ResourceGroup{}, db.TranslateError(err, resourcegroup.Type(), op)
+	}
+	return toResourceGroup(got), nil
+}
+
+func (resourceGroupRows) Updatable(resourcegroup.ResourceGroup) error { return nil }
+
+func (r resourceGroupRows) UpdateRow(id entity.ResourceGroupID, in resourcegroup.UpdateInput) row.Updater[resourcegroup.ResourceGroup] {
+	return updateSpec{q: r.s.q, id: id, in: in}
+}
+
+func (resourceGroupRows) SearchOp() rbac.GlobalOp { return resourcegroup.SearchOperation() }
+
+func (r resourceGroupRows) Searcher() *search.Searcher[resourcegroup.ResourceGroup] {
+	return r.s.searcher
+}
+
+func (r resourceGroupRows) SearchQuery(in resourcegroup.SearchInput) (search.Query, error) {
+	order, err := search.Resolve(r.s.spec, r.s.orders, in.Order)
+	if err != nil {
+		return search.Query{}, err
+	}
+	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+}
