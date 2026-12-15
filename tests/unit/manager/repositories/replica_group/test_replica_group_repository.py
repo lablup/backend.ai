@@ -848,3 +848,58 @@ class TestReplicaGroupRepository:
         )
 
         assert fetch.views == []
+
+    async def test_scaling_apply_transitions_group_without_lifecycle_guard(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+    ) -> None:
+        group_id = ReplicaGroupID(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                ReplicaGroupRow(
+                    id=group_id,
+                    deployment_id=test_endpoint_id,
+                    desired_current_replica_count=2,
+                    desired_target_replica_count=0,
+                    lifecycle=ReplicaGroupLifecycle.DRAINING,
+                    scaling_status=ReplicaGroupScalingStatus.SCALING,
+                )
+            )
+            await db_sess.commit()
+
+        await replica_group_repository.apply_scaling_reconcile(
+            ReplicaGroupScalingReconcileApply(
+                transitions=[
+                    ReplicaGroupReconcileTransition(
+                        history_spec=ReplicaGroupHistoryCreatorSpec(
+                            replica_group_id=group_id,
+                            deployment_id=test_endpoint_id,
+                            category=ReplicaGroupHandlerCategory.SCALING,
+                            phase="scaling",
+                            result=SchedulingResult.SUCCESS,
+                            message="",
+                            from_status=ReplicaGroupScalingStatus.SCALING.value,
+                            to_status=ReplicaGroupScalingStatus.STABLE.value,
+                        ),
+                        status_updater=Updater(
+                            spec=ReplicaGroupScalingUpdaterSpec(
+                                scaling_status=OptionalState.update(
+                                    ReplicaGroupScalingStatus.STABLE
+                                )
+                            ),
+                            pk_value=group_id,
+                        ),
+                    )
+                ]
+            )
+        )
+
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            status = (
+                await db_sess.execute(
+                    sa.select(ReplicaGroupRow.scaling_status).where(ReplicaGroupRow.id == group_id)
+                )
+            ).scalar_one()
+        assert status is ReplicaGroupScalingStatus.STABLE

@@ -513,12 +513,11 @@ class ReplicaGroupDBSource:
                 ReplicaGroupHistoryConditions.by_category(spec.category),
             ],
             status_updater=transition.status_updater,
-            # The decision was made while the group had from_status; a racing write (e.g. the
-            # destroy's DRAINING) must stand, so a changed lifecycle skips this transition.
+            # Skip the transition when a racing write changed the lifecycle it was decided on.
             status_guard=[
                 ReplicaGroupConditions.by_lifecycles([ReplicaGroupLifecycle(spec.from_status)])
             ]
-            if spec.from_status is not None
+            if spec.category is ReplicaGroupHandlerCategory.LIFECYCLE and spec.from_status
             else [],
         )
 
