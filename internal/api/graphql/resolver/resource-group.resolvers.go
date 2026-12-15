@@ -38,7 +38,7 @@ func (r *mutationResolver) PurgeResourceGroup(ctx context.Context, id uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
-	return r.resourceGroupOne(ctx, rg)
+	return resourceGroupNode(rg, resourcegroup.Info{}), nil
 }
 
 // PartialBulkUpdateResourceGroup is the resolver for the partialBulkUpdateResourceGroup field.
@@ -60,7 +60,7 @@ func (r *mutationResolver) PartialBulkPurgeResourceGroup(ctx context.Context, in
 	if err != nil {
 		return nil, err
 	}
-	return r.resourceGroupPayload(ctx, res)
+	return resourceGroupPurged(res), nil
 }
 
 // LinkDomainResourceGroup is the resolver for the linkDomainResourceGroup field.

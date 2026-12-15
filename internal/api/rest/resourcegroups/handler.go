@@ -155,11 +155,7 @@ func (h *Handler) PurgeResourceGroup(ctx context.Context, req gen.PurgeResourceG
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg})
-	if err != nil {
-		return nil, err
-	}
-	return gen.PurgeResourceGroup200JSONResponse(res[0]), nil
+	return gen.PurgeResourceGroup200JSONResponse(response(rg, resourcegroup.Info{})), nil
 }
 
 // PartialBulkUpdateResourceGroup updates each resource group of the items.
@@ -193,11 +189,7 @@ func (h *Handler) PartialBulkPurgeResourceGroup(ctx context.Context, req gen.Par
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.payload(ctx, res)
-	if err != nil {
-		return nil, err
-	}
-	return gen.PartialBulkPurgeResourceGroup200JSONResponse(out), nil
+	return gen.PartialBulkPurgeResourceGroup200JSONResponse(payloadOf(res, h.noInfo)), nil
 }
 
 func groupID(id openapi_types.UUID) entity.ResourceGroupID {
@@ -287,11 +279,29 @@ func (h *Handler) payload(ctx context.Context, res query.Partial[entity.Resource
 	if err != nil {
 		return gen.PartialBulkResourceGroupPayload{}, err
 	}
-	out := gen.PartialBulkResourceGroupPayload{Successes: items, Failed: make([]gen.PartialBulkFailure, 0, len(res.Failed))}
-	for _, f := range res.Failed {
+	return partialPayload(items, res.Failed), nil
+}
+
+// noInfo converts resource groups that no longer exist: there is nothing to read their
+// resources from, and the acting user may not read them.
+func (*Handler) noInfo(rgs []resourcegroup.ResourceGroup) []gen.ResourceGroup {
+	out := make([]gen.ResourceGroup, len(rgs))
+	for i, rg := range rgs {
+		out[i] = response(rg, resourcegroup.Info{})
+	}
+	return out
+}
+
+func payloadOf(res query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], convert func([]resourcegroup.ResourceGroup) []gen.ResourceGroup) gen.PartialBulkResourceGroupPayload {
+	return partialPayload(convert(res.Successes), res.Failed)
+}
+
+func partialPayload(items []gen.ResourceGroup, failed []query.Failure[entity.ResourceGroupID]) gen.PartialBulkResourceGroupPayload {
+	out := gen.PartialBulkResourceGroupPayload{Successes: items, Failed: make([]gen.PartialBulkFailure, 0, len(failed))}
+	for _, f := range failed {
 		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: resourcegroupapi.FailureMessage(f.Err)})
 	}
-	return out, nil
+	return out
 }
 
 func response(rg resourcegroup.ResourceGroup, info resourcegroup.Info) gen.ResourceGroup {

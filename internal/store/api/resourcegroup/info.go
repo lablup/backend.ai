@@ -15,11 +15,12 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// Info computes the resources of each resource group of ids from its agents: capacity is the
-// sum of the alive, schedulable agents, used the sum of every alive agent, free their
-// difference and maxPerNode the largest capacity of one alive, schedulable agent. A resource
-// group the acting user cannot read or that does not exist is in Failed. A resource group with
-// no alive agent has empty lists.
+// Info computes the resources of each resource group of ids from its alive agents: capacity is
+// the sum of the schedulable agents, used the sum of every agent, free the capacity minus the
+// used of the schedulable agents and maxPerNode the largest capacity minus used of one
+// schedulable agent. Reserved slots are not subtracted. A slot only unschedulable agents have is
+// in used only. A resource group the acting user cannot read or that does not exist is in
+// Failed. A resource group with no alive agent has empty lists.
 func (s *Store) Info(ctx context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
 	if err := resourcegroup.ValidateBulkIDs(errcode.Read, ids); err != nil {
 		return query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}, err
@@ -56,8 +57,11 @@ func (r infoRead) Read(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID
 		Free: []resourcegroup.Slot{}, MaxPerNode: []resourcegroup.Slot{},
 	}
 	for _, s := range rows {
-		info.Capacity = append(info.Capacity, resourcegroup.Slot{Name: s.SlotName, Quantity: s.Capacity})
 		info.Used = append(info.Used, resourcegroup.Slot{Name: s.SlotName, Quantity: s.Used})
+		if s.SchedulableAgents == 0 {
+			continue
+		}
+		info.Capacity = append(info.Capacity, resourcegroup.Slot{Name: s.SlotName, Quantity: s.Capacity})
 		info.Free = append(info.Free, resourcegroup.Slot{Name: s.SlotName, Quantity: s.Free})
 		info.MaxPerNode = append(info.MaxPerNode, resourcegroup.Slot{Name: s.SlotName, Quantity: s.MaxPerNode})
 	}

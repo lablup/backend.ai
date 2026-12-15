@@ -21,10 +21,11 @@ import (
 
 // fake is a resourcegroupapi.Ops that answers one resource group and records what it got.
 type fake struct {
-	rg       resourcegroup.ResourceGroup
-	created  resourcegroup.CreateInput
-	searched resourcegroup.SearchInput
-	purgeErr error
+	rg        resourcegroup.ResourceGroup
+	created   resourcegroup.CreateInput
+	searched  resourcegroup.SearchInput
+	purgeErr  error
+	infoCalls int
 }
 
 func (f *fake) Create(_ context.Context, in resourcegroup.CreateInput) (resourcegroup.ResourceGroup, error) {
@@ -53,7 +54,7 @@ func (f *fake) Purge(context.Context, entity.ResourceGroupID) (resourcegroup.Res
 }
 
 func (f *fake) PartialBulkPurge(context.Context, []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
-	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{}, nil
+	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: []resourcegroup.ResourceGroup{f.rg}}, nil
 }
 
 func (f *fake) GlobalSearch(_ context.Context, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
@@ -66,6 +67,7 @@ func (f *fake) GlobalAggregate(context.Context, resourcegroup.AggregateInput) (q
 }
 
 func (f *fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
+	f.infoCalls++
 	out := query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}
 	for _, id := range ids {
 		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}})
@@ -168,5 +170,20 @@ func TestRelationOperationsAreNotImplemented(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotImplemented {
 		t.Errorf("status = %d, want 501", rec.Code)
+	}
+}
+
+func TestPurgeAnswersWithoutReadingTheResources(t *testing.T) {
+	mux, f := newAPI(t)
+	status, body := do(mux, http.MethodPost, "/"+f.rg.ID.String()+"/purge", "")
+	if status != http.StatusOK || body["name"] != "gpu" {
+		t.Fatalf("status = %d, body = %v", status, body)
+	}
+	status, body = do(mux, http.MethodPost, "/partial-bulk-purge", `{"ids":["`+f.rg.ID.String()+`"]}`)
+	if status != http.StatusOK {
+		t.Fatalf("bulk status = %d, body = %v", status, body)
+	}
+	if f.infoCalls != 0 {
+		t.Errorf("Info was called %d times by a purge, want 0", f.infoCalls)
 	}
 }

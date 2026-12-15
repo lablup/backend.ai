@@ -117,6 +117,6 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 
 | Decision | Source |
 |---|---|
-| `resourceInfo` is read per request from `agent_resources` of the alive agents: capacity of the schedulable agents, used of all, `maxPerNode` the largest capacity of a slot. Reserved slots are not subtracted | `internal/store/api/resourcegroup/info.go` |
+| `resourceInfo` is read per request from `agent_resources` of the alive agents: capacity of the schedulable agents, used of all, `maxPerNode` the largest capacity minus used of one schedulable agent. Reserved slots are not subtracted | `internal/store/api/resourcegroup/info.go` |
 | The aggregate groups by `scheduling_profile_id` only. A group by `is_active` or `is_public` is rejected, because the search frame has no boolean group | `internal/store/api/resourcegroup/search.go` |
 | The relations of a resource group, the scoped search and the lists under a parent answer 501 until the Story of the relations | `internal/api/rest/resourcegroups/notimplemented.go` |

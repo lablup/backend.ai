@@ -227,3 +227,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
 - 요청의 필드에 따라 달라지는 gate(`scheduling_profile_id` 변경은 superadmin)는 `standard.Update` 의 단일 requirement 로 표현되지 않아 update 가 검사하지 않는다.
+- purge 의 응답은 삭제한 row 만이다. API 는 이 응답에 파생 값(`resourceInfo`)을 읽지 않는다. row 가 없고 요청한 사용자가 읽을 수 없기 때문이다.

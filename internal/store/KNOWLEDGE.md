@@ -230,3 +230,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
 - A gate that depends on the fields of the request (a change of `scheduling_profile_id` needs the superadmin) has no form in the single requirement of `standard.Update`, so the update does not check it.
+- The response of a purge is the deleted row alone. The API does not read derived values (`resourceInfo`) for it, because the row is gone and the acting user may not read it.

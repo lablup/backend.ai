@@ -47,9 +47,9 @@ type Info struct {
 	Capacity []Slot
 	// Used is the sum of the resources used on every alive agent.
 	Used []Slot
-	// Free is Capacity minus Used.
+	// Free is Capacity minus the Used of the schedulable agents.
 	Free []Slot
-	// MaxPerNode is the largest capacity one alive, schedulable agent has, for each slot.
+	// MaxPerNode is the largest capacity minus used one alive, schedulable agent has, for each slot.
 	MaxPerNode []Slot
 }
 

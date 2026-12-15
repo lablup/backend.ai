@@ -139,11 +139,25 @@ func (r *Resolver) resourceGroupPayload(ctx context.Context, res query.Partial[e
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.PartialBulkResourceGroupPayload{Successes: nodes, Failed: make([]*gen.PartialBulkFailure, 0, len(res.Failed))}
-	for _, f := range res.Failed {
+	return resourceGroupPartial(nodes, res.Failed), nil
+}
+
+// resourceGroupPurged converts the resource groups a purge deleted. Their resources are not
+// read: the groups no longer exist, and the acting user may not read them.
+func resourceGroupPurged(res query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]) *gen.PartialBulkResourceGroupPayload {
+	nodes := make([]*gen.ResourceGroup, len(res.Successes))
+	for i, rg := range res.Successes {
+		nodes[i] = resourceGroupNode(rg, resourcegroup.Info{})
+	}
+	return resourceGroupPartial(nodes, res.Failed)
+}
+
+func resourceGroupPartial(nodes []*gen.ResourceGroup, failed []query.Failure[entity.ResourceGroupID]) *gen.PartialBulkResourceGroupPayload {
+	out := &gen.PartialBulkResourceGroupPayload{Successes: nodes, Failed: make([]*gen.PartialBulkFailure, 0, len(failed))}
+	for _, f := range failed {
 		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: resourcegroupapi.FailureMessage(f.Err)})
 	}
-	return out, nil
+	return out
 }
 
 func resourceGroupCreateInput(in gen.CreateResourceGroupInput) resourcegroup.CreateInput {

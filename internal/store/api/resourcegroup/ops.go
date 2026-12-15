@@ -68,7 +68,8 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcegroup.Upd
 }
 
 // Purge deletes a resource group at once and returns it as it was. An agent, a session, a
-// deployment or a deployment revision that names it is a conflict.
+// deployment or a deployment revision that names it is a conflict. A kernel has no resource
+// group column and is covered by its session.
 func (s *Store) Purge(ctx context.Context, id entity.ResourceGroupID) (resourcegroup.ResourceGroup, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, purgeWrite{s: s, id: id})
 }
