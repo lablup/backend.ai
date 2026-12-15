@@ -4,6 +4,9 @@ import logging
 from collections.abc import Sequence
 from typing import override
 
+from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
+from ai.backend.common.data.entity.replica_group import ReplicaGroupID
+from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.deployment.types import (
     DeploymentHandlerCategory,
@@ -14,13 +17,15 @@ from ai.backend.manager.data.deployment.types import (
     DeploymentTargetStatuses,
     ReplicaGroupData,
     ReplicaGroupLifecycle,
-    ReplicaGroupScalingStatus,
 )
 from ai.backend.manager.data.model_serving.types import EndpointLifecycle
 from ai.backend.manager.defs import LockID
 from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.endpoint.updaters import EndpointReplicaGroupUpdater
 from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.replica_group.searchable_fields import (
+    ReplicaGroupSearchableFields,
+)
 from ai.backend.manager.models.replica_group.updaters import (
     ReplicaGroupDeployUpdater,
     ReplicaGroupLifecycleUpdater,
@@ -28,6 +33,7 @@ from ai.backend.manager.models.replica_group.updaters import (
 from ai.backend.manager.models.specs.updater import GuardedDataUpdater
 from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 from ai.backend.manager.repositories.replica_group.repository import ReplicaGroupRepository
+from ai.backend.manager.sokovan.deployment.recorder.context import DeploymentRecorderContext
 from ai.backend.manager.sokovan.deployment.route.route_controller import RouteController
 from ai.backend.manager.sokovan.deployment.route.types import RouteLifecycleType
 from ai.backend.manager.sokovan.deployment.types import (
@@ -36,6 +42,7 @@ from ai.backend.manager.sokovan.deployment.types import (
     DeploymentWithHistory,
 )
 from ai.backend.manager.types import OptionalState, TriState
+from ai.backend.manager.views.replica_group import ReplicaGroupServingView
 
 from .base import DeploymentHandler
 
@@ -43,12 +50,9 @@ log = StructuredLogger(logging.getLogger(__name__))
 
 
 class DeployingRollingBackHandler(DeploymentHandler):
-    """DEPLOYING / ROLLING_BACK: abandon the failed rollout and restore the current revision.
-
-    Roll back the group changes — rolling drops the in-place target revision and refills the
-    current revision to the goal; blue-green/canary drains the failed target group — then clear the
-    endpoint's target pointer and the deploying revision and go READY. A deployment with no current
-    revision (a failed initial deploy) has nothing to roll back to and goes to DESTROYING."""
+    """DEPLOYING / ROLLING_BACK: abandon the failed rollout, restore the current revision and go
+    READY. An initial deploy has none to restore: a rolling one keeps the deploying revision while
+    replicas of it are serving, and any other goes to DESTROYING."""
 
     def __init__(
         self,
@@ -104,39 +108,98 @@ class DeployingRollingBackHandler(DeploymentHandler):
     async def execute(
         self, deployments: Sequence[DeploymentWithHistory]
     ) -> DeploymentExecutionResult:
-        rollback_targets: list[DeploymentWithHistory] = []
+        successes: list[DeploymentWithHistory] = []
         failures: list[DeploymentExecutionError] = []
         group_updaters: list[GuardedDataUpdater[ReplicaGroupRow, ReplicaGroupData]] = []
         endpoint_updaters: list[GuardedDataUpdater[EndpointRow, DeploymentInfo]] = []
 
+        initial_deployment_ids = [
+            d.deployment_info.id for d in deployments if d.deployment_info.current_revision is None
+        ]
+        groups_by_id: dict[ReplicaGroupID, ReplicaGroupServingView] = {}
+        if initial_deployment_ids:
+            views = await self._replica_group_repository.search_serving_views([
+                ReplicaGroupSearchableFields.own.deployment_id.filter.in_(
+                    UUIDInMatchSpec(values=initial_deployment_ids, negated=False)
+                )
+            ])
+            groups_by_id = {view.group_id: view for view in views}
+
         for deployment in deployments:
             info = deployment.deployment_info
+            target_group_id = info.target_replica_group_id
             if info.current_revision is None:
-                failures.append(
-                    DeploymentExecutionError(
-                        deployment_info=deployment,
-                        reason="No current revision to roll back to",
-                        error_detail=(
-                            "Initial deployment failed; current_revision is None. "
-                            "Transitioning to DESTROYING."
+                target = groups_by_id.get(target_group_id) if target_group_id is not None else None
+                if target is None or target.group_id != info.primary_replica_group_id:
+                    # Only a rolling deploy brings its replicas up in the primary group; a
+                    # blue-green or canary initial deploy has no serving group to keep.
+                    failures.append(
+                        DeploymentExecutionError(
+                            deployment_info=deployment,
+                            reason="No current revision to roll back to",
+                            error_detail=(
+                                "Initial deployment failed; current_revision is None. "
+                                "Transitioning to DESTROYING."
+                            ),
+                        )
+                    )
+                    continue
+                # The group holds the revision as its target until its rollout converges, and as
+                # its current one after, which can happen between the deployment's read and here.
+                revision_id: DeploymentRevisionID | None
+                if target.target_revision_id is not None:
+                    revision_id = target.target_revision_id
+                    serving_replica_count = target.target_serving_replica_count
+                else:
+                    revision_id = target.current_revision_id
+                    serving_replica_count = target.current_serving_replica_count
+                recorder = DeploymentRecorderContext.current_pool().recorder(info.id)
+                with (
+                    recorder.phase("initial_deploy_rollback"),
+                    recorder.step(
+                        "check_serving_replicas",
+                        success_detail=(
+                            f"{serving_replica_count} of {info.replica.target_replica_count} "
+                            "replicas serving"
                         ),
+                    ),
+                ):
+                    if revision_id is None or serving_replica_count == 0:
+                        failures.append(
+                            DeploymentExecutionError(
+                                deployment_info=deployment,
+                                reason="Initial deployment has no serving replica",
+                                error_detail=(
+                                    "No current revision to roll back to, and no replica of the "
+                                    "deploying revision is serving. Transitioning to DESTROYING."
+                                ),
+                            )
+                        )
+                        continue
+                # Replicas of the initial deploy are serving: end the rollout on its revision as a
+                # completed one would. The desired count stays, and a replica still coming up
+                # counts toward it until its session ends or its warming-up times out.
+                group_updaters.append(
+                    ReplicaGroupLifecycleUpdater.for_ended_rollout(
+                        target.group_id,
+                        desired_replica_count=info.replica.target_replica_count,
+                        current_revision_id=revision_id,
                     )
                 )
+                endpoint_updaters.append(
+                    EndpointReplicaGroupUpdater(
+                        deployment_id=info.id, target_replica_group_id=TriState.nullify()
+                    )
+                )
+                successes.append(deployment)
                 continue
-            target_group_id = info.target_replica_group_id
             if target_group_id is not None:
                 if target_group_id == info.primary_replica_group_id:
                     # Rolling: drop the in-place target and refill the current revision to the goal.
                     group_updaters.append(
-                        ReplicaGroupLifecycleUpdater(
-                            replica_group_id=target_group_id,
-                            lifecycle=OptionalState.update(ReplicaGroupLifecycle.STABLE),
-                            desired_current_replica_count=OptionalState.update(
-                                info.replica.target_replica_count
-                            ),
-                            desired_target_replica_count=OptionalState.update(0),
-                            scaling_status=OptionalState.update(ReplicaGroupScalingStatus.SCALING),
-                            target_revision_id=TriState.nullify(),
+                        ReplicaGroupLifecycleUpdater.for_ended_rollout(
+                            target_group_id,
+                            desired_replica_count=info.replica.target_replica_count,
                         )
                     )
                 else:
@@ -152,19 +215,19 @@ class DeployingRollingBackHandler(DeploymentHandler):
                         deployment_id=info.id, target_replica_group_id=TriState.nullify()
                     )
                 )
-            rollback_targets.append(deployment)
+            successes.append(deployment)
 
         if group_updaters or endpoint_updaters:
             await self._replica_group_repository.apply_writes(
                 group_updaters=group_updaters,
                 endpoint_updaters=endpoint_updaters,
             )
-        if rollback_targets:
+        if successes:
             await self._deployment_repo.clear_deploying_revision({
-                d.deployment_info.id for d in rollback_targets
+                d.deployment_info.id for d in successes
             })
 
-        return DeploymentExecutionResult(successes=rollback_targets, failures=failures)
+        return DeploymentExecutionResult(successes=successes, failures=failures)
 
     @override
     async def post_process(self, result: DeploymentExecutionResult) -> None:

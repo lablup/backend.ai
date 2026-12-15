@@ -74,6 +74,7 @@ from ai.backend.manager.views.replica_group import (
     ReplicaGroupLifecycleReconcileView,
     ReplicaGroupScalingReconcileView,
     ReplicaGroupScalingSchedulingView,
+    ReplicaGroupServingView,
     RevisionReplicaCount,
 )
 
@@ -109,6 +110,39 @@ class ReplicaGroupDBSource:
                 )
             )
             return result.items
+
+    async def search_serving_views(
+        self,
+        conditions: Sequence[QueryCondition],
+    ) -> list[ReplicaGroupServingView]:
+        async with self._ops.read_ops() as r:
+            groups = await self._search_groups(r, conditions)
+            counts = await r.live_serving_counts_by_revision([group.id for group in groups])
+            empty = RevisionReplicaCount(live=0, serving=0)
+            views: list[ReplicaGroupServingView] = []
+            for group in groups:
+                group_counts = counts.get(group.id, {})
+                current_counts = (
+                    group_counts.get(group.current_revision_id, empty)
+                    if group.current_revision_id is not None
+                    else empty
+                )
+                target_counts = (
+                    group_counts.get(group.target_revision_id, empty)
+                    if group.target_revision_id is not None
+                    else empty
+                )
+                views.append(
+                    ReplicaGroupServingView(
+                        group_id=group.id,
+                        deployment_id=group.deployment_id,
+                        current_revision_id=group.current_revision_id,
+                        target_revision_id=group.target_revision_id,
+                        current_serving_replica_count=current_counts.serving,
+                        target_serving_replica_count=target_counts.serving,
+                    )
+                )
+            return views
 
     async def fetch_scaling_reconcile_views(
         self,

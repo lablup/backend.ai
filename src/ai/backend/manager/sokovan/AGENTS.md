@@ -21,3 +21,5 @@
 
 - `status_transitions()` must declare the target lifecycle for each result the sokovan coordinator classifies
   (`success`, `need_retry`, `expired`, `give_up`). A result with no target stays in the current status (`coordinator._handle_status_transitions`).
+- The schedule coordinator moves a session only while it is still in the handler's `target_statuses()` (a promotion
+  spec's `target_statuses`). A handler that changes a session's status itself does not report that session in its result.

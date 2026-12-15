@@ -36,6 +36,7 @@ from ai.backend.manager.repositories.replica_group.types import (
 from ai.backend.manager.views.replica_group import (
     ReplicaGroupDeploySchedulingView,
     ReplicaGroupScalingSchedulingView,
+    ReplicaGroupServingView,
 )
 
 log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
@@ -79,6 +80,13 @@ class ReplicaGroupRepository:
         conditions: Sequence[QueryCondition],
     ) -> list[ReplicaGroupScalingSchedulingView]:
         return await self._db_source.search_scaling_scheduling_views(conditions)
+
+    @replica_group_repository_resilience.apply()
+    async def search_serving_views(
+        self,
+        conditions: Sequence[QueryCondition],
+    ) -> list[ReplicaGroupServingView]:
+        return await self._db_source.search_serving_views(conditions)
 
     @replica_group_repository_resilience.apply()
     async def fetch_scaling_reconcile_views(
