@@ -44,6 +44,8 @@ type Store struct {
 	std      standard.Env
 	rows     userRows
 	global   entity.RuntimeID
+	public   entity.RuntimeID
+	gate     *rbacstore.Gate
 	graph    *graph.Writer
 	history  *history.Writer
 	hasher   user.PasswordHasher
@@ -86,6 +88,8 @@ func New(d Deps) (*Store, error) {
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:   d.Gate.GlobalID(),
+		public:   d.Gate.PublicID(),
+		gate:     d.Gate,
 		graph:    d.Graph,
 		history:  d.History,
 		hasher:   d.Hasher,

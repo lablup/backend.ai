@@ -68,6 +68,8 @@ WHERE u.desired_state = 'purged' AND u.state = 'purging'
         OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
         OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
+        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     )
 ORDER BY u.id
@@ -102,6 +104,8 @@ WHERE u.id = ANY(@ids::uuid[])
         OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
         OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
+        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     );
 
@@ -112,6 +116,10 @@ WHERE id = @id;
 -- name: DeleteUserErrorLogs :execrows
 DELETE FROM error_logs
 WHERE user_id = @user_id;
+
+-- name: DeleteUserKeypairs :execrows
+DELETE FROM keypairs
+WHERE "user" = @user_id;
 
 -- name: RequestPersonalProjectPurge :many
 UPDATE projects

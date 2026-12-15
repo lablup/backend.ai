@@ -104,6 +104,7 @@ type updateSpec struct {
 	id     entity.UserID
 	in     user.UpdateInput
 	hasher user.PasswordHasher
+	graph  *graph.Writer
 }
 
 func text(s *string) pgtype.Text {
@@ -147,6 +148,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 		return row.Updated[user.User]{}, nil
 	}
 	cur := toUser(sqlgen.GetUserRow(locked))
+	if err := user.CheckNotSelf(acting.Role == rbac.Superadmin, acting.ID == u.id); err != nil {
+		return row.Updated[user.User]{}, err
+	}
 	if err := user.CheckRoleChange(acting.Role == rbac.Superadmin, cur.Role, u.in); err != nil {
 		return row.Updated[user.User]{}, err
 	}
@@ -205,7 +209,36 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 	if !found {
 		return row.Updated[user.User]{}, nil
 	}
-	return row.Updated[user.User]{Value: toUser(sqlgen.GetUserRow(r)), Change: row.Changed}, nil
+	updated := toUser(sqlgen.GetUserRow(r))
+	if p.Password.Valid {
+		if err := u.q.DeleteUserLoginSessions(ctx, tx, u.id); err != nil {
+			return row.Updated[user.User]{}, db.TranslateError(err, user.Type(), errcode.Update)
+		}
+	}
+	if err := u.moveShares(ctx, tx, cur, updated); err != nil {
+		return row.Updated[user.User]{}, err
+	}
+	return row.Updated[user.User]{Value: updated, Change: row.Changed}, nil
+}
+
+// moveShares replaces the READ share of a policy that the update changed with the share of
+// the new policy.
+func (u updateSpec) moveShares(ctx context.Context, tx pgx.Tx, before, after user.User) error {
+	for _, p := range []struct{ old, now entity.RuntimeID }{
+		{before.ResourcePolicyID.Runtime(), after.ResourcePolicyID.Runtime()},
+		{before.StoragePolicyID.Runtime(), after.StoragePolicyID.Runtime()},
+	} {
+		if p.old == p.now {
+			continue
+		}
+		if err := u.graph.Unshare(ctx, tx, graph.Link{Scope: u.id.Runtime(), Entity: p.old}); err != nil {
+			return err
+		}
+		if err := u.graph.ResetShare(ctx, tx, graph.Link{Scope: u.id.Runtime(), Entity: p.now}, rbac.PermissionRead); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (u updateSpec) Guards() []row.Guard {
@@ -289,7 +322,7 @@ func (l lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.U
 func (l lifetimeSpec) Guards() []row.Guard { return nil }
 
 // softDeleteStatement changes state to deleted; a deleted user with no request needs no
-// change, and a personal user is not deleted.
+// change.
 type softDeleteStatement struct{}
 
 func (softDeleteStatement) change(ctx context.Context, tx pgx.Tx, l lifetimeSpec) (sqlgen.GetUserRow, error) {
@@ -330,7 +363,7 @@ func (restoreStatement) conflict(ctx context.Context, tx pgx.Tx, l lifetimeSpec,
 }
 
 // purgeRequestStatement changes desired_state to purged; a user whose purge is requested
-// needs no change. A personal user that has an owner is refused.
+// needs no change.
 type purgeRequestStatement struct{}
 
 func (purgeRequestStatement) change(ctx context.Context, tx pgx.Tx, l lifetimeSpec) (sqlgen.GetUserRow, error) {

@@ -45,11 +45,12 @@ func (c membershipChange) Membership() rbac.MembershipRequirement {
 }
 
 func (c membershipChange) Admit(ctx context.Context, tx pgx.Tx) ([]entity.UserID, error) {
-	cur, err := c.s.q.GetProject(ctx, tx, c.in.ProjectID)
+	// FOR SHARE keeps the state and the type of the project from changing until the commit.
+	cur, err := c.s.q.GetProjectShared(ctx, tx, c.in.ProjectID)
 	if err != nil {
 		return nil, db.TranslateError(err, project.Type(), errcode.Update)
 	}
-	p := toProject(cur)
+	p := toProject(sqlgen.GetProjectRow(cur))
 	if c.join {
 		if err := project.CheckJoin(p.Type, p.State); err != nil {
 			return nil, err

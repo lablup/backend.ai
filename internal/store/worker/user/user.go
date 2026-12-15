@@ -229,8 +229,11 @@ type purger struct {
 	id    entity.UserID
 }
 
-// Purge deletes the error logs of the user, then the row.
+// Purge deletes the keypairs and the error logs of the user, then the row.
 func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if _, err := p.q.DeleteUserKeypairs(ctx, tx, p.id); err != nil {
+		return false, fmt.Errorf("delete the keypairs of the user %s: %w", p.id, err)
+	}
 	if _, err := p.q.DeleteUserErrorLogs(ctx, tx, &p.id); err != nil {
 		return false, fmt.Errorf("delete the error logs of the user %s: %w", p.id, err)
 	}

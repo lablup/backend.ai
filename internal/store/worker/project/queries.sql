@@ -71,6 +71,7 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM session_templates c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'project' AND c.entity_id = p.id)
+        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.project_id = p.id)
     )
 ORDER BY p.id
 LIMIT @lim;
@@ -107,6 +108,7 @@ WHERE p.id = ANY(@ids::uuid[])
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM session_templates c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'project' AND c.entity_id = p.id)
+        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.project_id = p.id)
     );
 
 -- name: DeleteProject :execrows

@@ -26,6 +26,10 @@ func (PBKDF2Hasher) Hash(plain string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
+	return hashWithSalt(plain, salt)
+}
+
+func hashWithSalt(plain string, salt []byte) (string, error) {
 	key, err := pbkdf2.Key(sha256.New, plain, salt, passwordRounds, passwordKeySize)
 	if err != nil {
 		return "", err

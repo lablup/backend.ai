@@ -232,6 +232,19 @@ func (q *Queries) DeleteUserErrorLogs(ctx context.Context, db DBTX, userID *enti
 	return result.RowsAffected(), nil
 }
 
+const deleteUserKeypairs = `-- name: DeleteUserKeypairs :execrows
+DELETE FROM keypairs
+WHERE "user" = $1
+`
+
+func (q *Queries) DeleteUserKeypairs(ctx context.Context, db DBTX, userID entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, deleteUserKeypairs, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockPurging = `-- name: LockPurging :many
 SELECT u.id
 FROM users u
@@ -283,6 +296,8 @@ WHERE u.desired_state = 'purged' AND u.state = 'purging'
         OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
         OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
+        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     )
 ORDER BY u.id
@@ -417,6 +432,8 @@ WHERE u.id = ANY($1::uuid[])
         OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
         OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
+        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     )
 `

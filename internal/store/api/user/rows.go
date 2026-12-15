@@ -55,7 +55,7 @@ func (userRows) Updatable(cur user.User) error {
 }
 
 func (r userRows) UpdateRow(id entity.UserID, in user.UpdateInput) row.Updater[user.User] {
-	return updateSpec{q: r.s.q, id: id, in: in, hasher: r.s.hasher}
+	return updateSpec{q: r.s.q, id: id, in: in, hasher: r.s.hasher, graph: r.s.graph}
 }
 
 func (r userRows) SoftDeleteRow(id entity.UserID) row.Updater[user.User] {

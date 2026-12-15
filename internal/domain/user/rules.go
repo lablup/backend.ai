@@ -119,7 +119,7 @@ func (in UpdateInput) Validate() error {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.InvalidInput).WithMsg(msg)
 	}
 	for name, null := range map[string]bool{
-		"email": in.Email.IsNull(), "username": in.Username.IsNull(), "role": in.Role.IsNull(),
+		"email": in.Email.IsNull(), "username": in.Username.IsNull(), "password": in.Password.IsNull(), "role": in.Role.IsNull(),
 		"isActive": in.IsActive.IsNull(), "emailVerified": in.EmailVerified.IsNull(),
 		"needPasswordChange": in.NeedPasswordChg.IsNull(), "domainId": in.DomainID.IsNull(),
 		"resourcePolicyId": in.ResourcePolicyID.IsNull(), "storagePolicyId": in.StoragePolicyID.IsNull(),
@@ -285,6 +285,14 @@ func CheckPolicyAccess(op errcode.Operation, role rbac.SystemRole, sets bool) er
 	if sets && role != rbac.Superadmin {
 		return errcode.NewEntity(Type(), op, errcode.Forbidden).
 			WithMsg("only a superadmin sets the policies, the profiles and the container account")
+	}
+	return nil
+}
+
+// CheckNotSelf rejects the update of the acting user by itself unless it is a superadmin.
+func CheckNotSelf(actorIsSuperadmin, self bool) error {
+	if self && !actorIsSuperadmin {
+		return errcode.NewEntity(Type(), errcode.Update, errcode.Forbidden).WithMsg("a user changes itself with updateMyUser")
 	}
 	return nil
 }

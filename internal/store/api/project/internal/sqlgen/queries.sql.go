@@ -151,6 +151,55 @@ func (q *Queries) GetProject(ctx context.Context, db DBTX, id entity.ProjectID) 
 	return i, err
 }
 
+const getProjectShared = `-- name: GetProjectShared :one
+SELECT id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
+       storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at
+FROM projects
+WHERE id = $1
+FOR SHARE
+`
+
+type GetProjectSharedRow struct {
+	ID               entity.ProjectID
+	Name             string
+	Description      pgtype.Text
+	IntegrationName  pgtype.Text
+	Type             string
+	DomainID         entity.DomainID
+	CreatorID        *entity.UserID
+	ResourcePolicyID *entity.ResourcePolicyID
+	StoragePolicyID  *entity.StoragePolicyID
+	StorageProfileID *entity.StorageProfileID
+	SessionProfileID *entity.SessionProfileID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) GetProjectShared(ctx context.Context, db DBTX, id entity.ProjectID) (GetProjectSharedRow, error) {
+	row := db.QueryRow(ctx, getProjectShared, id)
+	var i GetProjectSharedRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.IntegrationName,
+		&i.Type,
+		&i.DomainID,
+		&i.CreatorID,
+		&i.ResourcePolicyID,
+		&i.StoragePolicyID,
+		&i.StorageProfileID,
+		&i.SessionProfileID,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listUsersOfDomain = `-- name: ListUsersOfDomain :many
 SELECT u.id
 FROM users u

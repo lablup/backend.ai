@@ -156,6 +156,16 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 	return i, err
 }
 
+const deleteUserLoginSessions = `-- name: DeleteUserLoginSessions :exec
+DELETE FROM login_sessions
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserLoginSessions(ctx context.Context, db DBTX, userID entity.UserID) error {
+	_, err := db.Exec(ctx, deleteUserLoginSessions, userID)
+	return err
+}
+
 const domainIsReady = `-- name: DomainIsReady :one
 SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1 AND state = 'ready')
 `
@@ -236,6 +246,99 @@ func (q *Queries) GetUser(ctx context.Context, db DBTX, id entity.UserID) (GetUs
 	return i, err
 }
 
+const grantProjectRoles = `-- name: GrantProjectRoles :exec
+INSERT INTO role_user_relations (user_id, role_id)
+SELECT $1::uuid, r.id
+FROM roles r
+LEFT JOIN role_presets p ON p.id = r.role_preset_id
+WHERE r.scope_type = 'project' AND r.scope_id = $2 AND r.state = 'ready'
+    AND (r.auto_assign OR ($3::boolean AND COALESCE(p.auto_assign_to_owner, false)))
+ORDER BY r.id
+ON CONFLICT (user_id, role_id) DO NOTHING
+`
+
+type GrantProjectRolesParams struct {
+	UserID    uuid.UUID
+	ProjectID uuid.UUID
+	Owner     bool
+}
+
+// The auto_assign roles of the project, and for an owner the roles of the presets that auto_assign_to_owner.
+func (q *Queries) GrantProjectRoles(ctx context.Context, db DBTX, arg GrantProjectRolesParams) error {
+	_, err := db.Exec(ctx, grantProjectRoles, arg.UserID, arg.ProjectID, arg.Owner)
+	return err
+}
+
+const grantScopeAutoAssignRoles = `-- name: GrantScopeAutoAssignRoles :exec
+INSERT INTO role_user_relations (user_id, role_id)
+SELECT $1::uuid, r.id
+FROM roles r
+WHERE r.state = 'ready' AND r.auto_assign
+    AND ((r.scope_type = 'user' AND r.scope_id = $1)
+        OR (r.scope_type = 'domain' AND r.scope_id = $2)
+        OR (r.scope_type = $3::text AND r.scope_id = $4))
+ORDER BY r.id
+ON CONFLICT (user_id, role_id) DO NOTHING
+`
+
+type GrantScopeAutoAssignRolesParams struct {
+	UserID     uuid.UUID
+	DomainID   uuid.UUID
+	PublicType string
+	PublicID   uuid.UUID
+}
+
+// The auto_assign roles of the scopes of a new user: the user, its domain and the public scope.
+func (q *Queries) GrantScopeAutoAssignRoles(ctx context.Context, db DBTX, arg GrantScopeAutoAssignRolesParams) error {
+	_, err := db.Exec(ctx, grantScopeAutoAssignRoles,
+		arg.UserID,
+		arg.DomainID,
+		arg.PublicType,
+		arg.PublicID,
+	)
+	return err
+}
+
+const listProjectsToJoin = `-- name: ListProjectsToJoin :many
+SELECT id, domain_id, type, state
+FROM projects
+WHERE id = ANY($1::uuid[])
+ORDER BY id
+FOR SHARE
+`
+
+type ListProjectsToJoinRow struct {
+	ID       entity.ProjectID
+	DomainID entity.DomainID
+	Type     string
+	State    string
+}
+
+func (q *Queries) ListProjectsToJoin(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListProjectsToJoinRow, error) {
+	rows, err := db.Query(ctx, listProjectsToJoin, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsToJoinRow{}
+	for rows.Next() {
+		var i ListProjectsToJoinRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DomainID,
+			&i.Type,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUser = `-- name: LockUser :one
 SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users
@@ -304,6 +407,37 @@ func (q *Queries) LockUser(ctx context.Context, db DBTX, id entity.UserID) (Lock
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const modelStoreProject = `-- name: ModelStoreProject :one
+SELECT id
+FROM projects
+WHERE domain_id = $1 AND type = 'model-store' AND state = 'ready'
+ORDER BY id
+LIMIT 1
+`
+
+func (q *Queries) ModelStoreProject(ctx context.Context, db DBTX, domainID entity.DomainID) (entity.ProjectID, error) {
+	row := db.QueryRow(ctx, modelStoreProject, domainID)
+	var id entity.ProjectID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const personalNameTaken = `-- name: PersonalNameTaken :one
+SELECT EXISTS (SELECT 1 FROM projects WHERE domain_id = $1 AND name = $2)
+`
+
+type PersonalNameTakenParams struct {
+	DomainID entity.DomainID
+	Name     string
+}
+
+func (q *Queries) PersonalNameTaken(ctx context.Context, db DBTX, arg PersonalNameTakenParams) (bool, error) {
+	row := db.QueryRow(ctx, personalNameTaken, arg.DomainID, arg.Name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const requestPurgeUser = `-- name: RequestPurgeUser :one

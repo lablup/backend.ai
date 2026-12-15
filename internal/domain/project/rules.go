@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -182,9 +183,15 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.ProjectID) error {
 	return nil
 }
 
+// MaxPersonalNameBase is the length the username is cut to in the name of a personal project.
+const MaxPersonalNameBase = 60
+
+// MaxPersonalNameAttempt is the last suffix `-n` tried before the id of the user is the name.
+const MaxPersonalNameAttempt = 999
+
 // PersonalName returns the name of the personal project of a user: the username with each
-// character the project name does not allow changed to `-`, cut to MaxNameLength. attempt
-// is 0 for the first try and n for the suffix `-n`.
+// character the project name does not allow changed to `-`, cut to MaxPersonalNameBase. attempt
+// is 0 for the first try and n, 2 to MaxPersonalNameAttempt, for the suffix `-n`.
 func PersonalName(username string, attempt int) string {
 	var b strings.Builder
 	for _, r := range username {
@@ -194,16 +201,14 @@ func PersonalName(username string, attempt int) string {
 			b.WriteRune('-')
 		}
 	}
-	base := b.String()
-	suffix := ""
-	if attempt > 0 {
-		suffix = fmt.Sprintf("-%d", attempt)
+	runes := []rune(b.String())
+	if len(runes) > MaxPersonalNameBase {
+		runes = runes[:MaxPersonalNameBase]
 	}
-	runes := []rune(base)
-	if limit := MaxNameLength - len(suffix); len(runes) > limit {
-		runes = runes[:limit]
+	if attempt == 0 {
+		return string(runes)
 	}
-	return string(runes) + suffix
+	return string(runes) + "-" + strconv.Itoa(attempt)
 }
 
 func isLetterOrDigit(r rune) bool {

@@ -76,7 +76,7 @@ func TestPersonalName(t *testing.T) {
 		}
 	}
 	long := strings.Repeat("x", 200)
-	if got := project.PersonalName(long, 3); len(got) != project.MaxNameLength || !strings.HasSuffix(got, "-3") {
+	if got := project.PersonalName(long, 3); len(got) != project.MaxPersonalNameBase+2 || !strings.HasSuffix(got, "-3") {
 		t.Fatalf("long name = %q", got)
 	}
 }
