@@ -66,6 +66,8 @@ type (
 	// MembershipOp is an operation on the members of a project: the bit for the user entity
 	// type in the project.
 	MembershipOp struct{ Operation }
+	// SuperadminOp is an operation only a superadmin may run, whatever bits a role holds.
+	SuperadminOp struct{ Operation }
 )
 
 // BulkDecision splits the entities of a bulk operation into those the acting user may

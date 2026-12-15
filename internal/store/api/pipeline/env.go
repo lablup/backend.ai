@@ -71,6 +71,59 @@ type AuditDetailer interface {
 	AuditDetail() string
 }
 
+// ItemAuditDetailer is implemented by a BulkWriter whose items are not named by an entity id.
+// The detail of an item is added to the description of the entry of that item, success,
+// refusal and failure, after the detail of AuditDetailer when the writer has one.
+type ItemAuditDetailer[K comparable] interface {
+	AuditItemDetail(item K) string
+}
+
+// Referencer is implemented by a Writer or Reader whose operation also refers to other
+// entities or has a step only some roles may take: the READ of the image of a session, the
+// superadmin gate of one field of an update. The requirements are decided after the main one
+// in the same step and the same transaction, and every one must pass: the error of the first
+// that does not is the error of the operation, and an audit entry records it as a refusal.
+// A requirement is a Single, Global, Scope, Relation, Superadmin or AnyOf requirement; a
+// field requirement is invalid input. The audit entry names the targets of the main
+// requirement only. A bulk operation has no references.
+type Referencer interface {
+	References() []rbac.Requirement
+}
+
+// FieldOwnerResolver is implemented by a Writer or Reader of a rbac.FieldOwnerRequirement.
+type FieldOwnerResolver interface {
+	// FieldOwners returns the entity that owns each field row the request names, in the
+	// transaction of the operation and before the gate. A row that does not exist is an
+	// errcode.NotFound error. A request that names no row returns no owner, which is invalid
+	// input.
+	FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error)
+}
+
+// BulkFieldOwnerResolver is implemented by a BulkWriter or BulkReader of rbac.BulkFieldOwners.
+type BulkFieldOwnerResolver[K comparable] interface {
+	// FieldOwners returns the owner of each item, in item order, in the transaction of the
+	// operation. A row that does not exist has the zero entity.RuntimeID: the item fails as a
+	// refused one does, and a superadmin, who passes every decision, gets the miss of the body.
+	FieldOwners(ctx context.Context, tx pgx.Tx, items []K) ([]entity.RuntimeID, error)
+}
+
+// Public is what a PublicReader may read: the public scope.
+type Public struct {
+	// Scope is the public singleton (rbacstore.Gate.PublicID).
+	Scope entity.RuntimeID
+}
+
+// PublicReader reads what the public scope holds for a caller that has no identity, such as
+// a read before the login. It is the only form that runs without an actor.
+type PublicReader[T any] interface {
+	// Operation is a READ. The error of the read names it.
+	Operation() rbac.Operation
+	ReadTarget() db.ReadTarget
+	// Read returns rows of the public scope only; its conditions come from public.Scope and
+	// from nothing the caller sent. It runs in a read-only transaction.
+	Read(ctx context.Context, tx pgx.Tx, public Public) (T, error)
+}
+
 // Reader is one read: what it asks the gate, the pool it reads from and the body.
 type Reader[T any] interface {
 	Requirement() rbac.Requirement

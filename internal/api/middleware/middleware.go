@@ -143,6 +143,45 @@ func Authenticate(a Authenticator) Middleware {
 	}
 }
 
+// OpenPaths is the request paths that are served without authentication: a read that runs
+// before the login, such as the public app config. A path is matched whole, with any method
+// and no pattern, so a path that is not named is authenticated.
+type OpenPaths struct {
+	paths map[string]struct{}
+}
+
+// Open returns the set of the paths.
+func Open(paths ...string) OpenPaths {
+	set := make(map[string]struct{}, len(paths))
+	for _, p := range paths {
+		set[p] = struct{}{}
+	}
+	return OpenPaths{paths: set}
+}
+
+// Has reports whether path is open.
+func (o OpenPaths) Has(path string) bool {
+	_, ok := o.paths[path]
+	return ok
+}
+
+// Except returns a middleware that applies m to every request whose path is not open. A
+// request of an open path reaches the handler with no actor in its context, so the handler
+// reads through pipeline.ReadPublic only. Put it where Authenticate is in the chain;
+// WritePositions passes a request without an acting user on as it is.
+func (o OpenPaths) Except(m Middleware) Middleware {
+	return func(next http.Handler) http.Handler {
+		guarded := m(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if o.Has(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			guarded.ServeHTTP(w, r)
+		})
+	}
+}
+
 // PositionReader reads the write positions of a user on the primary.
 type PositionReader interface {
 	ReadPositions(ctx context.Context, user entity.UserID) (requestctx.WritePositions, error)

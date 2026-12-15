@@ -99,6 +99,7 @@ func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
+func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
@@ -114,10 +115,14 @@ type Writer[T any] interface {
 | `RelationRequirement` | Both ends of a relation |
 | `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
+| `FieldOwnerRequirement` | The bit on the owner of a field row named by id alone. `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput` |
+| `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first |
+| `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list and the others are read |
 | `NestedRequirement` | Each parent, each end |
 
+- `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate, the public scope only), and its route is put outside authentication with `middleware.Open(...).Except(Authenticate)`. Usage is in `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
 
 ## The API calls a store through capability bundles

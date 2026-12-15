@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -27,8 +28,63 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 		return Granted{}, g.Relation(ctx, c.tx, r.Op, sortedUnique(r.Ends))
 	case rbac.FieldRequirement:
 		return Granted{}, c.decideField(ctx, r)
+	case rbac.SuperadminRequirement:
+		return Granted{}, g.Superadmin(ctx, r.Op)
+	case rbac.AnyOfRequirement:
+		return c.decideAnyOf(ctx, r)
+	case rbac.FieldOwnerRequirement:
+		return Granted{}, c.decideFieldOwner(ctx, r)
 	}
 	return Granted{}, unknownRequirement(req)
+}
+
+// decideAnyOf passes with the first option that passes. A refusal moves on to the next option
+// and any other error stops; when every option refuses, the refusal of the first is returned.
+func (c *call) decideAnyOf(ctx context.Context, r rbac.AnyOfRequirement) (Granted, error) {
+	var first error
+	for _, option := range r.Options {
+		granted, err := c.decide(ctx, option)
+		if err == nil {
+			return granted, nil
+		}
+		if !errors.Is(err, errcode.Forbidden) {
+			return Granted{}, err
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return Granted{}, first
+}
+
+// decideFieldOwner reads the owners of the field rows and decides the bit on all of them with
+// Gate.Bulk. A row that does not exist and a refused owner are the same InvalidInput, except
+// for a superadmin, who gets the miss as it is. The audit entry of a write names the owners.
+func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequirement) error {
+	op := r.Op.Operation
+	if c.owners == nil {
+		return auditError("the " + string(op.EntityType) + " operation does not resolve the owners of its field rows")
+	}
+	a, err := userActor(ctx, op)
+	if err != nil {
+		return err
+	}
+	owners, err := c.owners.FieldOwners(ctx, c.tx)
+	if err != nil {
+		return unresolvable(a.ActedAs, op, err)
+	}
+	if len(owners) == 0 {
+		return invalidInput(op, "no entity is named")
+	}
+	c.targets = slices.Clone(owners)
+	decision, err := c.env.Gate.Bulk(ctx, c.tx, rbac.BulkOp(r.Op), owners)
+	if err != nil {
+		return err
+	}
+	if len(decision.Denied) > 0 {
+		return unresolvable(a.ActedAs, op, forbidden(op))
+	}
+	return nil
 }
 
 // decideField passes when the acting user may read every owner, or else passes the global
@@ -85,8 +141,39 @@ func validate(req rbac.Requirement) error {
 			return invalidInput(r.Operation(), "no entity is named")
 		}
 		return nil
+	case rbac.SuperadminRequirement, rbac.FieldOwnerRequirement:
+		return nil
+	case rbac.AnyOfRequirement:
+		if len(r.Options) == 0 {
+			return invalidInput(r.Op, "no requirement is named")
+		}
+		for _, option := range r.Options {
+			switch option.(type) {
+			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.AnyOfRequirement:
+				return auditError("an option of an any-of requirement is not a field or any-of requirement")
+			}
+			if err := validate(option); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return unknownRequirement(req)
+}
+
+// validateReferences rejects a reference that the pipeline cannot decide beside the main
+// requirement.
+func validateReferences(refs []rbac.Requirement) error {
+	for _, ref := range refs {
+		switch ref.(type) {
+		case rbac.FieldRequirement, rbac.FieldOwnerRequirement:
+			return auditError("a reference is not a field requirement")
+		}
+		if err := validate(ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // auditShape is the action kind of the entry of a write and the entities it names before
@@ -97,7 +184,8 @@ type auditShape struct {
 }
 
 // shapeOf returns the audit shape of a write requirement. A field requirement is a read
-// and has none.
+// and has none. A field owner requirement names its owners once the gate read them, and an
+// any-of requirement takes the shape of its first option.
 func shapeOf(req rbac.Requirement) (auditShape, error) {
 	switch r := req.(type) {
 	case rbac.SingleRequirement:
@@ -110,6 +198,15 @@ func shapeOf(req rbac.Requirement) (auditShape, error) {
 		return auditShape{kind: audit.KindRelation, scopes: sortedUnique(r.Ends)}, nil
 	case rbac.FieldRequirement:
 		return auditShape{}, auditError("a field requirement is a read")
+	case rbac.SuperadminRequirement:
+		return auditShape{kind: audit.KindGlobal}, nil
+	case rbac.FieldOwnerRequirement:
+		return auditShape{kind: audit.KindSingleEntity}, nil
+	case rbac.AnyOfRequirement:
+		if len(r.Options) == 0 {
+			return auditShape{}, nil
+		}
+		return shapeOf(r.Options[0])
 	}
 	return auditShape{}, unknownRequirement(req)
 }
@@ -119,6 +216,9 @@ func itemShape(kind rbac.BulkKind, targets []entity.RuntimeID) auditShape {
 	switch kind {
 	case rbac.BulkEntities:
 		return auditShape{kind: audit.KindBulk, targets: targets}
+	case rbac.BulkFieldOwners:
+		// A row that does not exist has no owner to name.
+		return auditShape{kind: audit.KindBulk, targets: slices.DeleteFunc(slices.Clone(targets), func(e entity.RuntimeID) bool { return e == entity.RuntimeID{} })}
 	case rbac.BulkRelations:
 		return auditShape{kind: audit.KindRelation, scopes: sortedUnique(targets)}
 	}
@@ -128,7 +228,7 @@ func itemShape(kind rbac.BulkKind, targets []entity.RuntimeID) auditShape {
 // bulkActionKind is the action kind of the entries of a bulk write.
 func bulkActionKind(kind rbac.BulkKind) audit.ActionKind {
 	switch kind {
-	case rbac.BulkEntities:
+	case rbac.BulkEntities, rbac.BulkFieldOwners:
 		return audit.KindBulk
 	case rbac.BulkRelations:
 		return audit.KindRelation

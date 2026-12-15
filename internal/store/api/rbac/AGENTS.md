@@ -7,6 +7,7 @@
 | `Single`, `Bulk`, `Scope`, `ScopeEach`, `Relation` | the transaction: `Single(ctx, tx, op, id)`, `Bulk(ctx, tx, op, ids)`, `Scope(ctx, tx, op, scopes)`, `ScopeEach(ctx, tx, op, scopes)` (returns an `rbac.BulkDecision`), `Relation(ctx, tx, op, ends)` (`ends` is a `[]entity.RuntimeID`) |
 | `Global` | `(ctx, tx, op)` |
 | `Membership` | `(ctx, tx, op, project)` (`project` is an `entity.ProjectID`) |
+| `Superadmin` | `(ctx, op)` (`op` is an `rbac.SuperadminOp`) |
 
 - `NewGate(reader, singletons)`: `singletons` comes from `LoadSingletons`, which reads the `global` and `public` rows of `global_entities` that have a node and fails when one is missing (`app.Server.Start` calls it, so the manager does not start without them). Every decision reads in the transaction of the operation, `Global` included.
 - A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `ScopeEach`, `Membership`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles. A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role. The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
@@ -21,6 +22,7 @@
 | `ScopeEach` | `Governed(op.EntityType)` of each scope on its own; `rbac.BulkDecision` holds the scopes in `Allowed` and `Denied` and no error, both in the input order; a superadmin and a monitor on a read pass every scope without reading |
 | `Membership` | the same as `Scope` on the one project |
 | `Global` | `Governed(op.EntityType)` of the `global` singleton covers it; a monitor passes without reading when `op.Permission` is `PermissionRead` |
+| `Superadmin` | the role is superadmin; no bits are read and no other role passes, a monitor on a read included |
 
 - A public operation is a `Scope` decision on `PublicID()`; there is no separate shape.
 - Migration `0005_global_entities.sql` makes the `global` and `public` rows with their nodes and self own and govern edges, and does nothing where they exist.
