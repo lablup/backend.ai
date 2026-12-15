@@ -46,21 +46,8 @@ type DefinitionStore struct {
 
 // New returns the DefinitionStore.
 func New(d Deps) (*DefinitionStore, error) {
-	switch {
-	case d.Pools == nil:
-		return nil, errors.New("app config store: Pools is required")
-	case d.Gate == nil:
-		return nil, errors.New("app config store: Gate is required")
-	case d.Audit == nil:
-		return nil, errors.New("app config store: Audit is required")
-	case d.Graph == nil:
-		return nil, errors.New("app config store: Graph is required")
-	case d.History == nil:
-		return nil, errors.New("app config store: History is required")
-	case d.Positions == nil:
-		return nil, errors.New("app config store: Positions is required")
-	case d.Wakeup == nil:
-		return nil, errors.New("app config store: Wakeup is required")
+	if err := d.check(); err != nil {
+		return nil, err
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.AppConfigDefinitions,
@@ -71,9 +58,8 @@ func New(d Deps) (*DefinitionStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &DefinitionStore{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		std:      d.standardEnv(),
 		graph:    d.Graph,
 		global:   d.Gate.GlobalID(),
 		q:        sqlgen.New(),
@@ -86,6 +72,31 @@ func New(d Deps) (*DefinitionStore, error) {
 	}
 	s.rows = definitionRows{s: s}
 	return s, nil
+}
+
+func (d Deps) check() error {
+	switch {
+	case d.Pools == nil:
+		return errors.New("app config store: Pools is required")
+	case d.Gate == nil:
+		return errors.New("app config store: Gate is required")
+	case d.Audit == nil:
+		return errors.New("app config store: Audit is required")
+	case d.Graph == nil:
+		return errors.New("app config store: Graph is required")
+	case d.History == nil:
+		return errors.New("app config store: History is required")
+	case d.Positions == nil:
+		return errors.New("app config store: Positions is required")
+	case d.Wakeup == nil:
+		return errors.New("app config store: Wakeup is required")
+	}
+	return nil
+}
+
+func (d Deps) standardEnv() standard.Env {
+	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
+	return standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup}
 }
 
 func toDefinition(id entity.AppConfigDefinitionID, name string, created, updated pgtype.Timestamptz) appconfig.Definition {

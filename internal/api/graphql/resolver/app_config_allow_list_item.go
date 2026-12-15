@@ -1,0 +1,138 @@
+package resolver
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/appconfigapi"
+	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// appConfigAllowListItemTypeName is the GraphQL type name of an item, the type name of its
+// Relay id.
+const appConfigAllowListItemTypeName = "AppConfigAllowListItem"
+
+func appConfigAllowListItemID(id uuid.UUID) entity.AppConfigAllowListItemID {
+	return entity.NewID[entity.AppConfigAllowListItemKind](id)
+}
+
+func appConfigAllowListItemNode(it appconfig.AllowListItem) *gen.AppConfigAllowListItem {
+	return &gen.AppConfigAllowListItem{
+		ID:           compat.EncodeID(appConfigAllowListItemTypeName, it.ID),
+		EntityID:     it.ID.UUID(),
+		DefinitionID: it.DefinitionID.UUID(),
+		ScopeType:    gen.AppConfigScopeType(appconfigapi.ScopeTypeToAPI(it.ScopeType)),
+		Rank:         int(it.Rank),
+		CreatedAt:    it.CreatedAt,
+		UpdatedAt:    it.UpdatedAt,
+	}
+}
+
+func appConfigAllowListItemPayload(res query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem]) *gen.PartialBulkAppConfigAllowListItemPayload {
+	out := &gen.PartialBulkAppConfigAllowListItemPayload{
+		Successes: make([]*gen.AppConfigAllowListItem, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, it := range res.Successes {
+		out.Successes = append(out.Successes, appConfigAllowListItemNode(it))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: appconfigapi.FailureMessage(f.Err)})
+	}
+	return out
+}
+
+func appConfigAllowListItemUpdateInput(in gen.UpdateAppConfigAllowListItemInput) appconfig.AllowListItemUpdateInput {
+	return appconfig.AllowListItemUpdateInput{Rank: patch.Set(int32(in.Rank))}
+}
+
+func appConfigAllowListItemOrders(keys []*gen.AppConfigAllowListItemOrderBy) []query.Order[appconfig.AllowListItemOrderField] {
+	out := make([]query.Order[appconfig.AllowListItemOrderField], 0, len(keys))
+	for _, k := range keys {
+		if k.CreatedAt != nil {
+			out = append(out, query.Order[appconfig.AllowListItemOrderField]{Field: appconfig.AllowListItemOrderCreatedAt, Direction: domainDirection(*k.CreatedAt)})
+		}
+	}
+	return out
+}
+
+func appConfigAllowListItemFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListItemFilter, error) {
+	var out appconfig.AllowListItemFilter
+	out.EntityID, out.DefinitionID = uuidFilter(f.EntityID), uuidFilter(f.DefinitionID)
+	out.CreatedAt, out.UpdatedAt = domainTimeFilter(f.CreatedAt), domainTimeFilter(f.UpdatedAt)
+	if s := f.ScopeType; s != nil {
+		out.ScopeType = domainEnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if r := f.Rank; r != nil {
+		if r.GreaterThan != nil || r.GreaterThanOrEqual != nil || r.LessThan != nil || r.LessThanOrEqual != nil {
+			return out, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedRankOperators)
+		}
+		rank := &appconfig.RankFilter{}
+		if r.Equals != nil {
+			v := int32(*r.Equals)
+			rank.Equals = &v
+		}
+		if r.NotEquals != nil {
+			v := int32(*r.NotEquals)
+			rank.NotEquals = &v
+		}
+		out.Rank = rank
+	}
+	var err error
+	nest := func(list []*gen.AdminAppConfigAllowListItemFilter) ([]appconfig.AllowListItemFilter, error) {
+		if list == nil {
+			return nil, nil
+		}
+		res := make([]appconfig.AllowListItemFilter, len(list))
+		for i, c := range list {
+			if res[i], err = appConfigAllowListItemFilter(*c); err != nil {
+				return nil, err
+			}
+		}
+		return res, nil
+	}
+	if out.And, err = nest(f.And); err != nil {
+		return out, err
+	}
+	if out.Or, err = nest(f.Or); err != nil {
+		return out, err
+	}
+	if out.Not, err = nest(f.Not); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// appConfigAllowListItemNodes is the batch function of the AppConfigAllowListItem loader.
+func (r *Resolver) appConfigAllowListItemNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []entity.AppConfigAllowListItemID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, appConfigAllowListItemID(k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	res, err := r.AppConfig.AllowList.BulkGet(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.AppConfigAllowListItem, len(res.Successes))
+	for _, it := range res.Successes {
+		found[it.ID.UUID()] = appConfigAllowListItemNode(it)
+	}
+	for i, k := range keys {
+		if it, ok := found[k.First]; ok && k.isRow() {
+			out[i] = it
+		}
+	}
+	return out, nil
+}

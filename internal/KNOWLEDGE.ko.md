@@ -88,6 +88,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
 | state 가 없는 entity(app config definition)의 purge 는 요청 안에서 끝난다. entity store 의 `pipeline.Writer`, `BulkWriter` 타입이 딸린 row 와 각 graph node 를 같은 트랜잭션에서 삭제하고 `row.Purge` 가 그 entity 의 node 를 삭제한다 | `internal/store/api/appconfig/definition.go` |
+| to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
 
 ## 자원 그룹은 빈 곳을 두고 옮겼다
 

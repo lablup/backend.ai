@@ -122,6 +122,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/provider.go` |
 | At start the write provider and the key ids are logged at info and the key values are not | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
 | The purge of an entity with no state (the app config definition) ends in the request. A `pipeline.Writer` or `BulkWriter` type of the entity store deletes the dependent rows and each of their graph nodes in the same transaction, and `row.Purge` deletes the node of the entity | `internal/store/api/appconfig/definition.go` |
+| A to-one reference field (`definition` of an allow list item) is read through the node loader of the target and is null when the target cannot be read | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
 
 ## Resource group moved with gaps
 

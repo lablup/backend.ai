@@ -54,3 +54,29 @@ func TestValidateBulkIDs(t *testing.T) {
 		t.Fatal("over the limit must be rejected")
 	}
 }
+
+func TestAllowListItemCreateInput(t *testing.T) {
+	rank := int32(5)
+	cases := map[string]struct {
+		in   appconfig.AllowListItemCreateInput
+		ok   bool
+		rank int32
+	}{
+		"public default": {appconfig.AllowListItemCreateInput{ScopeType: appconfig.ScopePublic}, true, 100},
+		"domain default": {appconfig.AllowListItemCreateInput{ScopeType: appconfig.ScopeDomain}, true, 200},
+		"user default":   {appconfig.AllowListItemCreateInput{ScopeType: appconfig.ScopeUser}, true, 300},
+		"given rank":     {appconfig.AllowListItemCreateInput{ScopeType: appconfig.ScopeUser, Rank: &rank}, true, 5},
+		"unknown scope":  {appconfig.AllowListItemCreateInput{ScopeType: "project"}, false, 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := c.in.Validate()
+			if (err == nil) != c.ok {
+				t.Fatalf("Validate = %v, want ok=%v", err, c.ok)
+			}
+			if c.ok && c.in.EffectiveRank() != c.rank {
+				t.Fatalf("EffectiveRank = %d, want %d", c.in.EffectiveRank(), c.rank)
+			}
+		})
+	}
+}

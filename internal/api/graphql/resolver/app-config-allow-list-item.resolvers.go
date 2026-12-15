@@ -9,13 +9,23 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // Definition is the resolver for the definition field.
 func (r *appConfigAllowListItemResolver) Definition(ctx context.Context, obj *gen.AppConfigAllowListItem) (*gen.AppConfigDefinition, error) {
-	var zero *gen.AppConfigDefinition
-	return zero, notImplemented("AppConfigAllowListItem", "definition", "AppConfigDefinition")
+	n, err := r.loadersOf(ctx).nodes[appConfigDefinitionTypeName].Load(ctx, nodeKey{First: obj.DefinitionID})
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := n.(*gen.AppConfigDefinition); ok {
+		return d, nil
+	}
+	return nil, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -26,44 +36,98 @@ func (r *appConfigAllowListItemResolver) EntityLabels(ctx context.Context, obj *
 
 // AdminCreateAppConfigAllowListItem is the resolver for the adminCreateAppConfigAllowListItem field.
 func (r *mutationResolver) AdminCreateAppConfigAllowListItem(ctx context.Context, input gen.CreateAppConfigAllowListItemInput) (*gen.AppConfigAllowListItem, error) {
-	var zero *gen.AppConfigAllowListItem
-	return zero, notImplemented("Mutation", "adminCreateAppConfigAllowListItem", "AppConfigAllowListItem")
+	in := appconfig.AllowListItemCreateInput{
+		DefinitionID: appConfigDefinitionID(input.DefinitionID),
+		ScopeType:    appconfigapi.ScopeTypeFromAPI(string(input.ScopeType)),
+	}
+	if input.Rank != nil {
+		rank := int32(*input.Rank)
+		in.Rank = &rank
+	}
+	it, err := r.AppConfig.AllowList.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigAllowListItemNode(it), nil
 }
 
 // UpdateAppConfigAllowListItem is the resolver for the updateAppConfigAllowListItem field.
 func (r *mutationResolver) UpdateAppConfigAllowListItem(ctx context.Context, id uuid.UUID, input gen.UpdateAppConfigAllowListItemInput) (*gen.AppConfigAllowListItem, error) {
-	var zero *gen.AppConfigAllowListItem
-	return zero, notImplemented("Mutation", "updateAppConfigAllowListItem", "AppConfigAllowListItem")
+	it, err := r.AppConfig.AllowList.Update(ctx, appConfigAllowListItemID(id), appConfigAllowListItemUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigAllowListItemNode(it), nil
 }
 
 // PartialBulkUpdateAppConfigAllowListItem is the resolver for the partialBulkUpdateAppConfigAllowListItem field.
 func (r *mutationResolver) PartialBulkUpdateAppConfigAllowListItem(ctx context.Context, input gen.PartialBulkUpdateAppConfigAllowListItemInput) (*gen.PartialBulkAppConfigAllowListItemPayload, error) {
-	var zero *gen.PartialBulkAppConfigAllowListItemPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateAppConfigAllowListItem", "PartialBulkAppConfigAllowListItemPayload")
+	items := make([]appconfig.AllowListItemUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = appconfig.AllowListItemUpdateItem{ID: appConfigAllowListItemID(it.ID), Input: appConfigAllowListItemUpdateInput(*it.Input)}
+	}
+	res, err := r.AppConfig.AllowList.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigAllowListItemPayload(res), nil
 }
 
 // PurgeAppConfigAllowListItem is the resolver for the purgeAppConfigAllowListItem field.
 func (r *mutationResolver) PurgeAppConfigAllowListItem(ctx context.Context, id uuid.UUID) (*gen.AppConfigAllowListItem, error) {
-	var zero *gen.AppConfigAllowListItem
-	return zero, notImplemented("Mutation", "purgeAppConfigAllowListItem", "AppConfigAllowListItem")
+	it, err := r.AppConfig.AllowList.Purge(ctx, appConfigAllowListItemID(id))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigAllowListItemNode(it), nil
 }
 
 // PartialBulkPurgeAppConfigAllowListItem is the resolver for the partialBulkPurgeAppConfigAllowListItem field.
 func (r *mutationResolver) PartialBulkPurgeAppConfigAllowListItem(ctx context.Context, input gen.PartialBulkPurgeAppConfigAllowListItemInput) (*gen.PartialBulkAppConfigAllowListItemPayload, error) {
-	var zero *gen.PartialBulkAppConfigAllowListItemPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeAppConfigAllowListItem", "PartialBulkAppConfigAllowListItemPayload")
+	ids := make([]entity.AppConfigAllowListItemID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = appConfigAllowListItemID(id)
+	}
+	res, err := r.AppConfig.AllowList.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigAllowListItemPayload(res), nil
 }
 
 // AppConfigAllowListItem is the resolver for the appConfigAllowListItem field.
 func (r *queryResolver) AppConfigAllowListItem(ctx context.Context, id uuid.UUID) (*gen.AppConfigAllowListItem, error) {
-	var zero *gen.AppConfigAllowListItem
-	return zero, notImplemented("Query", "appConfigAllowListItem", "AppConfigAllowListItem")
+	it, err := r.AppConfig.AllowList.Get(ctx, appConfigAllowListItemID(id))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigAllowListItemNode(it), nil
 }
 
 // AdminAppConfigAllowListItems is the resolver for the adminAppConfigAllowListItems field.
 func (r *queryResolver) AdminAppConfigAllowListItems(ctx context.Context, filter *gen.AdminAppConfigAllowListItemFilter, orderBy []*gen.AppConfigAllowListItemOrderBy, limit *int, offset *int) (*gen.AppConfigAllowListItemPage, error) {
-	var zero *gen.AppConfigAllowListItemPage
-	return zero, notImplemented("Query", "adminAppConfigAllowListItems", "AppConfigAllowListItemPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := appconfig.AllowListItemSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = appConfigAllowListItemFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = appConfigAllowListItemOrders(orderBy)
+	}
+	res, err := r.AppConfig.AllowList.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.AppConfigAllowListItemPage{Items: make([]*gen.AppConfigAllowListItem, 0, len(res.Items)), TotalCount: res.Total}
+	for _, it := range res.Items {
+		out.Items = append(out.Items, appConfigAllowListItemNode(it))
+	}
+	return out, nil
 }
 
 // AppConfigAllowListItem returns gen.AppConfigAllowListItemResolver implementation.

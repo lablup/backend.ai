@@ -8,8 +8,44 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
+
+const createAppConfigAllowListItem = `-- name: CreateAppConfigAllowListItem :one
+INSERT INTO app_config_allow_list (definition_id, scope_type, rank)
+VALUES ($1, $2, $3)
+RETURNING id, definition_id, scope_type, rank, created_at, updated_at
+`
+
+type CreateAppConfigAllowListItemParams struct {
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	Rank         int32
+}
+
+type CreateAppConfigAllowListItemRow struct {
+	ID           entity.AppConfigAllowListItemID
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	Rank         int32
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) CreateAppConfigAllowListItem(ctx context.Context, db DBTX, arg CreateAppConfigAllowListItemParams) (CreateAppConfigAllowListItemRow, error) {
+	row := db.QueryRow(ctx, createAppConfigAllowListItem, arg.DefinitionID, arg.ScopeType, arg.Rank)
+	var i CreateAppConfigAllowListItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.ScopeType,
+		&i.Rank,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
 
 const createAppConfigDefinition = `-- name: CreateAppConfigDefinition :one
 INSERT INTO app_config_definitions (name)
@@ -27,6 +63,19 @@ func (q *Queries) CreateAppConfigDefinition(ctx context.Context, db DBTX, name s
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const deleteAppConfigAllowListItem = `-- name: DeleteAppConfigAllowListItem :execrows
+DELETE FROM app_config_allow_list
+WHERE id = $1
+`
+
+func (q *Queries) DeleteAppConfigAllowListItem(ctx context.Context, db DBTX, id entity.AppConfigAllowListItemID) (int64, error) {
+	result, err := db.Exec(ctx, deleteAppConfigAllowListItem, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteAppConfigAllowListItemsOfDefinition = `-- name: DeleteAppConfigAllowListItemsOfDefinition :many
@@ -68,6 +117,33 @@ func (q *Queries) DeleteAppConfigDefinition(ctx context.Context, db DBTX, id ent
 	return result.RowsAffected(), nil
 }
 
+const deleteAppConfigFragmentsOfAllowListItem = `-- name: DeleteAppConfigFragmentsOfAllowListItem :many
+DELETE FROM app_config_fragments f
+USING app_config_allow_list a
+WHERE a.id = $1 AND f.definition_id = a.definition_id AND f.scope_type = a.scope_type
+RETURNING f.id
+`
+
+func (q *Queries) DeleteAppConfigFragmentsOfAllowListItem(ctx context.Context, db DBTX, id entity.AppConfigAllowListItemID) ([]entity.AppConfigFragmentID, error) {
+	rows, err := db.Query(ctx, deleteAppConfigFragmentsOfAllowListItem, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AppConfigFragmentID{}
+	for rows.Next() {
+		var id entity.AppConfigFragmentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteAppConfigFragmentsOfDefinition = `-- name: DeleteAppConfigFragmentsOfDefinition :many
 DELETE FROM app_config_fragments
 WHERE definition_id = $1
@@ -94,6 +170,35 @@ func (q *Queries) DeleteAppConfigFragmentsOfDefinition(ctx context.Context, db D
 	return items, nil
 }
 
+const getAppConfigAllowListItem = `-- name: GetAppConfigAllowListItem :one
+SELECT id, definition_id, scope_type, rank, created_at, updated_at
+FROM app_config_allow_list
+WHERE id = $1
+`
+
+type GetAppConfigAllowListItemRow struct {
+	ID           entity.AppConfigAllowListItemID
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	Rank         int32
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) GetAppConfigAllowListItem(ctx context.Context, db DBTX, id entity.AppConfigAllowListItemID) (GetAppConfigAllowListItemRow, error) {
+	row := db.QueryRow(ctx, getAppConfigAllowListItem, id)
+	var i GetAppConfigAllowListItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.ScopeType,
+		&i.Rank,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getAppConfigDefinition = `-- name: GetAppConfigDefinition :one
 SELECT id, name, created_at, updated_at
 FROM app_config_definitions
@@ -106,6 +211,41 @@ func (q *Queries) GetAppConfigDefinition(ctx context.Context, db DBTX, id entity
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateAppConfigAllowListItem = `-- name: UpdateAppConfigAllowListItem :one
+UPDATE app_config_allow_list
+SET rank = $1, updated_at = now()
+WHERE id = $2
+RETURNING id, definition_id, scope_type, rank, created_at, updated_at
+`
+
+type UpdateAppConfigAllowListItemParams struct {
+	Rank int32
+	ID   entity.AppConfigAllowListItemID
+}
+
+type UpdateAppConfigAllowListItemRow struct {
+	ID           entity.AppConfigAllowListItemID
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	Rank         int32
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateAppConfigAllowListItem(ctx context.Context, db DBTX, arg UpdateAppConfigAllowListItemParams) (UpdateAppConfigAllowListItemRow, error) {
+	row := db.QueryRow(ctx, updateAppConfigAllowListItem, arg.Rank, arg.ID)
+	var i UpdateAppConfigAllowListItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.ScopeType,
+		&i.Rank,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
