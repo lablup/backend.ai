@@ -22406,7 +22406,7 @@ input SystemSessionEnvironValueSourceFilter {
 
 """Added in 26.4.2. Payload returned after terminating sessions."""
 type TerminateSessionsPayload {
-  """Sessions cancelled from PENDING."""
+  """Sessions cancelled from PENDING or DEPRIORITIZING."""
   cancelled: [ID!]!
 
   """Sessions marked TERMINATING."""
