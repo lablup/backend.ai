@@ -225,6 +225,10 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 	if got := names(deployment.Filter{TerminatedAt: &query.TimeFilter{NotEquals: &ended}}); len(got) != 1 || got[0] != "none" {
 		t.Fatalf("terminated_at not_equals = %v, want none", got)
 	}
+	// A top-level NOT negates the whole condition as SQL does: the NULL rows are not in it.
+	if got := names(deployment.Filter{Not: []deployment.Filter{{URL: &query.StringFilter{Equals: &url}}}}); len(got) != 0 {
+		t.Fatalf("not url equals = %v, want none: NOT of a NULL is not true", got)
+	}
 }
 
 func TestTerminate(t *testing.T) {

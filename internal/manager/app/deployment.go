@@ -42,7 +42,7 @@ func (s *deploymentSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the deployment store is not built")
 	}
-	r.Deployments = s.store
+	r.UseDeployments(s.store)
 	return nil
 }
 

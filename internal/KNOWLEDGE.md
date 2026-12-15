@@ -94,11 +94,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 
 | Decision | Where it is fixed |
 |---|---|
-<<<<<<< HEAD
 | Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids. The loaders of the entities after the domain are added by `addNodeLoaders` in the file of the entity (`<entity>.go`) | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
-=======
-| Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids. The loader of `deployment` is `deploymentNodes` | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go` |
->>>>>>> fad66360cf (fix(BAI-2381): order deployments by a nullable terminated_at, check the deployment Ops at wiring and fix the docs)
 | `totalCount` is counted only when selected, and rows are read only when a row field is selected. When only `pageInfo` is selected, only the order columns of limit+1 rows are read | `proposals/BEP-1086/operations.md` |
 
 ## Scope and field mapping decided in the domain port

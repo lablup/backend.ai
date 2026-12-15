@@ -25,6 +25,11 @@ type deploymentResolvers struct {
 	Deployments deploymentapi.Ops
 }
 
+// UseDeployments sets the Ops of the deployment. The connect of the deployment slot calls it.
+func (r *Resolver) UseDeployments(ops deploymentapi.Ops) {
+	r.Deployments = ops
+}
+
 func (*deploymentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[deploymentTypeName] = dataloadgen.NewLoader(r.deploymentNodes, opts...)
 }
@@ -168,14 +173,12 @@ func adminDeploymentFilter(f gen.AdminDeploymentFilter) (deployment.Filter, erro
 			return deployment.Filter{}, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter(u.name))
 		}
 	}
-	out, err := baseDeploymentFilter(gen.DeploymentFilter{
+	out := baseDeploymentFilter(gen.DeploymentFilter{
 		EntityID: f.EntityID, Name: f.Name, DomainID: f.DomainID, ProjectID: f.ProjectID, ResourceGroupID: f.ResourceGroupID,
 		CreatorID: f.CreatorID, OwnerID: f.OwnerID, DesiredState: f.DesiredState, State: f.State, Strategy: f.Strategy,
 		OpenToPublic: f.OpenToPublic, URL: f.URL, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TerminatedAt: f.TerminatedAt,
 	})
-	if err != nil {
-		return deployment.Filter{}, err
-	}
+	var err error
 	if out.And, err = nestedDeploymentFilters(f.And); err != nil {
 		return deployment.Filter{}, err
 	}
@@ -203,7 +206,7 @@ func nestedDeploymentFilters(list []*gen.AdminDeploymentFilter) ([]deployment.Fi
 	return out, nil
 }
 
-func baseDeploymentFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
+func baseDeploymentFilter(f gen.DeploymentFilter) deployment.Filter {
 	var out deployment.Filter
 	out.Name, out.Strategy, out.URL = stringFilter(f.Name), stringFilter(f.Strategy), stringFilter(f.URL)
 	out.EntityID, out.DomainID, out.ProjectID = uuidFilter(f.EntityID), uuidFilter(f.DomainID), uuidFilter(f.ProjectID)
@@ -216,7 +219,7 @@ func baseDeploymentFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
 	}
 	out.OpenToPublic = f.OpenToPublic
 	out.CreatedAt, out.UpdatedAt, out.TerminatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt), timeFilter(f.TerminatedAt)
-	return out, nil
+	return out
 }
 
 // deploymentNodes is the batch function of the Deployment loader: it reads the deployments of

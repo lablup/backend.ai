@@ -90,7 +90,7 @@ func deploymentHandler(t *testing.T, ops *fakeDeployments) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Deployments = ops
+	res.UseDeployments(ops)
 	return resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
 }
 

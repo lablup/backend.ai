@@ -60,11 +60,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 
 | 결정 | 고정된 위치 |
 |---|---|
-<<<<<<< HEAD
 | Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다. domain 이후 entity 의 로더는 그 entity 의 파일(`<entity>.go`)의 `addNodeLoaders` 가 추가한다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
-=======
-| Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다. `deployment` 의 로더는 `deploymentNodes` 다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go` |
->>>>>>> fad66360cf (fix(BAI-2381): order deployments by a nullable terminated_at, check the deployment Ops at wiring and fix the docs)
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응
