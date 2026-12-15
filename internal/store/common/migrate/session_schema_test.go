@@ -164,11 +164,8 @@ INSERT INTO public.session_designated_agents (session_id, agent_uuid) VALUES ('`
 
 func migratedMainSessions(t *testing.T, seed string) *sql.DB {
 	t.Helper()
-	db := openEmpty(t)
+	db := openFrom(t, migrationFiles(t, "unfinished_sessions", false))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, migrationFiles(t, "unfinished_sessions", false)); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, seed); err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +173,7 @@ func migratedMainSessions(t *testing.T, seed string) *sql.DB {
 }
 
 func TestAnUnfinishedSessionStopsTheMigration(t *testing.T) {
+	t.Parallel()
 	db := migratedMainSessions(t, seedMainBase+`
 INSERT INTO public.sessions (id, name, priority, cluster_size, options, resource_group_id, scaling_group_name, domain_name, domain_id, group_id, use_host_network, user_uuid, status)
 	VALUES ('`+sSession1+`', 's1', 0, 1, '{}', '`+sGroup+`', 'rg1', 'd1', '`+sDomain+`', '`+sProject+`', false, '`+sUser+`', 'RUNNING');`)
@@ -208,6 +206,7 @@ func upgradedSessions(t *testing.T) *sql.DB {
 }
 
 func TestSessionsAreConverted(t *testing.T) {
+	t.Parallel()
 	db := upgradedSessions(t)
 	checks := map[string][2]string{
 		"name of an unnamed session":                  {`SELECT name FROM public.sessions WHERE id = '` + sSession1 + `'`, sSession1},
@@ -343,6 +342,7 @@ func upgradedOthers(t *testing.T) *sql.DB {
 }
 
 func TestAgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
+	t.Parallel()
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
 		"agent observed state":        {`SELECT observed_state FROM public.runtime_objects WHERE target_type = 'agent' AND target_id = '` + sAgent2 + `'`, "lost"},
@@ -368,6 +368,7 @@ func TestAgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
 }
 
 func TestIdleCheckersAreConverted(t *testing.T) {
+	t.Parallel()
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
 		"type and preset":                              {`SELECT type || ',' || metric_preset_id::text FROM public.idle_checkers WHERE id = '` + sChecker + `'`, "utilization," + sPreset},
@@ -400,6 +401,7 @@ func TestIdleCheckersAreConverted(t *testing.T) {
 }
 
 func TestScriptsFilesAndEnvironAreConverted(t *testing.T) {
+	t.Parallel()
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
 		"script owner":              {`SELECT user_id::text FROM public.bootstrap_scripts WHERE id = '` + sScript + `'`, sUser},
@@ -424,6 +426,7 @@ func TestScriptsFilesAndEnvironAreConverted(t *testing.T) {
 }
 
 func TestSessionTemplatesAreConverted(t *testing.T) {
+	t.Parallel()
 	db := upgradedOthers(t)
 	group := func(template, role string) string {
 		return `SELECT id FROM public.session_template_kernel_groups WHERE session_template_id = '` + template + `' AND role = '` + role + `'`
@@ -460,6 +463,7 @@ func TestSessionTemplatesAreConverted(t *testing.T) {
 // TestMigrationsStopOnTheirFailureConditions applies the area to a database with one row of each
 // kind the migration cannot carry, and expects the message to name it.
 func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct{ seed, want string }{
 		"a network without a project": {`INSERT INTO public.networks (id, name, ref_name, driver, project, domain_name) VALUES ('` + sNetwork + `', 'n', 'ref-n', 'overlay', '0192a1b2-0000-7000-8000-0000000009cc', 'd1')`, sNetwork},
 		"two networks of one reference": {`INSERT INTO public.networks (id, name, ref_name, driver, project, domain_name) VALUES ('` + sNetwork + `', 'n', 'same', 'overlay', '` + sProject + `', 'd1'),
@@ -488,6 +492,7 @@ func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := migratedMainSessions(t, seedMainBase+c.seed)
 			err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true))
 			if err == nil {
@@ -503,6 +508,7 @@ func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
 // TestAFreshInstallWithTheSeedsConverts applies every migration to an empty database that the seeds
 // of main were loaded into: the default keypair policy and the public system session environ.
 func TestAFreshInstallWithTheSeedsConverts(t *testing.T) {
+	t.Parallel()
 	db := migratedMainSessions(t, `
 INSERT INTO public.keypair_resource_policies (name, default_for_unspecified, total_resource_slots, max_concurrent_sessions, max_containers_per_session, idle_timeout, allowed_vfolder_hosts, max_session_lifetime)
 	VALUES ('default', 'UNLIMITED', '{}', 5, 1, 3600, '{}', 0);

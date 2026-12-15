@@ -45,6 +45,7 @@ func imagesBeforeTheSplit(t *testing.T, images []mainImage) (*sql.DB, map[string
 }
 
 func TestImageStatusMovesToTheLifecycleColumns(t *testing.T) {
+	t.Parallel()
 	db, _ := imagesBeforeTheSplit(t, []mainImage{
 		{name: "alive", status: "ALIVE", resources: `{}`},
 		{name: "gone", status: "DELETED", resources: `{}`},
@@ -68,6 +69,7 @@ func TestImageStatusMovesToTheLifecycleColumns(t *testing.T) {
 }
 
 func TestTheLabelsStayAsScanned(t *testing.T) {
+	t.Parallel()
 	db, _ := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`, labels: `{"ai.backend.service-ports": "jupyter:http:8080"}`}})
 	if err := migrate.Up(t.Context(), db); err != nil {
 		t.Fatal(err)
@@ -78,6 +80,7 @@ func TestTheLabelsStayAsScanned(t *testing.T) {
 }
 
 func TestTheResourcesBecomeRowsOfTheLimitTable(t *testing.T) {
+	t.Parallel()
 	db, ids := imagesBeforeTheSplit(t, []mainImage{
 		{name: "limits", resources: `{"cpu": {"min": "1", "max": "4"}, "mem": {"min": "1g", "max": null}}`},
 		{name: "units", resources: `{"cpu": {"min": "0.5"}, "mem": {"min": "512 MiB", "max": "2g"}}`},
@@ -141,6 +144,7 @@ func TestTheResourcesBecomeRowsOfTheLimitTable(t *testing.T) {
 }
 
 func TestAResourceValueThatIsNotANumberFailsTheMigrationNamingTheImage(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		resources string
 		words     []string
@@ -154,6 +158,7 @@ func TestAResourceValueThatIsNotANumberFailsTheMigrationNamingTheImage(t *testin
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db, _ := imagesBeforeTheSplit(t, []mainImage{{name: "good", resources: `{"cpu": {"min": "1"}}`}, {name: "bad", resources: c.resources}})
 			err := migrate.Up(t.Context(), db)
 			if err == nil {
@@ -172,6 +177,7 @@ func TestAResourceValueThatIsNotANumberFailsTheMigrationNamingTheImage(t *testin
 }
 
 func TestTheAliasesKeepTheirImagesAndLoseTheNullOnes(t *testing.T) {
+	t.Parallel()
 	db, ids := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`}})
 	exec(t, db, `INSERT INTO public.image_aliases (alias, image) VALUES ('short', $1), (NULL, $1), (repeat('a', 256), $1)`, ids["i"])
 	if err := migrate.Up(t.Context(), db); err != nil {
@@ -197,6 +203,7 @@ func TestTheAliasesKeepTheirImagesAndLoseTheNullOnes(t *testing.T) {
 }
 
 func TestAnAliasOver256CharactersFailsTheMigrationNamingIt(t *testing.T) {
+	t.Parallel()
 	db, ids := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`}})
 	exec(t, db, `INSERT INTO public.image_aliases (alias, image) VALUES (repeat('a', 257), $1)`, ids["i"])
 	err := migrate.Up(t.Context(), db)
@@ -206,6 +213,7 @@ func TestAnAliasOver256CharactersFailsTheMigrationNamingIt(t *testing.T) {
 }
 
 func TestTheImageLifecycleChecks(t *testing.T) {
+	t.Parallel()
 	db, _ := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`}})
 	if err := migrate.Up(t.Context(), db); err != nil {
 		t.Fatal(err)
@@ -232,6 +240,7 @@ func TestTheImageLifecycleChecks(t *testing.T) {
 }
 
 func TestTheImageIndexes(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	if err := migrate.Up(t.Context(), db); err != nil {
 		t.Fatal(err)

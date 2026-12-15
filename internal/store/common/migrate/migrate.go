@@ -29,6 +29,12 @@ func Up(ctx context.Context, db *sql.DB) error {
 	return up(ctx, db, migrations.Files)
 }
 
+// UpFS applies the migrations of fsys, as Up does those of the embedded files. It is for the tests
+// of this package and for dbtest, which build a database from a set of the files.
+func UpFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
+	return up(ctx, db, fsys)
+}
+
 func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	p, err := newProvider(db, fsys)
 	if err != nil {

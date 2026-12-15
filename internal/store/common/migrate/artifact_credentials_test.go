@@ -45,7 +45,7 @@ INSERT INTO public.artifact_registries (id, name, registry_id, type) VALUES
 // noticeStorageDB is storageDB on a connection that logs the notices, and the function that reads them.
 func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 	t.Helper()
-	pool := dbtest.NewEmpty(t)
+	pool := dbtest.NewFrom(t, migrationsBefore(t, firstSessionMigration))
 	var mu sync.Mutex
 	var details []string
 	previous := slog.Default()
@@ -62,13 +62,7 @@ func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	db := migrate.Open(pool.Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
-	if err := migrate.UpFS(t.Context(), db, migrationsBefore(t, firstSessionMigration)); err != nil {
-		t.Fatal(err)
-	}
 	exec(t, db, storageFixture)
-	// 0001 sets client_min_messages to warning on its connection: one connection, set back.
-	db.SetMaxOpenConns(1)
-	exec(t, db, `SET client_min_messages = notice`)
 	return db, func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -77,6 +71,7 @@ func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 }
 
 func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)
@@ -116,6 +111,7 @@ func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
 }
 
 func TestTheCredentialsOfTheArtifactSidesHaveTheNodeAndTheEdgesOfAGlobalEntity(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)

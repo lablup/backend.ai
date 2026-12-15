@@ -49,11 +49,9 @@ func firstOnly(t *testing.T) fs.FS {
 // A domain that was inactive before the migration is deleted afterwards, with the time of
 // the migration as its deleted_at; an active one is ready.
 func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
-	db := openEmpty(t)
+	t.Parallel()
+	db := openFrom(t, firstOnly(t))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, firstOnly(t)); err != nil {
-		t.Fatal(err)
-	}
 	for name, active := range map[string]bool{"live": true, "retired": false} {
 		if _, err := db.ExecContext(ctx, insertLegacyDomain, name, active); err != nil {
 			t.Fatal(err)
@@ -78,6 +76,7 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 }
 
 func TestDomainLifecycleConstraints(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {
@@ -130,6 +129,7 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 // 0006 reads a domain of the earlier model (the request in desired_state, the worker
 // following in state) as the model of the API changing state.
 func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	before := fstest.MapFS{}
@@ -197,6 +197,7 @@ func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
 
 // 0003 drops the legacy columns and gives the two required columns a default.
 func TestDomainDropsTheLegacyColumns(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {
@@ -225,6 +226,7 @@ const insertHistory = `INSERT INTO public.transition_history (created_at, target
 	VALUES ($1, 'domain', public.uuid_generate_v7(), $2, 'deleted', 'success', 'worker')`
 
 func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {
@@ -270,6 +272,7 @@ func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
 }
 
 func TestTransitionHistoryColumns(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {
@@ -316,6 +319,7 @@ func TestTransitionHistoryColumns(t *testing.T) {
 // The migration has no Down section (migrations/AGENTS.md). What it adds is removed by
 // the statements below, in a transaction that is rolled back here.
 func TestDomainLifecycleCanBeReverted(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {

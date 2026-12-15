@@ -64,6 +64,7 @@ INSERT INTO public.audit_logs (entity_type, operation, action_name, entity_id, a
 `
 
 func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	upOK(t, db)
@@ -89,6 +90,7 @@ func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
 }
 
 func TestArtifactStorageConstraints(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	upOK(t, db)
 
@@ -100,6 +102,7 @@ func TestArtifactStorageConstraints(t *testing.T) {
 }
 
 func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup string
 		want  []string
@@ -136,6 +139,7 @@ func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) 
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
 			upFails(t, db, c.want...)
@@ -146,6 +150,7 @@ func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) 
 // The graph rows of the two types are the rows of artifact_storage: the nodes keep their edges, the
 // share and the role of a node follow it, a permission both types held is one, and the audit log stays.
 func TestArtifactStorageTypesMoveInThePermissionGraph(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, graphRows)

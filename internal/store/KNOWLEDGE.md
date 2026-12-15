@@ -53,7 +53,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
-| `migrate` | Apply migrations and their status. Only `dbtest` calls it now | None | None |
+| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. Only `dbtest` calls it now | None | None |
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 

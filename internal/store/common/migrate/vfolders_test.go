@@ -38,6 +38,7 @@ INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_
 `
 
 func TestVFoldersBelongToProjectsAndVolumes(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
 	upOK(t, db)
@@ -78,6 +79,7 @@ func TestVFoldersBelongToProjectsAndVolumes(t *testing.T) {
 }
 
 func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
 	upOK(t, db)
@@ -102,6 +104,7 @@ func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 
 // A vfolder that is delete-complete is gone with its auto mounts, its policies and its graph rows.
 func TestDeleteCompleteVFoldersAreRemovedWithWhatBelongsToThem(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
 	exec(t, db, `INSERT INTO public.virtual_entities (id, entity_type, entity_id) VALUES
@@ -151,6 +154,7 @@ func TestDeleteCompleteVFoldersAreRemovedWithWhatBelongsToThem(t *testing.T) {
 }
 
 func TestVFolderAutoMountsGetAProjectOrAUser(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
 	exec(t, db, `INSERT INTO public.virtual_entities (id, entity_type, entity_id) VALUES ('0192a1b2-0510-7000-8000-000000000004', 'vfolder_auto_mount', '`+vfAuto+`')`)
@@ -173,6 +177,7 @@ func TestVFolderAutoMountsGetAProjectOrAUser(t *testing.T) {
 }
 
 func TestVFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
 	exec(t, db, `INSERT INTO public.vfolder_user_mount_policies (vfolder_id, user_id, permission) VALUES ('`+vfUser+`', '`+stUser2+`', 'Read_Only')`)
@@ -189,6 +194,7 @@ func TestVFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
 }
 
 func TestVFolderConstraints(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	upOK(t, db)
 
@@ -208,6 +214,7 @@ func TestVFolderConstraints(t *testing.T) {
 }
 
 func TestVFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup string
 		want  []string
@@ -280,6 +287,7 @@ func TestVFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
 			upFails(t, db, c.want...)

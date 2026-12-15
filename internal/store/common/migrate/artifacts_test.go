@@ -38,6 +38,7 @@ INSERT INTO public.artifact_revisions (id, artifact_id, version, readme, size, d
 `
 
 func TestArtifactRegistriesGetTheirFieldsFromTheKindTables(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	upOK(t, db)
@@ -60,6 +61,7 @@ func TestArtifactRegistriesGetTheirFieldsFromTheKindTables(t *testing.T) {
 }
 
 func TestArtifactsFollowTheRegistryAndTheStateRules(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	exec(t, db, artifactRows)
@@ -84,6 +86,7 @@ func TestArtifactsFollowTheRegistryAndTheStateRules(t *testing.T) {
 }
 
 func TestArtifactRevisionsMapTheirStatuses(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	exec(t, db, artifactRows)
@@ -109,6 +112,7 @@ func TestArtifactRevisionsMapTheirStatuses(t *testing.T) {
 }
 
 func TestArtifactSourcesThatCannotBeMappedStopTheMigration(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup string
 		want  []string
@@ -159,6 +163,7 @@ func TestArtifactSourcesThatCannotBeMappedStopTheMigration(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
 			upFails(t, db, c.want...)
@@ -167,6 +172,7 @@ func TestArtifactSourcesThatCannotBeMappedStopTheMigration(t *testing.T) {
 }
 
 func TestStorageNamespacesMoveAndAssociationsBecomeAColumn(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)
@@ -188,6 +194,7 @@ func TestStorageNamespacesMoveAndAssociationsBecomeAColumn(t *testing.T) {
 }
 
 func TestStorageNamespaceSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup string
 		want  []string
@@ -221,6 +228,7 @@ func TestStorageNamespaceSourcesThatCannotBeMovedStopTheMigration(t *testing.T) 
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
 			upFails(t, db, c.want...)
@@ -229,6 +237,7 @@ func TestStorageNamespaceSourcesThatCannotBeMovedStopTheMigration(t *testing.T) 
 }
 
 func TestArtifactRegistryScansConstraints(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	upOK(t, db)
@@ -246,6 +255,7 @@ func TestArtifactRegistryScansConstraints(t *testing.T) {
 // The node of a registry is keyed by the row of its kind in main; it is keyed by the artifact registry
 // from now on, with the edges, the share, the role, the label and the field.
 func TestArtifactRegistryNodeMovesToTheRegistryID(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	exec(t, db, `INSERT INTO public.virtual_entities (id, entity_type, entity_id) VALUES ('0192a1b2-0410-7000-8000-000000000001', 'artifact_registry', '`+idHF+`')`)

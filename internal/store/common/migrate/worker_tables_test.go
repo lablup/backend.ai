@@ -35,6 +35,7 @@ func upTo0007(t *testing.T) fs.FS {
 }
 
 func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	if err := migrate.Up(t.Context(), db); err != nil {
 		t.Fatal(err)
@@ -48,11 +49,9 @@ func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
 }
 
 func TestWorkerTablesMigrationKeepsTheExistingRows(t *testing.T) {
-	db := openEmpty(t)
+	t.Parallel()
+	db := openFrom(t, upTo0007(t))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, upTo0007(t)); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO public.domains (name, state) VALUES ($1, 'ready')`, "worker-tables-probe"); err != nil {
 		t.Fatal(err)
 	}
