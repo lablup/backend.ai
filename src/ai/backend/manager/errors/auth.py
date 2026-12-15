@@ -69,6 +69,18 @@ class AuthorizationFailed(BackendAIError, web.HTTPUnauthorized):
         )
 
 
+class SignupDisabled(BackendAIError, web.HTTPForbidden):
+    error_type = "https://api.backend.ai/probs/signup-disabled"
+    error_title = "User signup is disabled."
+
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.USER,
+            operation=ErrorOperation.CREATE,
+            error_detail=ErrorDetail.FORBIDDEN,
+        )
+
+
 class LoginRejectedByHook(BackendAIError, web.HTTPUnauthorized):
     """Raised when a POST_AUTHORIZE hook plugin refuses a login whose password matched."""
 
