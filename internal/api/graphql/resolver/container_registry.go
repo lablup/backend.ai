@@ -115,13 +115,13 @@ func adminContainerRegistryFilter(f gen.AdminContainerRegistryFilter) (container
 	}
 	var out containerregistry.Filter
 	var err error
-	if out.RegistryName, err = registryStringFilter(f.RegistryName); err != nil {
+	if out.RegistryName, err = registryStringFilter(containerregistry.Type(), f.RegistryName); err != nil {
 		return out, err
 	}
-	if out.URL, err = registryStringFilter(f.URL); err != nil {
+	if out.URL, err = registryStringFilter(containerregistry.Type(), f.URL); err != nil {
 		return out, err
 	}
-	if out.Type, err = registryStringFilter(f.Type); err != nil {
+	if out.Type, err = registryStringFilter(containerregistry.Type(), f.Type); err != nil {
 		return out, err
 	}
 	out.EntityID = uuidFilter(f.EntityID)
@@ -198,12 +198,12 @@ func registryTimeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
 
 // registryStringFilter converts a string filter. The list operators have no counterpart in
 // query.StringFilter, so a request that sets one is rejected rather than ignored.
-func registryStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
+func registryStringFilter(t entity.Type, f *gen.StringFilter) (*query.StringFilter, error) {
 	if f == nil {
 		return nil, nil
 	}
 	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, registryapi.InvalidFilter(registryapi.UnsupportedStringOperators)
+		return nil, errcode.NewEntity(t, errcode.Search, errcode.InvalidInput).WithMsg(registryapi.UnsupportedStringOperators)
 	}
 	return &query.StringFilter{
 		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,

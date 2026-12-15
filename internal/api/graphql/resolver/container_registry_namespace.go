@@ -86,7 +86,7 @@ func adminContainerRegistryNamespaceFilter(f gen.AdminContainerRegistryNamespace
 	}
 	var out registrynamespace.Filter
 	var err error
-	if out.Namespace, err = registryStringFilter(f.Namespace); err != nil {
+	if out.Namespace, err = registryStringFilter(registrynamespace.Type(), f.Namespace); err != nil {
 		return out, err
 	}
 	out.EntityID, out.RegistryID = uuidFilter(f.EntityID), uuidFilter(f.RegistryID)

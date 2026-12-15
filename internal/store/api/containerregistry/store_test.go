@@ -150,6 +150,9 @@ func TestSearchReturnsTheReadyServersByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	requestPurge(b.ID)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE container_registries SET state = 'purging' WHERE id = $1`, b.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
 	res, err := s.GlobalSearch(admin, containerregistry.SearchInput{})
 	if err != nil || res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != a.ID {
 		t.Fatalf("GlobalSearch() = %+v, %v", res, err)
