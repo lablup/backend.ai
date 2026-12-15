@@ -1,0 +1,250 @@
+package session
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// KernelGroupFilter is the filter of the kernel groups of a session.
+type KernelGroupFilter struct {
+	ID        *query.UUIDFilter
+	Role      *query.StringFilter
+	ImageID   *query.UUIDFilter
+	CreatedAt *query.TimeFilter
+}
+
+// KernelGroupOrderField is a field the kernel groups are sorted by.
+type KernelGroupOrderField int
+
+// The order fields of the kernel groups.
+const (
+	KernelGroupOrderRole KernelGroupOrderField = iota
+	KernelGroupOrderCreatedAt
+)
+
+// KernelGroupQuery is a read of the kernel groups of a session: the filter, the order and the
+// page. An empty order keeps the main group first.
+type KernelGroupQuery struct {
+	Filter KernelGroupFilter
+	Order  []query.Order[KernelGroupOrderField]
+	Page   query.Page
+}
+
+// SelectKernelGroups filters, sorts and pages the kernel groups of a session.
+func SelectKernelGroups(groups []KernelGroup, q KernelGroupQuery) query.Result[KernelGroup] {
+	f := q.Filter
+	var kept []KernelGroup
+	for _, g := range groups {
+		var image *uuid.UUID
+		if g.ImageID != nil {
+			id := g.ImageID.UUID()
+			image = &id
+		}
+		if matchUUID(f.ID, g.ID.UUID()) && matchString(f.Role, g.Role) && matchOptionalUUID(f.ImageID, image) && matchTime(f.CreatedAt, &g.CreatedAt) {
+			kept = append(kept, g)
+		}
+	}
+	for i := len(q.Order) - 1; i >= 0; i-- {
+		o := q.Order[i]
+		slices.SortStableFunc(kept, func(a, b KernelGroup) int {
+			var c int
+			switch o.Field {
+			case KernelGroupOrderRole:
+				c = cmp.Compare(a.Role, b.Role)
+			case KernelGroupOrderCreatedAt:
+				c = a.CreatedAt.Compare(b.CreatedAt)
+			}
+			return direct(c, o.Direction)
+		})
+	}
+	return pageOf(kept, q.Page)
+}
+
+// KernelFilter is the filter of the kernels of a session.
+type KernelFilter struct {
+	ID            *query.UUIDFilter
+	KernelGroupID *query.UUIDFilter
+	AgentID       *query.UUIDFilter
+	State         *query.EnumFilter[string]
+	Result        *query.EnumFilter[Result]
+	CreatedAt     *query.TimeFilter
+	StartedAt     *query.TimeFilter
+	TerminatedAt  *query.TimeFilter
+}
+
+// KernelOrderField is a field the kernels are sorted by.
+type KernelOrderField int
+
+// The order fields of the kernels.
+const (
+	KernelOrderCreatedAt KernelOrderField = iota
+	KernelOrderTerminatedAt
+	KernelOrderStateChangedAt
+	KernelOrderClusterIdx
+)
+
+// KernelQuery is a read of the kernels of a session. An empty order keeps the order of the
+// local rank.
+type KernelQuery struct {
+	Filter KernelFilter
+	Order  []query.Order[KernelOrderField]
+	Page   query.Page
+}
+
+// SelectKernels filters, sorts and pages the kernels of a session.
+func SelectKernels(kernels []Kernel, q KernelQuery) query.Result[Kernel] {
+	f := q.Filter
+	var kept []Kernel
+	for _, k := range kernels {
+		var agent *uuid.UUID
+		if k.AgentID != nil {
+			id := k.AgentID.UUID()
+			agent = &id
+		}
+		if matchUUID(f.ID, k.ID.UUID()) && matchUUID(f.KernelGroupID, k.KernelGroupID.UUID()) && matchOptionalUUID(f.AgentID, agent) &&
+			matchEnum(f.State, k.State) && matchEnum(f.Result, k.Result) && matchTime(f.CreatedAt, &k.CreatedAt) &&
+			matchTime(f.StartedAt, k.StartedAt) && matchTime(f.TerminatedAt, k.TerminatedAt) {
+			kept = append(kept, k)
+		}
+	}
+	for i := len(q.Order) - 1; i >= 0; i-- {
+		o := q.Order[i]
+		slices.SortStableFunc(kept, func(a, b Kernel) int {
+			var c int
+			switch o.Field {
+			case KernelOrderCreatedAt:
+				c = a.CreatedAt.Compare(b.CreatedAt)
+			case KernelOrderTerminatedAt:
+				c = compareTime(a.TerminatedAt, b.TerminatedAt)
+			case KernelOrderStateChangedAt:
+				c = a.StateChangedAt.Compare(b.StateChangedAt)
+			case KernelOrderClusterIdx:
+				c = cmp.Compare(a.ClusterIdx, b.ClusterIdx)
+			}
+			return direct(c, o.Direction)
+		})
+	}
+	return pageOf(kept, q.Page)
+}
+
+func direct(c int, d query.Direction) int {
+	if d == query.Desc {
+		return -c
+	}
+	return c
+}
+
+// compareTime orders a time that is not set after one that is.
+func compareTime(a, b *time.Time) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	}
+	return a.Compare(*b)
+}
+
+func pageOf[T any](items []T, p query.Page) query.Result[T] {
+	total := len(items)
+	off := min(p.EffectiveOffset(), total)
+	end := min(off+p.EffectiveLimit(), total)
+	return query.Result[T]{Items: items[off:end], Total: total, HasNext: end < total, HasPrevious: off > 0}
+}
+
+func matchUUID(f *query.UUIDFilter, id uuid.UUID) bool {
+	if f == nil {
+		return true
+	}
+	return (f.Equals == nil || *f.Equals == id) && (f.NotEquals == nil || *f.NotEquals != id) &&
+		(f.In == nil || slices.Contains(f.In, id)) && (f.NotIn == nil || !slices.Contains(f.NotIn, id))
+}
+
+// matchOptionalUUID matches a column that may be NULL: a NULL row fails every positive
+// operator and passes the negative ones.
+func matchOptionalUUID(f *query.UUIDFilter, id *uuid.UUID) bool {
+	if f == nil {
+		return true
+	}
+	if id == nil {
+		return f.Equals == nil && f.In == nil
+	}
+	return matchUUID(f, *id)
+}
+
+func matchTime(f *query.TimeFilter, t *time.Time) bool {
+	if f == nil {
+		return true
+	}
+	if t == nil {
+		return f.Before == nil && f.After == nil && f.Equals == nil
+	}
+	return (f.Before == nil || t.Before(*f.Before)) && (f.After == nil || t.After(*f.After)) &&
+		(f.Equals == nil || t.Equal(*f.Equals)) && (f.NotEquals == nil || !t.Equal(*f.NotEquals))
+}
+
+func matchEnum[T ~string](f *query.EnumFilter[T], v T) bool {
+	if f == nil {
+		return true
+	}
+	return (f.Equals == nil || *f.Equals == v) && (f.NotEquals == nil || *f.NotEquals != v) &&
+		(f.In == nil || slices.Contains(f.In, v)) && (f.NotIn == nil || !slices.Contains(f.NotIn, v))
+}
+
+func matchString(f *query.StringFilter, s string) bool {
+	if f == nil {
+		return true
+	}
+	fold := strings.ToLower(s)
+	test := func(want *string, ignoreCase bool, ok func(have, want string) bool, negate bool) bool {
+		if want == nil {
+			return true
+		}
+		have, w := s, *want
+		if ignoreCase {
+			have, w = fold, strings.ToLower(w)
+		}
+		return ok(have, w) != negate
+	}
+	eq := func(a, b string) bool { return a == b }
+	return test(f.Equals, false, eq, false) && test(f.NotEquals, false, eq, true) &&
+		test(f.Contains, false, strings.Contains, false) && test(f.NotContains, false, strings.Contains, true) &&
+		test(f.StartsWith, false, strings.HasPrefix, false) && test(f.NotStartsWith, false, strings.HasPrefix, true) &&
+		test(f.EndsWith, false, strings.HasSuffix, false) && test(f.NotEndsWith, false, strings.HasSuffix, true) &&
+		test(f.IEquals, true, eq, false) && test(f.INotEquals, true, eq, true) &&
+		test(f.IContains, true, strings.Contains, false) && test(f.INotContains, true, strings.Contains, true) &&
+		test(f.IStartsWith, true, strings.HasPrefix, false) && test(f.INotStartsWith, true, strings.HasPrefix, true) &&
+		test(f.IEndsWith, true, strings.HasSuffix, false) && test(f.INotEndsWith, true, strings.HasSuffix, true)
+}
+
+// MainGroup returns the main kernel group.
+func MainGroup(groups []KernelGroup) (KernelGroup, bool) {
+	i := slices.IndexFunc(groups, func(g KernelGroup) bool { return g.Role == MainRole })
+	if i < 0 {
+		return KernelGroup{}, false
+	}
+	return groups[i], true
+}
+
+// KernelsOfGroup returns the kernels of one kernel group.
+func KernelsOfGroup(kernels []Kernel, id entity.KernelGroupID) []Kernel {
+	return slices.DeleteFunc(slices.Clone(kernels), func(k Kernel) bool { return k.KernelGroupID != id })
+}
+
+// GroupByID returns the kernel group of id.
+func GroupByID(groups []KernelGroup, id entity.KernelGroupID) (KernelGroup, bool) {
+	i := slices.IndexFunc(groups, func(g KernelGroup) bool { return g.ID == id })
+	if i < 0 {
+		return KernelGroup{}, false
+	}
+	return groups[i], true
+}

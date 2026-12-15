@@ -10,18 +10,34 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Session is the resolver for the session field.
 func (r *kernelResolver) Session(ctx context.Context, obj *gen.Kernel) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Kernel", "session", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Get(ctx, sessionID(obj.SessionID))
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // KernelGroup is the resolver for the kernelGroup field.
 func (r *kernelResolver) KernelGroup(ctx context.Context, obj *gen.Kernel) (*gen.KernelGroup, error) {
-	var zero *gen.KernelGroup
-	return zero, notImplemented("Kernel", "kernelGroup", "KernelGroup")
+	groups, err := r.kernelGroupsOf(ctx, obj.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	g, ok := session.GroupByID(groups, entity.NewFieldID[entity.KernelGroupKind](obj.KernelGroupID))
+	if !ok {
+		return nil, nil
+	}
+	return kernelGroupNode(g), nil
 }
 
 // Agent is the resolver for the agent field.

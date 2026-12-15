@@ -248,20 +248,45 @@ func (r *sessionResolver) Dependencies(ctx context.Context, obj *gen.Session) ([
 
 // MainKernelGroup is the resolver for the mainKernelGroup field.
 func (r *sessionResolver) MainKernelGroup(ctx context.Context, obj *gen.Session) (*gen.KernelGroup, error) {
-	var zero *gen.KernelGroup
-	return zero, notImplemented("Session", "mainKernelGroup", "KernelGroup")
+	groups, err := r.kernelGroupsOf(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	g, ok := session.MainGroup(groups)
+	if !ok {
+		return nil, nil
+	}
+	return kernelGroupNode(g), nil
 }
 
 // KernelGroups is the resolver for the kernelGroups field.
 func (r *sessionResolver) KernelGroups(ctx context.Context, obj *gen.Session, filter *gen.KernelGroupFilter, orderBy []*gen.KernelGroupOrderBy, limit *int, offset *int) (*gen.KernelGroupPage, error) {
-	var zero *gen.KernelGroupPage
-	return zero, notImplemented("Session", "kernelGroups", "KernelGroupPage")
+	q, err := kernelGroupQuery(filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := r.kernelGroupsOf(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	return kernelGroupPage(session.SelectKernelGroups(groups, q)), nil
 }
 
 // Kernels is the resolver for the kernels field.
 func (r *sessionResolver) Kernels(ctx context.Context, obj *gen.Session, filter *gen.KernelFilter, orderBy []*gen.KernelOrderBy, limit *int, offset *int) (*gen.KernelPage, error) {
-	var zero *gen.KernelPage
-	return zero, notImplemented("Session", "kernels", "KernelPage")
+	q, err := kernelQuery(filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	kernels, err := r.kernelsOf(ctx, ops, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	return kernelPage(session.SelectKernels(kernels, q)), nil
 }
 
 // IdleChecks is the resolver for the idleChecks field.

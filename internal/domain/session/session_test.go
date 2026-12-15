@@ -7,7 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -109,3 +111,41 @@ func TestCheckPolicies(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestSelectKernels(t *testing.T) {
+	g1 := entity.NewFieldID[entity.KernelGroupKind](mustV7(t))
+	g2 := entity.NewFieldID[entity.KernelGroupKind](mustV7(t))
+	kernels := []session.Kernel{
+		{ID: entity.NewFieldID[entity.KernelKind](mustV7(t)), KernelGroupID: g1, ClusterIdx: 0, State: "pending"},
+		{ID: entity.NewFieldID[entity.KernelKind](mustV7(t)), KernelGroupID: g2, ClusterIdx: 1, State: "running"},
+		{ID: entity.NewFieldID[entity.KernelKind](mustV7(t)), KernelGroupID: g2, ClusterIdx: 2, State: "running"},
+	}
+	running := "running"
+	res := session.SelectKernels(kernels, session.KernelQuery{
+		Filter: session.KernelFilter{State: &query.EnumFilter[string]{Equals: &running}},
+		Order:  []query.Order[session.KernelOrderField]{{Field: session.KernelOrderClusterIdx, Direction: query.Desc}},
+	})
+	if res.Total != 2 || res.Items[0].ClusterIdx != 2 {
+		t.Errorf("running kernels, last index first: %+v", res)
+	}
+	if got := session.KernelsOfGroup(kernels, g1); len(got) != 1 {
+		t.Errorf("kernels of the first group: %d", len(got))
+	}
+}
+
+func TestFormatSize(t *testing.T) {
+	for n, want := range map[int64]string{1 << 30: "1g", 512 << 20: "512m", 1000: "1000", 3 << 10: "3k"} {
+		if got := session.FormatSize(n); got != want {
+			t.Errorf("%d: %s, want %s", n, got, want)
+		}
+	}
+}
+
+func mustV7(t *testing.T) uuid.UUID {
+	t.Helper()
+	id, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
