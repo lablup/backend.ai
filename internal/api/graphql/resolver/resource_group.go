@@ -45,7 +45,7 @@ func (r *Resolver) resourceGroupNodes(ctx context.Context, keys []nodeKey) ([]ge
 	if len(want) == 0 {
 		return out, nil
 	}
-	res, err := r.resourceGroups.BulkGet(ctx, want)
+	res, err := r.ResourceGroups.BulkGet(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -77,7 +77,7 @@ func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.Re
 	for i, rg := range rgs {
 		ids[i] = rg.ID
 	}
-	infos, err := r.resourceGroups.Info(ctx, ids)
+	infos, err := r.ResourceGroups.Info(ctx, ids)
 	if err != nil {
 		return nil, err
 	}

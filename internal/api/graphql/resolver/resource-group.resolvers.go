@@ -16,7 +16,7 @@ import (
 
 // AdminCreateResourceGroup is the resolver for the adminCreateResourceGroup field.
 func (r *mutationResolver) AdminCreateResourceGroup(ctx context.Context, input gen.CreateResourceGroupInput) (*gen.ResourceGroup, error) {
-	rg, err := r.resourceGroups.Create(ctx, resourceGroupCreateInput(input))
+	rg, err := r.ResourceGroups.Create(ctx, resourceGroupCreateInput(input))
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (r *mutationResolver) AdminCreateResourceGroup(ctx context.Context, input g
 
 // UpdateResourceGroup is the resolver for the updateResourceGroup field.
 func (r *mutationResolver) UpdateResourceGroup(ctx context.Context, id uuid.UUID, input gen.UpdateResourceGroupInput) (*gen.ResourceGroup, error) {
-	rg, err := r.resourceGroups.Update(ctx, resourceGroupID(id), resourceGroupUpdateInput(input))
+	rg, err := r.ResourceGroups.Update(ctx, resourceGroupID(id), resourceGroupUpdateInput(input))
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func (r *mutationResolver) UpdateResourceGroup(ctx context.Context, id uuid.UUID
 
 // PurgeResourceGroup is the resolver for the purgeResourceGroup field.
 func (r *mutationResolver) PurgeResourceGroup(ctx context.Context, id uuid.UUID) (*gen.ResourceGroup, error) {
-	rg, err := r.resourceGroups.Purge(ctx, resourceGroupID(id))
+	rg, err := r.ResourceGroups.Purge(ctx, resourceGroupID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (r *mutationResolver) PartialBulkUpdateResourceGroup(ctx context.Context, i
 	for i, it := range input.Items {
 		items[i] = resourcegroup.UpdateItem{ID: resourceGroupID(it.ID), Input: resourceGroupUpdateInput(*it.Input)}
 	}
-	res, err := r.resourceGroups.PartialBulkUpdate(ctx, items)
+	res, err := r.ResourceGroups.PartialBulkUpdate(ctx, items)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (r *mutationResolver) PartialBulkUpdateResourceGroup(ctx context.Context, i
 
 // PartialBulkPurgeResourceGroup is the resolver for the partialBulkPurgeResourceGroup field.
 func (r *mutationResolver) PartialBulkPurgeResourceGroup(ctx context.Context, input gen.PartialBulkPurgeResourceGroupInput) (*gen.PartialBulkResourceGroupPayload, error) {
-	res, err := r.resourceGroups.PartialBulkPurge(ctx, resourceGroupIDs(input.Ids))
+	res, err := r.ResourceGroups.PartialBulkPurge(ctx, resourceGroupIDs(input.Ids))
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func (r *mutationResolver) DisableResourceGroupStorageVolume(ctx context.Context
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *queryResolver) ResourceGroup(ctx context.Context, id uuid.UUID) (*gen.ResourceGroup, error) {
-	rg, err := r.resourceGroups.Get(ctx, resourceGroupID(id))
+	rg, err := r.ResourceGroups.Get(ctx, resourceGroupID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func (r *queryResolver) AdminResourceGroups(ctx context.Context, filter *gen.Adm
 	if orderBy != nil {
 		in.Order = resourceGroupOrders(orderBy)
 	}
-	res, err := r.resourceGroups.GlobalSearch(ctx, in)
+	res, err := r.ResourceGroups.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func (r *queryResolver) AdminResourceGroupAggregate(ctx context.Context, filter 
 			return nil, err
 		}
 	}
-	res, err := r.resourceGroups.GlobalAggregate(ctx, in)
+	res, err := r.ResourceGroups.GlobalAggregate(ctx, in)
 	if err != nil {
 		return nil, err
 	}
