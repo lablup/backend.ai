@@ -3,7 +3,7 @@ name: store-layout
 type: design-rationale
 description: The store layout (api, worker, common), the pipeline steps, the capability bundles, the row interfaces of standard, common/row and where implementations live
 scope: internal/store
-keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history, purge, stateless entity, row.Conflict, resource group, session template, sqlc-vet-disable]
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext
@@ -223,3 +223,14 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.
 - A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
 - `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.
+
+## An entity with no state purges at once
+
+The purge of an entity with no `state` (the resource group) follows the `Immediate` row of `internal/store/api/AGENTS.md`. Below are the conflict checks of the resource group.
+
+- A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
+- A change of `scheduling_profile_id` or `session_profile_id` needs the superadmin. The update write of the resource group store adds a `SuperadminRequirement` to `References()` (it does not use `standard.Update`). A bulk write has no references, so an item that sets one of the fields runs as an update of its own and the other items run as one bulk write. When the foundation gets item references for a `BulkWriter` (a rejected item is a rejection in the bulk record of that item), `PartialBulkUpdate` returns to one `WriteBulk`.
+- The response of a purge is the deleted row alone. The API does not read derived values (`resourceInfo`) for it, because the row is gone and the acting user may not read it.
+- `session_templates.resource_group_id` has no index. The purge check of that table is its own query with `/* @sqlc-vet-disable */`, so the other conflicts stay under the seq scan check. Remove the mark when the index exists. A template with `state='deleted'` also blocks the purge.
+- An index serves the order fields of the resource group search (`created_at`, `name`). `searchtest.CheckOrderIndexes` checks it.
+- The purge conflict checks are tested against the database for an agent, a deployment revision and a session template. The deployment revision test inserts the revision row alone with the foreign keys off, because the check reads only the `resource_group_id` column.

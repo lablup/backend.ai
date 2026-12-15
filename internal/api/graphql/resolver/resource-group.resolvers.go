@@ -10,36 +10,57 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
 // AdminCreateResourceGroup is the resolver for the adminCreateResourceGroup field.
 func (r *mutationResolver) AdminCreateResourceGroup(ctx context.Context, input gen.CreateResourceGroupInput) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Mutation", "adminCreateResourceGroup", "ResourceGroup")
+	rg, err := r.ResourceGroups.Create(ctx, resourceGroupCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return r.resourceGroupOne(ctx, rg, true)
 }
 
 // UpdateResourceGroup is the resolver for the updateResourceGroup field.
 func (r *mutationResolver) UpdateResourceGroup(ctx context.Context, id uuid.UUID, input gen.UpdateResourceGroupInput) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Mutation", "updateResourceGroup", "ResourceGroup")
+	rg, err := r.ResourceGroups.Update(ctx, resourceGroupID(id), resourceGroupUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return r.resourceGroupOne(ctx, rg, true)
 }
 
 // PurgeResourceGroup is the resolver for the purgeResourceGroup field.
 func (r *mutationResolver) PurgeResourceGroup(ctx context.Context, id uuid.UUID) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Mutation", "purgeResourceGroup", "ResourceGroup")
+	rg, err := r.ResourceGroups.Purge(ctx, resourceGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourceGroupNode(rg, resourcegroup.Info{}), nil
 }
 
 // PartialBulkUpdateResourceGroup is the resolver for the partialBulkUpdateResourceGroup field.
 func (r *mutationResolver) PartialBulkUpdateResourceGroup(ctx context.Context, input gen.PartialBulkUpdateResourceGroupInput) (*gen.PartialBulkResourceGroupPayload, error) {
-	var zero *gen.PartialBulkResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateResourceGroup", "PartialBulkResourceGroupPayload")
+	items := make([]resourcegroup.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = resourcegroup.UpdateItem{ID: resourceGroupID(it.ID), Input: resourceGroupUpdateInput(*it.Input)}
+	}
+	res, err := r.ResourceGroups.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return r.resourceGroupPayload(ctx, res)
 }
 
 // PartialBulkPurgeResourceGroup is the resolver for the partialBulkPurgeResourceGroup field.
 func (r *mutationResolver) PartialBulkPurgeResourceGroup(ctx context.Context, input gen.PartialBulkPurgeResourceGroupInput) (*gen.PartialBulkResourceGroupPayload, error) {
-	var zero *gen.PartialBulkResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeResourceGroup", "PartialBulkResourceGroupPayload")
+	res, err := r.ResourceGroups.PartialBulkPurge(ctx, resourceGroupIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return resourceGroupPurged(res), nil
 }
 
 // LinkDomainResourceGroup is the resolver for the linkDomainResourceGroup field.
@@ -146,14 +167,37 @@ func (r *mutationResolver) DisableResourceGroupStorageVolume(ctx context.Context
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *queryResolver) ResourceGroup(ctx context.Context, id uuid.UUID) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Query", "resourceGroup", "ResourceGroup")
+	rg, err := r.ResourceGroups.Get(ctx, resourceGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return r.resourceGroupOne(ctx, rg, false)
 }
 
 // AdminResourceGroups is the resolver for the adminResourceGroups field.
 func (r *queryResolver) AdminResourceGroups(ctx context.Context, filter *gen.AdminResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("Query", "adminResourceGroups", "ResourceGroupPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourcegroup.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = resourceGroupFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = resourceGroupOrders(orderBy)
+	}
+	res, err := r.ResourceGroups.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	items, err := r.resourceGroupList(ctx, res.Items, false)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ResourceGroupPage{Items: items, TotalCount: res.Total}, nil
 }
 
 // ScopedResourceGroups is the resolver for the scopedResourceGroups field.
@@ -164,8 +208,26 @@ func (r *queryResolver) ScopedResourceGroups(ctx context.Context, scope gen.Reso
 
 // AdminResourceGroupAggregate is the resolver for the adminResourceGroupAggregate field.
 func (r *queryResolver) AdminResourceGroupAggregate(ctx context.Context, filter *gen.AdminResourceGroupFilter, groupBy *gen.ResourceGroupGroupBy, orderBy []*gen.ResourceGroupAggregateOrderBy, limit *int) (*gen.ResourceGroupAggregate, error) {
-	var zero *gen.ResourceGroupAggregate
-	return zero, notImplemented("Query", "adminResourceGroupAggregate", "ResourceGroupAggregate")
+	in := resourcegroup.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		if in.Filter, err = resourceGroupFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = resourceGroupGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		if in.Order, err = resourceGroupAggregateOrders(orderBy); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.ResourceGroups.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceGroupAggregate(in.GroupBy, res), nil
 }
 
 // AdminDomainResourceGroups is the resolver for the adminDomainResourceGroups field.

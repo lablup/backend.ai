@@ -78,3 +78,18 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
 | Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+
+## 자원 그룹은 빈 곳을 두고 옮겼다
+
+| 결정 | 근거 |
+|---|---|
+| `resourceInfo` 는 요청마다 살아 있는 agent 의 `agent_resources` 에서 읽는다: capacity, used, free, `maxPerNode` 모두 살아 있고 schedulable 인 agent 만 센다(main 의 `get_resource_group_usage` 와 같다): free 는 capacity 에서 used 를 뺀 값이고 `maxPerNode` 는 agent 하나의 capacity 에서 used 를 뺀 값 중 가장 큰 값이다. 예약 slot 은 빼지 않는다. 없는 id 는 첫 item 이 요청 id 를 한 번에 확인해 NotFound 로 `Failed` 에 담는다. superadmin 과 monitor 는 gate 를 통과하기 때문이다 | `internal/store/api/resourcegroup/info.go` |
+| 쓰기 응답은 요청한 사용자가 resource 를 읽을 권한이 없는 resource group(Forbidden)에만 빈 `resourceInfo` 로 응답한다. 읽기에는 READ 가 필요하고 쓰기는 이미 commit 됐기 때문이다. 다른 오류와 호출 전체의 오류는 그대로 반환하고, bulk 는 읽을 수 있는 group 의 값을 유지한다. GraphQL 은 Forbidden 을 errors 에 싣는다 | `internal/api/rest/resourcegroups/handler.go`, `internal/api/graphql/resolver/resource_group.go` |
+| 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리하고 `searchtest.CheckOrderIndexes` 가 검사한다 | `internal/store/api/resourcegroup/store_test.go` |
+| purge 충돌 검사의 deployment revision 시험은 선행 행 없이 revision 행만 넣는다 | `internal/store/api/resourcegroup/store_test.go` |
+| aggregate 는 `scheduling_profile_id`, `is_active`, `is_public` 로 묶는다(boolean 은 `search.BoolGroup`) | `internal/store/api/resourcegroup/search.go` |
+| purge 의 session template 참조 검사는 `session_templates.resource_group_id` 에 index 가 없어 `sqlc-vet-disable` 표시를 단 별도 query 이다. `state='deleted'` 인 template 도 purge 를 거부한다 | `internal/store/api/resourcegroup/queries.sql` |
+| `domains`, `projects`, `users`, `sessions`, `deployments` 로 거는 검색, aggregate 필터는 버리지 않고 invalid input 으로 거부한다 | `internal/api/resourcegroupapi/resourcegroupapi.go` |
+| 자원 그룹의 relation, scoped search, 부모 아래 목록은 relation Story 전까지 501 이다 | `internal/api/rest/resourcegroups/notimplemented.go` |
+| `scheduling_profile_id`, `session_profile_id` 를 변경하는 update 는 UPDATE 에 더해 superadmin 이 필요하다. 거부는 감사에 거부로 남는다. bulk 는 그 field 를 정한 item 만 update 하나로 따로 실행하고, item 의 오류가 entity 오류가 아니면 호출 오류로 반환한다 | `internal/store/api/resourcegroup/ops.go` |
+| 자원 그룹의 store, REST mount, resolver 연결은 등록 slot(`resourceGroupSlot`)과 resolver 부품(`resourceGroupResolvers`)에 둔다. REST 필터 변환은 `restfilter` 를 쓴다. 문자열 필터의 목록 연산자(`in`, `notIn`, `iIn`, `iNotIn`)도 변환한다 | `internal/api/rest/resourcegroups/handler.go` |

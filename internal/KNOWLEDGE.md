@@ -1,9 +1,9 @@
 ---
 name: v2-entity-rollout-precedents
 type: decision-table
-description: "Precedents settled in the domain pilot for the v2 entity rollout: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping"
+description: "Precedents settled in the domain pilot for the v2 entity rollout: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping, and the resource group port (resourceInfo and maxPerNode, aggregate groups, relation filters rejected, session template purge check with sqlc-vet-disable)"
 scope: internal
-keywords: [domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID]
+keywords: [domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID, resource group, resourceInfo, maxPerNode, aggregate, relation filter, session template, sqlc-vet-disable]
 sources:
   - migrations/0001_initial_schema.sql
   - migrations/0003_domain_drop_legacy_columns.sql
@@ -21,6 +21,8 @@ sources:
   - proposals/BEP-1065-encrypted-secret-key-storage.md
   - internal/manager/app/main.go
   - internal/worker/app/main.go
+  - internal/store/api/resourcegroup
+  - internal/api/rest/resourcegroups
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-09
@@ -110,3 +112,18 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The manager and the worker take the `secret-encryption` config (`write-provider-type`, `config-provider`) in one format, from one JSON file (`-secret-encryption-file`). It differs from the unified TOML config of BEP-1065, so the same key list is kept in the TOML and in the JSON | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.md` |
 | While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/provider.go` |
 | At start the write provider and the key ids are logged at info and the key values are not | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+
+## Resource group moved with gaps
+
+| Decision | Source |
+|---|---|
+| `resourceInfo` is read per request from `agent_resources` of the alive agents: capacity, used, free and `maxPerNode` all count only the alive agents that are schedulable (as `get_resource_group_usage` of main does): free is capacity minus used and `maxPerNode` the largest capacity minus used of one agent. Reserved slots are not subtracted. An id that names no resource group is NotFound in `Failed` (the first item checks the requested ids with one query), because the gate passes a superadmin and a monitor | `internal/store/api/resourcegroup/info.go` |
+| A write answers with empty `resourceInfo` only for a resource group whose resources the acting user may not read (Forbidden), because the read needs READ and the write is already committed. Any other error and an error of the whole call are returned, and a bulk write keeps the values of the groups that can be read. GraphQL adds the Forbidden error to `errors` | `internal/api/rest/resourcegroups/handler.go`, `internal/api/graphql/resolver/resource_group.go` |
+| An index serves the order fields of the resource group search (`created_at`, `name`), and `searchtest.CheckOrderIndexes` checks it | `internal/store/api/resourcegroup/store_test.go` |
+| The deployment revision test of the purge conflict inserts the revision row alone, without the rows it refers to | `internal/store/api/resourcegroup/store_test.go` |
+| The aggregate groups by `scheduling_profile_id`, `is_active` and `is_public` (the booleans through `search.BoolGroup`) | `internal/store/api/resourcegroup/search.go` |
+| The session template reference check of a purge is a separate query with the `sqlc-vet-disable` mark, because `session_templates.resource_group_id` has no index. A template with `state='deleted'` also blocks the purge | `internal/store/api/resourcegroup/queries.sql` |
+| A search or aggregate filter on `domains`, `projects`, `users`, `sessions` or `deployments` is rejected as invalid input, not dropped | `internal/api/resourcegroupapi/resourcegroupapi.go` |
+| The relations of a resource group, the scoped search and the lists under a parent answer 501 until the Story of the relations | `internal/api/rest/resourcegroups/notimplemented.go` |
+| An update that sets `scheduling_profile_id` or `session_profile_id` needs the superadmin besides UPDATE. A refusal is audited as a refusal. A bulk update runs only the items that set those fields as updates of their own, and an error of an item that is not an entity error is the error of the call | `internal/store/api/resourcegroup/ops.go` |
+| The store, the REST mount and the resolver wiring of the resource group sit in its registered slot (`resourceGroupSlot`) and its resolver part (`resourceGroupResolvers`). The REST filters use `restfilter`; the list operators of a string filter (`in`, `notIn`, `iIn`, `iNotIn`) are converted too | `internal/api/rest/resourcegroups/handler.go` |

@@ -1,0 +1,161 @@
+package resourcegroup
+
+import (
+	"fmt"
+	"slices"
+	"unicode/utf8"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+)
+
+// MaxNameLength and MaxDescriptionLength are the sizes of the `resource_groups.name` and
+// `resource_groups.description` columns in characters.
+const (
+	MaxNameLength        = 64
+	MaxDescriptionLength = 512
+)
+
+// MaxBulkItems is the number of items a partial bulk operation takes at most.
+const MaxBulkItems = 100
+
+// CreateInput is the input of a create. A nil field takes the default of the column, and a
+// nil SchedulingProfileID the default scheduling profile.
+type CreateInput struct {
+	Name                string
+	Description         *string
+	IsActive            *bool
+	IsPublic            *bool
+	IsDefault           *bool
+	UseHostNetwork      *bool
+	SchedulingProfileID *entity.SchedulingProfileID
+	SessionProfileID    *entity.SessionProfileID
+	AllowedSessionTypes []SessionType
+}
+
+// Validate checks the input.
+func (in CreateInput) Validate() error {
+	if err := checkName(in.Name); err != nil {
+		return err
+	}
+	if err := checkDescription(errcode.Create, in.Description); err != nil {
+		return err
+	}
+	return checkSessionTypes(errcode.Create, in.AllowedSessionTypes)
+}
+
+// UpdateInput is the input of an update. A field left out stays; a description and a session
+// profile set to null are cleared. The name is not changed.
+type UpdateInput struct {
+	Description         patch.Value[string]
+	IsActive            *bool
+	IsPublic            *bool
+	IsDefault           *bool
+	UseHostNetwork      *bool
+	SchedulingProfileID *entity.SchedulingProfileID
+	SessionProfileID    patch.Value[entity.SessionProfileID]
+	AllowedSessionTypes []SessionType
+}
+
+// SetsProfile reports whether the input sets the scheduling profile or the session profile,
+// which only a superadmin may change.
+func (in UpdateInput) SetsProfile() bool {
+	return in.SchedulingProfileID != nil || !in.SessionProfileID.IsOmitted()
+}
+
+// IsEmpty reports whether the input changes nothing.
+func (in UpdateInput) IsEmpty() bool {
+	return in.Description.IsOmitted() && in.IsActive == nil && in.IsPublic == nil && in.IsDefault == nil &&
+		in.UseHostNetwork == nil && in.SchedulingProfileID == nil && in.SessionProfileID.IsOmitted() &&
+		in.AllowedSessionTypes == nil
+}
+
+// Validate checks the input.
+func (in UpdateInput) Validate() error {
+	if d, ok := in.Description.Get(); ok {
+		if err := checkDescription(errcode.Update, &d); err != nil {
+			return err
+		}
+	}
+	return checkSessionTypes(errcode.Update, in.AllowedSessionTypes)
+}
+
+// UpdateItem is one resource group of a partial bulk update.
+type UpdateItem struct {
+	ID    entity.ResourceGroupID
+	Input UpdateInput
+}
+
+// ItemID returns ID.
+func (it UpdateItem) ItemID() entity.ResourceGroupID { return it.ID }
+
+// ItemInput returns Input.
+func (it UpdateItem) ItemInput() UpdateInput { return it.Input }
+
+func invalid(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+func checkName(name string) error {
+	if n := utf8.RuneCountInString(name); n < 1 || n > MaxNameLength {
+		return invalid(errcode.Create, fmt.Sprintf("name has %d characters, outside 1 to %d", n, MaxNameLength))
+	}
+	return nil
+}
+
+func checkDescription(op errcode.Operation, d *string) error {
+	if d == nil {
+		return nil
+	}
+	if n := utf8.RuneCountInString(*d); n > MaxDescriptionLength {
+		return invalid(op, fmt.Sprintf("description has %d characters, over the limit %d", n, MaxDescriptionLength))
+	}
+	return nil
+}
+
+// checkSessionTypes rejects an empty list that is given and a type that is repeated or not
+// one of the three.
+func checkSessionTypes(op errcode.Operation, types []SessionType) error {
+	if types == nil {
+		return nil
+	}
+	if len(types) == 0 {
+		return invalid(op, "allowed session types need at least one type")
+	}
+	for i, t := range types {
+		if t != SessionInteractive && t != SessionBatch && t != SessionInference {
+			return invalid(op, fmt.Sprintf("%q is not a session type a resource group takes", string(t)))
+		}
+		if slices.Contains(types[:i], t) {
+			return invalid(op, fmt.Sprintf("session type %q is named twice", string(t)))
+		}
+	}
+	return nil
+}
+
+// ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
+// MaxBulkItems, and each resource group once.
+func ValidateBulkIDs(op errcode.Operation, ids []entity.ResourceGroupID) error {
+	switch {
+	case len(ids) == 0:
+		return invalid(op, "no resource group is named")
+	case len(ids) > MaxBulkItems:
+		return invalid(op, fmt.Sprintf("%d resource groups are named, over the limit %d", len(ids), MaxBulkItems))
+	}
+	seen := make(map[entity.ResourceGroupID]struct{}, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			return invalid(op, fmt.Sprintf("resource group %s is named twice", id))
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
+}
+
+// PurgeBlocked is the conflict of a purge of a resource group that agents, sessions, kernels,
+// deployments, deployment revisions or session templates still name.
+func PurgeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("an agent, a session, a deployment, a deployment revision or a session template still uses the resource group")
+}

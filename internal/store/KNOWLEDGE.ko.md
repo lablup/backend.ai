@@ -3,7 +3,7 @@ name: store-layout
 type: design-rationale
 description: store 패키지 배치(api, worker, common), pipeline 단계, capability 묶음, standard 의 행 interface, common/row, 구현체 위치
 scope: internal/store
-keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history, purge, stateless entity, row.Conflict, resource group, session template, sqlc-vet-disable]
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext
@@ -30,6 +30,9 @@ sources:
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-13
+updated:
+  by: claude-code/opus-5.5
+  at: 2026-12-15
 status: draft
 ---
 
@@ -220,3 +223,14 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.
 - 다른 table 의 외래 키로 도메인에 이어지는 table 은 도메인 purge 조회에서 따로 읽지 않는다. `networks` 는 project 에 속하므로 도메인 purge 는 project 만 읽는다.
 - `common/migrate.Open` 은 `Up` 용 연결을 열고 migration 의 NOTICE 를 info 로 남긴다. 내용은 `detail` field 에 둔다. 로그는 `slog.Default()` 로 나간다.
+
+## state 가 없는 entity 는 바로 purge 한다
+
+`state` 가 없는 entity(자원 그룹)의 purge 는 `internal/store/api/AGENTS.md` 의 `Immediate` 행을 따른다. 아래는 자원 그룹의 충돌 검사다.
+
+- 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
+- `scheduling_profile_id`, `session_profile_id` 변경은 superadmin 이 필요하다. 자원 그룹 store 의 update write 가 `References()` 에 `SuperadminRequirement` 를 더한다(`standard.Update` 는 쓰지 않는다). bulk write 에는 references 가 없어서, 그 field 를 정한 item 은 update 하나로 따로 실행하고 나머지는 bulk 하나로 실행한다. 기반에 `BulkWriter` 의 item 단위 references(거부된 item 은 그 item 의 bulk 기록에 거부로 남음)가 생기면 `PartialBulkUpdate` 를 `WriteBulk` 한 번으로 되돌린다.
+- purge 의 응답은 삭제한 row 만이다. API 는 이 응답에 파생 값(`resourceInfo`)을 읽지 않는다. row 가 없고 요청한 사용자가 읽을 수 없기 때문이다.
+- `session_templates.resource_group_id` 에는 index 가 없다. 이 table 의 purge 검사는 별도 query 이고 `/* @sqlc-vet-disable */` 를 달아, 나머지 충돌 검사는 seq scan 검사를 계속 받는다. index 가 생기면 표시를 삭제한다. `state='deleted'` 인 template 도 purge 를 거부한다.
+- 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리한다. `searchtest.CheckOrderIndexes` 가 이를 검사한다.
+- purge 충돌 검사는 agent, deployment revision, session template 각각을 DB 로 시험한다. deployment revision 시험은 외래 키를 끈 채 revision 행만 넣는다. 검사가 `resource_group_id` 열만 읽기 때문이다.
