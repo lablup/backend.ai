@@ -50,7 +50,7 @@ func (r *containerRegistryNamespaceResolver) EntityLabels(ctx context.Context, o
 
 // AdminCreateContainerRegistryNamespace is the resolver for the adminCreateContainerRegistryNamespace field.
 func (r *mutationResolver) AdminCreateContainerRegistryNamespace(ctx context.Context, input gen.CreateContainerRegistryNamespaceInput) (*gen.ContainerRegistryNamespace, error) {
-	settings, err := settingsOf(errcode.Create, input.Settings)
+	settings, err := settingsOf(registrynamespace.Type(), errcode.Create, input.Settings)
 	if err != nil {
 		return nil, err
 	}

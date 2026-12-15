@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
@@ -73,4 +74,14 @@ func NamespaceInvalidFilter(msg string) error {
 // NamespaceInvalidInput is InvalidInput for the namespace.
 func NamespaceInvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(registrynamespace.Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+// ParseSettings checks the settings of a request of the operation on the entity type t. A
+// settings that breaks the rule is invalid input of that entity and that operation.
+func ParseSettings(t entity.Type, op errcode.Operation, raw []byte) (entityext.Settings, error) {
+	s, err := entityext.NewSettings(raw)
+	if err != nil {
+		return entityext.Settings{}, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg(FailureMessage(err))
+	}
+	return s, nil
 }

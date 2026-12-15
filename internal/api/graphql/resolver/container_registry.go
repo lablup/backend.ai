@@ -48,7 +48,7 @@ func containerRegistryNode(v containerregistry.Registry) *gen.ContainerRegistry 
 }
 
 // settingsOf converts the settings of an input. An input with none has `{}`.
-func settingsOf(op errcode.Operation, v any) (entityext.Settings, error) {
+func settingsOf(t entity.Type, op errcode.Operation, v any) (entityext.Settings, error) {
 	if v == nil {
 		return entityext.Settings{}, nil
 	}
@@ -56,7 +56,7 @@ func settingsOf(op errcode.Operation, v any) (entityext.Settings, error) {
 	if err != nil {
 		return entityext.Settings{}, registryapi.InvalidInput(op, "settings is not valid JSON")
 	}
-	return entityext.NewSettings(raw)
+	return registryapi.ParseSettings(t, op, raw)
 }
 
 // containerRegistryUpdateInput converts an update input: a field left out is omitted.
@@ -72,7 +72,7 @@ func containerRegistryUpdateInput(in gen.UpdateContainerRegistryInput) (containe
 		out.SslVerify = patch.Set(*in.SslVerify)
 	}
 	if in.Settings != nil {
-		s, err := settingsOf(errcode.Update, in.Settings)
+		s, err := settingsOf(containerregistry.Type(), errcode.Update, in.Settings)
 		if err != nil {
 			return out, err
 		}

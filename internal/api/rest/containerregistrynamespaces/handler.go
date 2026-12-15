@@ -193,7 +193,7 @@ func settingsOf(op errcode.Operation, v *gen.JSON) (entityext.Settings, error) {
 	if err != nil {
 		return entityext.Settings{}, registryapi.NamespaceInvalidInput(op, "settings is not valid JSON")
 	}
-	return entityext.NewSettings(raw)
+	return registryapi.ParseSettings(registrynamespace.Type(), op, raw)
 }
 
 func response(v registrynamespace.Namespace) gen.ContainerRegistryNamespace {

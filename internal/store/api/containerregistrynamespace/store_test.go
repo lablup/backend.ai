@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	namespacestore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -227,4 +228,10 @@ func TestTypeRules(t *testing.T) {
 	if _, err := e.store.Update(e.admin, v.ID, registrynamespace.UpdateInput{Settings: patch.Set(bad)}); err == nil {
 		t.Error("an owner_kind that is not users or orgs is invalid input")
 	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := namespacestore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

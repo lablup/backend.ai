@@ -142,7 +142,7 @@ func settingsOf(op errcode.Operation, v *gen.JSON) (entityext.Settings, error) {
 	if err != nil {
 		return entityext.Settings{}, registryapi.InvalidInput(op, "settings is not valid JSON")
 	}
-	return entityext.NewSettings(raw)
+	return registryapi.ParseSettings(containerregistry.Type(), op, raw)
 }
 
 // updateInput converts an update body: a field left out is omitted.

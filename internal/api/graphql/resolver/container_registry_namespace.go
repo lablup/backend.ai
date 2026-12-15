@@ -51,7 +51,7 @@ func containerRegistryNamespaceUpdateInput(in gen.UpdateContainerRegistryNamespa
 		out.Namespace = patch.Set(*in.Namespace)
 	}
 	if in.Settings != nil {
-		s, err := settingsOf(errcode.Update, in.Settings)
+		s, err := settingsOf(registrynamespace.Type(), errcode.Update, in.Settings)
 		if err != nil {
 			return out, err
 		}

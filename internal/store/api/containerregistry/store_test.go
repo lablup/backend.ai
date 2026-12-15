@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
@@ -20,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	registrystore "github.com/lablup/backend.ai/internal/store/api/containerregistry"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -44,6 +46,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 
 type env struct {
 	store        *registrystore.Store
+	pool         *pgxpool.Pool
 	admin, user  context.Context
 	requestPurge func(id entity.ContainerRegistryID)
 }
@@ -73,7 +76,7 @@ func newEnv(t *testing.T) env {
 			t.Fatal(err)
 		}
 	}
-	return env{store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
+	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
 }
 
 func newInput(name string) containerregistry.CreateInput {
@@ -165,4 +168,10 @@ func TestSearchReturnsTheReadyServersByDefault(t *testing.T) {
 	} else if k, ok := errcode.KindOf(err); !ok || k != errcode.NotFound {
 		t.Errorf("kind = %v, want NotFound", k)
 	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := registrystore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

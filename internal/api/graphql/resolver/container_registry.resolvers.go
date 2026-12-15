@@ -35,7 +35,7 @@ func (r *containerRegistryResolver) EntityLabels(ctx context.Context, obj *gen.C
 
 // AdminCreateContainerRegistry is the resolver for the adminCreateContainerRegistry field.
 func (r *mutationResolver) AdminCreateContainerRegistry(ctx context.Context, input gen.CreateContainerRegistryInput) (*gen.ContainerRegistry, error) {
-	settings, err := settingsOf(errcode.Create, input.Settings)
+	settings, err := settingsOf(containerregistry.Type(), errcode.Create, input.Settings)
 	if err != nil {
 		return nil, err
 	}
