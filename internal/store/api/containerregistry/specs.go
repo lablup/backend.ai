@@ -1,0 +1,113 @@
+package registrystore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/containerregistry/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// createSpec is the row.EntityCreator of a server: the row, the node and the global scope
+// that owns and governs it. Record writes the first state after the graph rows.
+type createSpec struct {
+	q       *sqlgen.Queries
+	in      containerregistry.CreateInput
+	global  entity.RuntimeID
+	history *history.Writer
+}
+
+func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (containerregistry.Registry, error) {
+	sslVerify := true
+	if c.in.SslVerify != nil {
+		sslVerify = *c.in.SslVerify
+	}
+	created, err := c.q.CreateContainerRegistry(ctx, tx, sqlgen.CreateContainerRegistryParams{
+		RegistryName: c.in.RegistryName,
+		Url:          c.in.URL,
+		Type:         c.in.Type,
+		Settings:     c.in.Settings.JSON(),
+		SslVerify:    sslVerify,
+	})
+	if err != nil {
+		return containerregistry.Registry{}, db.TranslateError(err, containerregistry.Type(), errcode.Create)
+	}
+	return toRegistry(sqlgen.GetContainerRegistryRow(created))
+}
+
+func (c createSpec) Record(ctx context.Context, tx pgx.Tx, v containerregistry.Registry) error {
+	return c.history.RecordState(ctx, tx, history.StateChange{Target: v.ID.Runtime(), To: v.State})
+}
+
+func (createSpec) Target(v containerregistry.Registry) entity.RuntimeID { return v.ID.Runtime() }
+
+func (c createSpec) CreatedIn(containerregistry.Registry) []entity.RuntimeID {
+	return []entity.RuntimeID{c.global}
+}
+
+func (createSpec) Preconditions() []row.Precondition { return nil }
+
+// updateSpec is the row.Updater of the fields a user edits. A server whose purge is
+// requested is not updated: the statement skips it and the guard names the conflict.
+type updateSpec struct {
+	q  *sqlgen.Queries
+	id entity.ContainerRegistryID
+	in containerregistry.UpdateInput
+}
+
+func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[containerregistry.Registry], error) {
+	p := sqlgen.UpdateContainerRegistryParams{ID: u.id}
+	if v, ok := u.in.RegistryName.Get(); ok {
+		p.RegistryName = pgtype.Text{String: v, Valid: true}
+	}
+	if v, ok := u.in.URL.Get(); ok {
+		p.Url = pgtype.Text{String: v, Valid: true}
+	}
+	if v, ok := u.in.SslVerify.Get(); ok {
+		p.SslVerify = pgtype.Bool{Bool: v, Valid: true}
+	}
+	if v, ok := u.in.Settings.Get(); ok {
+		p.Settings = v.JSON()
+	}
+	r, found, err := db.Optional(u.q.UpdateContainerRegistry(ctx, tx, p))
+	if err != nil {
+		return row.Updated[containerregistry.Registry]{}, db.TranslateError(err, containerregistry.Type(), errcode.Update)
+	}
+	if !found {
+		return row.Updated[containerregistry.Registry]{}, nil
+	}
+	v, err := toRegistry(sqlgen.GetContainerRegistryRow(r))
+	if err != nil {
+		return row.Updated[containerregistry.Registry]{}, err
+	}
+	return row.Updated[containerregistry.Registry]{Value: v, Change: row.Changed}, nil
+}
+
+func (u updateSpec) Guards() []row.Guard {
+	return []row.Guard{notPurged{q: u.q, id: u.id}}
+}
+
+// notPurged holds for a server whose purge is neither requested nor under way, and for a
+// row that does not exist.
+type notPurged struct {
+	q  *sqlgen.Queries
+	id entity.ContainerRegistryID
+}
+
+func (g notPurged) Passes(ctx context.Context, tx pgx.Tx) (bool, error) {
+	cur, found, err := db.Optional(g.q.GetContainerRegistry(ctx, tx, g.id))
+	if err != nil {
+		return false, db.TranslateError(err, containerregistry.Type(), errcode.Update)
+	}
+	return !found || (cur.DesiredState.String == "" && lifecycle.State(cur.State) != lifecycle.StatePurging), nil
+}
+
+func (notPurged) Err() error { return containerregistry.Conflicts().Update() }
