@@ -23,8 +23,6 @@ type Resolver struct {
 	History historyapi.Ops
 	// Options are the settings of the resolver; the zero value is the default.
 	Options Options
-	// nested reads the kernel groups and kernels of sessions in batches.
-	nested sessionLoaders
 }
 
 // New returns the Resolver. Every Ops is required: a resolver and `node` call it.

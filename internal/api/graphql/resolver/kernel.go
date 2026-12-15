@@ -73,12 +73,12 @@ func kernelNode(k session.Kernel) *gen.Kernel {
 
 // kernelGroupsOf reads the kernel groups of a session through the loader.
 func (r *Resolver) kernelGroupsOf(ctx context.Context, id uuid.UUID) ([]session.KernelGroup, error) {
-	return r.sessionLoadersOf().groups.Load(ctx, id)
+	return r.loadersOf(ctx).sessions.groups.Load(ctx, id)
 }
 
 // kernelsOf reads the current kernels of a session through the loader.
 func (r *Resolver) kernelsOf(ctx context.Context, id uuid.UUID) ([]session.Kernel, error) {
-	return r.sessionLoadersOf().kernels.Load(ctx, id)
+	return r.loadersOf(ctx).sessions.kernels.Load(ctx, id)
 }
 
 func kernelGroupQuery(filter *gen.KernelGroupFilter, orderBy []*gen.KernelGroupOrderBy, limit, offset *int) (session.KernelGroupQuery, error) {

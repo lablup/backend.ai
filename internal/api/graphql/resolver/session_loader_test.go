@@ -1,0 +1,85 @@
+package resolver
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+type callerKey struct{}
+
+// recordingOps records the caller and the ids of each KernelGroupsOf read.
+type recordingOps struct {
+	sessionapi.Ops
+	mu    sync.Mutex
+	reads map[string][]entity.SessionID
+}
+
+func (o *recordingOps) KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	who, _ := ctx.Value(callerKey{}).(string)
+	o.reads[who] = append(o.reads[who], ids...)
+	out := query.Partial[entity.SessionID, session.KernelGroupList]{}
+	for _, id := range ids {
+		out.Successes = append(out.Successes, session.KernelGroupList{SessionID: id})
+	}
+	return out, nil
+}
+
+// The loaders of a request read only for that request: the reads of two requests that run at
+// the same time are two batches, each with the context of its own caller.
+func TestSessionLoadersDoNotMixRequests(t *testing.T) {
+	ops := &recordingOps{reads: map[string][]entity.SessionID{}}
+	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
+	a, b := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+
+	var wg sync.WaitGroup
+	for who, id := range map[string]uuid.UUID{"alice": a, "bob": b} {
+		ctx := context.WithValue(context.WithValue(t.Context(), loadersKey{}, r.newLoaders()), callerKey{}, who)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := r.kernelGroupsOf(ctx, id); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if len(ops.reads["alice"]) != 1 || ops.reads["alice"][0] != sessionID(a) {
+		t.Errorf("alice read %v, want only her session", ops.reads["alice"])
+	}
+	if len(ops.reads["bob"]) != 1 || ops.reads["bob"][0] != sessionID(b) {
+		t.Errorf("bob read %v, want only his session", ops.reads["bob"])
+	}
+}
+
+// Sessions asked in one request are one read.
+func TestSessionLoadersBatchOneRequest(t *testing.T) {
+	ops := &recordingOps{reads: map[string][]entity.SessionID{}}
+	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
+	ctx := context.WithValue(context.WithValue(t.Context(), loadersKey{}, r.newLoaders()), callerKey{}, "alice")
+	var wg sync.WaitGroup
+	for range 3 {
+		id := uuid.Must(uuid.NewV7())
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := r.kernelGroupsOf(ctx, id); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := len(ops.reads["alice"]); got != 3 {
+		t.Errorf("ids read = %d, want 3 in one read", got)
+	}
+}

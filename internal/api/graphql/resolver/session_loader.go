@@ -2,50 +2,39 @@ package resolver
 
 import (
 	"context"
-	"sync"
 
 	"github.com/google/uuid"
 	"github.com/vikstrous/dataloadgen"
 
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
-	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // sessionLoaders read the kernel groups and the current kernels of the sessions that the
-// fields of one batch ask for, in one read each. They keep no cache, so a later request reads
-// again.
+// fields of one request ask for, in one read each. They live as long as the request, so the
+// reads of other requests (other users) never share a batch.
 type sessionLoaders struct {
-	once    sync.Once
 	groups  *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
 	kernels *dataloadgen.Loader[uuid.UUID, []session.Kernel]
 }
 
-// sessionLoadersOf returns the loaders, created on first use.
-func (r *Resolver) sessionLoadersOf() *sessionLoaders {
-	l := &r.nested
-	l.once.Do(func() {
-		wait := r.Options.NodeWait
-		if wait <= 0 {
-			wait = DefaultNodeWait
-		}
-		opts := []dataloadgen.Option{dataloadgen.WithWait(wait), dataloadgen.WithBatchCapacity(domain.MaxBulkItems), dataloadgen.WithoutCache()}
-		l.groups = dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.KernelGroup, []error) {
+func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders {
+	return &sessionLoaders{
+		groups: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.KernelGroup, []error) {
 			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error) {
 				return ops.KernelGroupsOf(ctx, ids)
 			}, func(l session.KernelGroupList) (entity.SessionID, []session.KernelGroup) {
 				return l.SessionID, l.Groups
 			})
-		}, opts...)
-		l.kernels = dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.Kernel, []error) {
+		}, opts...),
+		kernels: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.Kernel, []error) {
 			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error) {
 				return ops.CurrentKernelsOf(ctx, ids)
 			}, func(l session.KernelList) (entity.SessionID, []session.Kernel) { return l.SessionID, l.Kernels })
-		}, opts...)
-	})
-	return l
+		}, opts...),
+	}
 }
 
 // loadNested is the batch function of a loader: one read for all the keys.

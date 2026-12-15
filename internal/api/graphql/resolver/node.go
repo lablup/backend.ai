@@ -59,6 +59,7 @@ type requestLoaders struct {
 	namespaceImages *namespaceImageLists
 	labels          *entityLabelListLoader
 	presets         *metricPresetListLoader
+	sessions        *sessionLoaders
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -85,6 +86,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		namespaceImages: newListLoader(r.namespaceImagesRead, opts...),
 		labels:          newEntityLabelListLoader(r, opts...),
 		presets:         newMetricPresetListLoader(r, opts...),
+		sessions:        newSessionLoaders(r, opts...),
 	}
 }
 

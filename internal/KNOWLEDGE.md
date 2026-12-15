@@ -95,6 +95,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | Decision | Where it is fixed |
 |---|---|
 | Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids. The loaders of the entities after the domain are added by `addNodeLoaders` in the file of the entity (`<entity>.go`) | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
+| The fields that read the kernel groups and kernels of a session (`Session.kernelGroups`, `kernels`, `mainKernelGroup`, `KernelGroup.kernels`) read through a per-request loader (`requestLoaders.sessions`) that gathers the parents of the request into one read. The loader is created for each request, so the calls of another request never share its batch, and it caches within the request | `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/session_loader.go` |
 | `totalCount` is counted only when selected, and rows are read only when a row field is selected. When only `pageInfo` is selected, only the order columns of limit+1 rows are read | `proposals/BEP-1086/operations.md` |
 
 ## Scope and field mapping decided in the domain port
