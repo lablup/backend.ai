@@ -52,6 +52,7 @@ from ai.backend.manager.errors.auth import (
     PasswordExpired,
     PasswordMismatch,
     PasswordNotExpired,
+    SignupDisabled,
     TooManyConcurrentLoginSessions,
 )
 from ai.backend.manager.errors.common import (
@@ -539,6 +540,8 @@ class AuthService:
             log.exception("login history record failed", login_result=result, user_id=user_uuid)
 
     async def signup(self, action: SignupAction) -> SignupActionResult:
+        if not self._config_provider.config.auth.enable_signup:
+            raise SignupDisabled("User signup is disabled.")
         hook_result = await self._hook_plugin_ctx.dispatch(
             "PRE_SIGNUP",
             (

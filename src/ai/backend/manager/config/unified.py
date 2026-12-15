@@ -682,6 +682,23 @@ class AuthConfig(BaseConfigSchema):
             example=ConfigExample(local="0", prod="0"),
         ),
     ]
+    enable_signup: Annotated[
+        bool,
+        Field(
+            default=False,
+            validation_alias=AliasChoices("enable-signup", "enable_signup"),
+            serialization_alias="enable-signup",
+        ),
+        BackendAIConfigMeta(
+            description=(
+                "Allow user self-registration through the signup API. When disabled, the "
+                "signup API rejects every request and only administrators can create users. "
+                "Enable it together with the web server's `service.enable-signup`."
+            ),
+            added_version="26.10.2",
+            example=ConfigExample(local="false", prod="false"),
+        ),
+    ]
 
 
 class ConfigKeyProviderConfig(BaseConfigSchema):
