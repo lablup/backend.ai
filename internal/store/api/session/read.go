@@ -2,7 +2,6 @@ package sessionstore
 
 import (
 	"context"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -182,68 +180,6 @@ func (kernelsRead) Targets(context.Context, pgx.Tx, []entity.SessionID) ([]entit
 
 func (r kernelsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.SessionID, _ pipeline.Readable) ([]session.KernelList, error) {
 	return r.s.kernelLists(ctx, tx, parents)
-}
-
-// KernelsByID reads the current kernels of ids, one read of the kernels of their sessions. A
-// kernel that does not exist, is not current or whose session the caller cannot read is left out.
-func (s *Store) KernelsByID(ctx context.Context, ids []entity.KernelID) ([]session.Kernel, error) {
-	rows, err := s.q.ListKernelSessionIDs(ctx, s.std.Pipeline.Pools.Primary(), fieldUUIDs(ids))
-	if err != nil {
-		return nil, db.TranslateError(err, session.Type(), errcode.Read)
-	}
-	res, err := s.CurrentKernelsOf(ctx, distinctSessions(rows, func(r sqlgen.ListKernelSessionIDsRow) entity.SessionID { return r.SessionID }))
-	if err != nil {
-		return nil, err
-	}
-	var out []session.Kernel
-	for _, l := range res.Successes {
-		for _, k := range l.Kernels {
-			if slices.Contains(ids, k.ID) {
-				out = append(out, k)
-			}
-		}
-	}
-	return out, nil
-}
-
-// KernelGroupsByID reads the kernel groups of ids, one read of the groups of their sessions. A
-// group that does not exist or whose session the caller cannot read is left out.
-func (s *Store) KernelGroupsByID(ctx context.Context, ids []entity.KernelGroupID) ([]session.KernelGroup, error) {
-	rows, err := s.q.ListKernelGroupSessionIDs(ctx, s.std.Pipeline.Pools.Primary(), fieldUUIDs(ids))
-	if err != nil {
-		return nil, db.TranslateError(err, session.Type(), errcode.Read)
-	}
-	res, err := s.KernelGroupsOf(ctx, distinctSessions(rows, func(r sqlgen.ListKernelGroupSessionIDsRow) entity.SessionID { return r.SessionID }))
-	if err != nil {
-		return nil, err
-	}
-	var out []session.KernelGroup
-	for _, l := range res.Successes {
-		for _, g := range l.Groups {
-			if slices.Contains(ids, g.ID) {
-				out = append(out, g)
-			}
-		}
-	}
-	return out, nil
-}
-
-func fieldUUIDs[K entity.FieldKind](ids []entity.FieldID[K]) []uuid.UUID {
-	out := make([]uuid.UUID, len(ids))
-	for i, id := range ids {
-		out[i] = id.UUID()
-	}
-	return out
-}
-
-func distinctSessions[R any](rows []R, id func(R) entity.SessionID) []entity.SessionID {
-	var out []entity.SessionID
-	for _, r := range rows {
-		if s := id(r); !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // Details reads the detail of each session of ids in one read: its domain, main kernel group,

@@ -12,8 +12,6 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 )
 
-// The detail of a session right after its create has allocations with no usage yet: Details
-// reads them with an empty Used.
 // seedSession inserts a pending session with one kernel group and one kernel whose allocation has
 // no usage yet, and returns the kernel and the group.
 func seedSession(t *testing.T, tx pgx.Tx, id uuid.UUID) (kernel, group uuid.UUID) {
@@ -44,28 +42,8 @@ func seedSession(t *testing.T, tx pgx.Tx, id uuid.UUID) (kernel, group uuid.UUID
 	return kernel, group
 }
 
-// A kernel and a kernel group are found by id with the session they belong to.
-func TestKernelAndGroupSessionsAreFoundByID(t *testing.T) {
-	pool := dbtest.New(t)
-	id := uuid.Must(uuid.NewV7())
-	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		kernel, group := seedSession(t, tx, id)
-		q := sqlgen.New()
-		kernels, err := q.ListKernelSessionIDs(t.Context(), tx, []uuid.UUID{kernel})
-		if err != nil || len(kernels) != 1 || kernels[0].SessionID.UUID() != id {
-			t.Errorf("kernel sessions = %+v, %v", kernels, err)
-		}
-		groups, err := q.ListKernelGroupSessionIDs(t.Context(), tx, []uuid.UUID{group})
-		if err != nil || len(groups) != 1 || groups[0].SessionID.UUID() != id {
-			t.Errorf("group sessions = %+v, %v", groups, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
+// The detail of a session right after its create has allocations with no usage yet: Details
+// reads them with an empty Used.
 func TestDetailsReadsAllocationWithoutUsage(t *testing.T) {
 	pool := dbtest.New(t)
 	id := uuid.Must(uuid.NewV7())

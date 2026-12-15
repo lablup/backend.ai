@@ -95,30 +95,6 @@ type sessionReadOps struct {
 	mu      sync.Mutex
 	bulk    int
 	details int
-	kernels int
-	groups  int
-}
-
-func (o *sessionReadOps) KernelsByID(_ context.Context, ids []entity.KernelID) ([]session.Kernel, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.kernels++
-	out := make([]session.Kernel, len(ids))
-	for i, id := range ids {
-		out[i] = session.Kernel{ID: id}
-	}
-	return out, nil
-}
-
-func (o *sessionReadOps) KernelGroupsByID(_ context.Context, ids []entity.KernelGroupID) ([]session.KernelGroup, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.groups++
-	out := make([]session.KernelGroup, len(ids))
-	for i, id := range ids {
-		out[i] = session.KernelGroup{ID: id}
-	}
-	return out, nil
 }
 
 func (o *sessionReadOps) BulkGet(_ context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Session], error) {
@@ -166,15 +142,14 @@ func TestSessionReferencesAreOneRead(t *testing.T) {
 	}
 }
 
-// `node` and `nodes` read a session, a kernel and a kernel group, one read for each type.
-func TestNodesOfSessionKernelAndKernelGroup(t *testing.T) {
+// `node` and `nodes` read the sessions of a request in one read.
+func TestNodesOfSessions(t *testing.T) {
 	ops := &sessionReadOps{}
 	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
 	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
-	a, b, k, g := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	ids := []string{
-		compat.EncodeRelayID(sessionTypeName, a), compat.EncodeRelayID(sessionTypeName, b),
-		compat.EncodeRelayID(kernelTypeName, k), compat.EncodeRelayID(kernelGroupTypeName, g),
+		compat.EncodeRelayID(sessionTypeName, uuid.Must(uuid.NewV7())),
+		compat.EncodeRelayID(sessionTypeName, uuid.Must(uuid.NewV7())),
 	}
 	nodes, err := r.resolveNodes(ctx, ids)
 	if err != nil {
@@ -185,7 +160,7 @@ func TestNodesOfSessionKernelAndKernelGroup(t *testing.T) {
 			t.Errorf("node %d is nil", i)
 		}
 	}
-	if ops.bulk != 1 || ops.kernels != 1 || ops.groups != 1 {
-		t.Errorf("BulkGet %d, KernelsByID %d, KernelGroupsByID %d, want 1 each", ops.bulk, ops.kernels, ops.groups)
+	if ops.bulk != 1 {
+		t.Errorf("BulkGet %d, want 1", ops.bulk)
 	}
 }

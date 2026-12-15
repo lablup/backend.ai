@@ -33,10 +33,6 @@ type Ops interface {
 	KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error)
 	// CurrentKernelsOf reads the current kernels of each session of ids in one read.
 	CurrentKernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error)
-	// KernelsByID reads the current kernels of ids; one the caller cannot read is left out.
-	KernelsByID(ctx context.Context, ids []entity.KernelID) ([]session.Kernel, error)
-	// KernelGroupsByID reads the kernel groups of ids; one the caller cannot read is left out.
-	KernelGroupsByID(ctx context.Context, ids []entity.KernelGroupID) ([]session.KernelGroup, error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// CurrentKernels reads the current kernels of a session.
