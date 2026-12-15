@@ -2,6 +2,7 @@ package errorlogstore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -70,11 +71,9 @@ func TestScopedSearchLeavesOutClearedLogsByDefault(t *testing.T) {
 	if len(res.Items) != 1 || res.Items[0].ID != kept.ID {
 		t.Fatalf("ScopedSearch = %+v, want only the log that is not cleared", res.Items)
 	}
-	spec, orders := errorlogstore.SpecOf(s)
-	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
-func TestScopedSearchOfAnotherUserIsRefused(t *testing.T) {
+func TestOrdersUseAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -87,14 +86,117 @@ func TestScopedSearchOfAnotherUserIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := insertUser(t, pool, "error-log-owner")
-	other := insertUser(t, pool, "error-log-other")
-	u := requestctx.ActorUser{ID: other, Role: rbac.User}
-	ctx := requestctx.WithActor(context.Background(), requestctx.UserActor(u, u))
-	_, err = s.ScopedSearch(ctx, errorlog.ScopedSearchInput{UserID: owner})
-	if err == nil {
-		t.Fatal("ScopedSearch of the error logs of another user succeeded")
+	user := insertUser(t, pool, "error-log-index")
+	ctx := actorCtx(user, rbac.Superadmin)
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	if _, err := s.Create(ctx, in); err != nil {
+		t.Fatal(err)
 	}
+	spec, orders := errorlogstore.SpecOf(s)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+// exec runs a statement of the test setup.
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// readOf is READ on the subject type, held in the scope.
+type readOf struct {
+	scope   entity.RuntimeID
+	subject entity.Type
+}
+
+// grant gives the user a role of the scope of r that holds READ on its subject type.
+func grant(t *testing.T, pool *pgxpool.Pool, user entity.UserID, r readOf) {
+	t.Helper()
+	var role uuid.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(r.scope.Type), r.scope.UUID).Scan(&role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(r.subject), int16(rbac.PermissionRead))
+	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
+}
+
+// addNode adds the permission graph node of the user, which owns and governs itself.
+func addNode(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
+	t.Helper()
+	var node uuid.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`,
+		string(entity.UserKind{}.Type()), user.UUID()).Scan(&node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false)`, node)
+	exec(t, pool, `INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`, node)
+}
+
+func actorCtx(id entity.UserID, role rbac.SystemRole) context.Context {
+	u := requestctx.ActorUser{ID: id, Role: role}
+	ctx := requestctx.WithRequestID(context.Background(), "request-3")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+func TestScopedSearchAsksTheGateAboutTheOwner(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := errorlogstore.New(errorlogstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := insertUser(t, pool, "error-log-gate-owner")
+	other := insertUser(t, pool, "error-log-gate-other")
+	withGlobal := insertUser(t, pool, "error-log-gate-global")
+	addNode(t, pool, owner)
+	addNode(t, pool, other)
+	addNode(t, pool, withGlobal)
+	grant(t, pool, owner, readOf{scope: owner.Runtime(), subject: entity.UserKind{}.Type()})
+	grant(t, pool, withGlobal, readOf{scope: singletons.Global, subject: errorlog.Type()})
+
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	created, err := s.Create(actorCtx(owner, rbac.Superadmin), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(ctx context.Context) (query.Result[errorlog.ErrorLog], error) {
+		return s.ScopedSearch(ctx, errorlog.ScopedSearchInput{UserID: owner})
+	}
+
+	t.Run("the owner reads its own logs", func(t *testing.T) {
+		res, err := read(actorCtx(owner, rbac.User))
+		if err != nil || len(res.Items) != 1 || res.Items[0].ID != created.ID {
+			t.Fatalf("read = %+v, %v; want the log of the owner", res.Items, err)
+		}
+	})
+	t.Run("another user is refused", func(t *testing.T) {
+		_, err := read(actorCtx(other, rbac.User))
+		var ec *errcode.Error
+		if !errors.As(err, &ec) || ec.Code() != "user_search_bad-request" {
+			t.Fatalf("read = %v, want the code user_search_bad-request", err)
+		}
+		if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+			t.Fatalf("kind = %v, want InvalidInput", kind)
+		}
+	})
+	t.Run("the global read of the error logs reads any user", func(t *testing.T) {
+		res, err := read(actorCtx(withGlobal, rbac.User))
+		if err != nil || len(res.Items) != 1 || res.Items[0].ID != created.ID {
+			t.Fatalf("read = %+v, %v; want the log of the owner", res.Items, err)
+		}
+	})
 }
 
 func insertUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
