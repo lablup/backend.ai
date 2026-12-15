@@ -3,10 +3,12 @@ package sessionstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -23,12 +25,6 @@ func (s *Store) KernelGroups(ctx context.Context, id entity.SessionID) ([]sessio
 // caller needs the READ of the session.
 func (s *Store) CurrentKernels(ctx context.Context, id entity.SessionID) ([]session.Kernel, error) {
 	return pipeline.Read(ctx, s.std.Pipeline, ownedRead[[]session.Kernel]{s: s, id: id, read: s.readCurrentKernels})
-}
-
-// Allocation reads the requested and used quantity of each slot of the current kernels of a
-// session, summed by slot.
-func (s *Store) Allocation(ctx context.Context, id entity.SessionID) ([]session.SlotTotal, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, ownedRead[[]session.SlotTotal]{s: s, id: id, read: s.readAllocation})
 }
 
 // ownedRead is a read of the rows a session owns, under the READ of the session.
@@ -107,40 +103,76 @@ func (s *Store) readCurrentKernels(ctx context.Context, tx pgx.Tx, id entity.Ses
 	return out, nil
 }
 
-func (s *Store) readAllocation(ctx context.Context, tx pgx.Tx, id entity.SessionID) ([]session.SlotTotal, error) {
-	rows, err := s.q.SumCurrentAllocations(ctx, tx, id)
-	if err != nil {
-		return nil, db.TranslateError(err, session.Type(), errcode.Read)
+// Details reads the detail of each session of ids in one read: its domain, main kernel group,
+// allocation, dependencies and designated agents. A session the caller may not read is in
+// Failed. The caller needs the READ of each session.
+func (s *Store) Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, detailsRead{s: s, ids: ids})
+}
+
+// detailsRead is the nested read of Details.
+type detailsRead struct {
+	s   *Store
+	ids []entity.SessionID
+}
+
+func (detailsRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: session.BulkGetOperation()}
+}
+
+func (detailsRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r detailsRead) Parents() []entity.SessionID { return r.ids }
+
+func (detailsRead) Targets(context.Context, pgx.Tx, []entity.SessionID) ([]entity.RuntimeID, error) {
+	return nil, nil
+}
+
+func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.SessionID, _ pipeline.Readable) ([]session.Detail, error) {
+	uuids := make([]uuid.UUID, len(parents))
+	out := make([]session.Detail, len(parents))
+	at := make(map[entity.SessionID]int, len(parents))
+	for i, id := range parents {
+		uuids[i], at[id], out[i].SessionID = id.UUID(), i, id
 	}
-	out := make([]session.SlotTotal, len(rows))
-	for i, r := range rows {
-		out[i] = session.SlotTotal{SlotName: r.SlotName, Requested: r.Requested, Used: r.Used}
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Read) }
+	domains, err := r.s.q.ListSessionDomains(ctx, tx, uuids)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, d := range domains {
+		out[at[d.ID]].DomainID = d.DomainID
+	}
+	mains, err := r.s.q.ListMainKernelGroups(ctx, tx, uuids)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, m := range mains {
+		out[at[m.SessionID]].MainKernelGroupID = entity.NewFieldID[entity.KernelGroupKind](m.ID)
+	}
+	totals, err := r.s.q.SumCurrentAllocationsOfSessions(ctx, tx, uuids)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, t := range totals {
+		d := &out[at[t.SessionID]]
+		d.Allocation = append(d.Allocation, session.SlotTotal{SlotName: t.SlotName, Requested: t.Requested, Used: t.Used})
+	}
+	deps, err := r.s.q.ListSessionDependencies(ctx, tx, uuids)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, d := range deps {
+		x := &out[at[d.SessionID]]
+		x.Dependencies = append(x.Dependencies, d.DependsOn)
+	}
+	agents, err := r.s.q.ListSessionAgents(ctx, tx, uuids)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, a := range agents {
+		x := &out[at[a.SessionID]]
+		x.AgentIDs = append(x.AgentIDs, a.AgentID)
 	}
 	return out, nil
-}
-
-// Detail reads the domain, the main kernel group and the allocation of a session in one
-// read. The caller needs the READ of the session.
-func (s *Store) Detail(ctx context.Context, id entity.SessionID) (session.Detail, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, ownedRead[session.Detail]{s: s, id: id, read: s.readDetail})
-}
-
-func (s *Store) readDetail(ctx context.Context, tx pgx.Tx, id entity.SessionID) (session.Detail, error) {
-	domain, err := s.q.GetSessionDomain(ctx, tx, id)
-	if err != nil {
-		return session.Detail{}, db.TranslateError(err, session.Type(), errcode.Read)
-	}
-	groups, err := s.readKernelGroups(ctx, tx, id)
-	if err != nil {
-		return session.Detail{}, err
-	}
-	totals, err := s.readAllocation(ctx, tx, id)
-	if err != nil {
-		return session.Detail{}, err
-	}
-	d := session.Detail{DomainID: domain, Allocation: totals}
-	if g, ok := session.MainGroup(groups); ok {
-		d.MainKernelGroupID = g.ID
-	}
-	return d, nil
 }

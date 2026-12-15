@@ -111,13 +111,11 @@ func (h *Handler) PartialBulkTerminateSession(ctx context.Context, req gen.Parti
 		return nil, err
 	}
 	out := gen.PartialBulkSessionPayload{Successes: make([]gen.Session, 0, len(res.Successes)), Failed: make([]gen.PartialBulkFailure, 0, len(res.Failed))}
-	for _, s := range res.Successes {
-		r, err := h.response(ctx, s)
-		if err != nil {
-			return nil, err
-		}
-		out.Successes = append(out.Successes, r)
+	rs, err := h.responses(ctx, res.Successes)
+	if err != nil {
+		return nil, err
 	}
+	out.Successes = append(out.Successes, rs...)
 	for _, f := range res.Failed {
 		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: failureMessage(f.Err)})
 	}
@@ -274,13 +272,11 @@ func (h *Handler) StopSession(context.Context, gen.StopSessionRequestObject) (ge
 
 func (h *Handler) page(ctx context.Context, res query.Result[session.Session]) (gen.SessionPage, error) {
 	out := gen.SessionPage{Items: make([]gen.Session, 0, len(res.Items)), TotalCount: res.Total}
-	for _, s := range res.Items {
-		r, err := h.response(ctx, s)
-		if err != nil {
-			return out, err
-		}
-		out.Items = append(out.Items, r)
+	rs, err := h.responses(ctx, res.Items)
+	if err != nil {
+		return out, err
 	}
+	out.Items = append(out.Items, rs...)
 	return out, nil
 }
 

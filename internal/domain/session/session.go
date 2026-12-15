@@ -194,9 +194,13 @@ type SlotTotal struct {
 }
 
 // Detail is what a session response shows besides the row: the domain of its project, the id of
-// its main kernel group and the requested and used slots of its current kernels.
+// its main kernel group, the requested and used slots of its current kernels, the sessions it
+// depends on and the agents it is designated to.
 type Detail struct {
+	SessionID         entity.SessionID
 	DomainID          entity.DomainID
 	MainKernelGroupID entity.KernelGroupID
 	Allocation        []SlotTotal
+	Dependencies      []entity.SessionID
+	AgentIDs          []entity.AgentID
 }

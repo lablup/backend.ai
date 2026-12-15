@@ -26,10 +26,9 @@ type Ops interface {
 	Terminate(ctx context.Context, req session.TerminateRequest) (session.Session, error)
 	// PartialBulkTerminate requests the end of each session of items.
 	PartialBulkTerminate(ctx context.Context, items []session.TerminateRequest) (query.Partial[entity.SessionID, session.Session], error)
-	// Allocation reads the requested and used slots of the current kernels, summed by slot.
-	Allocation(ctx context.Context, id entity.SessionID) ([]session.SlotTotal, error)
-	// Detail reads the domain, the main kernel group and the allocation of a session.
-	Detail(ctx context.Context, id entity.SessionID) (session.Detail, error)
+	// Details reads the detail of each session of ids in one read. A session the acting user
+	// cannot read is in Failed.
+	Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// CurrentKernels reads the current kernels of a session.
@@ -43,4 +42,21 @@ const UnsupportedStringOperators = "the list operators of a string filter (in, n
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+// DetailsOf reads the detail of each session in one read, by session id. A session that failed
+// to read is the error.
+func DetailsOf(ctx context.Context, ops Ops, ids []entity.SessionID) (map[entity.SessionID]session.Detail, error) {
+	res, err := ops.Details(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	out := make(map[entity.SessionID]session.Detail, len(res.Successes))
+	for _, d := range res.Successes {
+		out[d.SessionID] = d
+	}
+	return out, nil
 }

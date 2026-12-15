@@ -121,25 +121,36 @@ func allocationNode(totals []session.SlotTotal) *gen.SessionResourceAllocation {
 
 // sessionNodeOf reads the allocation of a session and converts it.
 func (r *Resolver) sessionNodeOf(ctx context.Context, ops sessionapi.Ops, s session.Session) (*gen.Session, error) {
-	totals, err := ops.Allocation(ctx, s.ID)
+	out, err := r.sessionNodes(ctx, ops, []session.Session{s})
 	if err != nil {
 		return nil, err
 	}
-	return sessionNode(s, totals), nil
+	return out[0], nil
+}
+
+// sessionNodes converts sessions with one read of their allocations.
+func (r *Resolver) sessionNodes(ctx context.Context, ops sessionapi.Ops, ss []session.Session) ([]*gen.Session, error) {
+	ids := make([]entity.SessionID, len(ss))
+	for i, s := range ss {
+		ids[i] = s.ID
+	}
+	details, err := sessionapi.DetailsOf(ctx, ops, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.Session, len(ss))
+	for i, s := range ss {
+		out[i] = sessionNode(s, details[s.ID].Allocation)
+	}
+	return out, nil
 }
 
 func (r *Resolver) sessionPayload(ctx context.Context, ops sessionapi.Ops, res query.Partial[entity.SessionID, session.Session]) (*gen.PartialBulkSessionPayload, error) {
-	out := &gen.PartialBulkSessionPayload{
-		Successes: make([]*gen.Session, 0, len(res.Successes)),
-		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	nodes, err := r.sessionNodes(ctx, ops, res.Successes)
+	if err != nil {
+		return nil, err
 	}
-	for _, s := range res.Successes {
-		n, err := r.sessionNodeOf(ctx, ops, s)
-		if err != nil {
-			return nil, err
-		}
-		out.Successes = append(out.Successes, n)
-	}
+	out := &gen.PartialBulkSessionPayload{Successes: nodes, Failed: make([]*gen.PartialBulkFailure, 0, len(res.Failed))}
 	for _, f := range res.Failed {
 		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: domainapi.FailureMessage(f.Err)})
 	}
@@ -147,15 +158,11 @@ func (r *Resolver) sessionPayload(ctx context.Context, ops sessionapi.Ops, res q
 }
 
 func (r *Resolver) sessionPage(ctx context.Context, ops sessionapi.Ops, res query.Result[session.Session]) (*gen.SessionPage, error) {
-	out := &gen.SessionPage{Items: make([]*gen.Session, 0, len(res.Items)), TotalCount: res.Total}
-	for _, s := range res.Items {
-		n, err := r.sessionNodeOf(ctx, ops, s)
-		if err != nil {
-			return nil, err
-		}
-		out.Items = append(out.Items, n)
+	nodes, err := r.sessionNodes(ctx, ops, res.Items)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return &gen.SessionPage{Items: nodes, TotalCount: res.Total}, nil
 }
 
 func sessionUpdateInput(in gen.UpdateSessionInput) session.UpdateInput {

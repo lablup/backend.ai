@@ -23,13 +23,71 @@ func failureMessage(err error) string {
 	return body.Msg
 }
 
-// response converts a session; the detail is read in one read.
+// response converts one session.
 func (h *Handler) response(ctx context.Context, s session.Session) (gen.Session, error) {
-	d, err := h.ops.Detail(ctx, s.ID)
+	out, err := h.responses(ctx, []session.Session{s})
 	if err != nil {
 		return gen.Session{}, err
 	}
-	return sessionResponse(s, d), nil
+	return out[0], nil
+}
+
+// responses converts sessions with one read of their details and one of the sessions they depend on.
+func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Session, error) {
+	ids := make([]entity.SessionID, len(ss))
+	for i, s := range ss {
+		ids[i] = s.ID
+	}
+	details, err := sessionapi.DetailsOf(ctx, h.ops, ids)
+	if err != nil {
+		return nil, err
+	}
+	deps, err := h.dependencies(ctx, details)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]gen.Session, len(ss))
+	for i, s := range ss {
+		d := details[s.ID]
+		out[i] = sessionResponse(s, d)
+		out[i].Dependencies = make([]gen.Session, 0, len(d.Dependencies))
+		for _, id := range d.Dependencies {
+			if r, ok := deps[id]; ok {
+				out[i].Dependencies = append(out[i].Dependencies, r)
+			}
+		}
+	}
+	return out, nil
+}
+
+// dependencies converts the sessions the details name. A dependency shows no dependencies of its own.
+func (h *Handler) dependencies(ctx context.Context, details map[entity.SessionID]session.Detail) (map[entity.SessionID]gen.Session, error) {
+	var ids []entity.SessionID
+	seen := map[entity.SessionID]bool{}
+	for _, d := range details {
+		for _, id := range d.Dependencies {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	out := make(map[entity.SessionID]gen.Session, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	got, err := h.ops.BulkGet(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	dd, err := sessionapi.DetailsOf(ctx, h.ops, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range got.Successes {
+		out[s.ID] = sessionResponse(s, dd[s.ID])
+	}
+	return out, nil
 }
 
 func sessionResponse(s session.Session, d session.Detail) gen.Session {
