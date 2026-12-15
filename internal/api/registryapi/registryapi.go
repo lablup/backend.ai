@@ -39,9 +39,6 @@ type NamespaceOps interface {
 // UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty.
 const UnsupportedIncludeEmpty = "includeEmpty of a group is not supported"
 
-// UnsupportedFilter is the message of a filter field the search does not support.
-const UnsupportedFilter = "the filter field is not supported"
-
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(containerregistry.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)

@@ -44,5 +44,6 @@ func (s *containerRegistrySlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the container registry store is not built")
 	}
-	return r.WithRegistries(s.store)
+	r.UseContainerRegistries(s.store)
+	return nil
 }

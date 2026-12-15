@@ -199,10 +199,10 @@ func (r *Resolver) containerRegistryNamespaceNodes(ctx context.Context, keys []n
 			want = append(want, containerRegistryNamespaceID(k.First))
 		}
 	}
-	if len(want) == 0 || r.Namespaces == nil {
+	if len(want) == 0 || r.ContainerRegistryNamespaces == nil {
 		return out, nil
 	}
-	res, err := r.Namespaces.BulkGet(ctx, want)
+	res, err := r.ContainerRegistryNamespaces.BulkGet(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}

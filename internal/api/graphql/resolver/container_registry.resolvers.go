@@ -39,7 +39,7 @@ func (r *mutationResolver) AdminCreateContainerRegistry(ctx context.Context, inp
 	if err != nil {
 		return nil, err
 	}
-	v, err := r.Registries.Create(ctx, containerregistry.CreateInput{
+	v, err := r.ContainerRegistries.Create(ctx, containerregistry.CreateInput{
 		RegistryName: input.RegistryName, URL: input.URL, Type: input.Type, Settings: settings, SslVerify: input.SslVerify,
 	})
 	if err != nil {
@@ -54,7 +54,7 @@ func (r *mutationResolver) UpdateContainerRegistry(ctx context.Context, id uuid.
 	if err != nil {
 		return nil, err
 	}
-	v, err := r.Registries.Update(ctx, containerRegistryID(id), in)
+	v, err := r.ContainerRegistries.Update(ctx, containerRegistryID(id), in)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (r *mutationResolver) PartialBulkPurgeContainerRegistry(ctx context.Context
 
 // ContainerRegistry is the resolver for the containerRegistry field.
 func (r *queryResolver) ContainerRegistry(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistry, error) {
-	v, err := r.Registries.Get(ctx, containerRegistryID(id))
+	v, err := r.ContainerRegistries.Get(ctx, containerRegistryID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (r *queryResolver) AdminContainerRegistries(ctx context.Context, filter *ge
 		}
 		in.Filter = f
 	}
-	res, err := r.Registries.GlobalSearch(ctx, in)
+	res, err := r.ContainerRegistries.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (r *queryResolver) AdminContainerRegistryAggregate(ctx context.Context, fil
 		return nil, err
 	}
 	in.GroupBy = groups
-	res, err := r.Registries.GlobalAggregate(ctx, in)
+	res, err := r.ContainerRegistries.GlobalAggregate(ctx, in)
 	if err != nil {
 		return nil, err
 	}

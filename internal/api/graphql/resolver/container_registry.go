@@ -216,10 +216,10 @@ func (r *Resolver) containerRegistryNodes(ctx context.Context, keys []nodeKey) (
 			want = append(want, containerRegistryID(k.First))
 		}
 	}
-	if len(want) == 0 {
+	if len(want) == 0 || r.ContainerRegistries == nil {
 		return out, nil
 	}
-	res, err := r.Registries.BulkGet(ctx, want)
+	res, err := r.ContainerRegistries.BulkGet(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}

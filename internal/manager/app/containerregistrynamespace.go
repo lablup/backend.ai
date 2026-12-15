@@ -44,5 +44,6 @@ func (s *containerRegistryNamespaceSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the container registry namespace store is not built")
 	}
-	return r.WithNamespaces(s.store)
+	r.UseContainerRegistryNamespaces(s.store)
+	return nil
 }

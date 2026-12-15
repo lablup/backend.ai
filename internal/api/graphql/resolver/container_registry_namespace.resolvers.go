@@ -54,7 +54,7 @@ func (r *mutationResolver) AdminCreateContainerRegistryNamespace(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	v, err := r.Namespaces.Create(ctx, registrynamespace.CreateInput{
+	v, err := r.ContainerRegistryNamespaces.Create(ctx, registrynamespace.CreateInput{
 		RegistryID: containerRegistryID(input.RegistryID), Namespace: input.Namespace, Settings: settings, IsGlobal: input.IsGlobal,
 	})
 	if err != nil {
@@ -69,7 +69,7 @@ func (r *mutationResolver) UpdateContainerRegistryNamespace(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	v, err := r.Namespaces.Update(ctx, containerRegistryNamespaceID(id), in)
+	v, err := r.ContainerRegistryNamespaces.Update(ctx, containerRegistryNamespaceID(id), in)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (r *mutationResolver) UpdateContainerRegistryNamespace(ctx context.Context,
 
 // UpdateContainerRegistryNamespaceIsGlobal is the resolver for the updateContainerRegistryNamespaceIsGlobal field.
 func (r *mutationResolver) UpdateContainerRegistryNamespaceIsGlobal(ctx context.Context, id uuid.UUID, input gen.UpdateContainerRegistryNamespaceIsGlobalInput) (*gen.ContainerRegistryNamespace, error) {
-	v, err := r.Namespaces.UpdateIsGlobal(ctx, containerRegistryNamespaceID(id), registrynamespace.IsGlobalInput{IsGlobal: input.IsGlobal})
+	v, err := r.ContainerRegistryNamespaces.UpdateIsGlobal(ctx, containerRegistryNamespaceID(id), registrynamespace.IsGlobalInput{IsGlobal: input.IsGlobal})
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (r *mutationResolver) DeleteContainerRegistryNamespaceQuota(ctx context.Con
 
 // ContainerRegistryNamespace is the resolver for the containerRegistryNamespace field.
 func (r *queryResolver) ContainerRegistryNamespace(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespace, error) {
-	v, err := r.Namespaces.Get(ctx, containerRegistryNamespaceID(id))
+	v, err := r.ContainerRegistryNamespaces.Get(ctx, containerRegistryNamespaceID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (r *queryResolver) AdminContainerRegistryNamespaces(ctx context.Context, fi
 		}
 		in.Filter = f
 	}
-	res, err := r.Namespaces.GlobalSearch(ctx, in)
+	res, err := r.ContainerRegistryNamespaces.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,7 @@ func (r *queryResolver) AdminContainerRegistryNamespaceAggregate(ctx context.Con
 		return nil, err
 	}
 	in.GroupBy = groups
-	res, err := r.Namespaces.GlobalAggregate(ctx, in)
+	res, err := r.ContainerRegistryNamespaces.GlobalAggregate(ctx, in)
 	if err != nil {
 		return nil, err
 	}
