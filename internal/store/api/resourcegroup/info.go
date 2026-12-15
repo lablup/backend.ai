@@ -18,7 +18,7 @@ import (
 // Info computes the resources of each resource group of ids from its alive, schedulable agents:
 // capacity and used are their sums, free the capacity minus the used and maxPerNode the largest
 // capacity minus used of one of them. Reserved slots are not subtracted. A resource group the
-// acting user cannot read or that does not exist is in Failed. A resource group with no such
+// acting user cannot read is in Failed, and so is an id that names no resource group (NotFound), which the gate does not refuse for a superadmin. A resource group with no such
 // agent has empty lists.
 func (s *Store) Info(ctx context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
 	if err := resourcegroup.ValidateBulkIDs(errcode.Read, ids); err != nil {
@@ -46,6 +46,10 @@ func (infoRead) Targets(id entity.ResourceGroupID) []entity.RuntimeID {
 }
 
 func (r infoRead) Read(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID) (resourcegroup.Info, error) {
+	// The gate passes a superadmin and a monitor for an id that names no row.
+	if _, err := r.s.q.GetResourceGroup(ctx, tx, id); err != nil {
+		return resourcegroup.Info{}, db.TranslateError(err, resourcegroup.Type(), errcode.Read)
+	}
 	rows, err := r.s.q.ListResourceGroupSlots(ctx, tx, []uuid.UUID{id.UUID()})
 	if err != nil {
 		return resourcegroup.Info{}, db.TranslateError(err, resourcegroup.Type(), errcode.Read)

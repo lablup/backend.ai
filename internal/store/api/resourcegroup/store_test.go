@@ -371,6 +371,13 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 		t.Fatalf("a group with no agent has empty lists: %+v, %v", infos, err)
 	}
 
+	missing := entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))
+	mixed, err := e.store.Info(e.admin, []entity.ResourceGroupID{rg.ID, missing})
+	if err != nil || len(mixed.Successes) != 1 || mixed.Successes[0].ID != rg.ID || len(mixed.Successes[0].Capacity) != 0 ||
+		len(mixed.Failed) != 1 || mixed.Failed[0].ID != missing || !errors.Is(mixed.Failed[0].Err, errcode.NotFound) {
+		t.Fatalf("a group with no agent and an id that names no group: %+v, %v", mixed, err)
+	}
+
 	a := e.addAgent(t, rg, "info-a", agentKind{schedulable: true, alive: true})
 	e.addSlot(t, a, slotSpec{"t-cpu", 1, 8, 2})
 	e.addSlot(t, a, slotSpec{"t-mem", 2, 16, 4})
