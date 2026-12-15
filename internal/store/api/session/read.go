@@ -28,10 +28,10 @@ func (s *Store) KernelGroups(ctx context.Context, id entity.SessionID) ([]sessio
 	return res.Successes[0].Groups, nil
 }
 
-// CurrentKernels reads the current kernels of a session, in the order of the local rank. The
+// Kernels reads the kernels of a session, in the order of the local rank. The
 // caller needs the READ of the session.
-func (s *Store) CurrentKernels(ctx context.Context, id entity.SessionID) ([]session.Kernel, error) {
-	res, err := s.CurrentKernelsOf(ctx, []entity.SessionID{id})
+func (s *Store) Kernels(ctx context.Context, id entity.SessionID) ([]session.Kernel, error) {
+	res, err := s.KernelsOf(ctx, []entity.SessionID{id})
 	if err != nil {
 		return nil, err
 	}
@@ -77,9 +77,9 @@ func (s *Store) kernelGroupLists(ctx context.Context, tx pgx.Tx, ids []entity.Se
 	return out, nil
 }
 
-// kernelLists reads the current kernels of each session of ids, one list per id in order.
+// kernelLists reads the kernels of each session of ids, one list per id in order.
 func (s *Store) kernelLists(ctx context.Context, tx pgx.Tx, ids []entity.SessionID) ([]session.KernelList, error) {
-	rows, err := s.q.ListCurrentKernels(ctx, tx, sessionUUIDs(ids))
+	rows, err := s.q.ListKernels(ctx, tx, sessionUUIDs(ids))
 	if err != nil {
 		return nil, db.TranslateError(err, session.Type(), errcode.Read)
 	}
@@ -132,9 +132,9 @@ func (s *Store) KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (que
 	return pipeline.ReadNested(ctx, s.std.Pipeline, kernelGroupsRead{s: s, ids: ids})
 }
 
-// CurrentKernelsOf reads the current kernels of each session of ids in one read. A session the
+// KernelsOf reads the kernels of each session of ids in one read. A session the
 // caller cannot read is in Failed. The caller needs the READ of each session.
-func (s *Store) CurrentKernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error) {
+func (s *Store) KernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error) {
 	return pipeline.ReadNested(ctx, s.std.Pipeline, kernelsRead{s: s, ids: ids})
 }
 
@@ -160,7 +160,7 @@ func (r kernelGroupsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.
 	return r.s.kernelGroupLists(ctx, tx, parents)
 }
 
-// kernelsRead is the nested read of CurrentKernelsOf.
+// kernelsRead is the nested read of KernelsOf.
 type kernelsRead struct {
 	s   *Store
 	ids []entity.SessionID

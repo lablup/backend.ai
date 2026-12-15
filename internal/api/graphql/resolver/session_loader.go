@@ -35,7 +35,7 @@ func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders 
 		}, opts...),
 		kernels: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.Kernel, []error) {
 			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error) {
-				return ops.CurrentKernelsOf(ctx, ids)
+				return ops.KernelsOf(ctx, ids)
 			}, func(l session.KernelList) (entity.SessionID, []session.Kernel) { return l.SessionID, l.Kernels })
 		}, opts...),
 	}

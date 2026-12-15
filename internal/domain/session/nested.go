@@ -99,7 +99,8 @@ type KernelQuery struct {
 	Page   query.Page
 }
 
-// SelectKernels filters, sorts and pages the kernels of a session.
+// SelectKernels filters, sorts and pages the kernels of a session. Without a condition on state
+// only the current kernels are kept; a condition on state also reaches the kernels a rerun ended.
 func SelectKernels(kernels []Kernel, q KernelQuery) query.Result[Kernel] {
 	f := q.Filter
 	var kept []Kernel
@@ -108,6 +109,9 @@ func SelectKernels(kernels []Kernel, q KernelQuery) query.Result[Kernel] {
 		if k.AgentID != nil {
 			id := k.AgentID.UUID()
 			agent = &id
+		}
+		if f.State == nil && !k.IsCurrent {
+			continue
 		}
 		if matchUUID(f.ID, k.ID.UUID()) && matchUUID(f.SessionID, k.SessionID.UUID()) && matchUUID(f.KernelGroupID, k.KernelGroupID.UUID()) && matchOptionalUUID(f.AgentID, agent) &&
 			matchEnum(f.State, k.State) && matchEnum(f.Result, k.Result) && matchTime(f.CreatedAt, &k.CreatedAt) &&

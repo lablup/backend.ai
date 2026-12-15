@@ -210,7 +210,7 @@ type KernelGroupList struct {
 	Groups    []KernelGroup
 }
 
-// KernelList is the current kernels of one session, in the order of the local rank.
+// KernelList is the kernels of one session, in the order of the local rank.
 type KernelList struct {
 	SessionID entity.SessionID
 	Kernels   []Kernel

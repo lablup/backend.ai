@@ -185,3 +185,15 @@ func TestMountDefaultDestinationIsTheFolderName(t *testing.T) {
 		t.Error("two mounts of one destination were accepted")
 	}
 }
+
+func TestSelectKernelsKeepsOnlyCurrentWithoutAStateCondition(t *testing.T) {
+	kernels := []session.Kernel{{State: "running", IsCurrent: true}, {State: "terminated"}}
+	if got := session.SelectKernels(kernels, session.KernelQuery{}); len(got.Items) != 1 || !got.Items[0].IsCurrent {
+		t.Errorf("default = %+v, want the current kernel", got.Items)
+	}
+	state := "terminated"
+	got := session.SelectKernels(kernels, session.KernelQuery{Filter: session.KernelFilter{State: &query.EnumFilter[string]{Equals: &state}}})
+	if len(got.Items) != 1 || got.Items[0].IsCurrent {
+		t.Errorf("state condition = %+v, want the ended kernel", got.Items)
+	}
+}

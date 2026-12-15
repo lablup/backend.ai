@@ -265,13 +265,13 @@ FROM kernel_groups
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role;
 
--- name: ListCurrentKernels :many
+-- name: ListKernels :many
 SELECT k.id, k.session_id, k.kernel_group_id, g.role, k.cluster_idx, k.local_rank, k.cluster_hostname, k.agent_id,
     k.is_current, k.state, k.state_changed_at, k.result, k.exit_code, k.started_at, k.terminated_at, k.created_at, k.updated_at
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
-ORDER BY k.session_id, k.local_rank;
+WHERE k.session_id = ANY(@session_ids::uuid[])
+ORDER BY k.session_id, k.local_rank, k.created_at, k.id;
 
 -- name: SumCurrentAllocations :many
 SELECT t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used

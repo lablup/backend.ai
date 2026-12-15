@@ -13,5 +13,5 @@
 //     for a force) on a session that is not finished and record the desired state change. The
 //     worker moves the state.
 //   - ScopedSearch and MySearch read the sessions of projects and users the gate passed.
-//   - KernelGroups and CurrentKernels read the fields of one session under its READ.
+//   - KernelGroups and Kernels read the fields of one session under its READ.
 package sessionstore

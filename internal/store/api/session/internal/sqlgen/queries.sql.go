@@ -834,73 +834,6 @@ func (q *Queries) IsResourceGroupUsable(ctx context.Context, db DBTX, arg IsReso
 	return usable, err
 }
 
-const listCurrentKernels = `-- name: ListCurrentKernels :many
-SELECT k.id, k.session_id, k.kernel_group_id, g.role, k.cluster_idx, k.local_rank, k.cluster_hostname, k.agent_id,
-    k.is_current, k.state, k.state_changed_at, k.result, k.exit_code, k.started_at, k.terminated_at, k.created_at, k.updated_at
-FROM kernels k
-JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.session_id = ANY($1::uuid[]) AND k.is_current
-ORDER BY k.session_id, k.local_rank
-`
-
-type ListCurrentKernelsRow struct {
-	ID              uuid.UUID
-	SessionID       entity.SessionID
-	KernelGroupID   uuid.UUID
-	Role            string
-	ClusterIdx      int32
-	LocalRank       int32
-	ClusterHostname string
-	AgentID         *entity.AgentID
-	IsCurrent       bool
-	State           string
-	StateChangedAt  pgtype.Timestamptz
-	Result          string
-	ExitCode        pgtype.Int4
-	StartedAt       pgtype.Timestamptz
-	TerminatedAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-}
-
-func (q *Queries) ListCurrentKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListCurrentKernelsRow, error) {
-	rows, err := db.Query(ctx, listCurrentKernels, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCurrentKernelsRow{}
-	for rows.Next() {
-		var i ListCurrentKernelsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.SessionID,
-			&i.KernelGroupID,
-			&i.Role,
-			&i.ClusterIdx,
-			&i.LocalRank,
-			&i.ClusterHostname,
-			&i.AgentID,
-			&i.IsCurrent,
-			&i.State,
-			&i.StateChangedAt,
-			&i.Result,
-			&i.ExitCode,
-			&i.StartedAt,
-			&i.TerminatedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listExistingVFolders = `-- name: ListExistingVFolders :many
 SELECT id, name
 FROM vfolders
@@ -976,6 +909,73 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uu
 			&i.BootstrapScript,
 			&i.PreopenPorts,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKernels = `-- name: ListKernels :many
+SELECT k.id, k.session_id, k.kernel_group_id, g.role, k.cluster_idx, k.local_rank, k.cluster_hostname, k.agent_id,
+    k.is_current, k.state, k.state_changed_at, k.result, k.exit_code, k.started_at, k.terminated_at, k.created_at, k.updated_at
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.session_id = ANY($1::uuid[])
+ORDER BY k.session_id, k.local_rank, k.created_at, k.id
+`
+
+type ListKernelsRow struct {
+	ID              uuid.UUID
+	SessionID       entity.SessionID
+	KernelGroupID   uuid.UUID
+	Role            string
+	ClusterIdx      int32
+	LocalRank       int32
+	ClusterHostname string
+	AgentID         *entity.AgentID
+	IsCurrent       bool
+	State           string
+	StateChangedAt  pgtype.Timestamptz
+	Result          string
+	ExitCode        pgtype.Int4
+	StartedAt       pgtype.Timestamptz
+	TerminatedAt    pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
+func (q *Queries) ListKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListKernelsRow, error) {
+	rows, err := db.Query(ctx, listKernels, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelsRow{}
+	for rows.Next() {
+		var i ListKernelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.KernelGroupID,
+			&i.Role,
+			&i.ClusterIdx,
+			&i.LocalRank,
+			&i.ClusterHostname,
+			&i.AgentID,
+			&i.IsCurrent,
+			&i.State,
+			&i.StateChangedAt,
+			&i.Result,
+			&i.ExitCode,
+			&i.StartedAt,
+			&i.TerminatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

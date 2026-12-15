@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -148,16 +149,16 @@ func TestNodesOfSessions(t *testing.T) {
 	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
 	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
 	ids := []string{
-		compat.EncodeRelayID(sessionTypeName, uuid.Must(uuid.NewV7())),
-		compat.EncodeRelayID(sessionTypeName, uuid.Must(uuid.NewV7())),
+		compat.EncodeID(sessionTypeName, sessionID(uuid.Must(uuid.NewV7()))),
+		compat.EncodeID(sessionTypeName, sessionID(uuid.Must(uuid.NewV7()))),
 	}
 	nodes, err := r.resolveNodes(ctx, ids)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, n := range nodes {
-		if n == nil {
-			t.Errorf("node %d is nil", i)
+		if s, ok := n.(*gen.Session); !ok || s.ID != ids[i] {
+			t.Errorf("node %d = %v, want the session of %s", i, n, ids[i])
 		}
 	}
 	if ops.bulk != 1 {

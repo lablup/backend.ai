@@ -151,8 +151,8 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 }
 
 // insertGroups writes the kernel groups of the plan with their environment, slots and mounts,
-// the kernels and the requested allocation of each kernel. The cluster index counts from 1 in
-// the role, as in main, and the local rank from 0 in the whole session.
+// the kernels and the requested allocation of each kernel. The cluster index starts at 1 in
+// each role, as in main; the local rank starts at 0 over the session.
 func (sp createSpec) insertGroups(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
 	op := errcode.Create
 	q := sp.s.q

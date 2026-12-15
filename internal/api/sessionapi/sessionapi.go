@@ -31,12 +31,12 @@ type Ops interface {
 	Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error)
 	// KernelGroupsOf reads the kernel groups of each session of ids in one read.
 	KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error)
-	// CurrentKernelsOf reads the current kernels of each session of ids in one read.
-	CurrentKernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error)
+	// KernelsOf reads the kernels of each session of ids in one read.
+	KernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
-	// CurrentKernels reads the current kernels of a session.
-	CurrentKernels(ctx context.Context, id entity.SessionID) ([]session.Kernel, error)
+	// Kernels reads the kernels of a session.
+	Kernels(ctx context.Context, id entity.SessionID) ([]session.Kernel, error)
 }
 
 // UnsupportedStringOperators is the message of a string filter that sets a list operator

@@ -223,7 +223,7 @@ func (h *Handler) SearchKernelsOfSession(ctx context.Context, req gen.SearchKern
 	if err != nil {
 		return nil, err
 	}
-	kernels, err := h.ops.CurrentKernels(ctx, sessionID(req.SessionId))
+	kernels, err := h.ops.Kernels(ctx, sessionID(req.SessionId))
 	if err != nil {
 		return nil, err
 	}
