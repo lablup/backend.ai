@@ -110,6 +110,30 @@ func (q *Queries) DeleteResourceGroup(ctx context.Context, db DBTX, id entity.Re
 	return result.RowsAffected(), nil
 }
 
+const existingResourceGroups = `-- name: ExistingResourceGroups :many
+SELECT id FROM resource_groups WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ExistingResourceGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ResourceGroupID, error) {
+	rows, err := db.Query(ctx, existingResourceGroups, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ResourceGroupID{}
+	for rows.Next() {
+		var id entity.ResourceGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getResourceGroup = `-- name: GetResourceGroup :one
 SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups

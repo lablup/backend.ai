@@ -18,6 +18,9 @@ SELECT id, name, description, is_active, is_public, is_default, use_host_network
 FROM resource_groups
 WHERE id = @id;
 
+-- name: ExistingResourceGroups :many
+SELECT id FROM resource_groups WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockResourceGroup :one
 SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
