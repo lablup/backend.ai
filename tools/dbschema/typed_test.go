@@ -186,7 +186,7 @@ func TestSqlcTypesTheColumnsOfTypedEntities(t *testing.T) {
 	}
 
 	// The check finds the columns of the migrations: take one foreign key out of the list.
-	const dropped = "sessions.domain_id"
+	const dropped = "session_templates.domain_id"
 	if _, ok := typed[dropped]; !ok {
 		t.Fatalf("%s is not typed", dropped)
 	}
@@ -199,8 +199,8 @@ func TestSqlcTypesTheColumnsOfTypedEntities(t *testing.T) {
 
 	// A nullable column typed without the pointer fails too.
 	wrong := maps.Clone(typed)
-	wrong["sessions.user_uuid"] = typedRoots()["users.id"]
-	if got := missingTypes(c, wrong); len(got) != 1 || !strings.HasPrefix(got[0], "sessions.user_uuid refers to users.id") {
+	wrong["sessions.user_id"] = typedRoots()["users.id"]
+	if got := missingTypes(c, wrong); len(got) != 1 || !strings.HasPrefix(got[0], "sessions.user_id refers to users.id") {
 		t.Errorf("a nullable column without the pointer: %v", got)
 	}
 }

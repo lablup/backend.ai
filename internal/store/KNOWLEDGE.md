@@ -63,6 +63,8 @@ The store is split by the server that uses it. A package only the Manager api us
 - The column constants of `schema` and the id types of sqlc come from the migrations. The primary key of an entity table is the UUID `id` (except the three policy tables), and a foreign key column that refers to that id has the same entity type (`sqlc.yaml`).
 - `runtime_objects` and `runtime_observations` hold the observations of the external execution environments (BEP-1087). `runtime_observations` refers by the composite foreign key `(runtime_object_id, target_type, target_id)`, so a row points only at a `runtime_objects` row of the same target.
 - A database built by alembic and one built from `0001_initial_schema.sql` differ in constraints and indexes, and the former has the column `endpoints.scaling_group`. `migrations/0012_align_alembic_names.sql` aligns them and drops that column.
+- A migration that writes a runtime object with an observed state writes its observed time too (BEP-1087: both are NULL before the first report).
+- `entity_labels` has no foreign key to the graph node. A migration that deletes an entity deletes its labels and those of the roles and shares that go with it.
 
 ## pipeline runs steps before and after the body
 
@@ -182,3 +184,5 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - Only when a Step did not commit (an error, a panic) or returned a wrong result does the Reconciler record the failures of the batch through `store/worker/history` at once, in a separate transaction. It passes `domain/worker.FailureRecord` (the target and the failure), and the record has no condition.
 - A write of a worker store does not check the lease term. The term of `domain/worker.Lease` is only the condition of `Renew` and `Release`.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.
+- A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
+- `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.

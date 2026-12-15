@@ -58,6 +58,13 @@ INSERT INTO public.routings (id, endpoint, session, session_owner, domain, proje
 INSERT INTO public.deployment_designated_agents (endpoint_id, agent_uuid) VALUES ('` + idEndpoint + `', '` + idAgent + `');
 `
 
+// finishSeedSessions ends the session and the kernel of the seed: the migrations of the sessions
+// need every session finished.
+const finishSeedSessions = `
+UPDATE public.sessions SET status = 'TERMINATED', terminated_at = now();
+UPDATE public.kernels SET status = 'TERMINATED', terminated_at = now();
+`
+
 // migrationsBefore returns the embedded migrations whose name sorts before the prefix.
 func migrationsBefore(t *testing.T, prefix string) fs.FS {
 	t.Helper()
@@ -259,7 +266,7 @@ func TestUUIDPrimaryKeysKeepTheNamesUnique(t *testing.T) {
 	if err := migrate.UpFS(ctx, db, migrationsBefore(t, "0013")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, seedBeforePrimaryKeys); err != nil {
+	if _, err := db.ExecContext(ctx, seedBeforePrimaryKeys+finishSeedSessions); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrate.Up(ctx, db); err != nil {
@@ -268,7 +275,7 @@ func TestUUIDPrimaryKeysKeepTheNamesUnique(t *testing.T) {
 	cases := map[string]struct{ insert, constraint string }{
 		"domain":             {`INSERT INTO public.domains (name, state) VALUES ('d1', 'ready')`, "uq_domains_name"},
 		"resource group":     {`INSERT INTO public.resource_groups (name, driver, driver_opts, scheduler, use_host_network, scheduler_opts, default_deployment_options, default_session_options) VALUES ('rg1', 's', '{}', 'f', false, '{}', '{}', '{}')`, "uq_resource_groups_name"},
-		"agent":              {`INSERT INTO public.agents (name, status, region, resource_group_id, addr, version, architecture, compute_plugins) VALUES ('agent-1', 'ALIVE', 'r', '` + idGroup + `', 'a', '1', 'x', '{}')`, "uq_agents_name"},
+		"agent":              {`INSERT INTO public.agents (name, region, resource_group_id, addr, version, architecture, compute_plugins) VALUES ('agent-1', 'r', '` + idGroup + `', 'a', '1', 'x', '{}')`, "uq_agents_name"},
 		"resource slot type": {`INSERT INTO public.resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count')`, "uq_resource_slot_types_slot_name"},
 	}
 	for name, c := range cases {

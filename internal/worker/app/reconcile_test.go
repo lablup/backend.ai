@@ -26,7 +26,10 @@ func tableTypes() map[string]entity.Type {
 // entity type of its rows. The test fails when the Machine of a listed table is registered:
 // remove the table from this list then.
 func withoutMachineYet() map[string]entity.Type {
-	return map[string]entity.Type{}
+	return map[string]entity.Type{
+		"networks": entity.NetworkKind{}.Type(),
+		"sessions": entity.SessionKind{}.Type(),
+	}
 }
 
 func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {

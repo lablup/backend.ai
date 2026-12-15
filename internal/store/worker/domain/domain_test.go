@@ -108,9 +108,6 @@ func (e env) child(t *testing.T, kind string, d domain.Domain) {
 	case "vfolder":
 		e.exec(t, `INSERT INTO vfolders (name, host, domain_name, quota_scope_id, ownership_type, usage_mode, cloneable, default_mount_permission)
 			VALUES ('folder', 'local', $1::text, 'user:x', 'user', 'general', false, 'rw')`, string(d.Name))
-	case "network":
-		e.exec(t, `INSERT INTO networks (name, ref_name, driver, project, domain_name)
-			VALUES ('net', 'net', 'overlay', $1, $2::text)`, uuid.Must(uuid.NewV7()), string(d.Name))
 	default:
 		t.Fatalf("unknown child %s", kind)
 	}
@@ -194,7 +191,7 @@ func TestADomainWithoutChildrenIsPurgedInTwoTransitions(t *testing.T) {
 }
 
 func TestADomainWithAChildIsNotPurged(t *testing.T) {
-	for _, kind := range []string{"project", "user", "vfolder", "network"} {
+	for _, kind := range []string{"project", "user", "vfolder"} {
 		t.Run(kind, func(t *testing.T) {
 			e := newEnv(t)
 			d := e.purging(t, "parent")
