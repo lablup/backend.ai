@@ -27,7 +27,7 @@ func (s *userSlot) build(d storeDeps) error {
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,
-		Hasher:    userstore.BcryptHasher{},
+		Hasher:    userstore.PBKDF2Hasher{},
 	})
 	if err != nil {
 		return err
