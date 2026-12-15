@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 func testPostgres() db.Options { return db.Options{URL: "postgres://localhost/secrets_test"} }
@@ -23,7 +24,7 @@ func testKey(b byte) string {
 }
 
 func TestSecretEncryptionRoundTrips(t *testing.T) {
-	c, err := app.Options{Postgres: testPostgres(), SecretEncryption: app.SecretEncryption{
+	c, err := app.Options{Postgres: testPostgres(), SecretEncryption: secretcol.Config{
 		WriteProviderType: secret.ProviderConfig,
 		ConfigProvider:    &secret.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey(1)}},
 	}}.Complete()
@@ -59,12 +60,12 @@ func TestSecretEncryptionRejectsMisconfiguration(t *testing.T) {
 	good := map[string]string{"v1": testKey(1)}
 	tests := []struct {
 		name string
-		in   app.SecretEncryption
+		in   secretcol.Config
 		want error
 	}{
-		{"write provider without keys", app.SecretEncryption{WriteProviderType: secret.ProviderConfig}, secret.ErrMisconfigured},
-		{"active key missing", app.SecretEncryption{ConfigProvider: &secret.ConfigProviderOptions{ActiveKeyID: "v2", Keys: good}}, secret.ErrUnknownKeyID},
-		{"short key", app.SecretEncryption{ConfigProvider: &secret.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": "AAAA"}}}, secret.ErrInvalidKeyMaterial},
+		{"write provider without keys", secretcol.Config{WriteProviderType: secret.ProviderConfig}, secret.ErrMisconfigured},
+		{"active key missing", secretcol.Config{ConfigProvider: &secret.ConfigProviderOptions{ActiveKeyID: "v2", Keys: good}}, secret.ErrUnknownKeyID},
+		{"short key", secretcol.Config{ConfigProvider: &secret.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": "AAAA"}}}, secret.ErrInvalidKeyMaterial},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -9,7 +9,8 @@ import (
 
 // Resolver is the root GraphQL resolver. A moved entity adds its Ops fields and node loaders
 // to its part (<entity>.go, embedded through entityResolvers), and its resolver file
-// (<entity>.resolvers.go) reads them; New does not change. `node` and `nodes` resolve the
+// (<entity>.resolvers.go) reads them; New does not change. A field of a part is named after
+// the plural of the entity (`Domains`, `Agents`), so two parts do not share a name. `node` and `nodes` resolve the
 // entities that have a node. Build it with New.
 type Resolver struct {
 	entityResolvers

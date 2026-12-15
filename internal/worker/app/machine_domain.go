@@ -1,8 +1,6 @@
 package app
 
 import (
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workerdomain "github.com/lablup/backend.ai/internal/store/worker/domain"
@@ -18,8 +16,8 @@ func (domainMachine) entityType() entity.Type { return entity.DomainKind{}.Type(
 
 func (domainMachine) built() bool { return true }
 
-func (domainMachine) register(w *reconcile.Worker, pool *pgxpool.Pool, opts reconcile.Options) error {
-	domains, err := workerdomain.New(pool)
+func (domainMachine) register(w *reconcile.Worker, d machineDeps) error {
+	domains, err := workerdomain.New(d.pool)
 	if err != nil {
 		return err
 	}
@@ -27,5 +25,5 @@ func (domainMachine) register(w *reconcile.Worker, pool *pgxpool.Pool, opts reco
 	if err != nil {
 		return err
 	}
-	return reconcile.Register(w, domain, opts)
+	return reconcile.Register(w, domain, d.opts)
 }

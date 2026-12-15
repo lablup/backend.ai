@@ -59,6 +59,8 @@ type storeDeps struct {
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).
 	secrets *secret.Pool
+	// slots is set by newStores; a slot reads another slot through slotOf.
+	slots *slotSet
 }
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
@@ -94,10 +96,9 @@ func newStores(d storeDeps) (stores, error) {
 		return stores{}, err
 	}
 	slots := newSlots()
-	for _, sl := range slots {
-		if err := sl.build(d); err != nil {
-			return stores{}, err
-		}
+	d.slots = newSlotSet(slots)
+	if err := d.slots.buildAll(d); err != nil {
+		return stores{}, err
 	}
 	return stores{domain: domain, history: hist, entityExt: extStore, slots: slots}, nil
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 )
 
 // Run is run for the tests.
@@ -58,4 +59,12 @@ func MachineSlots() []MachineSlot {
 		out = append(out, MachineSlot{Table: s.table(), Type: s.entityType(), Built: s.built()})
 	}
 	return out
+}
+
+// SecretPool returns the secret pool of the completed options.
+func SecretPool(c Completed) *secret.Pool { return c.secrets }
+
+// ParseOptions is parseOptions for the tests.
+func ParseOptions(args []string) (Options, error) {
+	return parseOptions(args, func(string) string { return "" }, io.Discard)
 }

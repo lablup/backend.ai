@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
@@ -49,6 +51,9 @@ type Options struct {
 	Machine reconcile.Options
 	// Listen tunes the wake-up listener; a zero field takes the default of listenstore.
 	Listen listenstore.Options
+	// SecretEncryption configures the encryption of the secret columns, in the format of the
+	// manager. The zero value stores plaintext.
+	SecretEncryption secretcol.Config
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -58,6 +63,7 @@ type Completed struct {
 	reconcile       reconcile.Config
 	machine         reconcile.Options
 	listen          listenstore.Options
+	secrets         *secret.Pool
 }
 
 // Complete fills the defaults and validates the options.
@@ -85,7 +91,12 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	secrets, err := o.SecretEncryption.Pool()
+	if err != nil {
+		return Completed{}, err
+	}
 	c := Completed{
+		secrets:         secrets,
 		postgres:        pg,
 		shutdownTimeout: o.ShutdownTimeout,
 		reconcile: reconcile.Config{
@@ -157,7 +168,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := registerMachines(rec, pool, c.machine); err != nil {
+	if err := registerMachines(rec, machineDeps{pool: pool, opts: c.machine, secrets: c.secrets}); err != nil {
 		return nil, err
 	}
 	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec}, rec: rec}, nil

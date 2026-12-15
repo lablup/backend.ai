@@ -2,7 +2,8 @@ version: "2"
 # One entry per store: its queries.sql and its generated package (internal/sqlgen).
 # The first entry holds the shared settings as anchors (&store, &go); a new entry
 # merges them and sets its own queries and out. The entries of the entities that have not
-# moved are the commented lines at the end.
+# moved are the commented lines at the end: a moved entity leaves the name line as it is and
+# uncomments the entry line only.
 # `go test ./internal/store/common/sql` fails when a queries.sql has no entry. The Seq Scan
 # check is `TestVetQueriesNoSeqScan` there: a CEL rule reads only a fixed depth of the plan.
 sql:
@@ -425,8 +426,6 @@ sql:
   # - {<<: *store, queries: internal/store/api/domainfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainfairshare/internal/sqlgen}}}
   # domainusagebucket
   # - {<<: *store, queries: internal/store/api/domainusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainusagebucket/internal/sqlgen}}}
-  # entitylabel
-  # - {<<: *store, queries: internal/store/api/entitylabel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/entitylabel/internal/sqlgen}}}
   # entityshare
   # - {<<: *store, queries: internal/store/api/entityshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/entityshare/internal/sqlgen}}}
   # errorlog

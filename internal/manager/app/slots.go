@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -20,6 +22,9 @@ type slot interface {
 	// connect gives the resolver the Ops of the entity. It returns an error when a store the
 	// resolver needs is missing.
 	connect(r *resolver.Resolver) error
+	// openPaths lists the paths that skip authentication, each with the /api prefix (the
+	// full path of the request, as apiPrefix + the path of the tag). Empty by default.
+	openPaths() []string
 }
 
 // emptySlot is the slot of an entity that has not moved: it does nothing.
@@ -30,6 +35,82 @@ func (emptySlot) build(storeDeps) error { return nil }
 func (emptySlot) mount(*http.ServeMux, string, *validate.Validator) {}
 
 func (emptySlot) connect(*resolver.Resolver) error { return nil }
+
+func (emptySlot) openPaths() []string { return nil }
+
+// slotSet builds the slots in dependency order. A slot whose store needs the store of another
+// slot asks for it with slotOf in its build; the other slot is built first, whatever the order
+// of newSlots. mount and connect run after every build, so they read any store directly.
+type slotSet struct {
+	slots []slot
+	state map[slot]buildState
+}
+
+type buildState int
+
+const (
+	unbuiltState buildState = iota
+	building
+	built
+)
+
+func newSlotSet(slots []slot) *slotSet {
+	return &slotSet{slots: slots, state: make(map[slot]buildState, len(slots))}
+}
+
+// build builds sl once. A build that asks for a slot that is being built is a cycle.
+func (s *slotSet) build(sl slot, d storeDeps) error {
+	switch s.state[sl] {
+	case built:
+		return nil
+	case building:
+		return fmt.Errorf("slot %T: its build depends on itself", sl)
+	case unbuiltState:
+	}
+	s.state[sl] = building
+	if err := sl.build(d); err != nil {
+		return fmt.Errorf("build slot %T: %w", sl, err)
+	}
+	s.state[sl] = built
+	return nil
+}
+
+// buildAll builds every slot.
+func (s *slotSet) buildAll(d storeDeps) error {
+	for _, sl := range s.slots {
+		if err := s.build(sl, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// slotOf returns the slot of type T, built, for the build of another slot: it reads the store
+// the slot holds. It fails when there is none or when the two builds depend on each other.
+func slotOf[T slot](d storeDeps) (T, error) {
+	var zero T
+	if d.slots == nil {
+		return zero, errors.New("no slots to look up")
+	}
+	for _, sl := range d.slots.slots {
+		if t, ok := sl.(T); ok {
+			if err := d.slots.build(sl, d); err != nil {
+				return zero, err
+			}
+			return t, nil
+		}
+	}
+	return zero, fmt.Errorf("no slot of type %T", zero)
+}
+
+// openPaths collects the paths of every slot that skip authentication.
+func openPaths(slots []slot) []string {
+	var out []string
+	for _, sl := range slots {
+		out = append(out, sl.openPaths()...)
+	}
+	return out
+}
 
 // newSlots returns the slot of every entity, one for each REST tag that moves to the
 // manager. The list is fixed: a moved entity does not add a line here.

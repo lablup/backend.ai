@@ -4,6 +4,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
 
@@ -18,7 +19,16 @@ type machineSlot interface {
 	// built tells whether register registers a Machine.
 	built() bool
 	// register registers the Machine on w. It is called only when built is true.
-	register(w *reconcile.Worker, pool *pgxpool.Pool, opts reconcile.Options) error
+	register(w *reconcile.Worker, d machineDeps) error
+}
+
+// machineDeps are the shared objects a slot builds its store and Machine from.
+type machineDeps struct {
+	pool *pgxpool.Pool
+	opts reconcile.Options
+	// secrets encrypts and decrypts the secret columns: a store with one takes it in its
+	// constructor and builds its columns with secretcol.New(secrets, col).
+	secrets *secret.Pool
 }
 
 // unbuilt is the slot of a table whose Machine does not exist yet.
@@ -33,7 +43,7 @@ func (u unbuilt) entityType() entity.Type { return u.typ }
 
 func (unbuilt) built() bool { return false }
 
-func (unbuilt) register(*reconcile.Worker, *pgxpool.Pool, reconcile.Options) error { return nil }
+func (unbuilt) register(*reconcile.Worker, machineDeps) error { return nil }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is
 // fixed: a moved entity does not add a line here. A test checks it against the tables.
@@ -57,12 +67,12 @@ func machineSlots() []machineSlot {
 }
 
 // registerMachines registers on w the Machine of every slot that has one.
-func registerMachines(w *reconcile.Worker, pool *pgxpool.Pool, opts reconcile.Options) error {
+func registerMachines(w *reconcile.Worker, d machineDeps) error {
 	for _, sl := range machineSlots() {
 		if !sl.built() {
 			continue
 		}
-		if err := sl.register(w, pool, opts); err != nil {
+		if err := sl.register(w, d); err != nil {
 			return err
 		}
 	}

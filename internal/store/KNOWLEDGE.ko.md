@@ -24,6 +24,7 @@ sources:
   - internal/domain/rbac
   - internal/domain/requestctx
   - internal/domain/secret
+  - internal/domain/worker
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
 generated:

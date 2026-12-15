@@ -17,6 +17,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
@@ -50,7 +51,7 @@ type Options struct {
 	Authenticator middleware.Authenticator
 	// SecretEncryption configures the encryption of the secret columns. The zero value
 	// stores plaintext.
-	SecretEncryption SecretEncryption
+	SecretEncryption secretcol.Config
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -105,7 +106,7 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
-	secrets, err := o.SecretEncryption.pool()
+	secrets, err := o.SecretEncryption.Pool()
 	if err != nil {
 		return Completed{}, err
 	}

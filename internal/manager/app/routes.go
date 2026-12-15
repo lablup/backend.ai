@@ -89,11 +89,20 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 		auth:      auth,
 		validator: validate.New(),
 		positions: positions,
+		open:      openPaths(st.slots),
 	})
 	mux := http.NewServeMux()
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return mux, nil
+}
+
+// authentication returns the authentication middleware of the handler.
+func (p apiParts) authentication() middleware.Middleware {
+	if p.authenticate == nil {
+		return middleware.Authenticate(p.auth)
+	}
+	return p.authenticate(p.open)
 }
 
 // noAuthenticator rejects every request: the manager has no Authenticator configured.
@@ -115,6 +124,11 @@ type apiParts struct {
 	// positions reads the write positions of the acting user; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
+	// open lists the paths that skip authentication, each the full path with apiPrefix.
+	open []string
+	// authenticate returns the authentication middleware given open. Nil means
+	// middleware.Authenticate(auth) for every path.
+	authenticate func(open []string) middleware.Middleware
 }
 
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
@@ -133,7 +147,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.Authenticate(p.auth)}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}
