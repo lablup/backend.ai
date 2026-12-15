@@ -22,8 +22,8 @@ type slot interface {
 	// connect gives the resolver the Ops of the entity. It returns an error when a store the
 	// resolver needs is missing.
 	connect(r *resolver.Resolver) error
-	// openPaths lists the paths that skip authentication, each with the /api prefix (the
-	// full path of the request, as apiPrefix + the path of the tag). Empty by default.
+	// openPaths lists the requests that skip authentication, each "<METHOD> /api/...": the
+	// method and the full path with apiPrefix, matched exactly. Empty by default.
 	openPaths() []string
 }
 

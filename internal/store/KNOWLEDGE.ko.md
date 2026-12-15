@@ -54,7 +54,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |
 | `store/common/graph`, `history`, `wakeup` | 권한 graph, 전이 기록, 깨우기 | 두 서버 |
 | `store/common/db`, `schema`, `migrate` | pool, 트랜잭션, LSN, 에러 변환, 테이블, migration | 두 서버 |
-| `store/common/secretcol` | `secret` column 을 `domain/secret`(BEP-1065 저장 형식)으로 암호화, 복호화 | `store/api/<entity>` |
+| `store/common/secretcol` | `secret` column 을 `domain/secret`(BEP-1065 저장 형식)으로 암호화, 복호화. `Config` 가 `secret-encryption` 설정 파일을 읽어 pool 을 만든다 | `store/api/<entity>` |
 
 - depguard 는 `store/api` 와 `store/worker` 사이의 import 를 금지하고, `store/common` 의 위쪽 import 를 금지합니다.
 - `api` 와 `worker` 는 BEP-1084 의 컴포넌트 이름(Manager api, Manager worker)입니다.

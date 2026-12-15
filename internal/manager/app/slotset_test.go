@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
 )
@@ -21,7 +23,7 @@ func (f *firstSlot) build(storeDeps) error {
 	return nil
 }
 
-func (f *firstSlot) openPaths() []string { return []string{"/api/first/open"} }
+func (f *firstSlot) openPaths() []string { return []string{"GET /api/first/open"} }
 
 type secondSlot struct {
 	emptySlot
@@ -82,12 +84,43 @@ func TestOpenPathsAreCollectedAndHandedToTheAuthentication(t *testing.T) {
 			return func(next http.Handler) http.Handler { return next }
 		},
 	})
-	if !slices.Equal(got, []string{"/api/first/open"}) {
+	if !slices.Equal(got, []string{"GET /api/first/open"}) {
 		t.Fatalf("authentication got %v, want the open path of the slot", got)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nothing", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 from the replaced authentication", rec.Code)
+	}
+}
+
+func TestOpenPathsWithoutAuthenticateAreRejected(t *testing.T) {
+	p := apiParts{open: openPaths([]slot{&firstSlot{}})}
+	if err := p.check(); err == nil {
+		t.Fatal("open paths without authenticate were accepted")
+	}
+	p.authenticate = func([]string) middleware.Middleware { return nil }
+	if err := p.check(); err != nil {
+		t.Fatalf("check = %v, want nil with authenticate", err)
+	}
+}
+
+// storeSlot reads the store of the domain from the deps.
+type storeSlot struct {
+	emptySlot
+	domain *domainstore.Store
+}
+
+func (s *storeSlot) build(d storeDeps) error {
+	s.domain = d.domain
+	return nil
+}
+
+func TestSlotsReadTheDomainStoreFromTheDeps(t *testing.T) {
+	d := &domainstore.Store{}
+	set := newSlotSet([]slot{&storeSlot{}})
+	deps := storeDeps{slots: set, domain: d}
+	if err := set.buildAll(deps); err != nil || set.slots[0].(*storeSlot).domain != d {
+		t.Fatalf("buildAll = %v, slot domain store is not the one in the deps", err)
 	}
 }

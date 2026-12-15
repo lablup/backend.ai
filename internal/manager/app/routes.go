@@ -82,7 +82,7 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
 	}
-	api := apiHandler(apiParts{
+	parts := apiParts{
 		mounts:    restMounts(st),
 		schema:    gen.NewExecutableSchema(gen.Config{Resolvers: root}),
 		resolver:  root,
@@ -90,11 +90,24 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 		validator: validate.New(),
 		positions: positions,
 		open:      openPaths(st.slots),
-	})
+	}
+	if err := parts.check(); err != nil {
+		return nil, fmt.Errorf("build the routes: %w", err)
+	}
+	api := apiHandler(parts)
 	mux := http.NewServeMux()
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return mux, nil
+}
+
+// check fails when open paths have no authenticate to honor them: they would be dropped and
+// the paths would stay authenticated.
+func (p apiParts) check() error {
+	if len(p.open) > 0 && p.authenticate == nil {
+		return fmt.Errorf("the slots list open paths %v but no authenticate honors them", p.open)
+	}
+	return nil
 }
 
 // authentication returns the authentication middleware of the handler.
@@ -124,7 +137,7 @@ type apiParts struct {
 	// positions reads the write positions of the acting user; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
-	// open lists the paths that skip authentication, each the full path with apiPrefix.
+	// open lists the requests that skip authentication, each "<METHOD> /api/...".
 	open []string
 	// authenticate returns the authentication middleware given open. Nil means
 	// middleware.Authenticate(auth) for every path.

@@ -16,6 +16,11 @@ sources:
   - internal/api/compat/relay.go
   - internal/api/graphql/resolver/node.go
   - internal/api/graphql/resolver/entities.go
+  - internal/store/common/secretcol
+  - internal/domain/secret
+  - proposals/BEP-1065-encrypted-secret-key-storage.md
+  - internal/manager/app/main.go
+  - internal/worker/app/main.go
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-09
@@ -97,5 +102,5 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | Decision | Where it is fixed |
 |---|---|
 | The manager and the worker take the `secret-encryption` config (`write-provider-type`, `config-provider`) in one format, from one JSON file (`-secret-encryption-file`). It differs from the unified TOML config of BEP-1065, so the same key list is kept in the TOML and in the JSON | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.md` |
-| While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/doc.go` |
+| While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/provider.go` |
 | At start the write provider and the key ids are logged at info and the key values are not | `internal/manager/app/main.go`, `internal/worker/app/main.go` |

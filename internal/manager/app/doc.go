@@ -19,7 +19,8 @@
 // slot builds the store from storeDeps (the pools, the gate, the secret pool), mounts the REST
 // tag and gives the resolver its Ops. Moving an entity changes its file and no central file.
 // A handler takes the finished store as an argument; do not build a handler before Start or
-// hand it a store later. A store with a secret column takes it through storeDeps.secrets
+// hand it a store later. A slot reads another slot's store with slotOf in its build (the other
+// is built first) and lists requests that skip authentication in openPaths ("<METHOD> /api/..."). A store with a secret column takes it through storeDeps.secrets
 // (secretcol.New(d.secrets, col)).
 //
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no

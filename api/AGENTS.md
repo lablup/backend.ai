@@ -172,7 +172,7 @@ The schema of every entity is declared (`api/graphql`, `api/openapi`), and gqlge
 
 1. Read the spec of the entity and its schema file. A change of the schema (a field, a name) updates both sides and the merged files in the same PR.
 2. For each GraphQL field of the entity, replace the `notImplemented` body of its resolver in `internal/api/graphql/resolver/<file>.resolvers.go`. Add the Ops field to `<entity>Resolvers` in `internal/api/graphql/resolver/<entity>.go`; `New` does not change.
-3. For the REST tag, write the handler of the strict server and fill `mount` of its slot in `internal/manager/app/<entity>.go`.
+3. For the REST tag, write the handler of the strict server and fill `mount` of its slot in `internal/manager/app/<entity>.go`. A store that needs another entity's store gets it with `slotOf`; a request that skips authentication goes in `openPaths` (`"<METHOD> /api/..."`).
 4. Add the tests of the operations (the gate, the input errors and the result), and the node loader of a `Node` type.
 5. Run `go run ./tools/apischema check`, `go generate ./...` and `go test` for the changed packages.
 

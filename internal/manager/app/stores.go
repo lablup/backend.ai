@@ -59,6 +59,10 @@ type storeDeps struct {
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).
 	secrets *secret.Pool
+	// domain, history and entityExt are set by newStores before the slots are built.
+	domain    *domainstore.Store
+	history   *historystore.Store
+	entityExt *entityextstore.Store
 	// slots is set by newStores; a slot reads another slot through slotOf.
 	slots *slotSet
 }
@@ -95,12 +99,23 @@ func newStores(d storeDeps) (stores, error) {
 	if err != nil {
 		return stores{}, err
 	}
-	slots := newSlots()
-	d.slots = newSlotSet(slots)
-	if err := d.slots.buildAll(d); err != nil {
+	slots, err := buildSlots(d, domain, hist, extStore)
+	if err != nil {
 		return stores{}, err
 	}
 	return stores{domain: domain, history: hist, entityExt: extStore, slots: slots}, nil
+}
+
+// buildSlots builds every slot after the stores of the domain, the history and the entity
+// extensions: a slot reads them from d.
+func buildSlots(d storeDeps, domain *domainstore.Store, hist *historystore.Store, ext *entityextstore.Store) ([]slot, error) {
+	d.domain, d.history, d.entityExt = domain, hist, ext
+	slots := newSlots()
+	d.slots = newSlotSet(slots)
+	if err := d.slots.buildAll(d); err != nil {
+		return nil, err
+	}
+	return slots, nil
 }
 
 // newPositionReader returns the reader of the write positions for the middleware, or nil

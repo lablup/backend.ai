@@ -31,7 +31,7 @@ func TestSecretEncryptionFileFlagBuildsThePool(t *testing.T) {
 	if got := app.SecretPool(c).WriteProvider(); got != secret.ProviderConfig {
 		t.Fatalf("write provider = %q, want config", got)
 	}
-	if err := os.WriteFile(path, []byte(body+body), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(body+"}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := app.ParseOptions([]string{"-secret-encryption-file", path}); err == nil {

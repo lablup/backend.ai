@@ -54,7 +54,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |
 | `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
 | `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
-| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065) | `store/api/<entity>` |
+| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065). `Config` reads the `secret-encryption` config file and builds the pool | `store/api/<entity>` |
 
 - depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 
@@ -64,8 +65,8 @@ func ReadConfig(path string) (Config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Config{}, fmt.Errorf("parse the secret encryption config %s: %w", path, err)
 	}
-	if dec.More() {
-		return Config{}, fmt.Errorf("parse the secret encryption config %s: %w", path, errors.New("more than one JSON value"))
+	if _, err := dec.Token(); err != io.EOF {
+		return Config{}, fmt.Errorf("parse the secret encryption config %s: %w", path, errors.New("text after the JSON value"))
 	}
 	return c, nil
 }
