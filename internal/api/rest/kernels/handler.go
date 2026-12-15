@@ -1,0 +1,70 @@
+package kernelsrest
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/lablup/backend.ai/internal/api/rest/kernels/gen"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+// Handler implements the generated strict server interface of the tag. GetKernel reads the
+// kernel under the READ of its session; the search is not implemented.
+type Handler struct {
+	ops sessionapi.Ops
+}
+
+// Mount registers the routes of the tag on mux below baseURL. It is the line the routes of
+// the manager app add for the tag.
+func Mount(mux *http.ServeMux, baseURL string, ops sessionapi.Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc:  problem.RequestError,
+		ResponseErrorHandlerFunc: problem.ResponseError,
+	})
+	gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{
+		BaseRouter:       mux,
+		BaseURL:          baseURL,
+		ErrorHandlerFunc: problem.RequestError,
+	})
+}
+
+// AdminSearchKernels is not implemented: the error is kernel_search_not-implemented.
+func (h *Handler) AdminSearchKernels(context.Context, gen.AdminSearchKernelsRequestObject) (gen.AdminSearchKernelsResponseObject, error) {
+	return nil, errcode.NewEntity(entity.KernelKind{}.FieldType(), errcode.Search, errcode.NotImplemented).WithMsg("the kernel search is not implemented")
+}
+
+// GetKernel reads a kernel under the READ of its session.
+func (h *Handler) GetKernel(ctx context.Context, req gen.GetKernelRequestObject) (gen.GetKernelResponseObject, error) {
+	id := entity.NewFieldID[entity.KernelKind](req.KernelId)
+	res, err := h.ops.BulkGetKernels(ctx, []entity.KernelID{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	return gen.GetKernel200JSONResponse(kernelResponse(res.Successes[0])), nil
+}
+
+func kernelResponse(k session.Kernel) gen.Kernel {
+	out := gen.Kernel{
+		Id: k.ID.UUID(), SessionId: k.SessionID.UUID(), KernelGroupId: k.KernelGroupID.UUID(), ClusterRole: k.ClusterRole,
+		ClusterIdx: int(k.ClusterIdx), LocalRank: int(k.LocalRank), ClusterHostname: k.ClusterHostname,
+		State: gen.KernelState(k.State), StateChangedAt: k.StateChangedAt, Result: gen.SessionResult(k.Result),
+		StartedAt: k.StartedAt, TerminatedAt: k.TerminatedAt, CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
+	}
+	if k.AgentID != nil {
+		id := k.AgentID.UUID()
+		out.AgentId = &id
+	}
+	if k.ExitCode != nil {
+		c := int(*k.ExitCode)
+		out.ExitCode = &c
+	}
+	return out
+}

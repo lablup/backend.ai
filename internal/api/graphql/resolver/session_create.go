@@ -1,0 +1,168 @@
+package resolver
+
+import (
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+// sessionCreateInput converts the input of createSession.
+func sessionCreateInput(in gen.CreateSessionInput) (session.CreateInput, error) {
+	out := session.CreateInput{
+		ProjectID:         entity.NewID[entity.ProjectKind](in.ProjectID),
+		Name:              in.Name,
+		Tag:               in.Tag,
+		CallbackURL:       in.CallbackURL,
+		IsPreemptible:     in.IsPreemptible,
+		SessionTemplateID: in.SessionTemplateID,
+		ClusterSize:       int32Ptr(in.ClusterSize),
+		Tier:              int32Ptr(in.Tier),
+		Priority:          int32Ptr(in.Priority),
+	}
+	if in.UserID != nil {
+		id := entity.NewID[entity.UserKind](*in.UserID)
+		out.UserID = &id
+	}
+	if in.SessionType != nil {
+		k := session.Kind(lower(string(*in.SessionType)))
+		out.Kind = &k
+	}
+	if in.ClusterMode != nil {
+		m := session.SingleNode
+		if *in.ClusterMode == gen.ClusterModeMultiNode {
+			m = session.MultiNode
+		}
+		out.ClusterMode = &m
+	}
+	if in.AgentSelectionPolicy != nil {
+		p := session.AgentSelectionPolicy(lower(string(*in.AgentSelectionPolicy)))
+		out.AgentSelectionPolicy = &p
+	}
+	if in.Interpolation != nil {
+		out.Interpolation = &session.Interpolation{}
+		for _, d := range in.Interpolation.Delimiters {
+			out.Interpolation.Delimiters = append(out.Interpolation.Delimiters, session.Delimiter{Start: d.Start, End: d.End})
+		}
+	}
+	if in.ResourceGroupID != nil {
+		id := entity.NewID[entity.ResourceGroupKind](*in.ResourceGroupID)
+		out.ResourceGroupID = &id
+	}
+	for _, id := range in.AgentIds {
+		out.AgentIDs = append(out.AgentIDs, entity.NewID[entity.AgentKind](id))
+	}
+	out.Dependencies = sessionIDs(in.Dependencies)
+	if in.NetworkID != nil {
+		id := entity.NewID[entity.NetworkKind](*in.NetworkID)
+		out.NetworkID = &id
+	}
+	if in.SessionGroupID != nil {
+		id := entity.NewID[entity.SessionGroupKind](*in.SessionGroupID)
+		out.SessionGroupID = &id
+	}
+	if b := in.Batch; b != nil {
+		out.Batch = &session.BatchInput{StartupCommand: b.StartupCommand, StartsAt: b.StartsAt, TimeoutSec: int32Ptr(b.TimeoutSec)}
+	}
+	var err error
+	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
+		Resources: in.Resources, Shmem: in.Shmem, Environ: in.Environ, Mounts: in.Mounts,
+		Ports: in.PreopenPorts, Bootstrap: in.BootstrapScript, ImageID: in.ImageID,
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, g := range in.KernelGroups {
+		kg, err := kernelGroupInput(kernelGroupFields{
+			Role: g.Role, Replicas: g.ReplicaCount, ImageID: g.ImageID, Resources: g.Resources, Shmem: g.Shmem,
+			Environ: g.Environ, Mounts: g.Mounts, Ports: g.PreopenPorts, Bootstrap: g.BootstrapScript,
+		})
+		if err != nil {
+			return out, err
+		}
+		out.KernelGroups = append(out.KernelGroups, kg)
+	}
+	return out, nil
+}
+
+// kernelGroupFields are the fields the top level of createSession and a kernel group of it
+// share.
+type kernelGroupFields struct {
+	Role      string
+	Replicas  *int
+	ImageID   *uuid.UUID
+	Resources []*gen.KernelGroupResourceSlotInput
+	Shmem     *gen.BinarySizeInput
+	Environ   []*gen.KernelGroupEnvironInput
+	Mounts    []*gen.KernelGroupVFolderMountInput
+	Ports     []int
+	Bootstrap *string
+}
+
+func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
+	out := session.KernelGroupInput{Role: f.Role, ReplicaCount: int32Ptr(f.Replicas), BootstrapScript: f.Bootstrap}
+	if f.ImageID != nil {
+		id := entity.NewID[entity.ImageKind](*f.ImageID)
+		out.ImageID = &id
+	}
+	for _, r := range f.Resources {
+		out.Resources = append(out.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: string(r.Quantity)})
+	}
+	if f.Shmem != nil {
+		n, err := session.ParseSize(errcode.Create, f.Shmem.Expr)
+		if err != nil {
+			return out, err
+		}
+		out.Shmem = &n
+	}
+	for _, e := range f.Environ {
+		out.Environ = append(out.Environ, session.EnvironInput{Key: e.Key, Value: e.Value})
+	}
+	for _, m := range f.Mounts {
+		perm, err := mountPermission(m.MountPermission)
+		if err != nil {
+			return out, err
+		}
+		out.Mounts = append(out.Mounts, session.MountInput{
+			VFolderID: entity.NewID[entity.VFolderKind](m.VfolderID), Subpath: m.Subpath,
+			MountDestination: m.MountDestination, Permission: perm,
+		})
+	}
+	for _, p := range f.Ports {
+		out.PreopenPorts = append(out.PreopenPorts, int32(p))
+	}
+	return out, nil
+}
+
+// mountPermission converts the mount permission of a request. NONE mounts nothing, so a
+// request that asks it is refused.
+func mountPermission(p *gen.VFolderMountPermission) (*string, error) {
+	if p == nil {
+		return nil, nil
+	}
+	var v string
+	switch *p {
+	case gen.VFolderMountPermissionReadOnly:
+		v = "ro"
+	case gen.VFolderMountPermissionReadWrite:
+		v = "rw"
+	case gen.VFolderMountPermissionNone:
+		return nil, sessionapi.InvalidInput(errcode.Create, "a mount permission NONE mounts nothing")
+	}
+	return &v, nil
+}
+
+func int32Ptr(v *int) *int32 {
+	if v == nil {
+		return nil
+	}
+	n := int32(*v)
+	return &n
+}
+
+func lower(s string) string { return strings.ToLower(s) }

@@ -1,5 +1,15 @@
 package app
 
-// resourceAllocationSlot is the slot of the ResourceAllocation (REST tag resourceallocations). It does nothing until the
-// entity moves; then this file holds its store field, build, mount and connect.
+import (
+	"net/http"
+
+	resourceallocationsrest "github.com/lablup/backend.ai/internal/api/rest/resourceallocations"
+	"github.com/lablup/backend.ai/internal/api/validate"
+)
+
+// resourceAllocationSlot is the slot of the ResourceAllocation (REST tag resourceallocations). REST answers 501 (not implemented).
 type resourceAllocationSlot struct{ emptySlot }
+
+func (resourceAllocationSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+	resourceallocationsrest.Mount(mux, baseURL, v)
+}

@@ -9,12 +9,13 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Session is the resolver for the session field.
 func (r *kernelGroupResolver) Session(ctx context.Context, obj *gen.KernelGroup) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("KernelGroup", "session", "Session")
+	return r.sessionOf(ctx, obj.SessionID)
 }
 
 // Image is the resolver for the image field.
@@ -43,8 +44,15 @@ func (r *kernelGroupResolver) VfolderMounts(ctx context.Context, obj *gen.Kernel
 
 // Kernels is the resolver for the kernels field.
 func (r *kernelGroupResolver) Kernels(ctx context.Context, obj *gen.KernelGroup, filter *gen.KernelFilter, orderBy []*gen.KernelOrderBy, limit *int, offset *int) (*gen.KernelPage, error) {
-	var zero *gen.KernelPage
-	return zero, notImplemented("KernelGroup", "kernels", "KernelPage")
+	q, err := kernelQuery(filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	kernels, err := r.kernelsOf(ctx, obj.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	return kernelPage(session.SelectKernels(session.KernelsOfGroup(kernels, entity.NewFieldID[entity.KernelGroupKind](obj.FieldID)), q)), nil
 }
 
 // Vfolder is the resolver for the vfolder field.

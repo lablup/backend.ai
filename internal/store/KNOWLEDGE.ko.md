@@ -103,6 +103,16 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 나머지를 적용해 결과를 읽는다. 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 main 모양의 row 를 세션 영역의 첫 migration 앞(`migrationsBefore`)에 넣고 그 뒤 migration 을 모두 적용한다. 세션 테스트는 마지막 세션 migration 에서 멈추므로 뒤 영역이 그 seed 를 읽지 않는다.
 - 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).
 - row 를 변환하는 migration 은 변환할 수 없는 row 를 먼저 찾아 그 개수와 최대 20개의 이름과 함께 멈추고, 명세가 버리라고 한 row 는 개수를 `NOTICE` 로 남기고 버리며, 그 node 와 label, 공유, 그 row 가 scope 인 role 도 함께 삭제한다.
+- session 의 `kernels.id`, `kernel_groups.id` 는 field id 이고 `entity.KernelID`, `entity.KernelGroupID` 로 읽는다. 값 중 session create 가 정하는 것은 요청, 세션 프로필, resource group 기본값 순서로 채운다.
+- session API 는 `max_tier`, `max_containers_per_session` 같은 정책 값을 적용되는 정책 중 가장 낮은 값으로 검사한다. domain 범위 검색은 공통 패키지에 형태가 없어 `NotImplemented` 로 거부한다. kernel group relation filter 도 store 에 조건이 없어 거부한다. 정수 filter 와 label filter 는 처리한다. NULL 을 담을 수 있는 column(`tag`, `batch_timeout_sec`, `network_id`, `session_group_id`, `replica_id`, `user_id`, `requested_starts_at`, `started_at`, `terminated_at`)의 not 연산은 NULL row 도 고른다.
+- session create 는 사용자, project, domain 마다 자기 `resourcePolicyId` 의 정책(모든 자원 그룹을 합친 대기 세션)과 자원 그룹 연결의 정책(그 그룹의 대기 세션)을 따로 센다. 센 뒤 insert 까지 세 owner 의 advisory lock 을 잡는다. 요청이 이름 지은 image, vfolder, network, session group, 의존 세션의 READ 는 `References()` 로 pipeline 이 쓰기 전에 결정하고 거부는 거부로 기록된다. 세션 프로필이 채우는 image 와 vfolder 는 프로필을 푼 뒤에야 알 수 있어 쓰기 안에서 `Gate.Single` 로 본다.
+- session 응답의 domain, main kernel group, allocation, 의존 세션은 `Details` 가 목록 전체에 대해 한 번에 읽는다. REST 의 `dependencies` 는 읽을 수 있는 의존 세션만 `BulkGet` 으로 한 번 더 읽어 채우고, `designated_agents` 는 agent 엔티티의 읽기가 없어 비어 있다. GraphQL 의 `Session.kernelGroups`, `kernels`, `mainKernelGroup`, `KernelGroup.kernels` 는 요청 안의 부모를 모아 `KernelGroupsOf`, `CurrentKernelsOf` 로 한 번에 읽는다.
+- session 의 kernel group 과 kernel 은 session 의 READ 로 한 번에 읽고, filter, 정렬, page 는 `domain/session` 의 `SelectKernelGroups`, `SelectKernels` 가 메모리에서 한다.
+- session REST 응답의 `domain_id`, `main_kernel_group_id`, `resource_allocation` 은 store 의 `Detail` 한 번으로 읽는다. `designated_agents` 는 읽는 store 가 없어 빈 목록이다.
+- session 목록 정렬 field 중 `tier`, `priority`, `state`, `requested_starts_at` 는 `sessions` 에 index 가 없다. 나머지는 index 를 탄다(`TestSearchOrdersAreServedByAnIndex`). kernel 목록 필터의 `sessionId` 는 부모 session 의 kernel 에 적용한다.
+- session create 의 kernel 은 `cluster_idx` 를 role 안에서 1 부터 매기고 hostname 은 `<role><cluster_idx>` 이다(main 의 `expand_kernel_groups_rule` 과 같다). 이름 없는 mount 의 도착 경로는 `/home/work/<vfolder 이름>` 이다.
+- session 의 kernel 목록은 rerun 으로 끝난 kernel 까지 읽고, `state` 조건이 없으면 현재 kernel 만 남긴다(`SelectKernels`).
+- kernel 과 kernel group 은 `BulkGetKernels`, `BulkGetKernelGroups` 가 id 로 읽는다. `rbac.BulkFieldOwners` 와 `FieldOwners` 로 소유 session 을 transaction 안에서 찾아 그 session 의 READ 로 gate 한다. 다른 사용자의 session 에 속한 id 와 없는 id 는 같은 실패다. `Kernel`, `KernelGroup` node 로더와 REST `GetKernel` 이 이것을 쓴다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 

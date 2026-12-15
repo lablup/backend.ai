@@ -1,0 +1,303 @@
+package sessionstore
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// Create makes a session in a project: the row in the state pending with the desired state
+// running, its kernel groups, kernels and requested allocations, the dependencies and the
+// designated agents, the permission graph node owned and governed by the project and the user,
+// and the first rows of the transition history. The gate asks the CREATE of the sessions in the
+// scope of the project, and in the scope of the user when the request names another user.
+// A limit of the running sessions is not checked here: the session waits in pending.
+func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Session, error) {
+	out, err := pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+	if err != nil {
+		return session.Session{}, err
+	}
+	s.std.Wakeup.Notify(session.Type())
+	return out, nil
+}
+
+// createWrite is the write of Create. The audit entry names the session it made.
+type createWrite struct {
+	s  *Store
+	in session.CreateInput
+}
+
+func (w createWrite) Requirement() rbac.Requirement {
+	scopes := []entity.RuntimeID{w.in.ProjectID.Runtime()}
+	if w.in.UserID != nil {
+		scopes = append(scopes, w.in.UserID.Runtime())
+	}
+	return rbac.ScopeRequirement{Op: session.CreateOperation(), Scopes: scopes}
+}
+
+// References are the READ of the entities the request names. The pipeline decides them before
+// the write, and a refusal is audited as a refusal.
+func (w createWrite) References() []rbac.Requirement {
+	refs := namedReferences(w.in)
+	out := make([]rbac.Requirement, len(refs))
+	for i, ref := range refs {
+		out[i] = rbac.SingleRequirement{Op: session.ReferenceReadOperation(ref.Type), ID: ref}
+	}
+	return out
+}
+
+func (createWrite) AuditTargets(v session.Session) []entity.RuntimeID {
+	return []entity.RuntimeID{v.ID.Runtime()}
+}
+
+func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (session.Session, error) {
+	if err := w.in.Validate(); err != nil {
+		return session.Session{}, err
+	}
+	var owner entity.UserID
+	switch {
+	case w.in.UserID != nil:
+		owner = *w.in.UserID
+	default:
+		user, ok := requestctx.ActingUser(ctx)
+		if !ok {
+			return session.Session{}, errcode.NewEntity(session.Type(), errcode.Create, errcode.Unauthorized)
+		}
+		owner = user.ID
+	}
+	c, err := w.s.settle(ctx, tx, w.in, owner)
+	if err != nil {
+		return session.Session{}, err
+	}
+	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID)})
+}
+
+// createSpec is the row.EntityCreator of a session. Record writes the first desired state and
+// state (BEP-1095) with the creator as the actor, after the graph rows.
+type createSpec struct {
+	s  *Store
+	in session.CreateInput
+	c  created
+	// kernels collects the ids of the kernels Insert makes, for the first history rows.
+	kernels *[]uuid.UUID
+}
+
+func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, error) {
+	op := errcode.Create
+	p, c, q := sp.c.plan, sp.c, sp.s.q
+	var interpolation []byte
+	if p.Interpolation != nil {
+		b, err := json.Marshal(p.Interpolation)
+		if err != nil {
+			return session.Session{}, err
+		}
+		interpolation = b
+	}
+	params := sqlgen.CreateSessionParams{
+		Name: p.Name, SessionType: string(p.Kind), Tier: p.Tier, IsPreemptible: p.IsPreemptible, Priority: p.Priority,
+		ClusterMode: string(p.ClusterMode), ClusterSize: p.ClusterSize, SessionGroupID: sp.in.SessionGroupID,
+		ResourceGroupID: c.resourceGroup, ProjectID: c.projectID, UserID: &c.userID,
+		NetworkType: pgtype.Text{String: string(c.networkType), Valid: true}, NetworkID: c.network,
+		AgentSelectionPolicy: string(p.AgentSelectionPolicy), HandlerOptions: c.handler, Interpolation: interpolation,
+		UseSudo: p.UseSudo,
+	}
+	if p.Tag != nil {
+		params.Tag = pgtype.Text{String: *p.Tag, Valid: true}
+	}
+	if p.CallbackURL != nil {
+		params.CallbackUrl = pgtype.Text{String: *p.CallbackURL, Valid: true}
+	}
+	if p.BatchTimeoutSec != nil {
+		params.BatchTimeoutSec = pgtype.Int4{Int32: *p.BatchTimeoutSec, Valid: true}
+	}
+	if p.BatchStartsAt != nil {
+		params.RequestedStartsAt = pgtype.Timestamptz{Time: *p.BatchStartsAt, Valid: true}
+	}
+	r, err := q.CreateSession(ctx, tx, params)
+	if err != nil {
+		return session.Session{}, db.TranslateError(err, session.Type(), op)
+	}
+	out, err := toSession(sqlgen.GetSessionRow(r))
+	if err != nil {
+		return session.Session{}, err
+	}
+	if err := sp.insertGroups(ctx, tx, out.ID); err != nil {
+		return session.Session{}, err
+	}
+	if len(sp.in.Dependencies) > 0 {
+		ids := make([]uuid.UUID, len(sp.in.Dependencies))
+		for i, d := range sp.in.Dependencies {
+			ids[i] = d.UUID()
+		}
+		if err := q.CreateSessionDependencies(ctx, tx, sqlgen.CreateSessionDependenciesParams{SessionID: out.ID, DependsOn: uniqueUUIDs(ids)}); err != nil {
+			return session.Session{}, db.TranslateError(err, session.Type(), op)
+		}
+	}
+	if len(sp.in.AgentIDs) > 0 {
+		ids := make([]uuid.UUID, len(sp.in.AgentIDs))
+		for i, a := range sp.in.AgentIDs {
+			ids[i] = a.UUID()
+		}
+		if err := q.CreateSessionAgentRelations(ctx, tx, sqlgen.CreateSessionAgentRelationsParams{SessionID: out.ID, AgentIds: uniqueUUIDs(ids)}); err != nil {
+			return session.Session{}, db.TranslateError(err, session.Type(), op)
+		}
+	}
+	return out, nil
+}
+
+// insertGroups writes the kernel groups of the plan with their environment, slots and mounts,
+// the kernels and the requested allocation of each kernel. The cluster index starts at 1 in
+// each role, as in main; the local rank starts at 0 over the session.
+func (sp createSpec) insertGroups(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
+	op := errcode.Create
+	q := sp.s.q
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), op) }
+	rank := int32(0)
+	for _, g := range sp.c.plan.Groups {
+		img := sp.c.images[g.ImageID]
+		imageID := g.ImageID
+		p := sqlgen.CreateKernelGroupParams{
+			SessionID: id, Role: g.Role, ReplicaCount: g.ReplicaCount, ImageID: &imageID,
+			ImageName: pgtype.Text{String: img.Name, Valid: true}, Architecture: pgtype.Text{String: img.Architecture, Valid: true},
+			PreopenPorts: orEmpty(g.PreopenPorts),
+		}
+		if g.Shmem != nil {
+			p.Shmem = pgtype.Int8{Int64: *g.Shmem, Valid: true}
+		}
+		if g.StartupCommand != nil {
+			p.StartupCommand = pgtype.Text{String: *g.StartupCommand, Valid: true}
+		}
+		if g.BootstrapScript != nil {
+			p.BootstrapScript = pgtype.Text{String: *g.BootstrapScript, Valid: true}
+		}
+		gid, err := q.CreateKernelGroup(ctx, tx, p)
+		if err != nil {
+			return wrap(err)
+		}
+		if len(g.Environ) > 0 {
+			keys, values := make([]string, len(g.Environ)), make([]string, len(g.Environ))
+			for i, e := range g.Environ {
+				keys[i], values[i] = e.Key, e.Value
+			}
+			if err := q.CreateKernelGroupEnviron(ctx, tx, sqlgen.CreateKernelGroupEnvironParams{KernelGroupID: gid, Keys: keys, Values: values}); err != nil {
+				return wrap(err)
+			}
+		}
+		sl, err := sp.slots(g)
+		if err != nil {
+			return err
+		}
+		slotIDs, quantities := sl.ids, sl.quantities
+		if err := q.CreateKernelGroupResourceSlots(ctx, tx, sqlgen.CreateKernelGroupResourceSlotsParams{KernelGroupID: gid, SlotTypeIds: slotIDs, Quantities: quantities}); err != nil {
+			return wrap(err)
+		}
+		if len(g.Mounts) > 0 {
+			m := sqlgen.CreateKernelGroupVFolderMountsParams{KernelGroupID: gid}
+			for _, mt := range g.Mounts {
+				m.VfolderIds = append(m.VfolderIds, mt.VFolderID.UUID())
+				m.Subpaths = append(m.Subpaths, deref(mt.Subpath, ""))
+				m.Destinations = append(m.Destinations, mt.Destination())
+				m.Permissions = append(m.Permissions, deref(mt.Permission, session.DefaultMountPermission))
+			}
+			if err := q.CreateKernelGroupVFolderMounts(ctx, tx, m); err != nil {
+				return wrap(err)
+			}
+		}
+		for idx := range g.ReplicaCount {
+			kid, err := q.CreateKernel(ctx, tx, sqlgen.CreateKernelParams{
+				SessionID: id, KernelGroupID: gid, ClusterIdx: idx + 1, LocalRank: rank,
+				ClusterHostname: fmt.Sprintf("%s%d", g.Role, idx+1), SupplementaryGids: orEmpty(sp.c.plan.SupplementaryGIDs),
+				Uid: optInt4(sp.c.plan.UID), MainGid: optInt4(sp.c.plan.MainGID),
+			})
+			if err != nil {
+				return wrap(err)
+			}
+			*sp.kernels = append(*sp.kernels, kid)
+			rank++
+			if err := q.CreateResourceAllocations(ctx, tx, sqlgen.CreateResourceAllocationsParams{KernelID: kid, SlotTypeIds: slotIDs, Quantities: quantities}); err != nil {
+				return wrap(err)
+			}
+		}
+	}
+	return nil
+}
+
+// slots returns the slot type ids and the quantities of a kernel group, in the order of the
+// request.
+func (sp createSpec) slots(g session.PlannedGroup) (slotRows, error) {
+	ids := make([]uuid.UUID, len(g.Resources))
+	quantities := make([]pgtype.Numeric, len(g.Resources))
+	for i, r := range g.Resources {
+		ids[i] = sp.c.slotTypes[r.SlotName].UUID()
+		if err := quantities[i].Scan(r.Quantity); err != nil {
+			return slotRows{}, errcode.NewEntity(session.Type(), errcode.Create, errcode.InvalidInput).
+				WithMsg("the quantity of " + r.SlotName + " is not a number")
+		}
+	}
+	return slotRows{ids: ids, quantities: quantities}, nil
+}
+
+// slotRows are the parallel arrays of the slot rows of a kernel group.
+type slotRows struct {
+	ids        []uuid.UUID
+	quantities []pgtype.Numeric
+}
+
+func (createSpec) Target(v session.Session) entity.RuntimeID { return v.ID.Runtime() }
+
+func (sp createSpec) CreatedIn(session.Session) []entity.RuntimeID {
+	return []entity.RuntimeID{sp.c.projectID.Runtime(), sp.c.userID.Runtime()}
+}
+
+func (createSpec) Preconditions() []row.Precondition { return nil }
+
+func (sp createSpec) Record(ctx context.Context, tx pgx.Tx, v session.Session) error {
+	if err := sp.s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{
+		Target: v.ID.Runtime(), From: lifecycle.NoRequest, To: lifecycle.DesiredState(v.DesiredState),
+	}); err != nil {
+		return err
+	}
+	states := []history.StateChange{{Target: v.ID.Runtime(), To: lifecycle.State(v.State)}}
+	for _, k := range *sp.kernels {
+		id := entity.NewFieldID[entity.KernelKind](k)
+		states = append(states, history.StateChange{Target: entity.RuntimeID{Type: id.FieldType(), UUID: k}, To: lifecycle.State("pending")})
+	}
+	return sp.s.history.Record(ctx, tx, history.Changes{States: states})
+}
+
+func orEmpty(v []int32) []int32 {
+	if v == nil {
+		return []int32{}
+	}
+	return v
+}
+
+func deref(s *string, def string) string {
+	if s == nil {
+		return def
+	}
+	return *s
+}
+
+func optInt4(v *int32) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: *v, Valid: true}
+}

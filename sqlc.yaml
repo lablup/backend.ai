@@ -433,6 +433,12 @@ sql:
         <<: *go
         out: internal/store/api/deployment/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/session/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/session/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/wakeup/queries.sql
     gen:
       go:

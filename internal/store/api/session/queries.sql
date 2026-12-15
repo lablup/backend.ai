@@ -1,0 +1,325 @@
+-- name: CreateSession :one
+INSERT INTO sessions (
+    name, session_type, tier, is_preemptible, priority, cluster_mode, cluster_size,
+    session_group_id, resource_group_id, project_id, user_id, tag, batch_timeout_sec,
+    requested_starts_at, state, callback_url, network_type, network_id,
+    agent_selection_policy, handler_options, interpolation, use_sudo,
+    desired_state, state_changed_at, updated_at
+)
+VALUES (
+    @name, @session_type, @tier, @is_preemptible, @priority, @cluster_mode, @cluster_size,
+    sqlc.narg(session_group_id), @resource_group_id, @project_id, @user_id, sqlc.narg(tag), sqlc.narg(batch_timeout_sec),
+    sqlc.narg(requested_starts_at), 'pending', sqlc.narg(callback_url), sqlc.narg(network_type), sqlc.narg(network_id),
+    @agent_selection_policy, @handler_options::jsonb, sqlc.narg(interpolation)::jsonb, @use_sudo,
+    'running', now(), now()
+)
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id;
+
+-- name: GetSession :one
+SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id
+FROM sessions
+WHERE id = @id;
+
+-- name: LockSession :one
+SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id
+FROM sessions
+WHERE id = @id
+FOR UPDATE;
+
+-- name: UpdateSession :one
+UPDATE sessions
+SET name = COALESCE(sqlc.narg(name)::varchar, name),
+    tag = CASE
+        WHEN @clear_tag::boolean THEN NULL
+        ELSE COALESCE(sqlc.narg(tag)::varchar, tag)
+    END,
+    tier = COALESCE(sqlc.narg(tier)::integer, tier),
+    updated_at = now()
+WHERE id = @id AND state NOT IN ('terminated', 'cancelled')
+    AND (sqlc.narg(tier)::integer IS NULL OR state = 'pending')
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id;
+
+-- name: RequestTerminateSession :one
+UPDATE sessions
+SET desired_state = 'terminated',
+    force_requested_at = CASE WHEN @force::boolean THEN COALESCE(force_requested_at, now()) ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = @id AND state NOT IN ('terminated', 'cancelled')
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id;
+
+-- name: CreateKernelGroup :one
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports)
+VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[])
+RETURNING id;
+
+-- name: CreateKernelGroupEnviron :exec
+INSERT INTO kernel_group_environ (kernel_group_id, key, value)
+SELECT @kernel_group_id, (@keys::varchar[])[i], (@values::text[])[i]
+FROM generate_series(1, cardinality(@keys::varchar[])) AS i;
+
+-- name: CreateKernelGroupResourceSlots :exec
+INSERT INTO kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity)
+SELECT @kernel_group_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
+
+-- name: CreateKernelGroupVFolderMounts :exec
+INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+SELECT @kernel_group_id, (@vfolder_ids::uuid[])[i], (@subpaths::text[])[i], (@destinations::text[])[i], (@permissions::varchar[])[i]
+FROM generate_series(1, cardinality(@vfolder_ids::uuid[])) AS i;
+
+-- name: CreateKernel :one
+INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+VALUES (@session_id, @kernel_group_id, @cluster_idx, @local_rank, @cluster_hostname, sqlc.narg(uid), sqlc.narg(main_gid), @supplementary_gids::integer[], 'pending', now(), now())
+RETURNING id;
+
+-- name: CreateResourceAllocations :exec
+INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
+SELECT @kernel_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
+
+-- name: CreateSessionDependencies :exec
+INSERT INTO session_dependencies (session_id, depends_on)
+SELECT @session_id, d FROM unnest(@depends_on::uuid[]) AS x(d);
+
+-- name: CreateSessionAgentRelations :exec
+INSERT INTO session_agent_relations (session_id, agent_id)
+SELECT @session_id, a FROM unnest(@agent_ids::uuid[]) AS x(a);
+
+-- name: GetCreateProject :one
+SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+FROM projects p
+WHERE p.id = @id;
+
+-- name: GetCreateUser :one
+SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+FROM users u
+WHERE u.id = @id;
+
+-- name: GetCreateDomain :one
+SELECT d.resource_policy_id, d.session_profile_id
+FROM domains d
+WHERE d.id = @id;
+
+-- name: ListUsableResourceGroups :many
+SELECT rg.id
+FROM resource_groups rg
+JOIN project_resource_group_relations pr ON pr.resource_group_id = rg.id AND pr.project_id = @project_id
+JOIN domain_resource_group_relations dr ON dr.resource_group_id = rg.id AND dr.domain_id = @domain_id
+JOIN user_resource_group_relations ur ON ur.resource_group_id = rg.id AND ur.user_id = @user_id
+WHERE rg.is_active
+ORDER BY rg.is_default DESC, rg.name
+LIMIT 1;
+
+-- name: GetCreateResourceGroup :one
+SELECT rg.id, rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
+    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE rg.id = @id;
+
+-- name: IsResourceGroupUsable :one
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = @user_id AND urr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
+
+-- name: GetProjectGroupProfile :one
+SELECT session_profile_id, resource_policy_id
+FROM project_resource_group_assignments
+WHERE project_id = @project_id AND resource_group_id = @resource_group_id;
+
+-- name: GetUserGroupProfile :one
+SELECT session_profile_id, resource_policy_id
+FROM user_resource_group_assignments
+WHERE user_id = @user_id AND resource_group_id = @resource_group_id;
+
+-- name: GetDomainGroupProfile :one
+SELECT session_profile_id, resource_policy_id
+FROM domain_resource_group_assignments
+WHERE domain_id = @domain_id AND resource_group_id = @resource_group_id;
+
+-- name: GetSessionProfile :one
+SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
+    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
+FROM session_profiles
+WHERE id = @id;
+
+-- name: ListSessionProfileSlots :many
+SELECT t.slot_name, p.quantity::text AS quantity
+FROM session_profile_kernel_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.session_profile_id = @session_profile_id
+ORDER BY t.slot_name;
+
+-- name: GetResourcePolicy :one
+SELECT id, has_pending_resource_limit, max_containers_per_session, max_pending_session_count, max_tier,
+    allow_sudo, container_uid_min, container_uid_max
+FROM resource_policies
+WHERE id = @id;
+
+-- name: ListPendingResourceLimits :many
+SELECT t.slot_name, p.quantity::text AS quantity
+FROM resource_policy_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.resource_policy_id = @resource_policy_id AND p.limit_type = 'pending' AND p.quantity IS NOT NULL;
+
+-- name: CountPendingSessions :one
+SELECT count(*)::integer
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.state = 'pending'
+    AND (sqlc.narg(user_id)::uuid IS NULL OR s.user_id = sqlc.narg(user_id))
+    AND (sqlc.narg(project_id)::uuid IS NULL OR s.project_id = sqlc.narg(project_id))
+    AND (sqlc.narg(domain_id)::uuid IS NULL OR p.domain_id = sqlc.narg(domain_id))
+    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id));
+
+-- name: ListPendingRequestedSlots :many
+SELECT t.slot_name, sum(ra.requested)::text AS requested
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE s.state = 'pending'
+    AND (sqlc.narg(user_id)::uuid IS NULL OR s.user_id = sqlc.narg(user_id))
+    AND (sqlc.narg(project_id)::uuid IS NULL OR s.project_id = sqlc.narg(project_id))
+    AND (sqlc.narg(domain_id)::uuid IS NULL OR p.domain_id = sqlc.narg(domain_id))
+    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id))
+GROUP BY t.slot_name;
+
+-- name: LockCreateOwners :exec
+SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
+FROM (SELECT DISTINCT unnest(@owner_ids::uuid[]) AS id ORDER BY 1) AS x;
+
+-- name: ListSessionProfileMounts :many
+SELECT vfolder_id, subpath, mount_destination, mount_permission
+FROM session_profile_mounts
+WHERE session_profile_id = @session_profile_id
+ORDER BY id;
+
+-- name: ListResourceSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE slot_name = ANY(@names::varchar[]) AND enabled;
+
+-- name: ListRequiredResourceSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank;
+
+-- name: GetCreateImage :one
+SELECT id, name, architecture, state
+FROM images
+WHERE id = @id;
+
+-- name: GetCreateNetwork :one
+SELECT id, project_id, state
+FROM networks
+WHERE id = @id;
+
+-- name: GetCreateSessionGroup :one
+SELECT id, project_id, owner_user_id, deleted_at
+FROM session_groups
+WHERE id = @id;
+
+-- name: CountExistingSessions :one
+SELECT count(*)::integer
+FROM sessions
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListExistingVFolders :many
+SELECT id, name
+FROM vfolders
+WHERE id = ANY(@ids::uuid[]) AND state NOT IN ('deleted', 'purging');
+
+-- name: CountAgentsOfResourceGroup :one
+SELECT count(*)::integer
+FROM agents
+WHERE id = ANY(@ids::uuid[]) AND resource_group_id = @resource_group_id;
+
+-- name: LookupUnfinishedSessionName :one
+SELECT id
+FROM sessions
+WHERE user_id = @user_id AND name = @name AND state NOT IN ('terminated', 'cancelled');
+
+-- name: ListKernelGroups :many
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
+FROM kernel_groups
+WHERE session_id = ANY(@session_ids::uuid[])
+ORDER BY session_id, (role = 'main') DESC, role;
+
+-- name: ListKernels :many
+SELECT k.id, k.session_id, k.kernel_group_id, g.role, k.cluster_idx, k.local_rank, k.cluster_hostname, k.agent_id,
+    k.is_current, k.state, k.state_changed_at, k.result, k.exit_code, k.started_at, k.terminated_at, k.created_at, k.updated_at
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.session_id = ANY(@session_ids::uuid[])
+ORDER BY k.session_id, k.local_rank, k.created_at, k.id;
+
+-- name: ListKernelOwners :many
+SELECT id, session_id
+FROM kernels
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListKernelGroupOwners :many
+SELECT id, session_id
+FROM kernel_groups
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: SumCurrentAllocations :many
+SELECT t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
+FROM kernels k
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE k.session_id = @session_id AND k.is_current
+GROUP BY t.slot_name
+ORDER BY t.slot_name;
+
+-- name: GetSessionDomain :one
+SELECT p.domain_id
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.id = @id;
+
+-- name: ListSessionDependencies :many
+SELECT session_id, depends_on
+FROM session_dependencies
+WHERE session_id = ANY(@session_ids::uuid[])
+ORDER BY session_id, depends_on;
+
+-- name: ListSessionDomains :many
+SELECT s.id, p.domain_id
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.id = ANY(@session_ids::uuid[]);
+
+-- name: ListMainKernelGroups :many
+SELECT session_id, id
+FROM kernel_groups
+WHERE session_id = ANY(@session_ids::uuid[]) AND role = 'main';
+
+-- name: SumCurrentAllocationsOfSessions :many
+SELECT k.session_id, t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
+FROM kernels k
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+GROUP BY k.session_id, t.slot_name
+ORDER BY k.session_id, t.slot_name;
