@@ -3,7 +3,7 @@ name: store-layout
 type: design-rationale
 description: The store layout (api, worker, common), the pipeline steps, the capability bundles, the row interfaces of standard, common/row and where implementations live
 scope: internal/store
-keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history, purge, stateless entity, row.Conflict, resource group, session template, sqlc-vet-disable]
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext

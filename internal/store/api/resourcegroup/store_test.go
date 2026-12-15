@@ -3,7 +3,9 @@ package resourcegroupstore_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -74,8 +76,12 @@ func newEnv(t *testing.T) *env {
 	}
 	e := &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 	var profile uuid.UUID
-	if err := pool.QueryRow(ctx, `INSERT INTO scheduling_profiles (name, is_default, scheduler, handler_options)
-		VALUES ('test-default', true, 'fifo', '{}') RETURNING id`).Scan(&profile); err != nil {
+	err = pool.QueryRow(ctx, `SELECT id FROM scheduling_profiles WHERE is_default`).Scan(&profile)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = pool.QueryRow(ctx, `INSERT INTO scheduling_profiles (name, is_default, scheduler, handler_options)
+			VALUES ('test-default', true, 'fifo', '{}') RETURNING id`).Scan(&profile)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	e.profile = entity.NewID[entity.SchedulingProfileKind](profile)
@@ -145,9 +151,7 @@ func TestPurgeDeletesAndAnAgentBlocksIt(t *testing.T) {
 	e := newEnv(t)
 	free := e.create(t, "free")
 	used := e.create(t, "used")
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO agents (name, resource_group_id) VALUES ('a1', $1)`, used.ID.UUID()); err != nil {
-		t.Skipf("the agent row needs more columns than this test sets: %v", err)
-	}
+	e.addAgent(t, used, "a1", agentKind{schedulable: true, alive: true})
 	if _, err := e.store.Purge(e.admin, used.ID); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("purge of a resource group with an agent: %v, want a conflict", err)
 	}
@@ -195,6 +199,66 @@ func TestPurgeIsBlockedByADeploymentRevision(t *testing.T) {
 	}
 }
 
+// agentKind is the state of an agent a test adds.
+type agentKind struct{ schedulable, alive bool }
+
+// slotSpec is a slot of an agent: its rank, capacity and used quantity.
+type slotSpec struct {
+	name           string
+	rank           int
+	capacity, used int
+}
+
+// addAgent inserts an agent of the resource group, alive or not and schedulable or not, and
+// returns its id.
+func (e *env) addAgent(t *testing.T, rg resourcegroup.ResourceGroup, name string, a agentKind) uuid.UUID {
+	t.Helper()
+	ctx := t.Context()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO agents (name, resource_group_id, schedulable, version, architecture)
+		VALUES ($1, $2, $3, '1', 'x86_64') RETURNING id`, name, rg.ID.UUID(), a.schedulable).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	state := "lost"
+	if a.alive {
+		state = "alive"
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state)
+		VALUES ('node', $1, 'agent', $2, $3)`, name, id, state); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// addSlot gives the agent a slot with the capacity and the used quantity. The slot type is
+// created on first use, ranked by rank.
+func (e *env) addSlot(t *testing.T, agent uuid.UUID, sl slotSpec) {
+	t.Helper()
+	ctx := t.Context()
+	var typeID uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO resource_slot_types (slot_name, slot_type, rank) VALUES ($1, 'count', $2)
+		ON CONFLICT (slot_name) DO UPDATE SET rank = EXCLUDED.rank RETURNING id`, sl.name, sl.rank).Scan(&typeID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, used) VALUES ($1, $2, $3, $4)`,
+		agent, typeID, sl.capacity, sl.used); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func slotValues(t *testing.T, slots []resourcegroup.Slot) map[string]float64 {
+	t.Helper()
+	out := make(map[string]float64, len(slots))
+	for _, s := range slots {
+		v, err := strconv.ParseFloat(s.Quantity, 64)
+		if err != nil {
+			t.Fatalf("slot %s: %v", s.Name, err)
+		}
+		out[s.Name] = v
+	}
+	return out
+}
+
 func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 	e := newEnv(t)
 	rg := e.create(t, "info")
@@ -202,11 +266,38 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 	if err != nil || len(infos.Successes) != 1 || len(infos.Successes[0].Capacity) != 0 {
 		t.Fatalf("a group with no agent has empty lists: %+v, %v", infos, err)
 	}
-	// Capacity and free come from the schedulable agents, maxPerNode is the largest
-	// capacity minus used of one of them, and a slot only an unschedulable agent has is in
-	// used only. The agent rows need more columns than this test sets, so it stops here
-	// until a fixture builds them.
-	t.Skip("the agent fixtures of the store tests are not built yet")
+
+	a := e.addAgent(t, rg, "info-a", agentKind{schedulable: true, alive: true})
+	e.addSlot(t, a, slotSpec{"t-cpu", 1, 8, 2})
+	e.addSlot(t, a, slotSpec{"t-mem", 2, 16, 4})
+	b := e.addAgent(t, rg, "info-b", agentKind{schedulable: true, alive: true})
+	e.addSlot(t, b, slotSpec{"t-cpu", 1, 4, 4})
+	c := e.addAgent(t, rg, "info-c", agentKind{alive: true})
+	e.addSlot(t, c, slotSpec{"t-cpu", 1, 2, 1})
+	e.addSlot(t, c, slotSpec{"t-gpu", 3, 1, 0})
+	lost := e.addAgent(t, rg, "info-lost", agentKind{schedulable: true})
+	e.addSlot(t, lost, slotSpec{"t-cpu", 1, 100, 0})
+
+	infos, err = e.store.Info(e.admin, []entity.ResourceGroupID{rg.ID})
+	if err != nil || len(infos.Successes) != 1 {
+		t.Fatalf("info = %+v, %v", infos, err)
+	}
+	got := infos.Successes[0]
+	check := func(name string, slots []resourcegroup.Slot, want map[string]float64) {
+		t.Helper()
+		if v := slotValues(t, slots); !maps.Equal(v, want) {
+			t.Errorf("%s = %v, want %v", name, v, want)
+		}
+	}
+	// capacity and free come from the schedulable agents, used from every alive agent, and
+	// maxPerNode is the largest capacity minus used of one schedulable agent.
+	check("capacity", got.Capacity, map[string]float64{"t-cpu": 12, "t-mem": 16})
+	check("used", got.Used, map[string]float64{"t-cpu": 7, "t-mem": 4, "t-gpu": 0})
+	check("free", got.Free, map[string]float64{"t-cpu": 6, "t-mem": 12})
+	check("maxPerNode", got.MaxPerNode, map[string]float64{"t-cpu": 6, "t-mem": 12})
+	if got.Used[0].Name != "t-cpu" || got.Used[1].Name != "t-mem" || got.Used[2].Name != "t-gpu" {
+		t.Errorf("slots are not in the order of their rank: %+v", got.Used)
+	}
 }
 
 // addTemplate inserts a session template of the resource group in the state, with a domain and
@@ -230,7 +321,7 @@ func (e *env) addTemplate(t *testing.T, rg resourcegroup.ResourceGroup, state st
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO session_templates (name, domain_id, user_id, session_type, cluster_mode, state, deleted_at, resource_group_id)
-		VALUES ('tpl', $1, $2, 'INTERACTIVE', 'SINGLE_NODE', $3, CASE WHEN $3 = 'deleted' THEN now() END, $4)`,
+		VALUES ('tpl', $1, $2, 'INTERACTIVE', 'SINGLE_NODE', $3::varchar, CASE WHEN $3::varchar = 'deleted' THEN now() END, $4)`,
 		domainID, userID, state, rg.ID.UUID()); err != nil {
 		t.Fatal(err)
 	}

@@ -1,9 +1,9 @@
 ---
 name: v2-entity-rollout-precedents
 type: decision-table
-description: "Precedents settled in the domain pilot for the v2 entity rollout: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping"
+description: "Precedents settled in the domain pilot for the v2 entity rollout: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping, and the resource group port (resourceInfo and maxPerNode, aggregate groups, relation filters rejected, session template purge check with sqlc-vet-disable)"
 scope: internal
-keywords: [domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID]
+keywords: [domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID, resource group, resourceInfo, maxPerNode, aggregate, relation filter, session template, sqlc-vet-disable]
 sources:
   - migrations/0001_initial_schema.sql
   - migrations/0003_domain_drop_legacy_columns.sql
@@ -118,6 +118,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | Decision | Source |
 |---|---|
 | `resourceInfo` is read per request from `agent_resources` of the alive agents: capacity of the schedulable agents, used of all, `maxPerNode` the largest capacity minus used of one schedulable agent. Reserved slots are not subtracted | `internal/store/api/resourcegroup/info.go` |
+| A write answers with empty `resourceInfo` when the acting user cannot read the resources, because the read needs READ and the write is already committed | `internal/api/rest/resourcegroups/handler.go` |
 | The aggregate groups by `scheduling_profile_id` only. A group by `is_active` or `is_public` is rejected, because the search frame has no boolean group | `internal/store/api/resourcegroup/search.go` |
 | The session template reference check of a purge is a separate query with the `sqlc-vet-disable` mark, because `session_templates.resource_group_id` has no index. A template with `state='deleted'` also blocks the purge | `internal/store/api/resourcegroup/queries.sql` |
 | A search or aggregate filter on `domains`, `projects`, `users`, `sessions` or `deployments` is rejected as invalid input, not dropped | `internal/api/resourcegroupapi/resourcegroupapi.go` |

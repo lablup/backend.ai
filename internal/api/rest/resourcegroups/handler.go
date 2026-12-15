@@ -47,7 +47,7 @@ func (h *Handler) AdminCreateResourceGroup(ctx context.Context, req gen.AdminCre
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg})
+	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (h *Handler) GetResourceGroup(ctx context.Context, req gen.GetResourceGroup
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg})
+	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (h *Handler) AdminSearchResourceGroups(ctx context.Context, req gen.AdminSe
 	if err != nil {
 		return nil, err
 	}
-	items, err := h.responses(ctx, found.Items)
+	items, err := h.responses(ctx, found.Items, false)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func (h *Handler) UpdateResourceGroup(ctx context.Context, req gen.UpdateResourc
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg})
+	res, err := h.responses(ctx, []resourcegroup.ResourceGroup{rg}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -250,8 +250,10 @@ func sessionTypes(in []gen.SessionType) []resourcegroup.SessionType {
 	return out
 }
 
-// responses converts the resource groups and reads their resources in one call.
-func (h *Handler) responses(ctx context.Context, rgs []resourcegroup.ResourceGroup) ([]gen.ResourceGroup, error) {
+// responses converts the resource groups and reads their resources in one call. After a write
+// the write is committed, so a resource group whose resources the acting user cannot read
+// (the read needs READ, the write another operation) is answered with empty resources.
+func (h *Handler) responses(ctx context.Context, rgs []resourcegroup.ResourceGroup, afterWrite bool) ([]gen.ResourceGroup, error) {
 	out := make([]gen.ResourceGroup, 0, len(rgs))
 	if len(rgs) == 0 {
 		return out, nil
@@ -261,10 +263,13 @@ func (h *Handler) responses(ctx context.Context, rgs []resourcegroup.ResourceGro
 		ids[i] = rg.ID
 	}
 	infos, err := h.ops.Info(ctx, ids)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		err = resourcegroupapi.FirstFailure(infos)
 	}
-	if err := resourcegroupapi.FirstFailure(infos); err != nil {
+	if err != nil {
+		if afterWrite {
+			return h.noInfo(rgs), nil
+		}
 		return nil, err
 	}
 	byID := resourcegroupapi.InfoByID(infos)
@@ -275,7 +280,7 @@ func (h *Handler) responses(ctx context.Context, rgs []resourcegroup.ResourceGro
 }
 
 func (h *Handler) payload(ctx context.Context, res query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]) (gen.PartialBulkResourceGroupPayload, error) {
-	items, err := h.responses(ctx, res.Successes)
+	items, err := h.responses(ctx, res.Successes, true)
 	if err != nil {
 		return gen.PartialBulkResourceGroupPayload{}, err
 	}

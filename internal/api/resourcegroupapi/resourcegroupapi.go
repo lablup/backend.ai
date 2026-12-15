@@ -62,8 +62,7 @@ func FailureMessage(err error) string {
 	return body.Msg
 }
 
-// InfoByID returns the resources of each resource group of res by id, and the error of
-// the first resource group whose resources could not be read, in request order of ids.
+// InfoByID returns the resources of the resource groups of res that were read, by id.
 func InfoByID(res query.Partial[entity.ResourceGroupID, resourcegroup.Info]) map[entity.ResourceGroupID]resourcegroup.Info {
 	out := make(map[entity.ResourceGroupID]resourcegroup.Info, len(res.Successes))
 	for _, in := range res.Successes {

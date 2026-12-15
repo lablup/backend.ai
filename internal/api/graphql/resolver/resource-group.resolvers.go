@@ -20,7 +20,7 @@ func (r *mutationResolver) AdminCreateResourceGroup(ctx context.Context, input g
 	if err != nil {
 		return nil, err
 	}
-	return r.resourceGroupOne(ctx, rg)
+	return r.resourceGroupOne(ctx, rg, true)
 }
 
 // UpdateResourceGroup is the resolver for the updateResourceGroup field.
@@ -29,7 +29,7 @@ func (r *mutationResolver) UpdateResourceGroup(ctx context.Context, id uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	return r.resourceGroupOne(ctx, rg)
+	return r.resourceGroupOne(ctx, rg, true)
 }
 
 // PurgeResourceGroup is the resolver for the purgeResourceGroup field.
@@ -171,7 +171,7 @@ func (r *queryResolver) ResourceGroup(ctx context.Context, id uuid.UUID) (*gen.R
 	if err != nil {
 		return nil, err
 	}
-	return r.resourceGroupOne(ctx, rg)
+	return r.resourceGroupOne(ctx, rg, false)
 }
 
 // AdminResourceGroups is the resolver for the adminResourceGroups field.
@@ -193,7 +193,7 @@ func (r *queryResolver) AdminResourceGroups(ctx context.Context, filter *gen.Adm
 	if err != nil {
 		return nil, err
 	}
-	items, err := r.resourceGroupList(ctx, res.Items)
+	items, err := r.resourceGroupList(ctx, res.Items, false)
 	if err != nil {
 		return nil, err
 	}

@@ -3,7 +3,7 @@ name: store-layout
 type: design-rationale
 description: store 패키지 배치(api, worker, common), pipeline 단계, capability 묶음, standard 의 행 interface, common/row, 구현체 위치
 scope: internal/store
-keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history, purge, stateless entity, row.Conflict, resource group, session template, sqlc-vet-disable]
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext

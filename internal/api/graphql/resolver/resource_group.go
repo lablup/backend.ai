@@ -48,7 +48,7 @@ func (r *Resolver) resourceGroupNodes(ctx context.Context, keys []nodeKey) ([]ge
 	if err != nil {
 		return nil, []error{err}
 	}
-	nodes, err := r.resourceGroupList(ctx, res.Successes)
+	nodes, err := r.resourceGroupList(ctx, res.Successes, false)
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -66,7 +66,7 @@ func (r *Resolver) resourceGroupNodes(ctx context.Context, keys []nodeKey) ([]ge
 
 // resourceGroupList converts the resource groups to nodes and reads their resources in one
 // call.
-func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.ResourceGroup) ([]*gen.ResourceGroup, error) {
+func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.ResourceGroup, afterWrite bool) ([]*gen.ResourceGroup, error) {
 	out := make([]*gen.ResourceGroup, 0, len(rgs))
 	if len(rgs) == 0 {
 		return out, nil
@@ -76,10 +76,13 @@ func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.Re
 		ids[i] = rg.ID
 	}
 	infos, err := r.ResourceGroups.Info(ctx, ids)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		err = resourcegroupapi.FirstFailure(infos)
 	}
-	if err := resourcegroupapi.FirstFailure(infos); err != nil {
+	if err != nil {
+		if afterWrite {
+			return emptyResourceGroupNodes(rgs), nil
+		}
 		return nil, err
 	}
 	byID := resourcegroupapi.InfoByID(infos)
@@ -89,8 +92,8 @@ func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.Re
 	return out, nil
 }
 
-func (r *Resolver) resourceGroupOne(ctx context.Context, rg resourcegroup.ResourceGroup) (*gen.ResourceGroup, error) {
-	list, err := r.resourceGroupList(ctx, []resourcegroup.ResourceGroup{rg})
+func (r *Resolver) resourceGroupOne(ctx context.Context, rg resourcegroup.ResourceGroup, afterWrite bool) (*gen.ResourceGroup, error) {
+	list, err := r.resourceGroupList(ctx, []resourcegroup.ResourceGroup{rg}, afterWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +138,7 @@ func resourceSlots(in []resourcegroup.Slot) []*gen.ResourceSlotQuantity {
 }
 
 func (r *Resolver) resourceGroupPayload(ctx context.Context, res query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]) (*gen.PartialBulkResourceGroupPayload, error) {
-	nodes, err := r.resourceGroupList(ctx, res.Successes)
+	nodes, err := r.resourceGroupList(ctx, res.Successes, true)
 	if err != nil {
 		return nil, err
 	}
@@ -145,11 +148,16 @@ func (r *Resolver) resourceGroupPayload(ctx context.Context, res query.Partial[e
 // resourceGroupPurged converts the resource groups a purge deleted. Their resources are not
 // read: the groups no longer exist, and the acting user may not read them.
 func resourceGroupPurged(res query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]) *gen.PartialBulkResourceGroupPayload {
-	nodes := make([]*gen.ResourceGroup, len(res.Successes))
-	for i, rg := range res.Successes {
+	return resourceGroupPartial(emptyResourceGroupNodes(res.Successes), res.Failed)
+}
+
+// emptyResourceGroupNodes converts the resource groups with empty resources.
+func emptyResourceGroupNodes(rgs []resourcegroup.ResourceGroup) []*gen.ResourceGroup {
+	nodes := make([]*gen.ResourceGroup, len(rgs))
+	for i, rg := range rgs {
 		nodes[i] = resourceGroupNode(rg, resourcegroup.Info{})
 	}
-	return resourceGroupPartial(nodes, res.Failed)
+	return nodes
 }
 
 func resourceGroupPartial(nodes []*gen.ResourceGroup, failed []query.Failure[entity.ResourceGroupID]) *gen.PartialBulkResourceGroupPayload {

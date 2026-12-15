@@ -15,6 +15,7 @@ import (
 	resourcegroupsrest "github.com/lablup/backend.ai/internal/api/rest/resourcegroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
@@ -26,6 +27,7 @@ type fake struct {
 	searched  resourcegroup.SearchInput
 	purgeErr  error
 	infoCalls int
+	infoErr   error
 }
 
 func (f *fake) Create(_ context.Context, in resourcegroup.CreateInput) (resourcegroup.ResourceGroup, error) {
@@ -68,6 +70,9 @@ func (f *fake) GlobalAggregate(context.Context, resourcegroup.AggregateInput) (q
 
 func (f *fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
 	f.infoCalls++
+	if f.infoErr != nil {
+		return query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}, f.infoErr
+	}
 	out := query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}
 	for _, id := range ids {
 		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}})
@@ -217,5 +222,21 @@ func TestRelationFiltersAreRejectedUnderNotAndAnd(t *testing.T) {
 		if status, _ := do(mux, http.MethodPost, path, body); status != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want 400", path, status)
 		}
+	}
+}
+
+func TestWriteAnswersWithEmptyResourcesWhenTheyCannotBeRead(t *testing.T) {
+	mux, f := newAPI(t)
+	f.infoErr = errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Forbidden)
+	status, body := do(mux, http.MethodPost, "", `{"name":"gpu"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("create: status = %d, body = %v", status, body)
+	}
+	info, _ := body["resource_info"].(map[string]any)
+	if capacity, _ := info["capacity"].([]any); len(capacity) != 0 {
+		t.Errorf("resource_info = %v, want empty lists", body["resource_info"])
+	}
+	if status, _ := do(mux, http.MethodGet, "/"+f.rg.ID.String(), ""); status != http.StatusForbidden {
+		t.Errorf("a read that cannot read the resources: status = %d, want 403", status)
 	}
 }
