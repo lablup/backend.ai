@@ -147,7 +147,7 @@ func TestRestoreNeedsAReadyNamespace(t *testing.T) {
 	if _, err := e.Store.SoftDelete(e.Admin, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET state = 'purging' WHERE id = $1`, ns.UUID()); err != nil {
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET state = 'purging', desired_state = 'purged' WHERE id = $1`, ns.UUID()); err != nil {
 		t.Fatal(err)
 	}
 	_, err := e.Store.Restore(e.Admin, id)
