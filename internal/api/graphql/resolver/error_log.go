@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/errorlogapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -52,7 +53,10 @@ func errorLogCreateInput(in gen.CreateErrorLogInput) (errorlog.CreateInput, erro
 		ContextLang: in.ContextLang, ContextEnv: env, RequestURL: in.RequestURL, Traceback: in.Traceback,
 	}
 	if in.RequestStatus != nil {
-		v := int32(*in.RequestStatus)
+		v, err := errorlogapi.RequestStatus(errcode.Create, *in.RequestStatus)
+		if err != nil {
+			return errorlog.CreateInput{}, err
+		}
 		out.RequestStatus = &v
 	}
 	return out, nil
@@ -98,11 +102,17 @@ func errorLogFilterOf(p errorLogFilterParts) (errorlog.Filter, error) {
 		}
 		out.RequestStatus = &errorlog.StatusFilter{}
 		if r.Equals != nil {
-			v := int32(*r.Equals)
+			v, err := errorlogapi.RequestStatus(errcode.Search, *r.Equals)
+			if err != nil {
+				return out, err
+			}
 			out.RequestStatus.Equals = &v
 		}
 		if r.NotEquals != nil {
-			v := int32(*r.NotEquals)
+			v, err := errorlogapi.RequestStatus(errcode.Search, *r.NotEquals)
+			if err != nil {
+				return out, err
+			}
 			out.RequestStatus.NotEquals = &v
 		}
 	}

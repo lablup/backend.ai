@@ -123,3 +123,4 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고(UntagImage 는 후속), namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
 | `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
 
+| 정수 입력(allow list item 의 `rank`, error log 의 `requestStatus`)은 API 변환 계층이 32비트 범위를 검사하고 범위 밖이면 400 이다. REST 응답의 scope type 은 선언한 enum 값(소문자)이고 GraphQL 은 대문자 enum 이다 | `internal/api/appconfigapi/appconfigapi.go` |

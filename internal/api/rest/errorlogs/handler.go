@@ -48,7 +48,10 @@ func (h *Handler) CreateErrorLog(ctx context.Context, req gen.CreateErrorLogRequ
 		ContextEnv: env, RequestURL: b.RequestUrl,
 	}
 	if b.RequestStatus != nil {
-		v := int32(*b.RequestStatus)
+		v, err := errorlogapi.RequestStatus(errcode.Create, *b.RequestStatus)
+		if err != nil {
+			return nil, err
+		}
 		in.RequestStatus = &v
 	}
 	l, err := h.ops.Create(ctx, in)
@@ -211,11 +214,17 @@ func filterOf(p filterParts) (errorlog.Filter, error) {
 		}
 		out.RequestStatus = &errorlog.StatusFilter{}
 		if r.Equals != nil {
-			v := int32(*r.Equals)
+			v, err := errorlogapi.RequestStatus(errcode.Search, *r.Equals)
+			if err != nil {
+				return out, err
+			}
 			out.RequestStatus.Equals = &v
 		}
 		if r.NotEquals != nil {
-			v := int32(*r.NotEquals)
+			v, err := errorlogapi.RequestStatus(errcode.Search, *r.NotEquals)
+			if err != nil {
+				return out, err
+			}
 			out.RequestStatus.NotEquals = &v
 		}
 	}

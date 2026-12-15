@@ -5,6 +5,7 @@ package errorlogapi
 import (
 	"context"
 	"encoding/json"
+	"math"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
@@ -44,4 +45,12 @@ func Raw[T any](v T) ([]byte, error) {
 		return nil, errcode.NewEntity(errorlog.Type(), errcode.Create, errcode.InvalidInput).WithMsg("context environment must be a JSON object")
 	}
 	return raw, nil
+}
+
+// RequestStatus narrows the request status of a request to int32; a value outside the range is invalid input.
+func RequestStatus(op errcode.Operation, v int) (int32, error) {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		return 0, errcode.NewEntity(errorlog.Type(), op, errcode.InvalidInput).WithMsg("requestStatus is out of the 32 bit integer range")
+	}
+	return int32(v), nil
 }

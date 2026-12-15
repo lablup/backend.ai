@@ -33,11 +33,13 @@ func TestRankOutOfInt32RangeIsRejected(t *testing.T) {
 	}
 }
 
-func TestResponseScopeTypeIsDeclaredEnumValue(t *testing.T) {
-	for _, st := range []appconfig.ScopeType{appconfig.ScopePublic, appconfig.ScopeDomain, appconfig.ScopeUser} {
-		got := response(appconfig.AllowListItem{ScopeType: st}).ScopeType
-		if got != gen.Public && got != gen.Domain && got != gen.User {
-			t.Errorf("scope type %q is outside the declared enum", got)
+func TestResponseScopeTypeIsTheDeclaredEnumValue(t *testing.T) {
+	want := map[appconfig.ScopeType]gen.AppConfigScopeType{
+		appconfig.ScopePublic: gen.Public, appconfig.ScopeDomain: gen.Domain, appconfig.ScopeUser: gen.User,
+	}
+	for st, w := range want {
+		if got := response(appconfig.AllowListItem{ScopeType: st}).ScopeType; got != w {
+			t.Errorf("scope type %q = %q, want %q", st, got, w)
 		}
 	}
 }

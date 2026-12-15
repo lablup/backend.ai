@@ -107,7 +107,7 @@ func InvalidSettings(op errcode.Operation) error {
 // search compares the rank for equality only.
 const UnsupportedRankOperators = "the range operators of a rank filter are not supported"
 
-// ScopeTypeFromAPI converts the upper case scope type of the API.
+// ScopeTypeFromAPI converts a scope type of the API: lower case in REST, upper case in GraphQL.
 func ScopeTypeFromAPI(s string) appconfig.ScopeType { return appconfig.ScopeType(strings.ToLower(s)) }
 
 // ScopeTypeToAPI converts a scope type to the upper case value of the API.
