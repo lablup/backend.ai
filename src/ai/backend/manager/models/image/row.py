@@ -534,7 +534,9 @@ class ImagePermissionContextBuilder(
     ) -> ImagePermissionContext:
         perm_ctx = ImagePermissionContext()
         project_scopes = await self._get_user_accessible_project_scopes(ctx, UserScope(ctx.user_id))
-        perm_ctx.merge(await self._in_project_scopes(ctx, project_scopes, include_global=True))
+        perm_ctx.merge(
+            await self._in_project_scopes(ctx, project_scopes, assume_global_related=True)
+        )
         perm_ctx.merge(await self._in_user_scope(ctx, UserScope(ctx.user_id)))
         return perm_ctx
 
@@ -551,7 +553,9 @@ class ImagePermissionContextBuilder(
         perm_ctx.merge(user_scope_perm_ctx)
 
         project_scopes = await self._get_domain_accessible_project_scopes(ctx, scope)
-        perm_ctx.merge(await self._in_project_scopes(ctx, project_scopes, include_global=False))
+        perm_ctx.merge(
+            await self._in_project_scopes(ctx, project_scopes, assume_global_related=False)
+        )
         return perm_ctx
 
     @override
@@ -560,7 +564,7 @@ class ImagePermissionContextBuilder(
         ctx: ClientContext,
         scope: ProjectScope,
     ) -> ImagePermissionContext:
-        return await self._in_project_scopes(ctx, [scope], include_global=True)
+        return await self._in_project_scopes(ctx, [scope], assume_global_related=True)
 
     @override
     async def build_ctx_in_user_scope(
@@ -574,7 +578,9 @@ class ImagePermissionContextBuilder(
 
         project_scopes = await self._get_user_accessible_project_scopes(ctx, scope)
 
-        perm_ctx.merge(await self._in_project_scopes(ctx, project_scopes, include_global=False))
+        perm_ctx.merge(
+            await self._in_project_scopes(ctx, project_scopes, assume_global_related=False)
+        )
         return perm_ctx
 
     async def _get_allowed_registries_for_user(
@@ -697,7 +703,7 @@ class ImagePermissionContextBuilder(
         ctx: ClientContext,
         scopes: list[ProjectScope],
         *,
-        include_global: bool,
+        assume_global_related: bool,
     ) -> ImagePermissionContext:
         from ai.backend.manager.models.association_container_registries_groups.row import (
             AssociationContainerRegistriesGroupsRow,
@@ -730,7 +736,8 @@ class ImagePermissionContextBuilder(
         ).where(AssociationContainerRegistriesGroupsRow.project_id.in_(project_ids))
         for registry_id, project_id in await self.db_session.execute(relation_stmt):
             permissions_by_registry[registry_id] |= permissions_by_project[project_id]
-        if include_global:
+        # False for the domain and user scopes: they add the global images with their own role.
+        if assume_global_related:
             # Assumption: permissions for global registry images is same across all projects.
             global_stmt = sa.select(ContainerRegistryRow.id).where(
                 ContainerRegistryRow.is_global.is_(True)
