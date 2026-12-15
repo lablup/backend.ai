@@ -40,7 +40,7 @@
 - A migration that writes a row sets `NOTICE` for a value it leaves out. `migrate.Open` logs the notices.
 - A partial unique index that tests a status value is dropped before the `UPDATE` that changes the value.
 - The `keypair_resource_policies`, `keypairs` and `allowed_vfolder_hosts` are read and kept: another area deletes them.
-- A table with `state` and `desired_state` and no Machine goes in `withoutMachineYet` of `internal/worker/app/reconcile_test.go`.
+- A table with `state` and `desired_state` and no Machine gets an unbuilt slot in `internal/worker/app/machine_<entity>.go`, listed in `machineSlots` of `machines.go`.
 
 ## Container registries and images
 

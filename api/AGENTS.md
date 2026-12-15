@@ -54,7 +54,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
 - `internal/api/graphql/gqlgen.yml` reads `api/graphql/*.graphqls`: every declared field has a resolver method. A field no Story has implemented is written by `internal/api/graphql/resolver.gotpl` (the `resolver_template` of the config): the body returns `notImplemented` (`internal/api/graphql/resolver/notimplemented.go`), status 501, and the server keeps answering. The input arguments are validated before it. The Story that implements a field replaces that body; gqlgen keeps it from then on.
 - The error code of a stub is `graphql_<operation>_not-implemented` and follows the field: `search` for a query that answers `<X>Page`, `<X>Connection` or `<X>Aggregate`, else `read`; for a mutation `create`, `restore`, `purge` or `soft-delete` by the verb after the `admin`, `scoped`, `my`, `partialBulk` and `atomicBulk` prefix, else `update`. `removeImageAlias` is the one `Removed<X>` answer (an alias is a row of its image, so it has no purge); its code is `update`. The observed-state category of the transition history is not implemented in either API: both answer `transition-history_search_not-implemented`.
 - A gqlgen run keeps the body of an existing resolver, so a stub with a changed return type breaks the build. Delete the `*.resolvers.go` file whose resolvers are all stubs (not `common`, `domain`, `history`) and run `go generate ./internal/api/graphql/...`; gqlgen writes it again from the schema.
-- REST has one package `internal/api/rest/<tag without hyphens>/` per tag (`doc.go`, `oapi-codegen.yaml`, `gen/`). A tag no Story has implemented has the generated types and the strict server interface only: no handler and no `Mount`, so its paths answer 404. The Story that implements the tag writes the handler and adds the `Mount` to `restMounts()`.
+- REST has one package `internal/api/rest/<tag without hyphens>/` per tag (`doc.go`, `oapi-codegen.yaml`, `gen/`). A tag no Story has implemented has the generated types and the strict server interface only: no handler and no `Mount`, so its paths answer 404. The Story that implements the tag writes the handler and fills `mount` of its slot in `internal/manager/app/<entity>.go`.
 - The `JSON` scalar is any JSON value (an object, a list, a number, a string, a boolean, `null`), as the REST `JSON` schema with no `type`. It maps to `graphql.Any` (`any`), not `graphql.Map`, which takes an object only.
 - A scalar of `common.graphqls` maps to a type with the marshal functions of gqlgen (`UUID` to `github.com/99designs/gqlgen/graphql.UUID`, `DateTime` to `graphql.Time`); `uuid.UUID` has none.
 - oapi-codegen resolves `$ref` inside one document, so `bundle` copies the shared schemas of `api/openapi/components` that a tag reaches into the tag's `gen/openapi.yaml`. Each tag package then holds its own copy of the generated type.
@@ -85,8 +85,8 @@ A root type left with no field in the merge is dropped from the merged schema. A
 
 | What | Where | Addition for a moved entity |
 |---|---|---|
-| REST tag | `restMounts()` | `<tag>rest.Mount(mux, baseURL, service, v),` (the oapi-codegen strict server with the `validate` middleware, `problem.RequestError` and `problem.ResponseError`, registered below `/api`) |
-| GraphQL | `executableSchema()` | the entity's Service field in `resolver.Resolver` |
+| REST tag | `mount` of the slot in `internal/manager/app/<entity>.go` | `<tag>rest.Mount(mux, baseURL, service, v)` (the oapi-codegen strict server with the `validate` middleware, `problem.RequestError` and `problem.ResponseError`, registered below `/api`) |
+| GraphQL | `build` and `connect` of the same slot | the Ops field in `<entity>Resolvers` of `internal/api/graphql/resolver/<entity>.go`, set by a method of `Resolver` that `connect` calls; its node loaders in `addNodeLoaders` of that file |
 
 GraphQL is `POST /api/admin/gql` (the WebUI posts to `/admin/gql` today, so the WebUI change is the prefix only, as for REST); REST is `/api/v2/<entity>/...`. Request id, log, panic recovery and `middleware.Authenticate` run on every path. `app.Options.Authenticator` is the caller identification; when it is nil every `/api` request answers 401 (`auth_authenticate_unauthorized`). The real authenticators belong to the API common layer.
 
@@ -171,8 +171,8 @@ Enum:
 The schema of every entity is declared (`api/graphql`, `api/openapi`), and gqlgen and oapi-codegen have generated the code from it. The Story of an entity implements the resolvers and handlers; it does not rewrite the schema, except to fix a mistake in it.
 
 1. Read the spec of the entity and its schema file. A change of the schema (a field, a name) updates both sides and the merged files in the same PR.
-2. For each GraphQL field of the entity, replace the `notImplemented` body of its resolver in `internal/api/graphql/resolver/<file>.resolvers.go`. Add the Ops field to `Resolver` and the parameter to `New`.
-3. For the REST tag, write the handler of the strict server and add the `Mount` to `restMounts()`.
+2. For each GraphQL field of the entity, replace the `notImplemented` body of its resolver in `internal/api/graphql/resolver/<file>.resolvers.go`. Add the Ops field to `<entity>Resolvers` in `internal/api/graphql/resolver/<entity>.go`; `New` does not change.
+3. For the REST tag, write the handler of the strict server and fill `mount` of its slot in `internal/manager/app/<entity>.go`.
 4. Add the tests of the operations (the gate, the input errors and the result), and the node loader of a `Node` type.
 5. Run `go run ./tools/apischema check`, `go generate ./...` and `go test` for the changed packages.
 
