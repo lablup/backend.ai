@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Definition is the resolver for the definition field.
@@ -41,7 +42,10 @@ func (r *mutationResolver) AdminCreateAppConfigAllowListItem(ctx context.Context
 		ScopeType:    appconfigapi.ScopeTypeFromAPI(string(input.ScopeType)),
 	}
 	if input.Rank != nil {
-		rank := int32(*input.Rank)
+		rank, err := appconfigapi.Rank(appconfig.AllowListItemType(), errcode.Create, *input.Rank)
+		if err != nil {
+			return nil, err
+		}
 		in.Rank = &rank
 	}
 	it, err := r.AppConfig.AllowList.Create(ctx, in)
@@ -53,7 +57,11 @@ func (r *mutationResolver) AdminCreateAppConfigAllowListItem(ctx context.Context
 
 // UpdateAppConfigAllowListItem is the resolver for the updateAppConfigAllowListItem field.
 func (r *mutationResolver) UpdateAppConfigAllowListItem(ctx context.Context, id uuid.UUID, input gen.UpdateAppConfigAllowListItemInput) (*gen.AppConfigAllowListItem, error) {
-	it, err := r.AppConfig.AllowList.Update(ctx, appConfigAllowListItemID(id), appConfigAllowListItemUpdateInput(input))
+	in, err := appConfigAllowListItemUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	it, err := r.AppConfig.AllowList.Update(ctx, appConfigAllowListItemID(id), in)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +72,11 @@ func (r *mutationResolver) UpdateAppConfigAllowListItem(ctx context.Context, id 
 func (r *mutationResolver) PartialBulkUpdateAppConfigAllowListItem(ctx context.Context, input gen.PartialBulkUpdateAppConfigAllowListItemInput) (*gen.PartialBulkAppConfigAllowListItemPayload, error) {
 	items := make([]appconfig.AllowListItemUpdateItem, len(input.Items))
 	for i, it := range input.Items {
-		items[i] = appconfig.AllowListItemUpdateItem{ID: appConfigAllowListItemID(it.ID), Input: appConfigAllowListItemUpdateInput(*it.Input)}
+		in, err := appConfigAllowListItemUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = appconfig.AllowListItemUpdateItem{ID: appConfigAllowListItemID(it.ID), Input: in}
 	}
 	res, err := r.AppConfig.AllowList.PartialBulkUpdate(ctx, items)
 	if err != nil {

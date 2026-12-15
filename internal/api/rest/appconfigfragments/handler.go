@@ -216,7 +216,7 @@ func updateInput(b gen.UpdateAppConfigFragmentInput) (appconfig.FragmentUpdateIn
 func response(f appconfig.Fragment) gen.AppConfigFragment {
 	return gen.AppConfigFragment{
 		Id: f.ID.UUID(), DefinitionId: f.DefinitionID.UUID(), Name: f.Name,
-		ScopeType: gen.AppConfigScopeType(appconfigapi.ScopeTypeToAPI(f.ScopeType)), ScopeId: f.ScopeID,
+		ScopeType: gen.AppConfigScopeType(f.ScopeType), ScopeId: f.ScopeID,
 		Settings: rawJSON(f.Settings), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 	}
 }

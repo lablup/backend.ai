@@ -3,6 +3,7 @@ package appconfigapi
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"strings"
 
@@ -111,6 +112,14 @@ func ScopeTypeFromAPI(s string) appconfig.ScopeType { return appconfig.ScopeType
 
 // ScopeTypeToAPI converts a scope type to the upper case value of the API.
 func ScopeTypeToAPI(t appconfig.ScopeType) string { return strings.ToUpper(string(t)) }
+
+// Rank narrows the rank of a request to int32; a value outside the range is invalid input.
+func Rank(t entity.Type, op errcode.Operation, v int) (int32, error) {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		return 0, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg("rank is out of the 32 bit integer range")
+	}
+	return int32(v), nil
+}
 
 // UnsupportedStringOperators is the message of a string filter that sets a list operator:
 // query.StringFilter has none.

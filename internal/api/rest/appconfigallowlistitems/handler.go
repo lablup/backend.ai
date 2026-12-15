@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -44,7 +45,10 @@ func (h *Handler) AdminCreateAppConfigAllowListItem(ctx context.Context, req gen
 		ScopeType:    appconfigapi.ScopeTypeFromAPI(string(req.Body.ScopeType)),
 	}
 	if req.Body.Rank != nil {
-		rank := int32(*req.Body.Rank)
+		rank, err := appconfigapi.Rank(appconfig.AllowListItemType(), errcode.Create, *req.Body.Rank)
+		if err != nil {
+			return nil, err
+		}
 		in.Rank = &rank
 	}
 	it, err := h.ops.Create(ctx, in)
@@ -65,7 +69,11 @@ func (h *Handler) GetAppConfigAllowListItem(ctx context.Context, req gen.GetAppC
 
 // UpdateAppConfigAllowListItem changes the rank of an item.
 func (h *Handler) UpdateAppConfigAllowListItem(ctx context.Context, req gen.UpdateAppConfigAllowListItemRequestObject) (gen.UpdateAppConfigAllowListItemResponseObject, error) {
-	it, err := h.ops.Update(ctx, itemID(req.AppConfigAllowListItemId), updateInput(*req.Body))
+	in, err := updateInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	it, err := h.ops.Update(ctx, itemID(req.AppConfigAllowListItemId), in)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +84,11 @@ func (h *Handler) UpdateAppConfigAllowListItem(ctx context.Context, req gen.Upda
 func (h *Handler) PartialBulkUpdateAppConfigAllowListItem(ctx context.Context, req gen.PartialBulkUpdateAppConfigAllowListItemRequestObject) (gen.PartialBulkUpdateAppConfigAllowListItemResponseObject, error) {
 	items := make([]appconfig.AllowListItemUpdateItem, len(req.Body.Items))
 	for i, it := range req.Body.Items {
-		items[i] = appconfig.AllowListItemUpdateItem{ID: itemID(it.Id), Input: updateInput(*it.Input)}
+		in, err := updateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = appconfig.AllowListItemUpdateItem{ID: itemID(it.Id), Input: in}
 	}
 	res, err := h.ops.PartialBulkUpdate(ctx, items)
 	if err != nil {
@@ -146,13 +158,17 @@ func definitionID(id openapi_types.UUID) entity.AppConfigDefinitionID {
 	return entity.NewID[entity.AppConfigDefinitionKind](id)
 }
 
-func updateInput(b gen.UpdateAppConfigAllowListItemInput) appconfig.AllowListItemUpdateInput {
-	return appconfig.AllowListItemUpdateInput{Rank: patch.Set(int32(b.Rank))}
+func updateInput(b gen.UpdateAppConfigAllowListItemInput) (appconfig.AllowListItemUpdateInput, error) {
+	rank, err := appconfigapi.Rank(appconfig.AllowListItemType(), errcode.Update, b.Rank)
+	if err != nil {
+		return appconfig.AllowListItemUpdateInput{}, err
+	}
+	return appconfig.AllowListItemUpdateInput{Rank: patch.Set(rank)}, nil
 }
 
 func response(it appconfig.AllowListItem) gen.AppConfigAllowListItem {
 	return gen.AppConfigAllowListItem{
-		Id: it.ID.UUID(), DefinitionId: it.DefinitionID.UUID(), ScopeType: gen.AppConfigScopeType(appconfigapi.ScopeTypeToAPI(it.ScopeType)),
+		Id: it.ID.UUID(), DefinitionId: it.DefinitionID.UUID(), ScopeType: gen.AppConfigScopeType(it.ScopeType),
 		Rank: int(it.Rank), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
 	}
 }
@@ -208,11 +224,17 @@ func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListI
 		}
 		rank := &appconfig.RankFilter{}
 		if r.Equals != nil {
-			v := int32(*r.Equals)
+			v, err := appconfigapi.Rank(t, errcode.Search, *r.Equals)
+			if err != nil {
+				return out, err
+			}
 			rank.Equals = &v
 		}
 		if r.NotEquals != nil {
-			v := int32(*r.NotEquals)
+			v, err := appconfigapi.Rank(t, errcode.Search, *r.NotEquals)
+			if err != nil {
+				return out, err
+			}
 			rank.NotEquals = &v
 		}
 		out.Rank = rank

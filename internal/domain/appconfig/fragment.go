@@ -296,7 +296,7 @@ func FragmentCreateOperation() rbac.GlobalOp {
 
 // FragmentScopedCreateOperation is the create of a fragment in a domain or a user.
 func FragmentScopedCreateOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: fragmentOperation(rbac.PermissionCreate, "scoped_create_app_config_fragment", errcode.Create)}
+	return rbac.ScopeOp{Operation: fragmentOperation(rbac.PermissionCreate, "create_app_config_fragment", errcode.Create)}
 }
 
 // FragmentGetOperation is the get of one fragment.
@@ -316,7 +316,7 @@ func FragmentSearchOperation() rbac.GlobalOp {
 
 // FragmentScopedSearchOperation is the search within a scope.
 func FragmentScopedSearchOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: fragmentOperation(rbac.PermissionRead, "scoped_search_app_config_fragments", errcode.Search)}
+	return rbac.ScopeOp{Operation: fragmentOperation(rbac.PermissionRead, "search_app_config_fragments", errcode.Search)}
 }
 
 // FragmentMergedReadOperation is the merged read of the settings of the acting user, decided

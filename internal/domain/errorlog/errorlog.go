@@ -157,7 +157,7 @@ func CreateOperation() rbac.SingleOp {
 
 // ScopedSearchOperation is the read of the error logs of a user: a read of the owner user.
 func ScopedSearchOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionRead, "scoped_search_error_logs", errcode.Search)}
+	return rbac.SingleOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionRead, "search_error_logs", errcode.Search)}
 }
 
 // SearchOperation is the global read of the error logs.

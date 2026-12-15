@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -48,8 +49,12 @@ func appConfigAllowListItemPayload(res query.Partial[entity.AppConfigAllowListIt
 	return out
 }
 
-func appConfigAllowListItemUpdateInput(in gen.UpdateAppConfigAllowListItemInput) appconfig.AllowListItemUpdateInput {
-	return appconfig.AllowListItemUpdateInput{Rank: patch.Set(int32(in.Rank))}
+func appConfigAllowListItemUpdateInput(in gen.UpdateAppConfigAllowListItemInput) (appconfig.AllowListItemUpdateInput, error) {
+	rank, err := appconfigapi.Rank(appconfig.AllowListItemType(), errcode.Update, in.Rank)
+	if err != nil {
+		return appconfig.AllowListItemUpdateInput{}, err
+	}
+	return appconfig.AllowListItemUpdateInput{Rank: patch.Set(rank)}, nil
 }
 
 func appConfigAllowListItemOrders(keys []*gen.AppConfigAllowListItemOrderBy) []query.Order[appconfig.AllowListItemOrderField] {
@@ -78,11 +83,17 @@ func appConfigAllowListItemFilter(f gen.AdminAppConfigAllowListItemFilter) (appc
 		}
 		rank := &appconfig.RankFilter{}
 		if r.Equals != nil {
-			v := int32(*r.Equals)
+			v, err := appconfigapi.Rank(appconfig.AllowListItemType(), errcode.Search, *r.Equals)
+			if err != nil {
+				return out, err
+			}
 			rank.Equals = &v
 		}
 		if r.NotEquals != nil {
-			v := int32(*r.NotEquals)
+			v, err := appconfigapi.Rank(appconfig.AllowListItemType(), errcode.Search, *r.NotEquals)
+			if err != nil {
+				return out, err
+			}
 			rank.NotEquals = &v
 		}
 		out.Rank = rank
