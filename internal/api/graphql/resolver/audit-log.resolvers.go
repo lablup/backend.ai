@@ -9,34 +9,102 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/auditlog"
 )
 
 // AdminAuditLogs is the resolver for the adminAuditLogs field.
 func (r *queryResolver) AdminAuditLogs(ctx context.Context, filter *gen.AdminAuditLogFilter, limit *int, offset *int) (*gen.AuditLogPage, error) {
-	var zero *gen.AuditLogPage
-	return zero, notImplemented("Query", "adminAuditLogs", "AuditLogPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := auditlog.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := globalAuditLogFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.AuditLogs.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return auditLogPage(res), nil
 }
 
 // AdminAuditLogConnection is the resolver for the adminAuditLogConnection field.
 func (r *queryResolver) AdminAuditLogConnection(ctx context.Context, filter *gen.AdminAuditLogFilter, first *int, after *string) (*gen.AuditLogConnection, error) {
-	var zero *gen.AuditLogConnection
-	return zero, notImplemented("Query", "adminAuditLogConnection", "AuditLogConnection")
+	in := auditlog.CursorSearchInput{After: after, Limit: first, Skip: connectionSkip(ctx)}
+	if filter != nil {
+		f, err := globalAuditLogFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	page, err := r.AuditLogs.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return auditLogConnection(page, in.Skip), nil
 }
 
 // ScopedAuditLogs is the resolver for the scopedAuditLogs field.
 func (r *queryResolver) ScopedAuditLogs(ctx context.Context, target gen.AuditLogTargetInput, filter *gen.ScopedAuditLogFilter, limit *int, offset *int) (*gen.AuditLogPage, error) {
-	var zero *gen.AuditLogPage
-	return zero, notImplemented("Query", "scopedAuditLogs", "AuditLogPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := auditlog.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := scopedAuditLogFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.AuditLogs.ScopedSearch(ctx, auditLogTarget(target), in)
+	if err != nil {
+		return nil, err
+	}
+	return auditLogPage(res), nil
 }
 
 // ScopedAuditLogConnection is the resolver for the scopedAuditLogConnection field.
 func (r *queryResolver) ScopedAuditLogConnection(ctx context.Context, target gen.AuditLogTargetInput, filter *gen.ScopedAuditLogFilter, first *int, after *string) (*gen.AuditLogConnection, error) {
-	var zero *gen.AuditLogConnection
-	return zero, notImplemented("Query", "scopedAuditLogConnection", "AuditLogConnection")
+	in := auditlog.CursorSearchInput{After: after, Limit: first, Skip: connectionSkip(ctx)}
+	if filter != nil {
+		f, err := scopedAuditLogFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	page, err := r.AuditLogs.ScopedCursorSearch(ctx, auditLogTarget(target), in)
+	if err != nil {
+		return nil, err
+	}
+	return auditLogConnection(page, in.Skip), nil
 }
 
 // AdminAuditLogAggregate is the resolver for the adminAuditLogAggregate field.
 func (r *queryResolver) AdminAuditLogAggregate(ctx context.Context, filter gen.AdminAuditLogFilter, groupBy *gen.AuditLogGroupBy, orderBy []*gen.AuditLogAggregateOrderBy, limit *int) (*gen.AuditLogAggregate, error) {
-	var zero *gen.AuditLogAggregate
-	return zero, notImplemented("Query", "adminAuditLogAggregate", "AuditLogAggregate")
+	f, err := globalAuditLogFilter(filter)
+	if err != nil {
+		return nil, err
+	}
+	in := auditlog.AggregateInput{Filter: f, Limit: limit}
+	if in.GroupBy, err = auditLogGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = auditLogAggregateOrders(orderBy)
+	}
+	res, err := r.AuditLogs.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return auditLogAggregate(in.GroupBy, res), nil
 }
