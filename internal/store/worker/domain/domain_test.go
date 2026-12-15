@@ -86,7 +86,7 @@ func (e env) project(t *testing.T, d domain.Domain) uuid.UUID {
 	e.exec(t, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count)
 		VALUES ($1::text, 0, 0, 0) ON CONFLICT DO NOTHING`, "p")
 	var id uuid.UUID
-	err := e.api.Pool.QueryRow(t.Context(), `INSERT INTO groups (name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
+	err := e.api.Pool.QueryRow(t.Context(), `INSERT INTO projects (name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
 		VALUES ('project', $1::text, 'general', 'p', '{}', '{}', '') RETURNING id`, string(d.Name)).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestThePurgeKeepsTheProjectOfADomainWithChildren(t *testing.T) {
 	if _, err := e.store.Purge(e.ctx, []entity.DomainID{d.ID}); err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM groups WHERE id = $1`, p); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM projects WHERE id = $1`, p); n != 1 {
 		t.Fatalf("projects = %d, want the project kept", n)
 	}
 }
@@ -361,7 +361,7 @@ func TestThePurgeSeesAProjectCommittedWhileItWaitsForTheLock(t *testing.T) {
 		VALUES ('p', 0, 0, 0)`)
 	// The insert takes a key share lock on the domain row, which the purge waits for.
 	var project uuid.UUID
-	err = tx.QueryRow(t.Context(), `INSERT INTO groups (name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
+	err = tx.QueryRow(t.Context(), `INSERT INTO projects (name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
 		VALUES ('project', $1::text, 'general', 'p', '{}', '{}', '') RETURNING id`, string(d.Name)).Scan(&project)
 	if err != nil {
 		t.Fatal(err)
@@ -390,7 +390,7 @@ func TestThePurgeSeesAProjectCommittedWhileItWaitsForTheLock(t *testing.T) {
 	if p.err != nil || len(p.res.Purged) != 0 || !slices.Equal(p.res.WithChildren, []entity.DomainID{d.ID}) {
 		t.Fatalf("Purge = %+v, %v, want the domain with children", p.res, p.err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM groups WHERE id = $1`, project); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM projects WHERE id = $1`, project); n != 1 {
 		t.Fatalf("projects = %d, want the project kept", n)
 	}
 }

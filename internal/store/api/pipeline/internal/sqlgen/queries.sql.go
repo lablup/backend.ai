@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 const grantAutoAssignRoles = `-- name: GrantAutoAssignRoles :exec
@@ -72,7 +73,7 @@ SELECT EXISTS (
 `
 
 type SelectActiveProjectRoleParams struct {
-	RoleID    uuid.UUID
+	RoleID    entity.RoleID
 	ProjectID uuid.UUID
 }
 

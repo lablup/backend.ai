@@ -66,9 +66,9 @@ func typedPackages(t *testing.T) (build func(name, body string) (string, error))
 }
 
 const typedParams = `func use(ctx context.Context, db sqlgen.DBTX, domainID entity.DomainID, userID entity.UserID,
-	rawID uuid.UUID, name entity.DomainName, plain string, domainIDs []entity.DomainID) {
+	rawID uuid.UUID, name entity.DomainName, plain string, domainIDs []entity.DomainID, projectID entity.ProjectID) {
 	q := sqlgen.New()
-	_, _, _, _, _, _, _, _ = q, ctx, db, domainID, userID, rawID, name, plain
+	_, _, _, _, _, _, _, _, _ = q, ctx, db, domainID, userID, rawID, name, plain, projectID
 	_ = domainIDs
 `
 
@@ -90,17 +90,17 @@ func TestTypedValuesFollowTheColumns(t *testing.T) {
 	}
 	_, _ = q.ListDomainsByIDs(ctx, db, raw)
 	user, _ := q.GetUser(ctx, db, userID)
-	var _ entity.UserID = user.Uuid
+	var _ entity.UserID = user.ID
 	var _ entity.DomainID = user.DomainID
 	var _ entity.DomainName = user.DomainName
-	group, _ := q.GetGroupCreator(ctx, db, rawID)
+	group, _ := q.GetProjectCreator(ctx, db, projectID)
 	var _ *entity.UserID = group.CreatorID
 	_ = search.Eq(schema.DomainsID, domainID)
 	_ = search.Eq(schema.DomainsName, name)
 	_ = search.Eq(schema.DomainsName, "default")
 	_ = search.Eq(schema.UsersDomainID, domainID)
-	_ = search.Eq(schema.UsersUUID, userID)
-	_ = search.IsNull(schema.GroupsCreatorID)
+	_ = search.Eq(schema.UsersID, userID)
+	_ = search.IsNull(schema.ProjectsCreatorID)
 	_ = search.Match(schema.DomainsName, query.StringFilter{})
 	_ = search.Match(schema.DomainsDescription, query.StringFilter{})
 	_ = search.Match(schema.UsersEmail, query.StringFilter{})
@@ -123,7 +123,7 @@ func TestTypedValuesFollowTheColumns(t *testing.T) {
 		{"search: user id for a domain id", `_ = search.Eq(schema.DomainsID, userID)`, "does not match inferred type"},
 		{"search: uuid for a domain id", `_ = search.Eq(schema.DomainsID, rawID)`, "does not match inferred type"},
 		{"search: string for a domain name", `_ = search.Eq(schema.DomainsName, plain)`, "cannot use plain"},
-		{"search: domain id for a user column", `_ = search.Eq(schema.UsersUUID, domainID)`, "does not match inferred type"},
+		{"search: domain id for a user column", `_ = search.Eq(schema.UsersID, domainID)`, "does not match inferred type"},
 		{"search: Match on an id column", `_ = search.Match(schema.DomainsID, query.StringFilter{})`, "does not satisfy"},
 		{"search: string for a bool column", `_ = search.Eq(schema.DomainsIsDefault, "문자열")`, "cannot use"},
 		{"search: string for a timestamp column", `_ = search.Eq(schema.DomainsCreatedAt, "문자열")`, "cannot use"},

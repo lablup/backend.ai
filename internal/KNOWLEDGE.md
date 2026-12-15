@@ -58,6 +58,9 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A write whose target is a name and not an entity id (enable and disable of an entity extension) adds the name to the description of its audit entries through `pipeline.AuditDetailer` | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
 | The default registry is the `is_default` of the relation between a project and a registry (`association_container_registries_groups`), as in main. A change is `update<Relation>`, implemented when the project moves to v2 | `migrations/0001_initial_schema.sql` (`uq_project_default_registry`) |
 | The relation between a domain and a registry has only the two id columns. It has no enable, disable or update | `migrations/0001_initial_schema.sql` (`domain_container_registry_relations`) |
+| The primary key of an entity table is the UUID `id` and the name column is NOT NULL UNIQUE. A foreign key on the name refers to that constraint until the work of each area changes it to an id foreign key. The three policy tables (`user_resource_policies`, `project_resource_policies`, `keypair_resource_policies`) keep the name as their primary key | `migrations/0013_uuid_primary_keys.sql` |
+| The tables several areas refer to have their v2 names: `projects`, `resource_groups`, `deployments`, `replicas`, `metric_presets`. The column names of other tables change when their entity moves | `migrations/0013_uuid_primary_keys.sql` |
+| The id of an entity table and a foreign key column that refers to it have the Go type `entity.<Name>ID` in the generated schema constants and sqlc code | `sqlc.yaml` |
 
 ## history has three layers and the actor is an interface
 

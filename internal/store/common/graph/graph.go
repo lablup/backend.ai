@@ -17,10 +17,6 @@ import (
 const (
 	// errDomain is the errcode domain of an error the graph writes raise.
 	errDomain errcode.ErrorDomain = "permission-graph"
-
-	// Entity types of the rows that go with another entity by foreign key.
-	roleType  entity.Type = "role"
-	shareType entity.Type = "entity_share"
 )
 
 // Writer writes the permission graph rows. Build it once with New and share it.
@@ -134,10 +130,10 @@ func (w *Writer) cascadedKeys(ctx context.Context, tx pgx.Tx, id entity.RuntimeI
 				return nil, translate(err, id, errcode.Purge, "list the shares")
 			}
 			for _, u := range roles {
-				candidates = append(candidates, entity.RuntimeID{Type: roleType, UUID: u})
+				candidates = append(candidates, u.Runtime())
 			}
 			for _, u := range shares {
-				candidates = append(candidates, entity.RuntimeID{Type: shareType, UUID: u})
+				candidates = append(candidates, u.Runtime())
 			}
 		}
 		frontier = nil

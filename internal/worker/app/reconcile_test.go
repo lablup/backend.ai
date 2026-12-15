@@ -22,6 +22,13 @@ func tableTypes() map[string]entity.Type {
 	return map[string]entity.Type{"domains": entity.DomainKind{}.Type()}
 }
 
+// withoutMachineYet maps a table that has state and desired_state and no Machine yet to the
+// entity type of its rows. The test fails when the Machine of a listed table is registered:
+// remove the table from this list then.
+func withoutMachineYet() map[string]entity.Type {
+	return map[string]entity.Type{}
+}
+
 func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
 	pool := dbtest.New(t)
 	c, err := app.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder"}.Complete()
@@ -41,25 +48,38 @@ func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
+	registered := slices.Sorted(slices.Values(app.Machines(w)))
 	var want []entity.Type
+	seen := map[string]bool{}
 	for rows.Next() {
 		var table string
 		if err := rows.Scan(&table); err != nil {
 			t.Fatal(err)
 		}
+		seen[table] = true
+		if typ, listed := withoutMachineYet()[table]; listed {
+			if slices.Contains(registered, typ) {
+				t.Fatalf("the table %s has a registered Machine: remove it from withoutMachineYet and add it to tableTypes", table)
+			}
+			continue
+		}
 		typ, ok := tableTypes()[table]
 		if !ok {
-			t.Fatalf("the table %s has state and desired_state: register its Machine in registerMachines and add it to tableTypes", table)
+			t.Fatalf("the table %s has state and desired_state: register its Machine in registerMachines and add it to tableTypes, or list it in withoutMachineYet", table)
 		}
 		want = append(want, typ)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	got := slices.Sorted(slices.Values(app.Machines(w)))
+	for table := range withoutMachineYet() {
+		if !seen[table] {
+			t.Fatalf("withoutMachineYet lists %s, which has no state and desired_state: remove it", table)
+		}
+	}
 	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Fatalf("registered Machines = %v, want one for each table with a lifecycle: %v", got, want)
+	if !slices.Equal(registered, want) {
+		t.Fatalf("registered Machines = %v, want one for each table with a lifecycle and a Machine: %v", registered, want)
 	}
 }
 

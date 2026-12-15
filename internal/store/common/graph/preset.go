@@ -61,19 +61,19 @@ func (w *Writer) createPresetRole(ctx context.Context, tx pgx.Tx, id entity.Runt
 	roleID, err := w.q.InsertPresetRole(ctx, tx, sqlgen.InsertPresetRoleParams{
 		Name:         r.name,
 		AutoAssign:   p.AutoAssign,
-		RolePresetID: uuid.NullUUID{UUID: p.ID, Valid: true},
+		RolePresetID: &p.ID,
 		ScopeType:    string(id.Type),
 		ScopeID:      id.UUID,
 	})
 	if err != nil {
 		return translate(err, id, errcode.Create, "insert the role")
 	}
-	role := entity.RuntimeID{Type: roleType, UUID: roleID}
+	role := roleID.Runtime()
 	if err := w.ProvisionIn(ctx, tx, role, []entity.RuntimeID{id}); err != nil {
 		return err
 	}
 	err = w.q.InsertPresetRolePermissions(ctx, tx, sqlgen.InsertPresetRolePermissionsParams{
-		RoleID: roleID, RolePresetID: p.ID,
+		RoleID: roleID.UUID(), RolePresetID: p.ID,
 	})
 	if err != nil {
 		return translate(err, id, errcode.Create, "insert the role permissions")

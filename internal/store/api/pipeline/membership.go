@@ -214,7 +214,7 @@ func (w membershipWrite) reached(ctx context.Context) ([]uuid.UUID, error) {
 // checkRole refuses a role that is not an active role of the project. A role that is not
 // there and one of another scope answer alike.
 func (w membershipWrite) checkRole(ctx context.Context) error {
-	active, err := w.q.SelectActiveProjectRole(ctx, w.tx, sqlgen.SelectActiveProjectRoleParams{RoleID: w.req.Role.UUID(), ProjectID: w.req.Project.UUID()})
+	active, err := w.q.SelectActiveProjectRole(ctx, w.tx, sqlgen.SelectActiveProjectRoleParams{RoleID: *w.req.Role, ProjectID: w.req.Project.UUID()})
 	if err != nil {
 		return w.translate(err)
 	}

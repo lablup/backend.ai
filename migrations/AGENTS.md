@@ -18,6 +18,13 @@
 - `internal/store/common/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
 - `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
 
+## Primary keys and names
+
+- `0012_align_alembic_names.sql` gives a database built by alembic the constraints and indexes of `0001_initial_schema.sql`, and drops `endpoints.scaling_group`, which only that database has. On a database built from 0001 it changes nothing. Write it with `IF EXISTS`, `IF NOT EXISTS` and `ADD`, not in a `DO` block (`tools/dbschema` cannot read one).
+- `0013_uuid_primary_keys.sql` makes the UUID column `id` the primary key of `domains`, `resource_groups` (`scaling_groups` before it), `agents` and `resource_slot_types`, and `users.uuid` the column `id`. The name column (`name`, `slot_name`) stays NOT NULL with a UNIQUE constraint, and a foreign key on the name refers to that constraint. Apply 0012 and 0013 with the manager and the worker stopped: they lock large tables, and a running process does not find the renamed tables.
+- It also renames the tables several areas refer to: `groups` to `projects`, `scaling_groups` to `resource_groups`, `endpoints` to `deployments`, `routings` to `replicas`, `prometheus_query_presets` to `metric_presets`. The constraints and indexes of the renamed table follow its new name (`pk_groups` to `pk_projects`, `fk_endpoints_domain_domains` to `fk_deployments_domain_domains`). The part of a foreign key name that is the referenced table keeps the old name (`fk_agents_resource_group_id_scaling_groups` stays). The columns of other tables (`group_id`, `scaling_group`, `endpoint`) keep their names until the migration of their entity.
+- `0014_runtime_objects.sql` creates `runtime_objects` and `runtime_observations` (BEP-1087, "Observation table").
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:
@@ -62,4 +69,4 @@ The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and 
 
 ## Why the SQL rules
 
-A first-install database (`0001_initial_schema.sql`) and an existing database upgraded with alembic differ in column order in 5 tables (schema comparison on 2026-11-26, no other difference).
+A first-install database (`0001_initial_schema.sql`) and an existing database upgraded with alembic differ in column order in 5 tables (schema comparison on 2026-11-26). They also differ in constraints and indexes: `0012_align_alembic_names.sql` aligns the ones found by reading the alembic revisions. The types, nullability and defaults of the columns were not compared.
