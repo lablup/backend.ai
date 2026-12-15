@@ -22,8 +22,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	auditlogstore "github.com/lablup/backend.ai/internal/store/api/auditlog"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 const typeDomain entity.Type = "domain"
@@ -380,4 +383,12 @@ func TestNotConditionsMatchTheRowsWithNullColumns(t *testing.T) {
 			t.Errorf("%s: items = %v, want both the row with NULL columns %v and the row with values %v", label, ids(res.Items), withNulls, withValues)
 		}
 	}
+}
+
+// The search has no order field of its own: it reads the newest record first. The check runs
+// the order by created_at in both directions.
+func TestOrdersUseAnIndex(t *testing.T) {
+	e := newEnv(t, 0)
+	orders := search.OrderMap[int]{0: search.Col(schema.AuditLogsCreatedAt)}
+	searchtest.CheckOrderIndexes(t, e.pool, auditlogstore.SpecOf(e.store), orders)
 }
