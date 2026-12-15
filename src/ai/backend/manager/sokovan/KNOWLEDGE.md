@@ -32,6 +32,10 @@ Rationale for the guardrails:
 - Why `status_transitions()` is declarative: the target status per result must be visible in the code so the coordinator can
   apply transitions consistently and leave an audit trail.
 - Why responsibility is split: history-based retry/timeout/give_up is not duplicated across handlers; the coordinator handles it centrally.
+- Why a transition is a compare-and-set on `target_statuses()`: a request (termination, cancellation) can change a session
+  between the sokovan coordinator's read and its write. Without the condition the write overwrote it, for example a
+  session cancelled while DEPRIORITIZING was put back to PENDING with CANCELLED kernels. Only the sessions that moved
+  record history and send events.
 
 ## Forward direction
 

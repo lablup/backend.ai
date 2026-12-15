@@ -121,6 +121,15 @@ class SessionStatus(CIStrEnum):
 
     @classmethod
     @lru_cache(maxsize=1)
+    def cancellable_statuses(cls) -> frozenset[SessionStatus]:
+        """Return statuses whose kernels are not yet on an agent, so termination cancels them."""
+        return frozenset((
+            cls.PENDING,
+            cls.DEPRIORITIZING,
+        ))
+
+    @classmethod
+    @lru_cache(maxsize=1)
     def force_terminatable_statuses(cls) -> frozenset[SessionStatus]:
         """Return statuses that can transition directly to TERMINATED."""
         return frozenset(

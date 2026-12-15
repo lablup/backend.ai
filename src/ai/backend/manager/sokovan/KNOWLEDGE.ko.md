@@ -15,6 +15,9 @@ coordinator(Schedule, Deployment, Replica)는 주기적으로 tick 하나를 실
 - 각 handler 를 별도 모듈로 두는 이유: lifecycle 단계가 늘어도 "파일 하나 = 단계 하나"라서 격리되고 추적하기 쉽다.
 - `status_transitions()` 를 선언식으로 두는 이유: 결과별 대상 상태가 코드에 보여야 coordinator 가 전이를 일관되게 적용하고 감사 기록을 남길 수 있다.
 - 책임을 나누는 이유: history 기반 retry/timeout/give_up 을 handler 마다 중복하지 않고 coordinator 가 중앙에서 처리한다.
+- 전이를 `target_statuses()` 에 대한 compare-and-set 으로 두는 이유: sokovan coordinator 가 읽은 후 쓰기 전에 요청(종료, 취소)이 세션을
+  변경할 수 있다. 조건이 없으면 쓰기가 그 변경을 덮어썼다. 예를 들어 DEPRIORITIZING 중에 취소된 세션이 커널은 CANCELLED 인 채로
+  PENDING 으로 돌아갔다. 실제로 바뀐 세션만 history 와 이벤트를 남긴다.
 
 ## scheduler 를 reconcile/stages 구조로 통합
 

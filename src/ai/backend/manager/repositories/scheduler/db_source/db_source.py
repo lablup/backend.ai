@@ -1539,14 +1539,17 @@ class ScheduleDBSource:
     async def _cancel_pending_sessions(
         self, db_sess: SASession, session_ids: list[SessionId], reason: str, now: datetime
     ) -> list[SessionStatusTransition]:
-        """Cancel PENDING sessions and their kernels, and free the kernels'
+        """Cancel PENDING and DEPRIORITIZING sessions and their kernels, and free the kernels'
         ``resource_allocations`` rows in the same transaction.
         """
         # Lock the rows and capture from_statuses before update
         status_query = (
             sa.select(SessionRow.id, SessionRow.status)
             .where(
-                sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
+                sa.and_(
+                    SessionRow.id.in_(session_ids),
+                    SessionRow.status.in_(SessionStatus.cancellable_statuses()),
+                )
             )
             .with_for_update()
         )
@@ -1568,7 +1571,10 @@ class ScheduleDBSource:
                 ),
             )
             .where(
-                sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
+                sa.and_(
+                    SessionRow.id.in_(session_ids),
+                    SessionRow.status.in_(SessionStatus.cancellable_statuses()),
+                )
             )
             .returning(SessionRow.id)
         )
@@ -4362,13 +4368,18 @@ class ScheduleDBSource:
         transaction. A repeated transition is counted onto the session's latest
         history row instead of inserting another.
 
+        A history whose session the updater did not select is dropped.
+
         Returns the status change of each session updated, with the status it held before.
         """
         async with self._reconcile_ops.write_ops() as w:
             changes = await w.batch_update_returning_previous(updater)
+            updated_ids = {SessionID(change.current.id) for change in changes}
             await w.apply_batch_transition(
                 BatchReconcileTransition(
-                    histories=self._to_field_creations(histories),
+                    histories=self._to_field_creations([
+                        h for h in histories if h.session_id in updated_ids
+                    ]),
                     owner_column=SessionSchedulingHistoryRow.session_id,
                 )
             )

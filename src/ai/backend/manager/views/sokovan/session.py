@@ -84,7 +84,7 @@ class SessionStatusTransition:
 class MarkTerminatingResult:
     """Result of marking sessions for termination."""
 
-    cancelled_sessions: list[SessionId]  # Sessions that were cancelled (PENDING)
+    cancelled_sessions: list[SessionId]  # Sessions that were cancelled (PENDING, DEPRIORITIZING)
     terminating_sessions: list[SessionId]  # Sessions marked as TERMINATING
     force_terminated_sessions: list[SessionId]  # Sessions directly set to TERMINATED (forced)
     skipped_sessions: list[
