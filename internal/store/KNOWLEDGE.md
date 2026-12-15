@@ -73,6 +73,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - An integer input (`rank`, `requestStatus`) is range checked to 32 bits by the API conversion layer (`appconfigapi.Rank`, `errorlogapi.RequestStatus`) before it reaches a store; a value outside is `InvalidInput`.
 - The audit target of a write that creates a field (an error log) is the owner of its requirement. Naming the same owner through `AuditTargets` records it twice.
 - A fragment create by name with no definition of that name is `InvalidInput` (400), a wrong reference in the body. The lookup is `:many` so that no row does not become `NotFound`.
+- An allow list item create with a definition id that does not exist is `InvalidInput` (400) through the foreign key violation.
 - The merged read of app configs (`ReadMerged`) asks the gate in the user scope of the requester through `pipeline.Read` and reads from the standby. The read that needs no login is not implemented: `pipeline` has no read without an actor.
 
 ## common holds the writes both servers make the same way and the DB base

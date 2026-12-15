@@ -183,7 +183,8 @@ func (s *AllowListStore) PartialBulkUpdate(ctx context.Context, items []appconfi
 }
 
 // Create makes an item and its permission graph node in the global scope. A definition and
-// scope type that has an item is a conflict, and a definition that does not exist is not found.
+// scope type that has an item is a conflict, and a definition id that does not exist is
+// invalid input (the foreign key).
 func (s *AllowListStore) Create(ctx context.Context, in appconfig.AllowListItemCreateInput) (appconfig.AllowListItem, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, allowListCreate{s: s, in: in})
 }

@@ -149,6 +149,15 @@ func TestCreateWithUnknownDefinitionNameIsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestAllowListCreateWithUnknownDefinitionIsInvalidInput(t *testing.T) {
+	e := newEnv(t)
+	id := entity.NewID[entity.AppConfigDefinitionKind](uuid.Must(uuid.NewV7()))
+	_, err := e.allow.Create(e.admin, appconfig.AllowListItemCreateInput{DefinitionID: id, ScopeType: appconfig.ScopePublic})
+	if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+		t.Fatalf("create for an unknown definition = %v, want InvalidInput", err)
+	}
+}
+
 func TestMergedReadLeavesOutTheFragmentOfAnotherUser(t *testing.T) {
 	e := newEnv(t)
 	e.publicFragment(t, "ui", `{"a":1}`)
