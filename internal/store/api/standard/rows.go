@@ -66,7 +66,9 @@ type Immediate[I pipeline.ID, T any] interface {
 	// Lock reads the row of id and holds its lock until the end of the transaction. A row that
 	// does not exist is NotFound with op.
 	Lock(ctx context.Context, tx pgx.Tx, id I, op errcode.Operation) (T, error)
-	// PurgeRow builds the delete of the row, with its conflicts.
+	// PurgeRow builds the delete of the row, with its conflicts. A foreign key that names the
+	// row makes the delete fail: wrap the error of the statement with
+	// db.TranslateError(err, type, errcode.Purge) so the violation is a Conflict.
 	PurgeRow(id I) row.Purger
 }
 
@@ -100,8 +102,10 @@ type Searchable[In query.OffsetInput, T any] interface {
 }
 
 // Filler is implemented by the Searchable of an entity that has child tables. GlobalSearch
-// calls Fill with the items of one page; Fill reads the children of all of them in one more
-// query and sets them on the items in place.
+// calls Fill with the items of one page, and not for an empty page; Fill reads the children of
+// all of them in one more query and sets them on the items in place, without changing their
+// order or count. The Rows.Read of such an entity fills the children itself, since Get,
+// BulkGet and ReadNested do not call Fill. Assert it in a test with a local var _ standard.Filler[T] = (*rows)(nil).
 type Filler[T any] interface {
 	Fill(ctx context.Context, tx pgx.Tx, items []T) error
 }

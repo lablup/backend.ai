@@ -63,6 +63,7 @@ func (r *filledRows) Fill(_ context.Context, _ pgx.Tx, items []found) error {
 }
 
 func TestGlobalSearchFillsTheItemsOfThePageOnceWhenRowsHaveAFiller(t *testing.T) {
+	var _ standard.Filler[found] = (*filledRows)(nil)
 	e := newEnv(t)
 	for _, name := range []string{"a", "b", "c"} {
 		if _, err := e.pool.Exec(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready')`, "fill-"+name); err != nil {
@@ -100,5 +101,23 @@ func TestGlobalSearchFillsTheItemsOfThePageOnceWhenRowsHaveAFiller(t *testing.T)
 	}
 	if res.Total < 3 {
 		t.Errorf("total = %d, want the count of the table (at least 3)", res.Total)
+	}
+}
+
+func TestGlobalSearchDoesNotFillAnEmptyPage(t *testing.T) {
+	e := newEnv(t)
+	spec, err := search.NewSpec(search.SpecOptions{Table: schema.Domains, Entity: domain.Type(), ID: schema.DomainsID, CreatedAt: schema.DomainsCreatedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled := &filledRows{searchRows: searchRows{searcher: search.New(spec, foundScanner{})}}
+	offset := 1000
+
+	res, err := standard.GlobalSearch(actor(rbac.Superadmin), e.std, filled, pageInput{page: query.Page{Offset: &offset}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 0 || len(filled.pages) != 0 {
+		t.Errorf("items = %d, Fill calls = %v, want an empty page and no call", len(res.Items), filled.pages)
 	}
 }

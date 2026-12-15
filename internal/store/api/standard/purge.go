@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -15,8 +16,14 @@ import (
 
 // PurgeNow deletes the row of an entity that has no state at once, with its graph node, and
 // returns the row as it was. The lock of the row, the delete and the teardown run in one
-// transaction. It needs Env.Graph.
+// transaction. It needs Env.Graph, and an entity the gate decides by its own id (Ops().Purge
+// on the id): an entity decided by its owner does not use it. An id that does not exist is
+// NotFound for a request the gate passed.
 func PurgeNow[I pipeline.ID, T any](ctx context.Context, env Env, rows Immediate[I, T], id I) (T, error) {
+	if env.Graph == nil {
+		var zero T
+		return zero, errNoGraph(rows.Type())
+	}
 	return pipeline.Write(ctx, env.Pipeline, purgeNowWrite[I, T]{purger: purger[I, T]{rows: rows, graph: env.Graph}, id: id})
 }
 
@@ -42,6 +49,9 @@ func (w purgeNowWrite[I, T]) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gr
 // PartialBulkPurgeNow is PurgeNow for each row of list, each in its own savepoint. An item
 // that fails is in Failed and does not undo the others.
 func PartialBulkPurgeNow[I pipeline.ID, T any](ctx context.Context, env Env, rows Immediate[I, T], list []I) (query.Partial[I, T], error) {
+	if env.Graph == nil {
+		return query.Partial[I, T]{}, errNoGraph(rows.Type())
+	}
 	if err := rows.ValidateIDs(rows.Ops().PartialBulkPurge.CodeOperation, list); err != nil {
 		return query.Partial[I, T]{}, err
 	}
@@ -65,7 +75,7 @@ func (w bulkPurgeNow[I, T]) Write(ctx context.Context, tx pgx.Tx, id I) (T, erro
 // not exist, or that the delete finds gone, is NotFound.
 func (p purger[I, T]) purge(ctx context.Context, tx pgx.Tx, id I) (T, error) {
 	var zero T
-	cur, err := p.rows.Lock(ctx, tx, id, errcode.Purge)
+	cur, err := p.rows.Lock(ctx, tx, id, p.rows.Ops().Purge.CodeOperation)
 	if err != nil {
 		return zero, err
 	}
@@ -74,7 +84,12 @@ func (p purger[I, T]) purge(ctx context.Context, tx pgx.Tx, id I) (T, error) {
 		return zero, err
 	}
 	if !deleted {
-		return zero, errcode.NewEntity(p.rows.Type(), errcode.Purge, errcode.NotFound)
+		return zero, errcode.NewEntity(p.rows.Type(), p.rows.Ops().Purge.CodeOperation, errcode.NotFound)
 	}
 	return cur, nil
+}
+
+// errNoGraph is the error of an Env with no Graph: a wiring fault of the store.
+func errNoGraph(t entity.Type) error {
+	return errcode.NewEntity(t, errcode.Purge, errcode.Internal).WithMsg("standard.Env.Graph is not set")
 }

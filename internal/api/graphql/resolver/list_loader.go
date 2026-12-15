@@ -25,14 +25,14 @@ type listPages[P comparable, Pg any] struct {
 }
 
 // listRead reads the page of each parent of one argument set, with one store call
-// (ReadScopeEach). An error it returns is the error of every parent.
+// (ReadNested or ReadScopeEach). An error it returns is the error of every parent.
 type listRead[P comparable, A, Pg any] func(ctx context.Context, parents []P, args A) (listPages[P, Pg], error)
 
 // listLoader loads the page of a to-many field under a parent, keyed by the parent and the
 // arguments of the field. The loader of a request batches the fields it sees within a wait:
 // the keys of one argument set are read together, one page for each parent.
 type listLoader[P comparable, A, Pg any] struct {
-	*dataloadgen.Loader[listKey[P], Pg]
+	loader *dataloadgen.Loader[listKey[P], Pg]
 	// args holds the arguments of each name the request used, for the batch function.
 	mu   sync.Mutex
 	args map[string]A
@@ -41,7 +41,7 @@ type listLoader[P comparable, A, Pg any] struct {
 // newListLoader returns a loader that reads each group of keys with read.
 func newListLoader[P comparable, A, Pg any](read listRead[P, A, Pg], opts ...dataloadgen.Option) *listLoader[P, A, Pg] {
 	l := &listLoader[P, A, Pg]{args: map[string]A{}}
-	l.Loader = dataloadgen.NewLoader(func(ctx context.Context, keys []listKey[P]) ([]Pg, []error) {
+	l.loader = dataloadgen.NewLoader(func(ctx context.Context, keys []listKey[P]) ([]Pg, []error) {
 		return l.batch(ctx, read, keys)
 	}, opts...)
 	return l
@@ -90,7 +90,7 @@ func (l *listLoader[P, A, Pg]) argsOf(name string) A {
 // come with the same args.
 func (l *listLoader[P, A, Pg]) load(ctx context.Context, parent P, name string, args A) (Pg, error) {
 	l.remember(name, args)
-	return l.Load(ctx, listKey[P]{Parent: parent, Args: name})
+	return l.loader.Load(ctx, listKey[P]{Parent: parent, Args: name})
 }
 
 func (l *listLoader[P, A, Pg]) remember(name string, args A) {

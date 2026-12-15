@@ -154,19 +154,3 @@ JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
 JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
 WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
   AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
-
--- name: GrantScopeRoles :exec
--- The auto_assign roles of the scope, and for an owner the roles of the presets that auto_assign_to_owner.
-INSERT INTO role_user_relations (user_id, role_id)
-SELECT @user_id::uuid, r.id
-FROM roles r
-LEFT JOIN role_presets p ON p.id = r.role_preset_id
-WHERE r.scope_type = @scope_type AND r.scope_id = @scope_id AND r.state = 'ready'
-    AND (r.auto_assign OR (@owner::boolean AND COALESCE(p.auto_assign_to_owner, false)))
-ORDER BY r.id
-ON CONFLICT (user_id, role_id) DO NOTHING;
-
--- name: RevokeScopeRoles :exec
-DELETE FROM role_user_relations
-WHERE user_id = @user_id::uuid
-  AND role_id IN (SELECT r.id FROM roles r WHERE r.scope_type = @scope_type AND r.scope_id = @scope_id);

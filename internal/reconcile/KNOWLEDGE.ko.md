@@ -127,5 +127,5 @@ Machine 에서 쓰는 방법:
 - 한 `(From, Desired)` 에 조건이 여럿: `Phase` 마다 Step 하나를 우선순위 순서로 두고, 각 Step 의 store 동작이 자기 조건과 앞 Step 의 조건을 다시 확인하고, `Candidates` 가 앞 Step 의 row 를 뺀다.
 - 외부 작업을 요청하는 상태: `Actions()` 가 반환하는 `Action`. 동작 안에서 `runtimeobject.Writer.Register` 를 쓴다.
 - 소유자가 있는 entity: `lifecycle.OwnedTransitions()`.
-- soft delete 가 없고 `ready` 에서 바로 purge 요청을 받는 entity (registry 서버, namespace): `lifecycle.ReadyPurgeTransitions()` (`begin_purge`: `ready`, `purged` → `purging`, `purge`: row 삭제). `deleted` 에서의 전이가 없다. `OwnedTransitions()` 는 쓰지 않는다. 그 전이에 하위 상태 `deleted` 의 `begin_purge` 가 끼기 때문이다.
+- soft delete 가 없고 `ready` row 에서 바로 purge 요청을 받는 entity (registry 서버, namespace): `lifecycle.ReadyPurgeTransitions()` (`begin_purge`: `ready`, `purged` → `purging`, `purge`: row 삭제). `deleted` 에서의 전이가 없다. `OwnedTransitions()` 는 `deleted` 에서의 `begin_purge` 를 포함하므로 쓰지 않는다.
 - Machine 이 없는 일: `Worker.RegisterRoutine`.

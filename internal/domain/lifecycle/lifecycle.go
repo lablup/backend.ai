@@ -55,11 +55,12 @@ func OwnedTransitions() []worker.Transition[State, DesiredState] {
 
 // ReadyPurgeTransitions returns the transitions of an entity that has no soft delete: the
 // purge request on a ready row begins the purge and the purge removes the row. It has no
-// transition from deleted.
+// transition from deleted. No standard function writes the purge request on a ready row yet:
+// the store of such an entity writes desired_state itself.
 func ReadyPurgeTransitions() []worker.Transition[State, DesiredState] {
 	return []worker.Transition[State, DesiredState]{
 		{Phase: "begin_purge", From: StateReady, Desired: DesiredPurged, To: StatePurging},
-		{Phase: "purge", From: StatePurging, Desired: DesiredPurged, Removes: true},
+		Transitions()[1],
 	}
 }
 

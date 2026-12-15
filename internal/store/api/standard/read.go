@@ -91,7 +91,7 @@ func (r searchRead[In, T]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if err != nil {
 		return query.Result[T]{}, err
 	}
-	if f, ok := r.rows.(Filler[T]); ok {
+	if f, ok := r.rows.(Filler[T]); ok && len(res.Items) > 0 {
 		if err := f.Fill(ctx, tx, res.Items); err != nil {
 			return query.Result[T]{}, err
 		}

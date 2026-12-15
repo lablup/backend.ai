@@ -8,6 +8,7 @@ sources:
   - internal/reconcile/doc.go
   - internal/reconcile/reconcile.go
   - internal/reconcile/worker.go
+  - internal/domain/lifecycle
   - internal/reconcile/session.go
   - internal/reconcile/machine.go
   - internal/reconcile/lease_claim.go
