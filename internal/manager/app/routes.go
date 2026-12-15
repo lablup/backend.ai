@@ -28,10 +28,10 @@ const (
 // restMount registers the routes of one REST tag on mux below baseURL.
 type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 
-// restMounts lists the REST tags that moved, each mounted on the store of its entity. A tag
-// adds one line.
+// restMounts lists the REST tags that moved, each mounted on the store of its entity: the
+// domain and the history here, every other entity through its slot.
 func restMounts(st stores) []restMount {
-	return []restMount{
+	mounts := []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, v)
 		},
@@ -39,10 +39,13 @@ func restMounts(st stores) []restMount {
 			historyrest.Mount(mux, baseURL, st.history, v)
 		},
 	}
+	for _, sl := range st.slots {
+		mounts = append(mounts, sl.mount)
+	}
+	return mounts
 }
 
-// executableSchema returns the GraphQL schema with its root resolver. An entity that
-// moved adds its store to the Resolver here.
+// executableSchema returns the GraphQL schema with its root resolver.
 func executableSchema(st stores, opts resolver.Options) (graphql.ExecutableSchema, error) {
 	root, err := rootResolver(st, opts)
 	if err != nil {
@@ -61,6 +64,11 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 		return nil, err
 	}
 	root.Options = opts
+	for _, sl := range st.slots {
+		if err := sl.connect(root); err != nil {
+			return nil, err
+		}
+	}
 	return root, nil
 }
 
@@ -74,18 +82,40 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
 	}
-	api := apiHandler(apiParts{
+	parts := apiParts{
 		mounts:    restMounts(st),
 		schema:    gen.NewExecutableSchema(gen.Config{Resolvers: root}),
 		resolver:  root,
 		auth:      auth,
 		validator: validate.New(),
 		positions: positions,
-	})
+		open:      openPaths(st.slots),
+	}
+	if err := parts.check(); err != nil {
+		return nil, fmt.Errorf("build the routes: %w", err)
+	}
+	api := apiHandler(parts)
 	mux := http.NewServeMux()
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return mux, nil
+}
+
+// check fails when open paths have no authenticate to honor them: they would be dropped and
+// the paths would stay authenticated.
+func (p apiParts) check() error {
+	if len(p.open) > 0 && p.authenticate == nil {
+		return fmt.Errorf("the slots list open paths %v but no authenticate honors them", p.open)
+	}
+	return nil
+}
+
+// authentication returns the authentication middleware of the handler.
+func (p apiParts) authentication() middleware.Middleware {
+	if p.authenticate == nil {
+		return middleware.Authenticate(p.auth)
+	}
+	return p.authenticate(p.open)
 }
 
 // noAuthenticator rejects every request: the manager has no Authenticator configured.
@@ -107,6 +137,11 @@ type apiParts struct {
 	// positions reads the write positions of the acting user; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
+	// open lists the requests that skip authentication, each "<METHOD> /api/...".
+	open []string
+	// authenticate returns the authentication middleware given open. Nil means
+	// middleware.Authenticate(auth) for every path.
+	authenticate func(open []string) middleware.Middleware
 }
 
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
@@ -125,7 +160,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.Authenticate(p.auth)}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

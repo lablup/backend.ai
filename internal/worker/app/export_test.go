@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 )
 
 // Run is run for the tests.
@@ -43,3 +44,27 @@ func (w *Worker) AddRuntime(f func(ctx context.Context) error) {
 
 // Machines returns the entity types whose Machine New registered.
 func Machines(w *Worker) []entity.Type { return w.rec.Types() }
+
+// MachineSlot is what a machine slot says about its table.
+type MachineSlot struct {
+	Table string
+	Type  entity.Type
+	Built bool
+}
+
+// MachineSlots returns the slots of machines.go.
+func MachineSlots() []MachineSlot {
+	var out []MachineSlot
+	for _, s := range machineSlots() {
+		out = append(out, MachineSlot{Table: s.table(), Type: s.entityType(), Built: s.built()})
+	}
+	return out
+}
+
+// SecretPool returns the secret pool of the completed options.
+func SecretPool(c Completed) *secret.Pool { return c.secrets }
+
+// ParseOptions is parseOptions for the tests.
+func ParseOptions(args []string) (Options, error) {
+	return parseOptions(args, func(string) string { return "" }, io.Discard)
+}

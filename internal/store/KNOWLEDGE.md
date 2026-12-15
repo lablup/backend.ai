@@ -5,8 +5,26 @@ description: The store layout (api, worker, common), the pipeline steps, the cap
 scope: internal/store
 keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
 sources:
-  - internal/store
-  - internal/domain
+  - internal/store/api/audit
+  - internal/store/api/entityext
+  - internal/store/api/history
+  - internal/store/api/pipeline
+  - internal/store/api/rbac
+  - internal/store/api/search
+  - internal/store/api/standard
+  - internal/store/api/writepos
+  - internal/store/common
+  - internal/store/worker/history
+  - internal/store/worker/lease
+  - internal/store/worker/listen
+  - internal/domain/capability
+  - internal/domain/errcode
+  - internal/domain/lifecycle
+  - internal/domain/query
+  - internal/domain/rbac
+  - internal/domain/requestctx
+  - internal/domain/secret
+  - internal/domain/worker
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
 generated:
@@ -36,7 +54,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |
 | `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
 | `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
-| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065) | `store/api/<entity>` |
+| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065). `Config` reads the `secret-encryption` config file and builds the pool | `store/api/<entity>` |
 
 - depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).

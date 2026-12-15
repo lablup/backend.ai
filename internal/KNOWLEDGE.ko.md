@@ -52,7 +52,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 
 | 결정 | 고정된 위치 |
 |---|---|
-| Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go` |
+| Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다. domain 이후 entity 의 로더는 그 entity 의 파일(`<entity>.go`)의 `addNodeLoaders` 가 추가한다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응
@@ -67,3 +67,11 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | main 의 `is_active` 와 `status` 는 `state` 와 `deleted_at` 으로 옮긴다 | `proposals/BEP-1086-v2-api.ko.md` |
 | `total_resource_slots` 와 `allowed_vfolder_hosts` 는 나중에 resource policy 로 옮긴다. DB 에는 두고 API 로 노출하지 않는다 | `migrations/0001_initial_schema.sql`(`domains`) |
 | `0003` migration 의 주석이 적은 `allowed_docker_registries`, `dotfiles` 제거 이유는 틀렸다. migration 은 수정하지 않고 이 행이 기록이다 | `migrations/0003_domain_drop_legacy_columns.sql` |
+
+## secret 암호화 설정
+
+| 결정 | 정해진 곳 |
+|---|---|
+| manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
+| Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
+| 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |

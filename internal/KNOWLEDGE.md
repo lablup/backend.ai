@@ -15,6 +15,12 @@ sources:
   - internal/domain/domain/registry.go
   - internal/api/compat/relay.go
   - internal/api/graphql/resolver/node.go
+  - internal/api/graphql/resolver/entities.go
+  - internal/store/common/secretcol
+  - internal/domain/secret
+  - proposals/BEP-1065-encrypted-secret-key-storage.md
+  - internal/manager/app/main.go
+  - internal/worker/app/main.go
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-09
@@ -75,7 +81,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 
 | Decision | Where it is fixed |
 |---|---|
-| Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go` |
+| Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids. The loaders of the entities after the domain are added by `addNodeLoaders` in the file of the entity (`<entity>.go`) | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
 | `totalCount` is counted only when selected, and rows are read only when a row field is selected. When only `pageInfo` is selected, only the order columns of limit+1 rows are read | `proposals/BEP-1086/operations.md` |
 
 ## Scope and field mapping decided in the domain port
@@ -90,3 +96,11 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | `is_active` and `status` of main move to `state` and `deleted_at` | `proposals/BEP-1086-v2-api.md` |
 | `total_resource_slots` and `allowed_vfolder_hosts` move to the resource policy later. They stay in the DB and are not exposed in the API | `migrations/0001_initial_schema.sql` (`domains`) |
 | The comment of the `0003` migration is wrong about why `allowed_docker_registries` and `dotfiles` were dropped. The migration is not edited and this row is the record | `migrations/0003_domain_drop_legacy_columns.sql` |
+
+## Secret encryption config
+
+| Decision | Where it is fixed |
+|---|---|
+| The manager and the worker take the `secret-encryption` config (`write-provider-type`, `config-provider`) in one format, from one JSON file (`-secret-encryption-file`). It differs from the unified TOML config of BEP-1065, so the same key list is kept in the TOML and in the JSON | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.md` |
+| While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/provider.go` |
+| At start the write provider and the key ids are logged at info and the key values are not | `internal/manager/app/main.go`, `internal/worker/app/main.go` |

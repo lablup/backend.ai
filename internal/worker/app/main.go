@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // Main runs the worker for cmd/worker and returns the exit code. It reads the flags
@@ -53,6 +55,7 @@ func run(ctx context.Context, args []string, p process) int {
 		log.Error("worker: invalid options", "error", err)
 		return 2
 	}
+	log.Info("worker: secret encryption", "secret-encryption", opts.SecretEncryption)
 	w, err := New(ctx, c)
 	if err != nil {
 		log.Error("worker: start failed", "error", err)
@@ -100,8 +103,16 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		return nil
 	})
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for the loops on stop")
+	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
+	}
+	if *secretFile != "" {
+		c, err := secretcol.ReadConfig(*secretFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.SecretEncryption = c
 	}
 	return o, nil
 }

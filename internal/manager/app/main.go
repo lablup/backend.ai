@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // Main runs the manager for cmd/manager and returns the exit code. It reads the
@@ -53,6 +55,7 @@ func run(ctx context.Context, args []string, p process) int {
 		log.Error("manager: invalid options", "error", err)
 		return 2
 	}
+	log.Info("manager: secret encryption", "secret-encryption", opts.SecretEncryption)
 	s, err := New(ctx, c)
 	if err != nil {
 		log.Error("manager: start failed", "error", err)
@@ -96,8 +99,16 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	})
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
+	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
+	}
+	if *secretFile != "" {
+		c, err := secretcol.ReadConfig(*secretFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.SecretEncryption = c
 	}
 	return o, nil
 }
