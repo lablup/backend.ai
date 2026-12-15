@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -129,10 +128,16 @@ func (p apiParts) check() error {
 		if !ok || method == "" || !strings.HasPrefix(path, apiPrefix+"/") {
 			return fmt.Errorf("open path %q is not \"<METHOD> /api/...\"", open)
 		}
+		if strings.Contains(path, "{") {
+			return fmt.Errorf("open paths cannot have path variables: %q", open)
+		}
 		if path == graphQLPath {
 			return fmt.Errorf("open path %q is the GraphQL endpoint", open)
 		}
-		req := httptest.NewRequest(method, path, nil)
+		req, err := http.NewRequest(method, path, nil)
+		if err != nil {
+			return fmt.Errorf("open path %q: %w", open, err)
+		}
 		if _, pattern := mux.Handler(req); pattern != open {
 			return fmt.Errorf("open path %q is not a route a mount registers (matched %q)", open, pattern)
 		}

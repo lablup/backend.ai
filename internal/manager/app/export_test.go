@@ -124,6 +124,12 @@ func SlotTypes() []string {
 	return out
 }
 
+// holdsStore reports whether the slot has a field besides the emptySlot it embeds.
+func holdsStore(sl slot) bool {
+	t := reflect.TypeOf(sl).Elem()
+	return t.NumField() != 1 || t.Field(0).Type != reflect.TypeFor[emptySlot]()
+}
+
 // SlotConnects connects, on a root resolver, a fresh instance and the built instance of each
 // slot that holds a store (every slot but an emptySlot), and returns the errors by the type
 // of the slot. The built instances are those of the stores s assembled at Start.
@@ -131,7 +137,7 @@ func SlotConnects(s *Server) (unbuilt, built map[string]error) {
 	unbuilt, built = map[string]error{}, map[string]error{}
 	for _, sl := range s.stores.slots {
 		t := reflect.TypeOf(sl).Elem()
-		if t.NumField() == 1 && t.Field(0).Type == reflect.TypeFor[emptySlot]() {
+		if !holdsStore(sl) {
 			continue
 		}
 		fresh := reflect.New(t).Interface().(slot)

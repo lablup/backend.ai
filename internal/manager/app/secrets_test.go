@@ -105,7 +105,7 @@ func TestSecretEncryptionFileFlag(t *testing.T) {
 	}
 }
 
-func TestEverySlotIsDistinctAndEmptySlotsDoNothing(t *testing.T) {
+func TestEverySlotHasADistinctType(t *testing.T) {
 	types := app.SlotTypes()
 	sorted := slices.Clone(types)
 	slices.Sort(sorted)

@@ -110,6 +110,7 @@ func TestOpenPathsWithoutAuthenticateAreRejected(t *testing.T) {
 func TestOpenPathsMustBeRoutesOfAMount(t *testing.T) {
 	mount := func(mux *http.ServeMux, _ string, _ *validate.Validator) {
 		mux.HandleFunc("GET /api/open/x", func(http.ResponseWriter, *http.Request) {})
+		mux.HandleFunc("GET /api/open/{id}", func(http.ResponseWriter, *http.Request) {})
 		mux.HandleFunc("POST "+graphQLPath, func(http.ResponseWriter, *http.Request) {})
 	}
 	for _, c := range []struct {
@@ -123,6 +124,8 @@ func TestOpenPathsMustBeRoutesOfAMount(t *testing.T) {
 		{"/api/open/x", false},
 		{"GET /open/x", false},
 		{"POST " + graphQLPath, false},
+		{"GET /api/open/{id}", false},
+		{"GET /api/open/1", false},
 	} {
 		p := apiParts{
 			open:         []string{c.open},
@@ -153,5 +156,16 @@ func TestSlotsReadTheDomainStoreFromTheDeps(t *testing.T) {
 	deps := storeDeps{slots: set, domain: d}
 	if err := set.buildAll(deps); err != nil || set.slots[0].(*storeSlot).domain != d {
 		t.Fatalf("buildAll = %v, slot domain store is not the one in the deps", err)
+	}
+}
+
+type emptyOnlySlot struct{ emptySlot }
+
+func TestHoldsStoreSeparatesSlotsWithAStoreFromEmptySlots(t *testing.T) {
+	if !holdsStore(&storeSlot{}) {
+		t.Error("a slot with a store field is treated as empty")
+	}
+	if holdsStore(&emptyOnlySlot{}) {
+		t.Error("a slot that embeds only emptySlot is treated as holding a store")
 	}
 }

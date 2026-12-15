@@ -201,13 +201,19 @@ type gateStep struct {
 	refs []rbac.Requirement
 }
 
-func (s gateStep) around(ctx context.Context, c *call, next chain) error {
-	g, err := c.decide(ctx, s.req)
+// decideReferences decides each reference after a main requirement that passed (err is nil).
+func (s gateStep) decideReferences(ctx context.Context, c *call, err error) error {
 	c.reference = true
+	defer func() { c.reference = false }()
 	for i := 0; err == nil && i < len(s.refs); i++ {
 		_, err = c.decide(ctx, s.refs[i])
 	}
-	c.reference = false
+	return err
+}
+
+func (s gateStep) around(ctx context.Context, c *call, next chain) error {
+	g, err := c.decide(ctx, s.req)
+	err = s.decideReferences(ctx, c, err)
 	if err != nil {
 		c.result = resultOfGate(err)
 		return err
