@@ -92,6 +92,24 @@ func (e *env) publicFragment(t *testing.T, name, settings string) appconfig.Frag
 	return f
 }
 
+// scopedFragment inserts a domain or user fragment of the definition, with the virtual entity
+// row of its scope. The create of such a fragment needs the scope in the permission graph, which
+// the read under test does not.
+func (e *env) scopedFragment(t *testing.T, def entity.AppConfigDefinitionID, typ appconfig.ScopeType, settings string) {
+	t.Helper()
+	scope := uuid.Must(uuid.NewV7())
+	_, err := e.pool.Exec(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, string(typ), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.pool.Exec(t.Context(),
+		`INSERT INTO app_config_fragments (definition_id, scope_type, scope_id, settings) VALUES ($1, $2, $3, $4::jsonb)`,
+		def.UUID(), string(typ), scope, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUpdateKeepsTheKeysOfAnotherUpdate(t *testing.T) {
 	e := newEnv(t)
 	f := e.publicFragment(t, "ui", `{"a":1,"b":2}`)
@@ -172,7 +190,14 @@ func TestMergedReadLeavesOutTheFragmentOfAnotherUser(t *testing.T) {
 
 func TestReadPublicNeedsNoActorAndReadsPublicFragmentsOnly(t *testing.T) {
 	e := newEnv(t)
-	e.publicFragment(t, "ui", `{"a":1}`)
+	pub := e.publicFragment(t, "ui", `{"a":1}`)
+	for _, scope := range []appconfig.ScopeType{appconfig.ScopeDomain, appconfig.ScopeUser} {
+		if _, err := e.allow.Create(e.admin, appconfig.AllowListItemCreateInput{DefinitionID: pub.DefinitionID, ScopeType: scope}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.scopedFragment(t, pub.DefinitionID, appconfig.ScopeDomain, `{"a":2}`)
+	e.scopedFragment(t, pub.DefinitionID, appconfig.ScopeUser, `{"a":3}`)
 	res, err := e.fragments.ReadPublic(context.Background(), []string{"ui", "none"})
 	if err != nil {
 		t.Fatal(err)

@@ -227,6 +227,16 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. index 가 없는 field(container registry 서버의 `url` 정렬)는 migration 이 index 를 추가할 때까지 검사하는 map 에서 뺀다. 뺀 것은 `container_registries(url, id)` index 를 추가하면 되돌린다.
 - purge 요청이 있는 entity 의 기본 검색(filter 에 state 가 없으면 `state = ready`)은 `desired_state` 가 `purged` 이고 `state` 가 `ready` 인 row 도 반환한다. worker 가 `purging` 으로 변경하면 결과에서 빠진다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
+- app config 의 세 entity 는 한 package 를 공유한다(`store/api/appconfig`, `domain/appconfig`): definition, allow list item, fragment. store 타입은 entity 마다 하나다.
+- error log 의 filter 변환은 함수 값 없이 타입 인자를 가진 함수(`valueCond`)가 한 column 의 같음, 다름, 포함 연산을 조건으로 변환한다.
+- filter 의 빈 `AND`, `OR`, `NOT` 목록은 조건을 만들지 않는다. 변환 계층과 store 가 모두 건너뛴다. 정수 column 의 빈 filter(`rank: {}`, `requestStatus: {}`)는 `InvalidInput` 이다.
+- 정수 입력(`rank`, `requestStatus`)은 store 에 접근하기 전에 API 변환 계층(`appconfigapi.Rank`, `errorlogapi.RequestStatus`)이 32비트 범위를 검사하고, 범위 밖이면 `InvalidInput` 이다.
+- field 를 만드는 쓰기(error log)의 감사 대상은 요구 조건의 owner 하나이다. `AuditTargets` 로 같은 owner 를 다시 알리면 두 번 기록된다.
+- 이름으로 fragment 를 생성할 때 definition 이 없으면 요청 본문의 참조가 틀린 것이므로 `InvalidInput`(400)이다. 행 없음이 `NotFound` 가 되지 않도록 조회는 `:many` 이다.
+- allow list item 을 없는 definition id 로 생성하면 외래 키 위반이 `InvalidInput`(400)이 된다.
+- allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.
+- app config 의 병합 읽기(`ReadMerged`)는 `pipeline.Read` 로 요청자의 user scope 안에서 gate 를 묻고 standby 에서 읽는다. 로그인 없는 읽기(`ReadPublic`)는 `pipeline.ReadPublic` 의 `PublicReader` 를 직접 구현한다. public row 는 scope id 가 NULL 이라 `PublicSearch` 의 문장(scope id 가 public singleton)이 맞지 않아서, public fragment 만 읽는 병합 조회를 쓴다.
+- fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다.
 
 ## worker 도 전이 기록을 남긴다
 
@@ -242,18 +252,6 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 실패 내용은 Step 이 사실마다 정해 store 동작에 전달하고, store 는 전이하지 못한 row 에 그 내용을 붙여 씁니다. 실패 row 의 `from_state` 와 `to_state` 는 모두 시도할 때의 state 입니다. 하위를 기다리는 row 처럼 실패가 아닌 대기에는 아무것도 쓰지 않습니다(Step 의 결과 `Wait`).
 - Step 이 커밋하지 못한 경우(error, panic)와 잘못된 결과를 반환한 경우만 Reconciler 가 `store/worker/history` 로 별도 트랜잭션에서 묶음의 실패를 한 번에 남깁니다. Reconciler 는 `domain/worker.FailureRecord`(대상과 실패)를 전달하고, 기록에 조건은 없습니다.
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. `domain/worker.Lease` 의 term 은 `Renew` 와 `Release` 의 조건으로만 씁니다.
-- app config 의 세 entity 는 한 package 를 공유한다(`store/api/appconfig`, `domain/appconfig`): definition, allow list item, fragment. store 타입은 entity 마다 하나다.
-- error log 의 filter 변환은 함수 값 없이 타입 인자를 가진 함수(`valueCond`)가 한 column 의 같음, 다름, 포함 연산을 조건으로 변환한다.
-- 정수 입력(`rank`, `requestStatus`)은 store 에 접근하기 전에 API 변환 계층(`appconfigapi.Rank`, `errorlogapi.RequestStatus`)이 32비트 범위를 검사하고, 범위 밖이면 `InvalidInput` 이다.
-- field 를 만드는 쓰기(error log)의 감사 대상은 요구 조건의 owner 하나이다. `AuditTargets` 로 같은 owner 를 다시 알리면 두 번 기록된다.
-- 이름으로 fragment 를 생성할 때 definition 이 없으면 요청 본문의 참조가 틀린 것이므로 `InvalidInput`(400)이다. 행 없음이 `NotFound` 가 되지 않도록 조회는 `:many` 이다.
-- allow list item 을 없는 definition id 로 생성하면 외래 키 위반이 `InvalidInput`(400)이 된다.
-- filter 의 빈 `AND`, `OR`, `NOT` 목록은 조건을 만들지 않는다. 변환 계층과 store 가 모두 건너뛴다.
-- fragment 검색은 definition 이름을 채우려고 `pipeline.Read` 안에서 이름을 한 번 더 읽는다. 이름은 fragment 테이블의 column 이 아니다.
-- fragment 와 allow list item 의 purge 는 row 마다 `graph.Teardown` 을 호출한다. 공통 패키지에 묶음 삭제가 없다.
-- allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.
-- app config 의 병합 읽기(`ReadMerged`)는 `pipeline.Read` 로 요청자의 user scope 안에서 gate 를 묻고 standby 에서 읽는다. 로그인 없는 읽기(`ReadPublic`)는 `pipeline.ReadPublic` 의 `PublicReader` 를 직접 구현한다. public row 는 scope id 가 NULL 이라 `PublicSearch` 의 문장(scope id 가 public singleton)이 맞지 않아서, domain 과 user 를 빈 id 로 둔 병합 조회를 쓴다.
-- fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.
 - 다른 table 의 외래 키로 도메인에 이어지는 table 은 도메인 purge 조회에서 따로 읽지 않는다. `networks` 는 project 에 속하므로 도메인 purge 는 project 만 읽는다.
 - `common/migrate.Open` 은 `Up` 용 연결을 열고 migration 의 NOTICE 를 info 로 남긴다. 내용은 `detail` field 에 둔다. 로그는 `slog.Default()` 로 나간다.

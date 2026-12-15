@@ -11,7 +11,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -116,5 +118,28 @@ func TestCreateRecordsTheOwnerOnce(t *testing.T) {
 	}
 	if len(entries) != 1 || len(entries[0].Targets) != 1 {
 		t.Fatalf("audit entries = %+v, want one entry with the owner once", entries)
+	}
+}
+
+func TestSearchByAnEmptyRequestStatusFilterIsInvalidInput(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := errorlogstore.New(errorlogstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := insertUser(t, pool, "error-log-empty-filter")
+	u := requestctx.ActorUser{ID: user, Role: rbac.Superadmin}
+	ctx := requestctx.WithActor(context.Background(), requestctx.UserActor(u, u))
+	in := errorlog.SearchInput{Filter: errorlog.Filter{RequestStatus: &query.IntFilter{}}}
+	_, err = s.GlobalSearch(ctx, in)
+	if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+		t.Fatalf("GlobalSearch with requestStatus: {} = %v, want InvalidInput", err)
 	}
 }

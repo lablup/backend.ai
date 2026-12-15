@@ -151,8 +151,11 @@ func negated[T comparable](c search.Cond, col schema.Col[T], nullable bool) sear
 }
 
 // requestStatusCond turns the filter on the request status into a condition. The column may be
-// NULL, so a not operator matches the NULL rows too.
+// NULL, so a not operator matches the NULL rows too. An empty filter is an invalid condition.
 func requestStatusCond(f query.IntFilter) search.Cond {
+	if f.IsEmpty() {
+		return search.Invalid("requestStatus with an empty filter")
+	}
 	col := schema.ErrorLogsRequestStatus
 	pos := f
 	var cs []search.Cond

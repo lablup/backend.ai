@@ -456,7 +456,7 @@ func (s *FragmentStore) ReadMerged(ctx context.Context, names []string) ([]appco
 // ReadPublic returns the settings of each name from the public fragments only, for a caller
 // that has no identity: no gate decides it and no audit entry is recorded. The public rows
 // have no scope id, so the statement of PublicSearch (a scope id equal to the public singleton)
-// does not match them: the read is the merge query with no domain and no user.
+// does not match them: the read is a merge query of the public fragments.
 func (s *FragmentStore) ReadPublic(ctx context.Context, names []string) ([]appconfig.Merged, error) {
 	return pipeline.ReadPublic(ctx, s.std.Pipeline, publicRead{s: s, names: names})
 }
@@ -471,7 +471,7 @@ func (publicRead) Operation() rbac.Operation { return appconfig.FragmentPublicRe
 func (publicRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r publicRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]appconfig.Merged, error) {
-	return r.s.readMerged(ctx, tx, r.names, mergeScopes{})
+	return r.s.readPublicMerged(ctx, tx, r.names)
 }
 
 type mergedRead struct {
@@ -490,12 +490,10 @@ func (r mergedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]
 	return r.s.readMerged(ctx, tx, r.names, mergeScopes{domain: r.user.DomainID.UUID(), user: r.user.ID.UUID()})
 }
 
-// mergeScopes are the domain and the user whose fragments join the public ones; a zero id
-// matches no fragment.
+// mergeScopes are the domain and the user whose fragments join the public ones.
 type mergeScopes struct{ domain, user uuid.UUID }
 
-// readMerged merges the public fragments with those of domainID and userID; a nil id matches
-// no fragment.
+// readMerged merges the public fragments with those of the domain and the user of scopes.
 func (s *FragmentStore) readMerged(ctx context.Context, tx pgx.Tx, names []string, scopes mergeScopes) ([]appconfig.Merged, error) {
 	if err := appconfig.ValidateMergedNames(names); err != nil {
 		return nil, err
@@ -503,6 +501,22 @@ func (s *FragmentStore) readMerged(ctx context.Context, tx pgx.Tx, names []strin
 	rows, err := s.q.ReadAppConfigFragmentsToMerge(ctx, tx, sqlgen.ReadAppConfigFragmentsToMergeParams{
 		Names: names, DomainID: scopes.domain, UserID: scopes.user,
 	})
+	if err != nil {
+		return nil, db.TranslateError(err, appconfig.FragmentType(), errcode.Read)
+	}
+	layers := make([]layer, len(rows))
+	for i, row := range rows {
+		layers[i] = layer{name: row.Name, settings: row.Settings}
+	}
+	return mergeLayers(names, layers)
+}
+
+// readPublicMerged merges the public fragments only.
+func (s *FragmentStore) readPublicMerged(ctx context.Context, tx pgx.Tx, names []string) ([]appconfig.Merged, error) {
+	if err := appconfig.ValidateMergedNames(names); err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ReadPublicAppConfigFragmentsToMerge(ctx, tx, names)
 	if err != nil {
 		return nil, db.TranslateError(err, appconfig.FragmentType(), errcode.Read)
 	}

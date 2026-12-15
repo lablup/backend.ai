@@ -518,6 +518,41 @@ func (q *Queries) ReadAppConfigFragmentsToMerge(ctx context.Context, db DBTX, ar
 	return items, nil
 }
 
+const readPublicAppConfigFragmentsToMerge = `-- name: ReadPublicAppConfigFragmentsToMerge :many
+SELECT d.name, f.settings
+FROM app_config_fragments f
+JOIN app_config_definitions d ON d.id = f.definition_id
+JOIN app_config_allow_list a ON a.definition_id = f.definition_id AND a.scope_type = f.scope_type
+WHERE d.name = ANY($1::text[])
+  AND f.scope_type = 'public' AND f.scope_id IS NULL
+ORDER BY d.name, a.rank, a.id
+`
+
+type ReadPublicAppConfigFragmentsToMergeRow struct {
+	Name     string
+	Settings []byte
+}
+
+func (q *Queries) ReadPublicAppConfigFragmentsToMerge(ctx context.Context, db DBTX, names []string) ([]ReadPublicAppConfigFragmentsToMergeRow, error) {
+	rows, err := db.Query(ctx, readPublicAppConfigFragmentsToMerge, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadPublicAppConfigFragmentsToMergeRow{}
+	for rows.Next() {
+		var i ReadPublicAppConfigFragmentsToMergeRow
+		if err := rows.Scan(&i.Name, &i.Settings); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateAppConfigAllowListItem = `-- name: UpdateAppConfigAllowListItem :one
 UPDATE app_config_allow_list
 SET rank = $1, updated_at = now()

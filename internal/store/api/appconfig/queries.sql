@@ -128,3 +128,12 @@ WHERE d.name = ANY(@names::text[])
     OR (f.scope_type = 'domain' AND f.scope_id = @domain_id::uuid)
     OR (f.scope_type = 'user' AND f.scope_id = @user_id::uuid))
 ORDER BY d.name, a.rank, a.id;
+
+-- name: ReadPublicAppConfigFragmentsToMerge :many
+SELECT d.name, f.settings
+FROM app_config_fragments f
+JOIN app_config_definitions d ON d.id = f.definition_id
+JOIN app_config_allow_list a ON a.definition_id = f.definition_id AND a.scope_type = f.scope_type
+WHERE d.name = ANY(@names::text[])
+  AND f.scope_type = 'public' AND f.scope_id IS NULL
+ORDER BY d.name, a.rank, a.id;
