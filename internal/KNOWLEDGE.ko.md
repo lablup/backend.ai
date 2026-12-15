@@ -86,6 +86,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | `resourceInfo` 는 요청마다 살아 있는 agent 의 `agent_resources` 에서 읽는다: capacity 는 schedulable agent, used 는 모든 agent, `maxPerNode` 는 schedulable agent 하나의 capacity 에서 used 를 뺀 값 중 가장 큰 값. 예약 slot 은 빼지 않는다 | `internal/store/api/resourcegroup/info.go` |
 | 쓰기 응답은 요청한 사용자가 resource 를 읽을 권한이 없는 resource group(Forbidden)에만 빈 `resourceInfo` 로 응답한다. 읽기에는 READ 가 필요하고 쓰기는 이미 commit 됐기 때문이다. 다른 오류와 호출 전체의 오류는 그대로 반환하고, bulk 는 읽을 수 있는 group 의 값을 유지한다. GraphQL 은 Forbidden 을 errors 에 싣는다 | `internal/api/rest/resourcegroups/handler.go`, `internal/api/graphql/resolver/resource_group.go` |
 | 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리하고 `searchtest.CheckOrderIndexes` 가 검사한다 | `internal/store/api/resourcegroup/store_test.go` |
+| purge 충돌 검사의 deployment revision 시험은 선행 행 없이 revision 행만 넣는다 | `internal/store/api/resourcegroup/store_test.go` |
 | aggregate 는 `scheduling_profile_id` 로만 묶는다. `is_active`, `is_public` 로 묶으면 거부한다. 검색 틀에 boolean 묶음이 없기 때문이다 | `internal/store/api/resourcegroup/search.go` |
 | purge 의 session template 참조 검사는 `session_templates.resource_group_id` 에 index 가 없어 `sqlc-vet-disable` 표시를 단 별도 query 이다. `state='deleted'` 인 template 도 purge 를 거부한다 | `internal/store/api/resourcegroup/queries.sql` |
 | `domains`, `projects`, `users`, `sessions`, `deployments` 로 거는 검색, aggregate 필터는 버리지 않고 invalid input 으로 거부한다 | `internal/api/resourcegroupapi/resourcegroupapi.go` |

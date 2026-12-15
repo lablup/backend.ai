@@ -233,3 +233,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - The response of a purge is the deleted row alone. The API does not read derived values (`resourceInfo`) for it, because the row is gone and the acting user may not read it.
 - `session_templates.resource_group_id` has no index. The purge check of that table is its own query with `/* @sqlc-vet-disable */`, so the other conflicts stay under the seq scan check. Remove the mark when the index exists. A template with `state='deleted'` also blocks the purge.
 - An index serves the order fields of the resource group search (`created_at`, `name`). `searchtest.CheckOrderIndexes` checks it.
+- The purge conflict checks are tested against the database for an agent, a deployment revision and a session template. The deployment revision test inserts the revision row alone with the foreign keys off, because the check reads only the `resource_group_id` column.

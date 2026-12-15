@@ -189,12 +189,33 @@ func TestSearchAndAggregate(t *testing.T) {
 	}
 }
 
+// addDeploymentRevision inserts a deployment revision of the resource group. The deployment
+// and the runtime variant it names are not created: the foreign keys are off for the insert,
+// because the purge check reads only the column of the resource group.
+func (e *env) addDeploymentRevision(t *testing.T, rg resourcegroup.ResourceGroup) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO deployment_revisions (deployment_id, revision_number, resource_group_id, runtime_variant_id)
+		VALUES ($1, 1, $2, $3)`, uuid.Must(uuid.NewV7()), rg.ID.UUID(), uuid.Must(uuid.NewV7())); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPurgeIsBlockedByADeploymentRevision(t *testing.T) {
 	e := newEnv(t)
 	rg := e.create(t, "revisioned")
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO deployment_revisions (resource_group_id) VALUES ($1)`, rg.ID.UUID()); err != nil {
-		t.Skipf("the revision row needs more columns than this test sets: %v", err)
-	}
+	e.addDeploymentRevision(t, rg)
 	if _, err := e.store.Purge(e.admin, rg.ID); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("purge with a deployment revision: %v, want a conflict", err)
 	}
