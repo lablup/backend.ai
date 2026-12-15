@@ -104,6 +104,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - A table that only links two entities has both ids as its primary key and no `id` column (`image_resource_limits`, `agent_deployment_relations`).
 - A migration that converts rows checks the rows it cannot convert first and stops with their count and the names of at most 20; a row the spec says to drop is dropped with a `NOTICE` of the count, and its node, labels, shares and the roles scoped to it go with it.
 - `kernels.id` and `kernel_groups.id` of a session are field ids, read as `entity.KernelID` and `entity.KernelGroupID`. A session create fills the values it settles in the order of the request, the session profiles and the resource group defaults.
+- The session API checks a policy value such as `max_tier` or `max_containers_per_session` against the lowest value of the policies that apply. The integer filters (`tier`, `priority`, `clusterSize`, `batchTimeoutSec`), the domain scope of a search and the label and kernel group relation filters answer `NotImplemented` for now.
 
 ## pipeline runs steps before and after the body
 

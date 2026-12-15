@@ -1,0 +1,111 @@
+package session_test
+
+import (
+	"errors"
+	"math/big"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+func wantInvalid(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	var e *errcode.Error
+	if !errors.As(err, &e) {
+		t.Fatalf("not an errcode error: %v", err)
+	}
+}
+
+func TestParseSize(t *testing.T) {
+	good := map[string]int64{"536870912": 536870912, "512m": 512 << 20, "1g": 1 << 30, "1GiB": 1 << 30, "0.5g": 1 << 29, "2k": 2048}
+	for expr, want := range good {
+		got, err := session.ParseSize(errcode.Create, expr)
+		if err != nil || got != want {
+			t.Errorf("%s: got %d, %v; want %d", expr, got, err, want)
+		}
+	}
+	for _, expr := range []string{"", "0", "-1g", "abc", "1.0000001k"} {
+		if _, err := session.ParseSize(errcode.Create, expr); err == nil {
+			t.Errorf("%q: want an error", expr)
+		}
+	}
+}
+
+func TestCheckUpdatable(t *testing.T) {
+	tier := int32(5)
+	pending := session.Session{State: session.StatePending}
+	if err := session.CheckUpdatable(pending, session.UpdateInput{Tier: &tier}); err != nil {
+		t.Errorf("a pending session takes a tier: %v", err)
+	}
+	running := session.Session{State: session.StateRunning}
+	wantInvalid(t, session.CheckUpdatable(running, session.UpdateInput{Tier: &tier}))
+	name := "n"
+	if err := session.CheckUpdatable(running, session.UpdateInput{Name: &name}); err != nil {
+		t.Errorf("a running session takes a name: %v", err)
+	}
+	wantInvalid(t, session.CheckUpdatable(session.Session{State: session.StateTerminated}, session.UpdateInput{Name: &name}))
+}
+
+func TestCheckTerminable(t *testing.T) {
+	if !session.CheckTerminable(session.Session{State: session.StatePending}) {
+		t.Error("a pending session is terminable")
+	}
+	if session.CheckTerminable(session.Session{State: session.StateCancelled}) {
+		t.Error("a finished session is not terminable")
+	}
+}
+
+func TestCreateInputGroups(t *testing.T) {
+	in := session.CreateInput{ClusterSize: ptr(int32(3))}
+	groups, err := in.Groups()
+	if err != nil || len(groups) != 2 || groups[0].Role != "main" || *groups[1].ReplicaCount != 2 {
+		t.Fatalf("a cluster of 3 is main(1) and sub(2): %v %v", groups, err)
+	}
+	in = session.CreateInput{KernelGroups: []session.KernelGroupInput{{Role: "sub"}}}
+	if _, err := in.Groups(); err == nil {
+		t.Error("a request without the main group is refused")
+	}
+}
+
+func TestCreateInputValidate(t *testing.T) {
+	template, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantInvalid(t, session.CreateInput{SessionTemplateID: &template}.Validate())
+	wantInvalid(t, session.CreateInput{Tier: ptr(int32(101))}.Validate())
+	batch := session.KindBatch
+	wantInvalid(t, session.CreateInput{Kind: &batch}.Validate())
+}
+
+func TestCheckPolicies(t *testing.T) {
+	plan := session.Plan{
+		ClusterSize: 2, Tier: 10,
+		Groups: []session.PlannedGroup{{Role: "main", ReplicaCount: 2, Resources: []session.SlotInput{{SlotName: "cpu", Quantity: "2"}}}},
+	}
+	one := int32(1)
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxContainersPerSession: &one}}, session.PendingUsage{}))
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxTier: &one}}, session.PendingUsage{}))
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxPendingSessionCount: &one}}, session.PendingUsage{Count: 1}))
+	if err := session.CheckPolicies(plan, []session.Policy{{MaxPendingSessionCount: &one}}, session.PendingUsage{}); err != nil {
+		t.Errorf("the first pending session fits: %v", err)
+	}
+	limit := map[string]*big.Rat{"cpu": big.NewRat(5, 1)}
+	pending := session.PendingUsage{Slots: map[string]*big.Rat{"cpu": big.NewRat(2, 1)}}
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{PendingLimits: limit}}, pending))
+	if err := session.CheckPolicies(plan, []session.Policy{{PendingLimits: limit}}, session.PendingUsage{}); err != nil {
+		t.Errorf("4 of 5 fits: %v", err)
+	}
+	sudo := false
+	use := plan
+	use.UseSudo = true
+	wantInvalid(t, session.CheckPolicies(use, []session.Policy{{AllowSudo: &sudo}}, session.PendingUsage{}))
+}
+
+func ptr[T any](v T) *T { return &v }

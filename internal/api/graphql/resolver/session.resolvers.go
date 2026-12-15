@@ -10,12 +10,24 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // CreateSession is the resolver for the createSession field.
 func (r *mutationResolver) CreateSession(ctx context.Context, input gen.CreateSessionInput) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Mutation", "createSession", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // PartialBulkCreateSession is the resolver for the partialBulkCreateSession field.
@@ -26,8 +38,15 @@ func (r *mutationResolver) PartialBulkCreateSession(ctx context.Context, input g
 
 // UpdateSession is the resolver for the updateSession field.
 func (r *mutationResolver) UpdateSession(ctx context.Context, id uuid.UUID, input gen.UpdateSessionInput) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Mutation", "updateSession", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Update(ctx, sessionID(id), sessionUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // StopSession is the resolver for the stopSession field.
@@ -44,38 +63,115 @@ func (r *mutationResolver) StartSession(ctx context.Context, id uuid.UUID) (*gen
 
 // TerminateSession is the resolver for the terminateSession field.
 func (r *mutationResolver) TerminateSession(ctx context.Context, id uuid.UUID, force *bool) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Mutation", "terminateSession", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Terminate(ctx, session.TerminateRequest{ID: sessionID(id), Force: force != nil && *force})
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // PartialBulkTerminateSession is the resolver for the partialBulkTerminateSession field.
 func (r *mutationResolver) PartialBulkTerminateSession(ctx context.Context, input gen.PartialBulkTerminateSessionInput) (*gen.PartialBulkSessionPayload, error) {
-	var zero *gen.PartialBulkSessionPayload
-	return zero, notImplemented("Mutation", "partialBulkTerminateSession", "PartialBulkSessionPayload")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	items := make([]session.TerminateRequest, len(input.Ids))
+	for i, id := range input.Ids {
+		items[i] = session.TerminateRequest{ID: sessionID(id), Force: input.Force != nil && *input.Force}
+	}
+	res, err := ops.PartialBulkTerminate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPayload(ctx, ops, res)
 }
 
 // Session is the resolver for the session field.
 func (r *queryResolver) Session(ctx context.Context, id uuid.UUID) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Query", "session", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Get(ctx, sessionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // AdminSessions is the resolver for the adminSessions field.
 func (r *queryResolver) AdminSessions(ctx context.Context, filter *gen.AdminSessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Query", "adminSessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = sessionFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // ScopedSessions is the resolver for the scopedSessions field.
 func (r *queryResolver) ScopedSessions(ctx context.Context, scope gen.SessionScope, filter *gen.ScopedSessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Query", "scopedSessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	scopes, err := sessionScopes(scope)
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // MySessions is the resolver for the mySessions field.
 func (r *queryResolver) MySessions(ctx context.Context, filter *gen.ScopedSessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Query", "mySessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // AdminSessionAggregate is the resolver for the adminSessionAggregate field.
