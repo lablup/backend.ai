@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/domain/internal/sqlgen"
 )
 
@@ -34,14 +35,18 @@ type Store struct {
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
+	wake    *wakeup.Notifier
 }
 
 // New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool) (*Store, error) {
-	if pool == nil {
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier) (*Store, error) {
+	switch {
+	case pool == nil:
 		return nil, errors.New("worker domain store: pool is required")
+	case wake == nil:
+		return nil, errors.New("worker domain store: wake-up notifier is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New(), wake: wake}, nil
 }
 
 // Current returns the rows of the domains of ids that exist.
@@ -212,3 +217,76 @@ func (p purger) Target() entity.RuntimeID { return p.id.Runtime() }
 func (p purger) Guards() []row.Guard { return nil }
 
 func (p purger) Conflicts() []row.Conflict { return nil }
+
+// RequestChildrenCandidates returns at most limit purging domains that have a project or a
+// user whose purge is not requested yet and whose last failure row of the phase
+// request_children, after the last state change, is not within the backoff of base, at most
+// maximum.
+func (s *Store) RequestChildrenCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.DomainID, error) {
+	ids, err := s.q.RequestChildrenCandidates(ctx, s.pool, sqlgen.RequestChildrenCandidatesParams{
+		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the domains to request the children of: %w", err)
+	}
+	return ids, nil
+}
+
+// RequestChildren sets desired_state purged on the projects and the users of each domain of
+// ids that have no request, records each change and returns the domains whose children
+// changed.
+func (s *Store) RequestChildren(ctx context.Context, ids []entity.DomainID) ([]entity.DomainID, error) {
+	var changed []entity.DomainID
+	woken := map[entity.Type]bool{}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		locked, err := s.q.LockPurging(ctx, tx, uuids(ids))
+		if err != nil {
+			return fmt.Errorf("lock the purging domains: %w", err)
+		}
+		for _, id := range locked {
+			projects, err := s.q.RequestProjectsPurge(ctx, tx, id)
+			if err != nil {
+				return fmt.Errorf("request the purge of the projects of the domain %s: %w", id, err)
+			}
+			users, err := s.q.RequestUsersPurge(ctx, tx, id)
+			if err != nil {
+				return fmt.Errorf("request the purge of the users of the domain %s: %w", id, err)
+			}
+			var targets []entity.RuntimeID
+			for _, p := range projects {
+				targets = append(targets, p.Runtime())
+			}
+			for _, u := range users {
+				targets = append(targets, u.Runtime())
+			}
+			for _, t := range targets {
+				if err := s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{
+					Target: t, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged,
+				}); err != nil {
+					return err
+				}
+			}
+			if len(targets) > 0 {
+				changed = append(changed, id)
+			}
+			woken[entity.ProjectKind{}.Type()] = woken[entity.ProjectKind{}.Type()] || len(projects) > 0
+			woken[entity.UserKind{}.Type()] = woken[entity.UserKind{}.Type()] || len(users) > 0
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.notify(woken)
+	return changed, nil
+}
+
+// notify marks the Machine of each type of woken, after the commit: the loop of the domain
+// type does not wake another type.
+func (s *Store) notify(woken map[entity.Type]bool) {
+	for _, t := range []entity.Type{entity.ProjectKind{}.Type(), entity.UserKind{}.Type()} {
+		if woken[t] {
+			s.wake.Notify(t)
+		}
+	}
+}

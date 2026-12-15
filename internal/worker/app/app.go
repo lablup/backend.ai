@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
@@ -135,8 +136,9 @@ type Worker struct {
 	stopped bool
 }
 
-// New opens the connection pool and builds the reconcilers: the wake-up listener and the
-// Reconciler with the Machine of every entity that has a lifecycle (registerMachines).
+// New opens the connection pool and builds the reconcilers: the wake-up listener, the
+// Reconciler with the Machine of every entity that has a lifecycle (registerMachines) and the
+// wake-up sender.
 func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	pool, err := db.Open(ctx, c.postgres)
 	if err != nil {
@@ -168,10 +170,14 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := registerMachines(rec, machineDeps{pool: pool, opts: c.machine, secrets: c.secrets}); err != nil {
+	wake, err := wakeup.New(pool, wakeup.Options{})
+	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec}, rec: rec}, nil
+	if err := registerMachines(rec, machineDeps{pool: pool, wake: wake, opts: c.machine, secrets: c.secrets}); err != nil {
+		return nil, err
+	}
+	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change
@@ -239,3 +245,10 @@ func (w *Worker) Stop(ctx context.Context) error {
 	group.Stop()
 	return group.WaitContext(ctx)
 }
+
+// wakeupSender sends the marks of the wake-up notifier until ctx ends.
+type wakeupSender struct{ notifier *wakeup.Notifier }
+
+func (wakeupSender) Name() string { return "wakeup" }
+
+func (w wakeupSender) Run(ctx context.Context) error { return w.notifier.Run(ctx) }

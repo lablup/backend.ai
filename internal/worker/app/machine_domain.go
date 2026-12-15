@@ -17,7 +17,7 @@ func (domainMachine) entityType() entity.Type { return entity.DomainKind{}.Type(
 func (domainMachine) built() bool { return true }
 
 func (domainMachine) register(w *reconcile.Worker, d machineDeps) error {
-	domains, err := workerdomain.New(d.pool)
+	domains, err := workerdomain.New(d.pool, d.wake)
 	if err != nil {
 		return err
 	}

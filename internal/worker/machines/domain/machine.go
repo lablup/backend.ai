@@ -23,6 +23,8 @@ type Store interface {
 	PurgeCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.DomainID, error)
 	BeginPurge(ctx context.Context, ids []entity.DomainID) ([]entity.DomainID, error)
 	Purge(ctx context.Context, ids []entity.DomainID) (domain.PurgeResult, error)
+	RequestChildrenCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.DomainID, error)
+	RequestChildren(ctx context.Context, ids []entity.DomainID) ([]entity.DomainID, error)
 }
 
 // Machine is the Machine of the domain. Build it with New.
@@ -65,6 +67,11 @@ func (m *Machine) Current(ctx context.Context, ids []entity.RuntimeID) ([]Row, e
 // Steps returns the Steps of begin_purge and purge.
 func (m *Machine) Steps() []reconcile.Step[lifecycle.State, lifecycle.DesiredState] {
 	return m.steps
+}
+
+// Actions returns the Action request_children.
+func (m *Machine) Actions() []reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
+	return []reconcile.Action[lifecycle.State, lifecycle.DesiredState]{requestChildren{store: m.store}}
 }
 
 func domainIDs(ids []entity.RuntimeID) ([]entity.DomainID, error) {

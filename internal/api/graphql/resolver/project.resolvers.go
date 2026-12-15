@@ -10,12 +10,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/project"
 )
 
 // CreateProject is the resolver for the createProject field.
 func (r *mutationResolver) CreateProject(ctx context.Context, input gen.CreateProjectInput) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Mutation", "createProject", "Project")
+	p, err := r.Projects.Create(ctx, projectCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return projectNode(p), nil
 }
 
 // PartialBulkCreateProject is the resolver for the partialBulkCreateProject field.
@@ -26,62 +32,96 @@ func (r *mutationResolver) PartialBulkCreateProject(ctx context.Context, input g
 
 // UpdateProject is the resolver for the updateProject field.
 func (r *mutationResolver) UpdateProject(ctx context.Context, id uuid.UUID, input gen.UpdateProjectInput) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Mutation", "updateProject", "Project")
+	p, err := r.Projects.Update(ctx, projectID(id), projectUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return projectNode(p), nil
 }
 
 // PartialBulkUpdateProject is the resolver for the partialBulkUpdateProject field.
 func (r *mutationResolver) PartialBulkUpdateProject(ctx context.Context, input gen.PartialBulkUpdateProjectInput) (*gen.PartialBulkProjectPayload, error) {
-	var zero *gen.PartialBulkProjectPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateProject", "PartialBulkProjectPayload")
+	items := make([]project.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = project.UpdateItem{ID: projectID(it.ID), Input: projectUpdateInput(*it.Input)}
+	}
+	res, err := r.Projects.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return projectPayload(res), nil
 }
 
 // DeleteProject is the resolver for the deleteProject field.
 func (r *mutationResolver) DeleteProject(ctx context.Context, id uuid.UUID) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Mutation", "deleteProject", "Project")
+	p, err := r.Projects.SoftDelete(ctx, projectID(id))
+	if err != nil {
+		return nil, err
+	}
+	return projectNode(p), nil
 }
 
 // RestoreProject is the resolver for the restoreProject field.
 func (r *mutationResolver) RestoreProject(ctx context.Context, id uuid.UUID) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Mutation", "restoreProject", "Project")
+	p, err := r.Projects.Restore(ctx, projectID(id))
+	if err != nil {
+		return nil, err
+	}
+	return projectNode(p), nil
 }
 
 // PurgeProject is the resolver for the purgeProject field.
 func (r *mutationResolver) PurgeProject(ctx context.Context, id uuid.UUID) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Mutation", "purgeProject", "Project")
+	p, err := r.Projects.Purge(ctx, projectID(id))
+	if err != nil {
+		return nil, err
+	}
+	return projectNode(p), nil
 }
 
 // PartialBulkDeleteProject is the resolver for the partialBulkDeleteProject field.
 func (r *mutationResolver) PartialBulkDeleteProject(ctx context.Context, input gen.PartialBulkDeleteProjectInput) (*gen.PartialBulkProjectPayload, error) {
-	var zero *gen.PartialBulkProjectPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteProject", "PartialBulkProjectPayload")
+	res, err := r.Projects.PartialBulkSoftDelete(ctx, projectIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return projectPayload(res), nil
 }
 
 // PartialBulkRestoreProject is the resolver for the partialBulkRestoreProject field.
 func (r *mutationResolver) PartialBulkRestoreProject(ctx context.Context, input gen.PartialBulkRestoreProjectInput) (*gen.PartialBulkProjectPayload, error) {
-	var zero *gen.PartialBulkProjectPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreProject", "PartialBulkProjectPayload")
+	res, err := r.Projects.PartialBulkRestore(ctx, projectIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return projectPayload(res), nil
 }
 
 // PartialBulkPurgeProject is the resolver for the partialBulkPurgeProject field.
 func (r *mutationResolver) PartialBulkPurgeProject(ctx context.Context, input gen.PartialBulkPurgeProjectInput) (*gen.PartialBulkProjectPayload, error) {
-	var zero *gen.PartialBulkProjectPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeProject", "PartialBulkProjectPayload")
+	res, err := r.Projects.PartialBulkPurge(ctx, projectIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return projectPayload(res), nil
 }
 
 // JoinProjectUsers is the resolver for the joinProjectUsers field.
 func (r *mutationResolver) JoinProjectUsers(ctx context.Context, id uuid.UUID, input gen.JoinProjectUsersInput) (*gen.ProjectMembershipPayload, error) {
-	var zero *gen.ProjectMembershipPayload
-	return zero, notImplemented("Mutation", "joinProjectUsers", "ProjectMembershipPayload")
+	changed, err := r.Projects.Join(ctx, project.MembershipInput{ProjectID: projectID(id), UserIDs: userIDs(input.UserIds), RoleID: idPtr[entity.RoleKind](input.RoleID)})
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ProjectMembershipPayload{ChangedUserIds: userUUIDs(changed)}, nil
 }
 
 // LeaveProjectUsers is the resolver for the leaveProjectUsers field.
 func (r *mutationResolver) LeaveProjectUsers(ctx context.Context, id uuid.UUID, input gen.LeaveProjectUsersInput) (*gen.ProjectMembershipPayload, error) {
-	var zero *gen.ProjectMembershipPayload
-	return zero, notImplemented("Mutation", "leaveProjectUsers", "ProjectMembershipPayload")
+	changed, err := r.Projects.Leave(ctx, project.MembershipInput{ProjectID: projectID(id), UserIDs: userIDs(input.UserIds)})
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ProjectMembershipPayload{ChangedUserIds: userUUIDs(changed)}, nil
 }
 
 // Domain is the resolver for the domain field.
@@ -188,14 +228,37 @@ func (r *projectResolver) EntityLabels(ctx context.Context, obj *gen.Project, fi
 
 // Project is the resolver for the project field.
 func (r *queryResolver) Project(ctx context.Context, id uuid.UUID) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Query", "project", "Project")
+	p, err := r.Projects.Get(ctx, projectID(id))
+	if err != nil {
+		return nil, err
+	}
+	return projectNode(p), nil
 }
 
 // AdminProjects is the resolver for the adminProjects field.
 func (r *queryResolver) AdminProjects(ctx context.Context, filter *gen.AdminProjectFilter, orderBy []*gen.ProjectOrderBy, limit *int, offset *int) (*gen.ProjectPage, error) {
-	var zero *gen.ProjectPage
-	return zero, notImplemented("Query", "adminProjects", "ProjectPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := project.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = globalProjectFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = projectOrders(orderBy)
+	}
+	res, err := r.Projects.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ProjectPage{Items: make([]*gen.Project, 0, len(res.Items)), TotalCount: res.Total}
+	for _, p := range res.Items {
+		out.Items = append(out.Items, projectNode(p))
+	}
+	return out, nil
 }
 
 // AdminProjectsConnection is the resolver for the adminProjectsConnection field.

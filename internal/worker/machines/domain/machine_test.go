@@ -54,6 +54,36 @@ func (f *fakeStore) Purge(_ context.Context, ids []entity.DomainID) (domain.Purg
 	return f.purge, f.err
 }
 
+func (f *fakeStore) RequestChildrenCandidates(_ context.Context, base, maximum time.Duration, limit int) ([]entity.DomainID, error) {
+	f.base, f.maximum, f.limit = base, maximum, limit
+	return f.candidates, f.err
+}
+
+func (f *fakeStore) RequestChildren(_ context.Context, ids []entity.DomainID) ([]entity.DomainID, error) {
+	f.applied = ids
+	return f.moved, f.err
+}
+
+func TestRequestChildrenIsAppliedForADomainWhoseChildrenChanged(t *testing.T) {
+	a, b := newID(), newID()
+	s := &fakeStore{moved: []entity.DomainID{a}}
+	m, err := domainmachine.New(s)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	actions := m.Actions()
+	if len(actions) != 1 || actions[0].Phase() != "request_children" || actions[0].State() != lifecycle.StatePurging {
+		t.Fatalf("actions = %v", actions)
+	}
+	got, err := actions[0].Apply(context.Background(), rows(lifecycle.StatePurging, a, b))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Applied, reconcile.Stale}; !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+}
+
 func stepOf(t *testing.T, s *fakeStore, phase string) reconcile.Step[lifecycle.State, lifecycle.DesiredState] {
 	t.Helper()
 	m, err := domainmachine.New(s)
