@@ -253,7 +253,6 @@ SELECT EXISTS (SELECT 1 FROM agents x WHERE x.resource_group_id = $1)
     OR EXISTS (SELECT 1 FROM sessions x WHERE x.resource_group_id = $1)
     OR EXISTS (SELECT 1 FROM deployments x WHERE x.resource_group_id = $1)
     OR EXISTS (SELECT 1 FROM deployment_revisions x WHERE x.resource_group_id = $1)
-    OR EXISTS (SELECT 1 FROM session_templates x WHERE x.resource_group_id = $1)
 `
 
 func (q *Queries) ResourceGroupInUse(ctx context.Context, db DBTX, id *entity.ResourceGroupID) (pgtype.Bool, error) {
@@ -261,6 +260,19 @@ func (q *Queries) ResourceGroupInUse(ctx context.Context, db DBTX, id *entity.Re
 	var column_1 pgtype.Bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const resourceGroupUsedBySessionTemplate = `-- name: ResourceGroupUsedBySessionTemplate :one
+SELECT EXISTS (SELECT 1 FROM session_templates WHERE resource_group_id = $1)
+`
+
+// Remove the sqlc-vet-disable mark when session_templates(resource_group_id) has an index.
+// @sqlc-vet-disable
+func (q *Queries) ResourceGroupUsedBySessionTemplate(ctx context.Context, db DBTX, id *entity.ResourceGroupID) (bool, error) {
+	row := db.QueryRow(ctx, resourceGroupUsedBySessionTemplate, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const updateResourceGroup = `-- name: UpdateResourceGroup :one
