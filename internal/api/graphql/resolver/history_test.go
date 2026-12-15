@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -155,6 +156,19 @@ func TestAnEmptyConnectionHasNoCursors(t *testing.T) {
 	}
 }
 
+func TestAStringListOperatorReachesTheFilter(t *testing.T) {
+	ops := &historyapitest.Fake{}
+	res := post(t, ops, `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
+		map[string]any{"f": map[string]any{"toState": map[string]any{"in": []string{"a", "b"}}}})
+	if len(res.Errors) > 0 {
+		t.Fatalf("errors = %+v", res.Errors)
+	}
+	f := ops.Global.Filter
+	if f.ToState == nil || !slices.Equal(f.ToState.In, []string{"a", "b"}) {
+		t.Errorf("filter = %+v", f)
+	}
+}
+
 func TestScopedConnectionConvertsTheTarget(t *testing.T) {
 	ops := &historyapitest.Fake{Page: history.CursorPage{Items: historyapitest.Items(1)}}
 	id := "0192f4a0-0000-7000-8000-00000000aaaa"
@@ -191,8 +205,6 @@ func TestArgumentRulesAreCheckedBeforeTheResolver(t *testing.T) {
 			map[string]any{"f": map[string]any{"category": map[string]any{"in": []string{}}}}, "request_validate_bad-request"},
 		{"an empty AND", `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
 			map[string]any{"f": map[string]any{"AND": []any{}}}, "request_validate_bad-request"},
-		{"a list operator of a string filter", `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
-			map[string]any{"f": map[string]any{"toState": map[string]any{"in": []string{"a"}}}}, "transition-history_search_bad-request"},
 		{"an unknown category", `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
 			map[string]any{"f": map[string]any{"category": map[string]any{"equals": "BOGUS"}}}, ""},
 	}

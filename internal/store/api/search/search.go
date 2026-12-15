@@ -100,6 +100,15 @@ func (s *Spec) Statement(q Query) (Statement, error) {
 	return Statement{SQL: st.sql, Args: st.args}, nil
 }
 
+// ScopedStatement is Statement of a scoped search.
+func (s *Spec) ScopedStatement(scopes []entity.RuntimeID, q Query) (Statement, error) {
+	st, err := s.build(q, scopes, true)
+	if err != nil {
+		return Statement{}, err
+	}
+	return Statement{SQL: st.sql, Args: st.args}, nil
+}
+
 type statement struct {
 	sql       string
 	args      []any
@@ -284,7 +293,9 @@ func (s *Spec) scopeSQL(b *builder, scopes []entity.RuntimeID) (string, error) {
 	var types []entity.Type
 	ids := map[entity.Type][]uuid.UUID{}
 	for _, sc := range scopes {
-		if _, ok := s.scopes[sc.Type]; !ok {
+		_, column := s.scopes[sc.Type]
+		_, link := s.scopeLinks[sc.Type]
+		if !column && !link {
 			return "", fmt.Errorf("%w: %s", ErrScopeUnsupported, sc.Type)
 		}
 		if _, ok := ids[sc.Type]; !ok {
@@ -294,6 +305,14 @@ func (s *Spec) scopeSQL(b *builder, scopes []entity.RuntimeID) (string, error) {
 	}
 	parts := make([]string, 0, len(types))
 	for _, t := range types {
+		if l, ok := s.scopeLinks[t]; ok {
+			p, err := s.linkSQL(b, l, ids[t])
+			if err != nil {
+				return "", err
+			}
+			parts = append(parts, p)
+			continue
+		}
 		parts = append(parts, ident(s.table, s.scopes[t].Name())+" = ANY("+b.arg(ids[t])+")")
 	}
 	return "(" + strings.Join(parts, " OR ") + ")", nil
@@ -397,4 +416,19 @@ func readRows[T any](rows pgx.Rows, st statement, scanner Scanner[T]) (rowPage[T
 // translate maps a database error of a search to an errcode error.
 func (s *Spec) translate(err error) error {
 	return db.TranslateSearchError(err, s.entity)
+}
+
+// linkSQL writes the scope of a ScopeLink: an EXISTS over the link table.
+func (s *Spec) linkSQL(b *builder, l ScopeLink, ids []uuid.UUID) (string, error) {
+	out := "EXISTS (SELECT 1 FROM " + tableIdent(l.Key.Table()) + " WHERE " +
+		ident(l.Key.Table(), l.Key.Name()) + " = " + ident(s.table, s.rootKey()) + " AND " +
+		ident(l.Scope.Table(), l.Scope.Name()) + " = ANY(" + b.arg(ids) + ")"
+	where, err := l.Where.sql(b, condScope{table: l.Key.Table(), nested: true, entity: s.entity})
+	if err != nil {
+		return "", err
+	}
+	if where != "" {
+		out += " AND " + where
+	}
+	return out + ")", nil
 }

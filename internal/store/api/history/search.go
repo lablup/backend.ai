@@ -204,7 +204,7 @@ func (s *Store) filterCond(f history.Filter) search.Cond {
 		cs = append(cs, enumCond(schema.TransitionHistoryCategory, f.Category))
 	}
 	if f.FromState != nil {
-		cs = append(cs, search.Match(schema.TransitionHistoryFromState, *f.FromState))
+		cs = append(cs, search.MatchNullable(schema.TransitionHistoryFromState, *f.FromState))
 	}
 	if f.ToState != nil {
 		cs = append(cs, search.Match(schema.TransitionHistoryToState, *f.ToState))
