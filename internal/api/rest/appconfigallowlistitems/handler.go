@@ -216,7 +216,10 @@ func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListI
 	out.EntityID, out.DefinitionID = uuidFilter(f.Id), uuidFilter(f.DefinitionId)
 	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
 	if s := f.ScopeType; s != nil {
-		out.ScopeType = scopeFilter(*s)
+		var err error
+		if out.ScopeType, err = appconfigapi.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](appconfig.AllowListItemType(), appconfigapi.EnumOperands[gen.AppConfigScopeType]{Equals: s.Equals, NotEquals: s.NotEquals, In: s.In, NotIn: s.NotIn}); err != nil {
+			return out, err
+		}
 	}
 	if r := f.Rank; r != nil {
 		if r.GreaterThan != nil || r.GreaterThanOrEqual != nil || r.LessThan != nil || r.LessThanOrEqual != nil {
@@ -265,27 +268,6 @@ func nested(list *[]gen.AdminAppConfigAllowListItemFilter) ([]appconfig.AllowLis
 		out[i] = c
 	}
 	return out, nil
-}
-
-func scopeFilter(f gen.AppConfigScopeTypeEnumFilter) *query.EnumFilter[appconfig.ScopeType] {
-	one := func(v *gen.AppConfigScopeType) *appconfig.ScopeType {
-		if v == nil {
-			return nil
-		}
-		t := appconfigapi.ScopeTypeFromAPI(string(*v))
-		return &t
-	}
-	many := func(vs *[]gen.AppConfigScopeType) []appconfig.ScopeType {
-		if vs == nil {
-			return nil
-		}
-		out := make([]appconfig.ScopeType, len(*vs))
-		for i, v := range *vs {
-			out[i] = appconfigapi.ScopeTypeFromAPI(string(v))
-		}
-		return out
-	}
-	return &query.EnumFilter[appconfig.ScopeType]{Equals: one(f.Equals), NotEquals: one(f.NotEquals), In: many(f.In), NotIn: many(f.NotIn)}
 }
 
 func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {

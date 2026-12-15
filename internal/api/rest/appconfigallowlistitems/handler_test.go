@@ -43,3 +43,17 @@ func TestResponseScopeTypeIsTheDeclaredEnumValue(t *testing.T) {
 		}
 	}
 }
+
+func TestScopeTypeFilterRejectsAValueOutsideTheEnum(t *testing.T) {
+	bad := gen.AppConfigScopeType("galaxy")
+	list := []gen.AppConfigScopeType{gen.Public, bad}
+	for _, f := range []gen.AppConfigScopeTypeEnumFilter{{Equals: &bad}, {In: &list}} {
+		if _, err := globalFilter(gen.AdminAppConfigAllowListItemFilter{ScopeType: &f}); err == nil {
+			t.Fatalf("filter %+v was accepted", f)
+		}
+	}
+	ok := gen.Domain
+	if _, err := globalFilter(gen.AdminAppConfigAllowListItemFilter{ScopeType: &gen.AppConfigScopeTypeEnumFilter{Equals: &ok}}); err != nil {
+		t.Fatal(err)
+	}
+}

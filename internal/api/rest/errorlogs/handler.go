@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/errorlogapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/errorlogs/gen"
@@ -195,7 +196,10 @@ type filterParts struct {
 func filterOf(p filterParts) (errorlog.Filter, error) {
 	out := errorlog.Filter{FieldID: uuidFilter(p.id), UserID: uuidFilter(p.userID), IsCleared: p.isCleared, CreatedAt: timeFilter(p.createdAt)}
 	if s := p.severity; s != nil {
-		out.Severity = severityFilter(*s)
+		var err error
+		if out.Severity, err = appconfigapi.EnumFilter[gen.ErrorLogSeverity, errorlog.Severity](errorlog.Type(), appconfigapi.EnumOperands[gen.ErrorLogSeverity]{Equals: s.Equals, NotEquals: s.NotEquals, In: s.In, NotIn: s.NotIn}); err != nil {
+			return out, err
+		}
 	}
 	if f := p.source; f != nil {
 		if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
@@ -289,27 +293,6 @@ func nestedScoped(list *[]gen.ScopedErrorLogFilter) ([]errorlog.Filter, error) {
 		out[i] = c
 	}
 	return out, nil
-}
-
-func severityFilter(f gen.ErrorLogSeverityEnumFilter) *query.EnumFilter[errorlog.Severity] {
-	one := func(v *gen.ErrorLogSeverity) *errorlog.Severity {
-		if v == nil {
-			return nil
-		}
-		s := errorlog.Severity(*v)
-		return &s
-	}
-	many := func(vs *[]gen.ErrorLogSeverity) []errorlog.Severity {
-		if vs == nil {
-			return nil
-		}
-		out := make([]errorlog.Severity, len(*vs))
-		for i, v := range *vs {
-			out[i] = errorlog.Severity(v)
-		}
-		return out
-	}
-	return &query.EnumFilter[errorlog.Severity]{Equals: one(f.Equals), NotEquals: one(f.NotEquals), In: many(f.In), NotIn: many(f.NotIn)}
 }
 
 func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {

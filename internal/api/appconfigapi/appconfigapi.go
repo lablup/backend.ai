@@ -3,6 +3,7 @@ package appconfigapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -138,4 +139,60 @@ func FailureMessage(err error) string {
 		return body.Title
 	}
 	return body.Msg
+}
+
+// ValidEnum is a generated enum type: the request validation does not check its values.
+type ValidEnum interface {
+	~string
+	Valid() bool
+}
+
+// EnumOperands are the operators of a generated enum filter.
+type EnumOperands[G ValidEnum] struct {
+	Equals, NotEquals *G
+	In, NotIn         *[]G
+}
+
+// EnumFilter converts the operators of a generated enum filter to the filter of the domain
+// type D. A value that is not a member of the enum is invalid input.
+func EnumFilter[G ValidEnum, D ~string](t entity.Type, o EnumOperands[G]) (*query.EnumFilter[D], error) {
+	one := func(v *G) (*D, error) {
+		if v == nil {
+			return nil, nil
+		}
+		if !(*v).Valid() {
+			return nil, InvalidFilter(t, fmt.Sprintf("%q is not a value of the enum", string(*v)))
+		}
+		c := D(*v)
+		return &c, nil
+	}
+	many := func(vs *[]G) ([]D, error) {
+		if vs == nil {
+			return nil, nil
+		}
+		out := make([]D, len(*vs))
+		for i := range *vs {
+			c, err := one(&(*vs)[i])
+			if err != nil {
+				return nil, err
+			}
+			out[i] = *c
+		}
+		return out, nil
+	}
+	var out query.EnumFilter[D]
+	var err error
+	if out.Equals, err = one(o.Equals); err != nil {
+		return nil, err
+	}
+	if out.NotEquals, err = one(o.NotEquals); err != nil {
+		return nil, err
+	}
+	if out.In, err = many(o.In); err != nil {
+		return nil, err
+	}
+	if out.NotIn, err = many(o.NotIn); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

@@ -390,8 +390,12 @@ func (s *FragmentStore) purge(ctx context.Context, tx pgx.Tx, id entity.AppConfi
 	if err != nil {
 		return appconfig.Fragment{}, err
 	}
-	if _, err := row.Purge(ctx, s.graph, tx, fragmentPurger{s: s, id: id}); err != nil {
+	deleted, err := row.Purge(ctx, s.graph, tx, fragmentPurger{s: s, id: id})
+	if err != nil {
 		return appconfig.Fragment{}, err
+	}
+	if !deleted {
+		return appconfig.Fragment{}, errcode.NewEntity(appconfig.FragmentType(), errcode.Purge, errcode.NotFound).WithMsg("the row is already deleted")
 	}
 	return cur, nil
 }

@@ -80,7 +80,7 @@ func allowListFilterCond(f appconfig.AllowListItemFilter) search.Cond {
 		cs = append(cs, uuidCond(schema.AppConfigAllowListDefinitionID, *f.DefinitionID))
 	}
 	if f.ScopeType != nil {
-		cs = append(cs, scopeTypeCond(*f.ScopeType))
+		cs = append(cs, enumCond(schema.AppConfigAllowListScopeType, *f.ScopeType))
 	}
 	if f.Rank != nil {
 		if f.Rank.Equals != nil {
@@ -114,32 +114,6 @@ func allowListFilterConds(fs []appconfig.AllowListItemFilter) []search.Cond {
 		out[i] = allowListFilterCond(f)
 	}
 	return out
-}
-
-// scopeTypeCond turns a scope type filter into a condition on the scope_type column.
-func scopeTypeCond(f query.EnumFilter[appconfig.ScopeType]) search.Cond {
-	col := schema.AppConfigAllowListScopeType
-	anyOf := func(vs []appconfig.ScopeType) search.Cond {
-		cs := make([]search.Cond, len(vs))
-		for i, v := range vs {
-			cs[i] = search.Eq(col, string(v))
-		}
-		return search.Or(cs...)
-	}
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, string(*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, string(*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, anyOf(f.In))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(anyOf(f.NotIn)))
-	}
-	return search.And(cs...)
 }
 
 func fragmentFilterCond(f appconfig.FragmentFilter) search.Cond {

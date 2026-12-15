@@ -341,30 +341,12 @@ func filterOf(p filterParts) (appconfig.FragmentFilter, error) {
 		CreatedAt: timeFilter(p.createdAt), UpdatedAt: timeFilter(p.updatedAt),
 	}
 	if s := p.scopeType; s != nil {
-		out.ScopeType = scopeFilter(*s)
+		var err error
+		if out.ScopeType, err = appconfigapi.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](appconfig.FragmentType(), appconfigapi.EnumOperands[gen.AppConfigScopeType]{Equals: s.Equals, NotEquals: s.NotEquals, In: s.In, NotIn: s.NotIn}); err != nil {
+			return out, err
+		}
 	}
 	return out, nil
-}
-
-func scopeFilter(f gen.AppConfigScopeTypeEnumFilter) *query.EnumFilter[appconfig.ScopeType] {
-	one := func(v *gen.AppConfigScopeType) *appconfig.ScopeType {
-		if v == nil {
-			return nil
-		}
-		t := appconfigapi.ScopeTypeFromAPI(string(*v))
-		return &t
-	}
-	many := func(vs *[]gen.AppConfigScopeType) []appconfig.ScopeType {
-		if vs == nil {
-			return nil
-		}
-		out := make([]appconfig.ScopeType, len(*vs))
-		for i, v := range *vs {
-			out[i] = appconfigapi.ScopeTypeFromAPI(string(v))
-		}
-		return out
-	}
-	return &query.EnumFilter[appconfig.ScopeType]{Equals: one(f.Equals), NotEquals: one(f.NotEquals), In: many(f.In), NotIn: many(f.NotIn)}
 }
 
 func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {

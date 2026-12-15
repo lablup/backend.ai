@@ -284,8 +284,12 @@ func (s *AllowListStore) purge(ctx context.Context, tx pgx.Tx, id entity.AppConf
 	if err != nil {
 		return appconfig.AllowListItem{}, err
 	}
-	if _, err := row.Purge(ctx, s.graph, tx, allowListPurger{s: s, id: id}); err != nil {
+	deleted, err := row.Purge(ctx, s.graph, tx, allowListPurger{s: s, id: id})
+	if err != nil {
 		return appconfig.AllowListItem{}, err
+	}
+	if !deleted {
+		return appconfig.AllowListItem{}, errcode.NewEntity(appconfig.AllowListItemType(), errcode.Purge, errcode.NotFound).WithMsg("the row is already deleted")
 	}
 	return cur, nil
 }

@@ -46,3 +46,10 @@ func TestCreateKeepsTheTraceback(t *testing.T) {
 		t.Fatalf("traceback = %v, want %q", ops.got.Traceback, tb)
 	}
 }
+
+func TestSeverityFilterRejectsAValueOutsideTheEnum(t *testing.T) {
+	bad := gen.ErrorLogSeverity("loud")
+	if _, err := adminFilter(gen.AdminErrorLogFilter{Severity: &gen.ErrorLogSeverityEnumFilter{Equals: &bad}}); err == nil {
+		t.Fatal("a severity outside the enum was accepted")
+	}
+}

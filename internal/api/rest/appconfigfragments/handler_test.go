@@ -17,3 +17,10 @@ func TestResponseScopeTypeIsTheDeclaredEnumValue(t *testing.T) {
 		}
 	}
 }
+
+func TestScopeTypeFilterRejectsAValueOutsideTheEnum(t *testing.T) {
+	bad := gen.AppConfigScopeType("galaxy")
+	if _, err := adminFilter(gen.AdminAppConfigFragmentFilter{ScopeType: &gen.AppConfigScopeTypeEnumFilter{Equals: &bad}}); err == nil {
+		t.Fatal("a scope type outside the enum was accepted")
+	}
+}

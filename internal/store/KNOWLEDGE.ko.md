@@ -249,6 +249,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - field 를 만드는 쓰기(error log)의 감사 대상은 요구 조건의 owner 하나이다. `AuditTargets` 로 같은 owner 를 다시 알리면 두 번 기록된다.
 - 이름으로 fragment 를 생성할 때 definition 이 없으면 요청 본문의 참조가 틀린 것이므로 `InvalidInput`(400)이다. 행 없음이 `NotFound` 가 되지 않도록 조회는 `:many` 이다.
 - allow list item 을 없는 definition id 로 생성하면 외래 키 위반이 `InvalidInput`(400)이 된다.
+- app config 의 purge 는 `row.Purge` 가 삭제한 row 가 없다고 알리면(읽은 뒤 동시에 삭제됨) `NotFound` 이다.
 - filter 의 빈 `AND`, `OR`, `NOT` 목록은 조건을 만들지 않는다. 변환 계층과 store 가 모두 건너뛴다.
 - fragment 검색은 definition 이름을 채우려고 `pipeline.Read` 안에서 이름을 한 번 더 읽는다. 이름은 fragment 테이블의 column 이 아니다.
 - fragment 와 allow list item 의 purge 는 row 마다 `graph.Teardown` 을 호출한다. 공통 패키지에 묶음 삭제가 없다.

@@ -166,8 +166,12 @@ func (s *DefinitionStore) purge(ctx context.Context, tx pgx.Tx, id entity.AppCon
 	if err != nil {
 		return appconfig.Definition{}, err
 	}
-	if _, err := row.Purge(ctx, s.graph, tx, definitionPurger{s: s, id: id}); err != nil {
+	deleted, err := row.Purge(ctx, s.graph, tx, definitionPurger{s: s, id: id})
+	if err != nil {
 		return appconfig.Definition{}, err
+	}
+	if !deleted {
+		return appconfig.Definition{}, errcode.NewEntity(appconfig.DefinitionType(), errcode.Purge, errcode.NotFound).WithMsg("the row is already deleted")
 	}
 	return cur, nil
 }
