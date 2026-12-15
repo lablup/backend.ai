@@ -39,11 +39,13 @@ func (q *Queries) InsertDesiredStateChange(ctx context.Context, db DBTX, arg Ins
 }
 
 const insertStateChanges = `-- name: InsertStateChanges :exec
-INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
-SELECT c.target_type, c.target_id, 'state', NULLIF(c.from_state, ''), c.to_state, $1, $2, 'success'
+INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, phase, result, error_code, message)
+SELECT c.target_type, c.target_id, 'state', NULLIF(c.from_state, ''), c.to_state, $1, $2,
+    NULLIF(c.phase, ''), c.result, NULLIF(c.error_code, ''), NULLIF(c.message, '')
 FROM (
     SELECT unnest($3::text[]) AS target_type, unnest($4::uuid[]) AS target_id,
-        unnest($5::text[]) AS from_state, unnest($6::text[]) AS to_state
+        unnest($5::text[]) AS from_state, unnest($6::text[]) AS to_state, unnest($7::text[]) AS result,
+        unnest($8::text[]) AS phase, unnest($9::text[]) AS error_code, unnest($10::text[]) AS message
 ) c
 `
 
@@ -54,6 +56,10 @@ type InsertStateChangesParams struct {
 	TargetIds   []uuid.UUID
 	FromStates  []string
 	ToStates    []string
+	Results     []string
+	Phases      []string
+	ErrorCodes  []string
+	Messages    []string
 }
 
 func (q *Queries) InsertStateChanges(ctx context.Context, db DBTX, arg InsertStateChangesParams) error {
@@ -64,18 +70,22 @@ func (q *Queries) InsertStateChanges(ctx context.Context, db DBTX, arg InsertSta
 		arg.TargetIds,
 		arg.FromStates,
 		arg.ToStates,
+		arg.Results,
+		arg.Phases,
+		arg.ErrorCodes,
+		arg.Messages,
 	)
 	return err
 }
 
 const insertStateFailures = `-- name: InsertStateFailures :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, phase, result, error_code, message)
-SELECT f.target_type, f.target_id, 'state', NULLIF(f.from_state, ''), f.to_state, $1, $2,
+SELECT f.target_type, f.target_id, 'state', NULLIF(f.state, ''), f.state, $1, $2,
     f.phase, 'failure', NULLIF(f.error_code, ''), NULLIF(f.message, '')
 FROM (
     SELECT unnest($3::text[]) AS target_type, unnest($4::uuid[]) AS target_id,
-        unnest($5::text[]) AS from_state, unnest($6::text[]) AS to_state, unnest($7::text[]) AS phase,
-        unnest($8::text[]) AS error_code, unnest($9::text[]) AS message
+        unnest($5::text[]) AS state, unnest($6::text[]) AS phase,
+        unnest($7::text[]) AS error_code, unnest($8::text[]) AS message
 ) f
 `
 
@@ -84,8 +94,7 @@ type InsertStateFailuresParams struct {
 	ActorID     uuid.NullUUID
 	TargetTypes []string
 	TargetIds   []uuid.UUID
-	FromStates  []string
-	ToStates    []string
+	States      []string
 	Phases      []string
 	ErrorCodes  []string
 	Messages    []string
@@ -97,8 +106,7 @@ func (q *Queries) InsertStateFailures(ctx context.Context, db DBTX, arg InsertSt
 		arg.ActorID,
 		arg.TargetTypes,
 		arg.TargetIds,
-		arg.FromStates,
-		arg.ToStates,
+		arg.States,
 		arg.Phases,
 		arg.ErrorCodes,
 		arg.Messages,
@@ -108,11 +116,14 @@ func (q *Queries) InsertStateFailures(ctx context.Context, db DBTX, arg InsertSt
 
 const lockLatestChanges = `-- name: LockLatestChanges :many
 SELECT l.target_id, l.created_at, l.id, l.result, l.phase, l.from_state, l.to_state, l.error_code
-FROM (SELECT unnest($1::uuid[]) AS target_id, unnest($2::text[]) AS target_type) t
+FROM (
+    SELECT unnest($1::uuid[]) AS target_id, unnest($2::text[]) AS target_type, unnest($3::text[]) AS phase
+) t
 CROSS JOIN LATERAL (
     SELECT h.target_id, h.created_at, h.id, h.result, h.phase, h.from_state, h.to_state, h.error_code
     FROM transition_history h
     WHERE h.target_id = t.target_id AND h.target_type = t.target_type AND h.category = 'state'
+        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = t.phase)
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 1
     FOR UPDATE
@@ -122,6 +133,7 @@ CROSS JOIN LATERAL (
 type LockLatestChangesParams struct {
 	TargetIds   []uuid.UUID
 	TargetTypes []string
+	Phases      []string
 }
 
 type LockLatestChangesRow struct {
@@ -135,8 +147,11 @@ type LockLatestChangesRow struct {
 	ErrorCode pgtype.Text
 }
 
+// The row a failure of the phase merges into: the last row of the target that is a state
+// change (from and to differ, a NULL from included) or has the phase. A row of another phase
+// between them does not hide it.
 func (q *Queries) LockLatestChanges(ctx context.Context, db DBTX, arg LockLatestChangesParams) ([]LockLatestChangesRow, error) {
-	rows, err := db.Query(ctx, lockLatestChanges, arg.TargetIds, arg.TargetTypes)
+	rows, err := db.Query(ctx, lockLatestChanges, arg.TargetIds, arg.TargetTypes, arg.Phases)
 	if err != nil {
 		return nil, err
 	}

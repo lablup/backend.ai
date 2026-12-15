@@ -19,6 +19,7 @@ type Worker struct {
 	cfg     Config
 	deps    Deps
 	types   []typeRunners
+	jobs    []leasedJob
 	slots   atomic.Int64
 	started atomic.Bool
 }
@@ -27,6 +28,12 @@ type Worker struct {
 type typeRunners struct {
 	t       entity.Type
 	runners []runner
+}
+
+// leasedJob is a routine registered with RegisterRoutine under the lease name.
+type leasedJob struct {
+	name string
+	job  routine.Routine
 }
 
 // NewWorker returns the Worker with no Machine; Register adds them. It returns an error for
@@ -44,6 +51,36 @@ func NewWorker(cfg Config, deps Deps) (*Worker, error) {
 		return nil, errors.New("leases, notifications, failures and clock must be set")
 	}
 	return &Worker{cfg: cfg, deps: deps}, nil
+}
+
+// RegisterRoutine adds job, which runs only on the server that holds the lease name, as the
+// Machine of an entity type does; the lease is acquired, renewed and released the same way.
+// Use it for work with no Machine, such as a periodic job. job returns when its context
+// ends, and a return or a panic before that is logged and the next check starts it again.
+// Call it before Run, not at the same time. It returns an error when Run has started, when
+// the name is empty or the job is nil, or when the name is the name of another job or the
+// type of a registered Machine.
+func (w *Worker) RegisterRoutine(name string, job routine.Routine) error {
+	switch {
+	case w.started.Load():
+		return fmt.Errorf("register routine %q: the worker is running", name)
+	case name == "":
+		return errors.New("register routine: the name must not be empty")
+	case job == nil:
+		return fmt.Errorf("register routine %q: the job is nil", name)
+	}
+	for _, t := range w.types {
+		if string(t.t) == name {
+			return fmt.Errorf("register routine %q: the name is a registered entity type", name)
+		}
+	}
+	for _, j := range w.jobs {
+		if j.name == name {
+			return fmt.Errorf("duplicate routine %q", name)
+		}
+	}
+	w.jobs = append(w.jobs, leasedJob{name: name, job: job})
+	return nil
 }
 
 // Types returns the entity types whose Machine is registered, in the order of Register.
@@ -70,14 +107,20 @@ func (w *Worker) Run(ctx context.Context) error {
 			ts.all = append(ts.all, newStepSession(r, ts, w.deps))
 		}
 		sessions[tr.t] = ts
-		claim := &leaseClaim{
-			name: string(tr.t), holder: w.cfg.Holder, ttl: w.cfg.LeaseTTL,
-			leases: w.deps.Leases, clock: w.deps.Clock, slots: &w.slots, delay: w.cfg.AcquireDelay,
-		}
-		g.Go(&leasedRoutine{claim: claim, job: typeJob{t: tr.t, sessions: ts}})
+		g.Go(&leasedRoutine{claim: w.claim(string(tr.t)), job: typeJob{t: tr.t, sessions: ts}})
+	}
+	for _, j := range w.jobs {
+		g.Go(&leasedRoutine{claim: w.claim(j.name), job: j.job})
 	}
 	g.Go(dispatcher{notes: w.deps.Notifications, sessions: sessions})
 	return g.Wait()
+}
+
+func (w *Worker) claim(name string) *leaseClaim {
+	return &leaseClaim{
+		name: name, holder: w.cfg.Holder, ttl: w.cfg.LeaseTTL,
+		leases: w.deps.Leases, clock: w.deps.Clock, slots: &w.slots, delay: w.cfg.AcquireDelay,
+	}
 }
 
 // typeJob runs the Steps of one entity type: a scan routine and Options.Workers work

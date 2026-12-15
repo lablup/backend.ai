@@ -273,6 +273,7 @@ func TestATransitionOfARowInAnotherStateWritesNothing(t *testing.T) {
 // updated.
 type failure struct {
 	state    lifecycle.State
+	phase    string
 	attempts int
 	ago      time.Duration
 }
@@ -286,7 +287,7 @@ func (e env) failed(t *testing.T, d domain.Domain, f failure) {
 	}
 	err = failures.RecordFailures(e.ctx, []worker.FailureRecord{{
 		Target:  d.ID.Runtime(),
-		Failure: worker.Failure{State: string(f.state), To: "next", Phase: "test"},
+		Failure: worker.Failure{State: string(f.state), Phase: f.phase},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -312,13 +313,14 @@ func TestCandidatesWaitForTheBackoffOfTheLastFailure(t *testing.T) {
 		name       string
 		make       func(env, *testing.T) domain.Domain
 		state      lifecycle.State
+		phase      string
 		candidates func(env) ([]entity.DomainID, error)
 	}{
-		{"begin_purge", func(e env, t *testing.T) domain.Domain { return e.requested(t, "failed") }, lifecycle.StateDeleted,
+		{"begin_purge", func(e env, t *testing.T) domain.Domain { return e.requested(t, "failed") }, lifecycle.StateDeleted, "begin_purge",
 			func(e env) ([]entity.DomainID, error) {
 				return e.store.BeginPurgeCandidates(e.ctx, base, maximum, limit)
 			}},
-		{"purge", func(e env, t *testing.T) domain.Domain { return e.purging(t, "failed") }, lifecycle.StatePurging,
+		{"purge", func(e env, t *testing.T) domain.Domain { return e.purging(t, "failed") }, lifecycle.StatePurging, "purge",
 			func(e env) ([]entity.DomainID, error) { return e.store.PurgeCandidates(e.ctx, base, maximum, limit) }},
 	}
 	for _, st := range steps {
@@ -326,7 +328,7 @@ func TestCandidatesWaitForTheBackoffOfTheLastFailure(t *testing.T) {
 			t.Run(st.name+"/"+c.name, func(t *testing.T) {
 				e := newEnv(t)
 				d := st.make(e, t)
-				e.failed(t, d, failure{state: st.state, attempts: c.attempts, ago: c.ago})
+				e.failed(t, d, failure{state: st.state, phase: st.phase, attempts: c.attempts, ago: c.ago})
 				cands, err := st.candidates(e)
 				if err != nil {
 					t.Fatalf("candidates: %v", err)
@@ -342,7 +344,7 @@ func TestCandidatesWaitForTheBackoffOfTheLastFailure(t *testing.T) {
 func TestAFailureInAnotherStateDoesNotDelayTheTransition(t *testing.T) {
 	e := newEnv(t)
 	d := e.purging(t, "failed")
-	e.failed(t, d, failure{state: lifecycle.StateDeleted, attempts: 1})
+	e.failed(t, d, failure{state: lifecycle.StateDeleted, phase: "begin_purge", attempts: 1})
 	cands, err := e.store.PurgeCandidates(e.ctx, hour, hour, limit)
 	if err != nil || !slices.Equal(cands, []entity.DomainID{d.ID}) {
 		t.Fatalf("PurgeCandidates = %v, %v, want the domain whose failure was in deleted", cands, err)
@@ -402,5 +404,15 @@ func TestCandidatesReturnAtMostTheLimit(t *testing.T) {
 	cands, err := e.store.BeginPurgeCandidates(e.ctx, hour, hour, 1)
 	if err != nil || len(cands) != 1 {
 		t.Fatalf("BeginPurgeCandidates = %v, %v, want one", cands, err)
+	}
+}
+
+func TestAFailureOfAnotherPhaseDoesNotDelayTheTransition(t *testing.T) {
+	e := newEnv(t)
+	d := e.purging(t, "failed")
+	e.failed(t, d, failure{state: lifecycle.StatePurging, phase: "other", attempts: 1})
+	cands, err := e.store.PurgeCandidates(e.ctx, hour, hour, limit)
+	if err != nil || !slices.Equal(cands, []entity.DomainID{d.ID}) {
+		t.Fatalf("PurgeCandidates = %v, %v, want the domain whose failure was of another phase", cands, err)
 	}
 }

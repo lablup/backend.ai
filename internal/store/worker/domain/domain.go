@@ -62,7 +62,8 @@ func (s *Store) Current(ctx context.Context, ids []entity.DomainID) ([]Row, erro
 }
 
 // BeginPurgeCandidates returns at most limit deleted domains whose purge is requested and
-// whose last failure, in deleted, is not within the backoff of base, at most maximum.
+// whose last failure row of the phase begin_purge, after the last state change of the
+// domain, is not within the backoff of base, at most maximum.
 func (s *Store) BeginPurgeCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.DomainID, error) {
 	ids, err := s.q.BeginPurgeCandidates(ctx, s.pool, sqlgen.BeginPurgeCandidatesParams{
 		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),
@@ -74,7 +75,8 @@ func (s *Store) BeginPurgeCandidates(ctx context.Context, base, maximum time.Dur
 }
 
 // PurgeCandidates returns at most limit purging domains that no child names and whose last
-// failure, in purging, is not within the backoff of base, at most maximum.
+// failure row of the phase purge, after the last state change of the domain, is not within
+// the backoff of base, at most maximum.
 func (s *Store) PurgeCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.DomainID, error) {
 	ids, err := s.q.PurgeCandidates(ctx, s.pool, sqlgen.PurgeCandidatesParams{
 		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),

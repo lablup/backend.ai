@@ -3,8 +3,10 @@
 // domains table and records them with history.Writer in the same transaction.
 //
 //   - BeginPurgeCandidates and PurgeCandidates return the domains in the From of each
-//     transition whose purge is requested, leaving out a domain whose last failure row, in
-//     its current state, is within the backoff. PurgeCandidates also leaves out a domain
+//     transition whose purge is requested, leaving out a domain whose last failure row of the
+//     phase of the transition (the last row of the phase after the last state change of the
+//     domain, with from_state and to_state the current state) is within the backoff. A
+//     failure of another phase does not count. PurgeCandidates also leaves out a domain
 //     that a project, a user, a vfolder or a network still names.
 //   - BeginPurge moves the deleted domains whose purge is requested to purging with one
 //     conditional UPDATE and returns the moved ids.

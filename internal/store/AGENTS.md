@@ -41,7 +41,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 |---|---|---|
 | `worker/lease` (package `leasestore`) | `reconcile.LeaseStore`. The times come from the database clock | `leases` |
 | `worker/listen` (package `listenstore`) | `Listener`, a routine the worker app starts. It sends the notifications on `Notifications` (`reconcile.Deps.Notifications`), connects again after a loss and pings an idle connection | none (a LISTEN connection on `wakeup.Channel`) |
-| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition. A repeated failure raises `attempts` of the last failure row instead of adding a row | `transition_history` |
+| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition. A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | `transition_history` |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 
 ## common
@@ -49,6 +49,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | Rule | Check |
 |---|---|
 | `row`, `graph` and `history` run in the transaction of the caller and do not open one | review |
+| `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object); a report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |
 

@@ -193,7 +193,7 @@ func (s recStep) Apply(_ context.Context, rows []worker.Row[string, string]) ([]
 		if kind == Retry {
 			f.failures.write(worker.FailureRecord{
 				Target:  row.ID,
-				Failure: worker.Failure{State: row.State, To: s.t.To, Phase: s.t.Phase, Code: "busy"},
+				Failure: worker.Failure{State: row.State, Phase: s.t.Phase, Code: "busy"},
 			}, at)
 		}
 		// The call is sent before the row moves, so it comes before a call of the next Step.
@@ -210,7 +210,13 @@ func (s recStep) Apply(_ context.Context, rows []worker.Row[string, string]) ([]
 // of notes, until the test ends.
 func startJob(t *testing.T, m Machine[string, string], deps Deps) {
 	t.Helper()
-	runners, err := newStepRunners(m, testOptions())
+	startJobWith(t, m, testOptions(), deps)
+}
+
+// startJobWith is startJob with opts.
+func startJobWith(t *testing.T, m Machine[string, string], opts Options, deps Deps) {
+	t.Helper()
+	runners, err := newStepRunners(m, opts)
 	if err != nil {
 		t.Fatalf("newStepRunners: %v", err)
 	}
@@ -344,7 +350,9 @@ type fakeRunner struct {
 func (fakeRunner) entityType() entity.Type { return thingType }
 func (fakeRunner) phase() string           { return "go" }
 func (fakeRunner) options() Options        { return testOptions() }
-func (fakeRunner) candidates(context.Context, int) ([]entity.RuntimeID, error) {
+func (fakeRunner) isAction() bool          { return false }
+
+func (fakeRunner) candidates(context.Context, []entity.RuntimeID, int) ([]entity.RuntimeID, error) {
 	return nil, nil
 }
 

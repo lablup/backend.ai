@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -37,12 +38,33 @@ type DesiredStateChange struct {
 	To     lifecycle.DesiredState
 }
 
-// StateChange is a change of the state of an entity the API made. From is empty for the
-// first state of a created entity (a NULL from_state).
+// Result is the result of a state row.
+type Result string
+
+// The results. A StateChange with no Result is a success.
+const (
+	ResultSuccess Result = "success"
+	ResultFailure Result = "failure"
+)
+
+// StateChange is a row of the state of an entity. From is empty for the first state of a
+// created entity (a NULL from_state).
+//
+//   - A change of the state has From and To that differ. Phase, ErrorCode and Message are
+//     set when the change has a stage or a reason, and Result is ResultFailure for a
+//     transition that moved because the work failed (BEP-1095: creating to terminated with
+//     the result failure).
+//   - The completion of a detailed stage has From equal to To and the stage in Phase. A
+//     success of this kind is the row of an Action that succeeded after a failure; it ends
+//     the count of the failures of its phase and of no other phase.
 type StateChange struct {
-	Target entity.RuntimeID
-	From   lifecycle.State
-	To     lifecycle.State
+	Target    entity.RuntimeID
+	From      lifecycle.State
+	To        lifecycle.State
+	Result    Result
+	Phase     string
+	ErrorCode string
+	Message   string
 }
 
 // RecordDesiredState records a change of the desired_state with the actor of the context. The caller records a change that happened: a change that leaves the value as it
@@ -72,12 +94,12 @@ func (w *Writer) RecordState(ctx context.Context, tx pgx.Tx, r StateChange) erro
 	return w.Record(ctx, tx, Changes{States: []StateChange{r}})
 }
 
-// Failure is a change of the state that failed: the worker tried From → To and stopped at
-// Phase with ErrorCode. From is empty for no state.
+// Failure is an attempt that did not move the state: the worker tried in State and stopped
+// at Phase with ErrorCode. The row has from_state equal to to_state (BEP-1095, "Row whose
+// state stays").
 type Failure struct {
 	Target    entity.RuntimeID
-	From      lifecycle.State
-	To        lifecycle.State
+	State     lifecycle.State
 	Phase     string
 	ErrorCode string
 	Message   string
@@ -93,10 +115,13 @@ type Changes struct {
 // the changes and at most three for the failures, whatever their number. A target appears
 // at most once in c.
 //
-// A failure whose target's latest state row is a failure with the same phase, from, to and
-// error code raises the attempts of that row and replaces its message; another failure
-// writes a row with attempts 1 (BEP-1095). The latest rows are locked, so two writes do not
-// raise one row from the same value.
+// A failure merges into the last state row of its target that is a state change (from and to
+// differ, a creation included) or has the same phase, when that row is a failure with the
+// same phase, state and error code: it raises the attempts of the row and replaces its
+// message. Another failure writes a row with attempts 1 (BEP-1095). A failure or a
+// completion row of another phase in between does not break the merge, so the attempts grow
+// for each phase. The rows are locked, so two writes do not raise one row from the same
+// value.
 func (w *Writer) Record(ctx context.Context, tx pgx.Tx, c Changes) error {
 	if len(c.States) == 0 && len(c.Failures) == 0 {
 		return nil
@@ -128,6 +153,10 @@ func (w *Writer) recordStates(ctx context.Context, tx pgx.Tx, a actorColumns, st
 		p.TargetIds = append(p.TargetIds, r.Target.UUID)
 		p.FromStates = append(p.FromStates, string(r.From))
 		p.ToStates = append(p.ToStates, string(r.To))
+		p.Results = append(p.Results, string(cmp.Or(r.Result, ResultSuccess)))
+		p.Phases = append(p.Phases, r.Phase)
+		p.ErrorCodes = append(p.ErrorCodes, r.ErrorCode)
+		p.Messages = append(p.Messages, r.Message)
 	}
 	return w.q.InsertStateChanges(ctx, tx, p)
 }
@@ -142,6 +171,7 @@ func (w *Writer) recordFailures(ctx context.Context, tx pgx.Tx, a actorColumns, 
 	for _, f := range sorted {
 		lock.TargetIds = append(lock.TargetIds, f.Target.UUID)
 		lock.TargetTypes = append(lock.TargetTypes, string(f.Target.Type))
+		lock.Phases = append(lock.Phases, f.Phase)
 	}
 	latest, err := w.q.LockLatestChanges(ctx, tx, lock)
 	if err != nil {
@@ -162,8 +192,7 @@ func (w *Writer) recordFailures(ctx context.Context, tx pgx.Tx, a actorColumns, 
 		}
 		insert.TargetTypes = append(insert.TargetTypes, string(f.Target.Type))
 		insert.TargetIds = append(insert.TargetIds, f.Target.UUID)
-		insert.FromStates = append(insert.FromStates, string(f.From))
-		insert.ToStates = append(insert.ToStates, string(f.To))
+		insert.States = append(insert.States, string(f.State))
 		insert.Phases = append(insert.Phases, f.Phase)
 		insert.ErrorCodes = append(insert.ErrorCodes, f.ErrorCode)
 		insert.Messages = append(insert.Messages, f.Message)
@@ -181,8 +210,8 @@ func (w *Writer) recordFailures(ctx context.Context, tx pgx.Tx, a actorColumns, 
 
 // sameFailure reports whether the latest row l is a failure f merges into.
 func sameFailure(l sqlgen.LockLatestChangesRow, f Failure) bool {
-	return l.Result == resultFailure && l.Phase.String == f.Phase && l.FromState.String == string(f.From) &&
-		l.FromState.Valid == (f.From != "") && l.ToState == string(f.To) && l.ErrorCode.String == f.ErrorCode
+	return l.Result == resultFailure && l.Phase.String == f.Phase && l.FromState.String == string(f.State) &&
+		l.FromState.Valid == (f.State != "") && l.ToState == string(f.State) && l.ErrorCode.String == f.ErrorCode
 }
 
 func firstTarget(c Changes) entity.RuntimeID {

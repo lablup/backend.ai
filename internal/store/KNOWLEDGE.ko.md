@@ -48,7 +48,8 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 |---|---|---|---|
 | `row` | 생성, purge 문장. 행과 graph 노드, 미리 만든 역할을 한 번에 씀 | 생성, 관계 link, unlink | purge |
 | `graph` | 권한 graph 의 노드와 관계 쓰기 (`Provision`, `Teardown`, `Govern`, `Share`) | 관계 변경 | purge 의 teardown |
-| `history` | 전이 기록 쓰기. 같은 실패가 반복되면 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
+| `history` | 전이 기록 쓰기. 전이하지 못한 시도의 같은 실패가 반복되면 대상의 마지막 state 변경 이후 그 phase 의 마지막 실패 row 의 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
+| `runtimeobject` | 대상의 외부 객체 등록, 보고 기록(`observed_at` 이 새로운 때만 최신 값, state 가 바뀔 때만 이력 row), 대상으로 읽기, purge 때 삭제 | 보고 기록, 객체의 첫 보고 등록 | 등록, 보고 기록(놓친 보고 비교), 읽기, purge |
 | `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
 | `schema` | 생성된 테이블, 열 타입 | 모두 | 모두 |
@@ -56,7 +57,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `sql` | 모든 store 의 `queries.sql` 생성 줄과 sqlc 검사 테스트 | 없음 | 없음 |
 | `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
-- `row`, `graph`, `history` 는 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다. `wakeup` 은 커밋 후 primary pool 의 자기 연결로 보냅니다.
+- `row`, `graph`, `history`, `runtimeobject` 는 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다. `wakeup` 은 커밋 후 primary pool 의 자기 연결로 보냅니다.
 - API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다. 기동 때 singleton 읽기, 쓰기 위치 읽기와 커밋 후 기록, 깨우기 전송, entity extension 상태 읽기(`entityextstore.Store.Reload`, 기동 때와 listener 반복에서, 매번 시간 제한을 둠)와 그 전송(채널 `entity_extensions` 의 `wakeup.Notifier`)은 pool 에서 sqlc 쿼리를 실행하는 예외입니다.
 - common 안에서 `graph` 를 호출하는 패키지는 `row` 뿐입니다.
 - `schema` 의 column 상수와 sqlc 의 id 타입은 migration 에서 만들어집니다. entity table 의 PK 는 UUID `id` 이고(정책 table 3개 제외), 그 id 를 참조하는 FK column 도 같은 entity 타입입니다(`sqlc.yaml`).
@@ -171,13 +172,13 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 | worker 동작 | 기록 |
 |---|---|
 | purge 성공 | lifecycle, success, actor worker |
-| purge 실패 | lifecycle, failure, `phase`, `error_code`, `message`. 같은 대상, phase, error_code 의 마지막 실패가 있으면 `attempts` 를 올림 |
+| purge 실패 | lifecycle, failure, `phase`, `error_code`, `message`. 마지막 state 변경 이후 같은 대상과 phase 의 마지막 row 가 state 와 error_code 가 같은 실패이면 `attempts` 를 올림. 시도의 실패는 `from_state` 와 `to_state` 가 같고, 실패해 전이한 경우는 result 가 failure 인 state row 다 |
 
 - worker 는 조건부 update 나 delete 와 같은 트랜잭션에서 `common/history.Writer.Record` 를 한 번 호출해 묶음의 성공과 실패를 함께 씁니다. 대상 수와 무관하게 성공은 문장 하나, 실패는 문장 세 개(마지막 row 잠금, `attempts` 올리기, 새 row)입니다. 한 번의 호출에서 대상은 한 번만 나옵니다.
-- 재시도 횟수와 다음 시도 시각은 마지막 실패 row 의 `attempts` 와 `updated_at` 에서 읽습니다. 별도 재시도 table 은 없습니다.
+- 재시도 횟수와 다음 시도 시각은 그 phase 의 마지막 state 변경 이후 마지막 실패 row 의 `attempts` 와 `updated_at` 에서 읽습니다. 별도 재시도 table 은 없습니다.
 - worker store 는 판단하지 않습니다. 결과를 정하는 Step 은 `worker/machines/<entity>` 에 있습니다.
 - row 를 삭제하는 전이는 묶음의 row 를 잠근 후, 그 다음 문장에서 하위를 다시 읽고, 남은 row 마다 `common/row.Purge` 로 삭제합니다. 잠금을 기다리는 동안 커밋된 하위는 다음 문장의 새 snapshot 에 보입니다. 같은 문장에서 읽으면 보이지 않아 CASCADE 로 하위가 함께 삭제될 수 있습니다.
-- 실패 내용은 Step 이 사실마다 정해 store 동작에 전달하고, store 는 전이하지 못한 row 에 그 내용을 붙여 씁니다. 실패 row 의 `from_state` 는 시도할 때의 state, `to_state` 는 시도한 다음 state 입니다. 하위를 기다리는 row 처럼 실패가 아닌 대기에는 아무것도 쓰지 않습니다(Step 의 결과 `Wait`).
+- 실패 내용은 Step 이 사실마다 정해 store 동작에 전달하고, store 는 전이하지 못한 row 에 그 내용을 붙여 씁니다. 실패 row 의 `from_state` 와 `to_state` 는 모두 시도할 때의 state 입니다. 하위를 기다리는 row 처럼 실패가 아닌 대기에는 아무것도 쓰지 않습니다(Step 의 결과 `Wait`).
 - Step 이 커밋하지 못한 경우(error, panic)와 잘못된 결과를 반환한 경우만 Reconciler 가 `store/worker/history` 로 별도 트랜잭션에서 묶음의 실패를 한 번에 남깁니다. Reconciler 는 `domain/worker.FailureRecord`(대상과 실패)를 전달하고, 기록에 조건은 없습니다.
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. `domain/worker.Lease` 의 term 은 `Renew` 와 `Release` 의 조건으로만 씁니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.

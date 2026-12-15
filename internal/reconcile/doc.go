@@ -12,21 +12,61 @@
 // Contract:
 //
 //   - A Machine handles one entity type. Current reads the rows of a batch. Steps are the
-//     transitions of the entity, one Step per transition. A Machine and its Steps do not see
-//     the lease.
-//   - Candidates of a Step returns at most limit targets in its From with its Desired and
-//     leaves out a target whose last failure, in From, is within the Backoff.
+//     transitions of the entity, one Step per transition, told apart by (From, Desired,
+//     Phase): several Steps can share (From, Desired) with their own conditions. A Machine
+//     and its Steps do not see the lease.
+//   - Steps of one (From, Desired) are in the order of Steps, which is their priority. The
+//     store operation of a Step checks again, in the transaction of the transition, `state =
+//     From`, the condition of the transition and that the row does not meet the condition of
+//     an earlier Step; a row that fails a check is Stale. The operation locks the row, then
+//     reads the condition in later statements, so a wait for the lock does not leave the other
+//     tables read as of before it. The Candidates of a Step leaves out
+//     the same rows, so a later Step does not run while an earlier one waits for its retry.
+//   - Candidates of a Step returns at most limit targets in its From with its Desired that
+//     meet its condition, and leaves out a target whose last failure row of its phase is
+//     within the Backoff. That row is the last row of the phase after the last state change
+//     of the target (a row whose from_state and to_state differ, a creation included). A
+//     failure of another phase does not delay it.
+//   - An Action starts an external operation, or changes values a Step or an Action reads,
+//     in a state, and changes no state: a Machine that has Actions also implements
+//     ActionMachine. An Action has a phase, a state and its own Candidates, and runs in its
+//     state whether or not a Step has a transition from it, with any desired state. Its
+//     Candidates are the targets with no registration row, with a registration and no first
+//     report, or with an observation the spec says to request again, without the targets in
+//     skip (applied before the limit) and the targets whose given-up error is stored as an
+//     observation. skip are the targets the Action returned Done or Applied for within
+//     Options.PollInterval; the Reconciler keeps them in memory, a new lease holder asks once
+//     more, and the request is idempotent. Applied is returned only when a value really
+//     changed, and the value does not make the Action's own condition hold again. Its
+//     Apply registers the operation and requests it, and the result comes back as an
+//     observation (store/common/runtimeobject) that a Step reads. Done means the external
+//     operation was requested and wakes nothing. Applied means values in the database that a
+//     Step or an Action reads changed and wakes the scans of the type, with no row moved.
+//     Stale, Retry and Wait are as for a Step. A failure of an Action has its state as
+//     from_state and to_state. An error an Action gives up on is stored where the entity
+//     spec says (an observation of the operation: the observed state, the error code and the
+//     message in its runtime_objects row), with Applied. After a failure and a success the
+//     Action writes the completion row of its phase (a success row with from_state equal to to_state), so the
+//     next failure counts from 1. (From, Desired, Phase) is unique among Steps, so Steps of
+//     another Desired may share a phase. The phase of an Action differs from every phase of
+//     the Steps that leave its state and of the other Actions of the state; another state may
+//     reuse it.
+//   - A write that makes another entity type's Machine run commits first, and then
+//     `wakeup.Notifier.Notify(type)` sends a NOTIFY in a transaction of its own. The store
+//     of the Machine takes the Notifier in its constructor from `worker/app`, and the store
+//     operation calls it after the commit; the Step and the Machine do not see it.
 //   - A Step runs one store operation for the rows of its transition and returns one Result
 //     per row, in order, from the facts the operation returns. It passes the failure
 //     content of each fact that stops a row to the operation. The store operation runs the
 //     lock of the rows in the state the transition leaves, the precondition, the effect and
 //     the records of the successes and the failures (one history.Writer.Record) in one
 //     transaction, and does not decide.
-//   - Done: the transition finished. Stale: the store operation found no row in the state
-//     the transition leaves; the loop treats it as a success. Retry: the transition cannot
+//   - Done: the transition finished. Stale: the store operation found no row that is in the
+//     state the transition leaves, meets its condition and meets no condition of an earlier
+//     Step; the loop treats it as a success. Retry: the transition cannot
 //     run yet, and the store operation wrote the failure row; the target is tried again
 //     after the Backoff, with no give-up. A repeated failure raises attempts of the last
-//     failure row. There is no retry table. Wait: the transition waits for other work, such
+//     failure row of its phase. There is no retry table. Wait: the transition waits for other work, such
 //     as the children of the target, and the store operation wrote nothing; the target is
 //     tried again on the next wake-up or poll, with no Backoff. Candidates of a Step that
 //     can return Wait leaves out a target whose wait condition still holds, so waiting
@@ -38,9 +78,13 @@
 //   - A Result count other than the rows or an unknown Result kind is a bug of the Step after
 //     the operation may have committed; the loop records a failure with no code for each
 //     row of that Step.
-//   - The State of a failure the loop records is the state the Step was tried in and its To
-//     the to_state of the transition (Desired when it removes the row). An error or a panic
-//     of Candidates or Current is logged, not recorded.
+//   - A failure the loop records is a failure of an attempt that did not move the row, so
+//     its from_state and to_state are the state the Step was tried in and its phase names the
+//     stage (BEP-1095, "Row whose state stays"). A transition that moved with a failure
+//     result, such as a session that gives up and goes to terminating, is a state change row
+//     of the store operation with result failure, phase, error code and message, and its
+//     from_state and to_state differ. An error or a panic of Candidates or Current is
+//     logged, not recorded.
 //   - The lease of a type decides which server runs its Machine; it does not fence the writes. The
 //     Machines of a server that lost the lease can run until they stop after the expiry. A
 //     store operation applies a transition once by the lock of the row in the From state.
@@ -96,13 +140,22 @@
 //   - When the notification channel closes, the dispatcher stops and the scans run on the
 //     poll.
 //   - The next attempt time after a failure is `updated_at + Base * 2^(attempts-1)`, at most
-//     Max, of the last failure row. A target waits for the scan that follows that time.
+//     Max, of the last failure row of the phase of the Step. The failures of the Steps of one
+//     state are counted apart: the history merges a failure into the last row of its phase
+//     after the last state change when it is a failure with the same state and error code,
+//     so `attempts` grows for each Step. A target waits for the scan that follows that time.
 //   - Register is called before Run, not at the same time. It returns an error when Run has
 //     started, when the Options are out of range,
-//     when the entity type is already registered or when two Steps have the same (From,
-//     Desired). NewWorker returns an error for an empty holder, a lease TTL that is not
+//     when the entity type is already registered, when two Steps have the same (From,
+//     Desired, Phase), or when an Action has the phase of a Step that leaves its state or of
+//     another Action of its state. NewWorker returns an error for an empty holder, a lease TTL that is not
 //     positive, a negative acquire delay or a missing Deps field.
 //     Options.Validate runs the range checks of Register; Worker.Types returns the
 //     registered entity types in the order of Register.
+//   - RegisterRoutine(name, job) adds work with no Machine, such as a periodic job, under
+//     the lease name. It runs only on the server that holds the lease, as a Machine does: the
+//     lease is acquired, renewed and released the same way, and a return or a panic of the job
+//     while the lease is held starts it again at the next check. The name differs from the
+//     other routine names and from the entity types of the Machines. Call it before Run.
 //   - Time comes from Deps.Clock (SystemClock in production).
 package reconcile
