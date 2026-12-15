@@ -2622,7 +2622,8 @@ class ScheduleDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             row = (
                 await db_sess.execute(
-                    sa.select(DomainRow.id, DomainRow.name)
+                    sa
+                    .select(DomainRow.id, DomainRow.name)
                     .select_from(ProjectRow)
                     .join(DomainRow, DomainRow.name == ProjectRow.domain_name)
                     .where(ProjectRow.id == project_id)

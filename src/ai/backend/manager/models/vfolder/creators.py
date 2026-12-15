@@ -217,7 +217,8 @@ class PersonalVFolderCreator(VFolderBaseCreator):
     def _personal_project(self, column: Any) -> sa.ScalarSelect[Any]:
         """``column`` of the owner's personal project."""
         return (
-            sa.select(column)
+            sa
+            .select(column)
             .where(
                 ProjectRow.creator_id == self.user,
                 ProjectRow.type == ProjectType.PERSONAL,
@@ -300,7 +301,8 @@ class ProjectVFolderCreator(VFolderBaseCreator):
             VFolderOwnershipType.GROUP,
             None,
             self.project,
-            sa.select(ProjectRow.domain_name)
+            sa
+            .select(ProjectRow.domain_name)
             .where(ProjectRow.id == self.project)
             .scalar_subquery(),
             sa.case(

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
 from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
@@ -1218,7 +1219,8 @@ class TestAutoscaleRaceWithDestroy:
     ) -> ReplicaGroupID:
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
                 .values(lifecycle_stage=request.param)
             )

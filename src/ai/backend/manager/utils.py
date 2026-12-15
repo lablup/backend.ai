@@ -176,7 +176,8 @@ async def query_userinfo(
         # superadmin can spawn container in any designated group: by id in any domain,
         # by name in the requesting domain.
         query = (
-            sa.select(groups.c.id, groups.c.domain_name)
+            sa
+            .select(groups.c.id, groups.c.domain_name)
             .select_from(groups.join(domains, groups.c.domain_name == domains.c.name))
             .where(
                 (

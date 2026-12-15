@@ -459,7 +459,8 @@ class TestModifyEndpointModelDefinitionRefresh:
         endpoint_id, _ = endpoint_and_revision
         async with db_with_cleanup.begin_session() as sess:
             await sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values(replicas=1, desired_replicas=3)
             )
@@ -497,7 +498,8 @@ class TestModifyEndpointModelDefinitionRefresh:
     ) -> None:
         async with db_with_cleanup.begin_session() as sess:
             await sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == auto_scaled_endpoint_id)
                 .values(desired_replicas=0)
             )

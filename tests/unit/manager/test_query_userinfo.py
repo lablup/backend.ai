@@ -602,7 +602,8 @@ class TestQueryUserinfo:
     ) -> None:
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(DomainRow)
+                sa
+                .update(DomainRow)
                 .where(DomainRow.name == other_domain_project.domain_name)
                 .values(is_active=False)
             )

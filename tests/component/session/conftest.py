@@ -692,7 +692,7 @@ def mock_create_session(
     """The agent registry accepts the session, and the image lookup is stubbed."""
     image_row = MagicMock()
     image_row.id = uuid.uuid4()
-    session_repository.resolve_image = AsyncMock(return_value=image_row)  # type: ignore[method-assign]
+    session_repository.resolve_image = AsyncMock(return_value=image_row)
     mock = AsyncMock(
         return_value={
             "sessionId": "00000000-0000-0000-0000-000000000001",
@@ -703,5 +703,5 @@ def mock_create_session(
             "created": True,
         }
     )
-    agent_registry.create_session = mock  # type: ignore[method-assign]
+    agent_registry.create_session = mock
     return mock

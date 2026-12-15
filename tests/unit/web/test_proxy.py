@@ -631,7 +631,7 @@ class _RunningWebSocketProxy:
 @asynccontextmanager
 async def _running_websocket_proxy(
     client: _ClientWebSocketStub, upstream: _UpstreamWebSocketStub
-) -> AsyncIterator[_RunningWebSocketProxy]:
+) -> AsyncGenerator[_RunningWebSocketProxy]:
     proxy = WebSocketProxy(
         cast(aiohttp.ClientWebSocketResponse, upstream), cast(web.WebSocketResponse, client)
     )
