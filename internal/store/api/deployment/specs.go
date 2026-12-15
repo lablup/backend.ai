@@ -30,42 +30,29 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	if !found || deployment.DesiredState(cur.DesiredState) == deployment.DesiredTerminated {
 		return row.Updated[deployment.Deployment]{}, nil
 	}
-	p := u.params(cur)
-	if _, changed := u.in.Strategy.Get(); changed || !u.in.StrategySettings.IsOmitted() {
-		if err := deployment.CheckStrategy(effectiveStrategy(u.in, cur), effectiveSettings(u.in, cur)); err != nil {
+	if u.in.ChangesStrategy() {
+		strategy, settings := u.in.EffectiveStrategy(cur.Strategy, cur.StrategySettings)
+		if err := deployment.CheckStrategy(errcode.Update, strategy, settings); err != nil {
 			return row.Updated[deployment.Deployment]{}, err
 		}
 	}
-	r, found, err := db.Optional(u.q.UpdateDeployment(ctx, tx, p))
+	p := u.params()
+	id, found, err := db.Optional(u.q.UpdateDeployment(ctx, tx, p))
 	if err != nil {
 		return row.Updated[deployment.Deployment]{}, db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
 	if !found {
 		return row.Updated[deployment.Deployment]{}, nil
 	}
-	return row.Updated[deployment.Deployment]{Value: toDeployment(sqlgen.GetDeploymentRow(r)), Change: row.Changed}, nil
+	got, err := u.q.GetDeployment(ctx, tx, id)
+	if err != nil {
+		return row.Updated[deployment.Deployment]{}, db.TranslateError(err, deployment.Type(), errcode.Update)
+	}
+	return row.Updated[deployment.Deployment]{Value: toDeployment(got), Change: row.Changed}, nil
 }
 
-func effectiveStrategy(in deployment.UpdateInput, cur sqlgen.LockDeploymentRow) string {
-	if s, ok := in.Strategy.Get(); ok {
-		return s
-	}
-	return cur.Strategy
-}
-
-func effectiveSettings(in deployment.UpdateInput, cur sqlgen.LockDeploymentRow) []byte {
-	if s, ok := in.StrategySettings.Get(); ok {
-		return s
-	}
-	if _, ok := in.Strategy.Get(); ok {
-		return nil
-	}
-	return cur.StrategySettings
-}
-
-// params builds the statement arguments. A change of the strategy with no settings resets
-// the settings to the defaults of the new strategy.
-func (u updateSpec) params(cur sqlgen.LockDeploymentRow) sqlgen.UpdateDeploymentParams {
+// params builds the statement arguments.
+func (u updateSpec) params() sqlgen.UpdateDeploymentParams {
 	in := u.in
 	p := sqlgen.UpdateDeploymentParams{ID: u.id}
 	if v, ok := in.Name.Get(); ok {
@@ -86,11 +73,8 @@ func (u updateSpec) params(cur sqlgen.LockDeploymentRow) sqlgen.UpdateDeployment
 	if v, ok := in.Strategy.Get(); ok {
 		p.Strategy = pgtype.Text{String: v, Valid: true}
 	}
-	if settings := effectiveSettings(in, cur); !in.StrategySettings.IsOmitted() || !in.Strategy.IsOmitted() {
-		if len(settings) == 0 {
-			settings = []byte("{}")
-		}
-		p.StrategySettings = settings
+	if v, ok := in.StrategySettings.Get(); ok {
+		p.StrategySettings = v
 	}
 	if v, ok := in.RevisionHistoryLimit.Get(); ok {
 		p.RevisionHistoryLimit = pgtype.Int4{Int32: v, Valid: true}

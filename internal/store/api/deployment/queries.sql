@@ -1,13 +1,71 @@
 -- name: GetDeployment :one
-SELECT id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state, target_revision_id, primary_replica_group_id, target_replica_group_id, replica_count, desired_replica_count, open_to_public, url, strategy, strategy_settings, revision_history_limit, deploying_timeout_seconds, agent_selection_policy, created_at, updated_at, terminated_at
-FROM deployments
-WHERE id = @id;
+SELECT d.id,
+       d.name,
+       d.domain_id,
+       d.project_id,
+       d.resource_group_id,
+       d.creator_id,
+       d.owner_id,
+       d.tags,
+       d.desired_state,
+       d.state,
+       d.target_revision_id,
+       d.primary_replica_group_id,
+       d.target_replica_group_id,
+       d.replica_count,
+       d.desired_replica_count,
+       d.open_to_public,
+       d.url,
+       d.strategy,
+       d.strategy_settings,
+       d.revision_history_limit,
+       d.deploying_timeout_seconds,
+       d.agent_selection_policy,
+       d.created_at,
+       d.updated_at,
+       d.terminated_at,
+       rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = @id;
 
 -- name: LockDeployment :one
-SELECT id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state, target_revision_id, primary_replica_group_id, target_replica_group_id, replica_count, desired_replica_count, open_to_public, url, strategy, strategy_settings, revision_history_limit, deploying_timeout_seconds, agent_selection_policy, created_at, updated_at, terminated_at
-FROM deployments
-WHERE id = @id
-FOR UPDATE;
+SELECT d.id,
+       d.name,
+       d.domain_id,
+       d.project_id,
+       d.resource_group_id,
+       d.creator_id,
+       d.owner_id,
+       d.tags,
+       d.desired_state,
+       d.state,
+       d.target_revision_id,
+       d.primary_replica_group_id,
+       d.target_replica_group_id,
+       d.replica_count,
+       d.desired_replica_count,
+       d.open_to_public,
+       d.url,
+       d.strategy,
+       d.strategy_settings,
+       d.revision_history_limit,
+       d.deploying_timeout_seconds,
+       d.agent_selection_policy,
+       d.created_at,
+       d.updated_at,
+       d.terminated_at,
+       rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = @id
+FOR UPDATE OF d;
+
+-- name: ListCurrentRevisions :many
+SELECT d.id, rg.current_revision_id
+FROM deployments d
+JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY(@ids::uuid[]) AND rg.current_revision_id IS NOT NULL;
 
 -- name: UpdateDeployment :one
 UPDATE deployments
@@ -25,5 +83,5 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     deploying_timeout_seconds = COALESCE(sqlc.narg(deploying_timeout_seconds)::int, deploying_timeout_seconds),
     agent_selection_policy = COALESCE(sqlc.narg(agent_selection_policy)::varchar, agent_selection_policy),
     updated_at = now()
-WHERE id = @id AND desired_state <> 'terminated'
-RETURNING id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state, target_revision_id, primary_replica_group_id, target_replica_group_id, replica_count, desired_replica_count, open_to_public, url, strategy, strategy_settings, revision_history_limit, deploying_timeout_seconds, agent_selection_policy, created_at, updated_at, terminated_at;
+WHERE deployments.id = @id AND deployments.desired_state <> 'terminated'
+RETURNING deployments.id;

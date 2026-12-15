@@ -3,11 +3,14 @@
 // decides, the body reads, calls the rule functions of internal/domain/deployment and writes,
 // and the audit record of the operation commits with it (a read has none).
 //
-//   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
+//   - Get, BulkGet, Update and PartialBulkUpdate are one line each that calls
 //     internal/store/api/standard with deploymentRows, the row interfaces of the table.
-//   - Get and BulkGet read the primary, and GlobalSearch is ReadStandby.
+//   - GlobalSearch is a pipeline.Reader that reads the standby and fills the current revision
+//     of each deployment of the page.
+//   - currentRevisionId is the current_revision_id of the primary replica group.
+//   - Get and BulkGet read the primary.
 //   - Update is a row.Update spec with a guard that names a deployment whose termination is
-//     requested a conflict. Changing replica_count clears desired_replica_count, and a change
+//     requested a conflict. Sending replicaCount alone sets desired_replica_count to NULL, and a change
 //     of the strategy or its settings is checked against the row in the same transaction.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

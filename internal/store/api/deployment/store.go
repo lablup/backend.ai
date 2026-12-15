@@ -110,6 +110,9 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 	if r.TargetRevisionID.Valid {
 		d.TargetRevisionID = &r.TargetRevisionID.UUID
 	}
+	if r.CurrentRevisionID.Valid {
+		d.CurrentRevisionID = &r.CurrentRevisionID.UUID
+	}
 	if r.PrimaryReplicaGroupID.Valid {
 		d.PrimaryReplicaGroup = &r.PrimaryReplicaGroupID.UUID
 	}

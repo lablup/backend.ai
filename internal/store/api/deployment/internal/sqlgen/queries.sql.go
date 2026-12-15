@@ -14,9 +14,35 @@ import (
 )
 
 const getDeployment = `-- name: GetDeployment :one
-SELECT id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state, target_revision_id, primary_replica_group_id, target_replica_group_id, replica_count, desired_replica_count, open_to_public, url, strategy, strategy_settings, revision_history_limit, deploying_timeout_seconds, agent_selection_policy, created_at, updated_at, terminated_at
-FROM deployments
-WHERE id = $1
+SELECT d.id,
+       d.name,
+       d.domain_id,
+       d.project_id,
+       d.resource_group_id,
+       d.creator_id,
+       d.owner_id,
+       d.tags,
+       d.desired_state,
+       d.state,
+       d.target_revision_id,
+       d.primary_replica_group_id,
+       d.target_replica_group_id,
+       d.replica_count,
+       d.desired_replica_count,
+       d.open_to_public,
+       d.url,
+       d.strategy,
+       d.strategy_settings,
+       d.revision_history_limit,
+       d.deploying_timeout_seconds,
+       d.agent_selection_policy,
+       d.created_at,
+       d.updated_at,
+       d.terminated_at,
+       rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = $1
 `
 
 type GetDeploymentRow struct {
@@ -45,6 +71,7 @@ type GetDeploymentRow struct {
 	CreatedAt               pgtype.Timestamptz
 	UpdatedAt               pgtype.Timestamptz
 	TerminatedAt            pgtype.Timestamptz
+	CurrentRevisionID       uuid.NullUUID
 }
 
 func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (GetDeploymentRow, error) {
@@ -76,15 +103,74 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TerminatedAt,
+		&i.CurrentRevisionID,
 	)
 	return i, err
 }
 
+const listCurrentRevisions = `-- name: ListCurrentRevisions :many
+SELECT d.id, rg.current_revision_id
+FROM deployments d
+JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY($1::uuid[]) AND rg.current_revision_id IS NOT NULL
+`
+
+type ListCurrentRevisionsRow struct {
+	ID                entity.DeploymentID
+	CurrentRevisionID uuid.NullUUID
+}
+
+func (q *Queries) ListCurrentRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListCurrentRevisionsRow, error) {
+	rows, err := db.Query(ctx, listCurrentRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCurrentRevisionsRow{}
+	for rows.Next() {
+		var i ListCurrentRevisionsRow
+		if err := rows.Scan(&i.ID, &i.CurrentRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDeployment = `-- name: LockDeployment :one
-SELECT id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state, target_revision_id, primary_replica_group_id, target_replica_group_id, replica_count, desired_replica_count, open_to_public, url, strategy, strategy_settings, revision_history_limit, deploying_timeout_seconds, agent_selection_policy, created_at, updated_at, terminated_at
-FROM deployments
-WHERE id = $1
-FOR UPDATE
+SELECT d.id,
+       d.name,
+       d.domain_id,
+       d.project_id,
+       d.resource_group_id,
+       d.creator_id,
+       d.owner_id,
+       d.tags,
+       d.desired_state,
+       d.state,
+       d.target_revision_id,
+       d.primary_replica_group_id,
+       d.target_replica_group_id,
+       d.replica_count,
+       d.desired_replica_count,
+       d.open_to_public,
+       d.url,
+       d.strategy,
+       d.strategy_settings,
+       d.revision_history_limit,
+       d.deploying_timeout_seconds,
+       d.agent_selection_policy,
+       d.created_at,
+       d.updated_at,
+       d.terminated_at,
+       rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = $1
+FOR UPDATE OF d
 `
 
 type LockDeploymentRow struct {
@@ -113,6 +199,7 @@ type LockDeploymentRow struct {
 	CreatedAt               pgtype.Timestamptz
 	UpdatedAt               pgtype.Timestamptz
 	TerminatedAt            pgtype.Timestamptz
+	CurrentRevisionID       uuid.NullUUID
 }
 
 func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (LockDeploymentRow, error) {
@@ -144,6 +231,7 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TerminatedAt,
+		&i.CurrentRevisionID,
 	)
 	return i, err
 }
@@ -164,8 +252,8 @@ SET name = COALESCE($1::varchar, name),
     deploying_timeout_seconds = COALESCE($8::int, deploying_timeout_seconds),
     agent_selection_policy = COALESCE($9::varchar, agent_selection_policy),
     updated_at = now()
-WHERE id = $10 AND desired_state <> 'terminated'
-RETURNING id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state, target_revision_id, primary_replica_group_id, target_replica_group_id, replica_count, desired_replica_count, open_to_public, url, strategy, strategy_settings, revision_history_limit, deploying_timeout_seconds, agent_selection_policy, created_at, updated_at, terminated_at
+WHERE deployments.id = $10 AND deployments.desired_state <> 'terminated'
+RETURNING deployments.id
 `
 
 type UpdateDeploymentParams struct {
@@ -181,35 +269,7 @@ type UpdateDeploymentParams struct {
 	ID                      entity.DeploymentID
 }
 
-type UpdateDeploymentRow struct {
-	ID                      entity.DeploymentID
-	Name                    string
-	DomainID                entity.DomainID
-	ProjectID               entity.ProjectID
-	ResourceGroupID         entity.ResourceGroupID
-	CreatorID               *entity.UserID
-	OwnerID                 entity.UserID
-	Tags                    []string
-	DesiredState            string
-	State                   string
-	TargetRevisionID        uuid.NullUUID
-	PrimaryReplicaGroupID   uuid.NullUUID
-	TargetReplicaGroupID    uuid.NullUUID
-	ReplicaCount            int32
-	DesiredReplicaCount     pgtype.Int4
-	OpenToPublic            bool
-	Url                     pgtype.Text
-	Strategy                string
-	StrategySettings        []byte
-	RevisionHistoryLimit    int32
-	DeployingTimeoutSeconds int32
-	AgentSelectionPolicy    string
-	CreatedAt               pgtype.Timestamptz
-	UpdatedAt               pgtype.Timestamptz
-	TerminatedAt            pgtype.Timestamptz
-}
-
-func (q *Queries) UpdateDeployment(ctx context.Context, db DBTX, arg UpdateDeploymentParams) (UpdateDeploymentRow, error) {
+func (q *Queries) UpdateDeployment(ctx context.Context, db DBTX, arg UpdateDeploymentParams) (entity.DeploymentID, error) {
 	row := db.QueryRow(ctx, updateDeployment,
 		arg.Name,
 		arg.Tags,
@@ -222,33 +282,7 @@ func (q *Queries) UpdateDeployment(ctx context.Context, db DBTX, arg UpdateDeplo
 		arg.AgentSelectionPolicy,
 		arg.ID,
 	)
-	var i UpdateDeploymentRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.DomainID,
-		&i.ProjectID,
-		&i.ResourceGroupID,
-		&i.CreatorID,
-		&i.OwnerID,
-		&i.Tags,
-		&i.DesiredState,
-		&i.State,
-		&i.TargetRevisionID,
-		&i.PrimaryReplicaGroupID,
-		&i.TargetReplicaGroupID,
-		&i.ReplicaCount,
-		&i.DesiredReplicaCount,
-		&i.OpenToPublic,
-		&i.Url,
-		&i.Strategy,
-		&i.StrategySettings,
-		&i.RevisionHistoryLimit,
-		&i.DeployingTimeoutSeconds,
-		&i.AgentSelectionPolicy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.TerminatedAt,
-	)
-	return i, err
+	var id entity.DeploymentID
+	err := row.Scan(&id)
+	return id, err
 }

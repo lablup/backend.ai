@@ -170,3 +170,13 @@ func TestUpdateDeploymentInput(t *testing.T) {
 		t.Fatal("name is left out")
 	}
 }
+
+func TestUpdateDeploymentOutOfRangeCountIsInvalid(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {replicaCount: 4294967296}) { name } }`,
+		map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] == nil || len(ops.updated) != 0 {
+		t.Fatalf("out of range: %v", out)
+	}
+}

@@ -1,6 +1,7 @@
 package deploymentapi
 
 import (
+	"math"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -45,4 +46,13 @@ func FailureMessage(err error) string {
 		return body.Title
 	}
 	return body.Msg
+}
+
+// Int32 converts an integer of a request to the int32 of the input; a value out of the int32
+// range is invalid input of the field.
+func Int32[T ~int | ~int32 | ~int64](op errcode.Operation, field string, v T) (int32, error) {
+	if int64(v) < math.MinInt32 || int64(v) > math.MaxInt32 {
+		return 0, InvalidInput(op, field+" is out of range")
+	}
+	return int32(v), nil
 }

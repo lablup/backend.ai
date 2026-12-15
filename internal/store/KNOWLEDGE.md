@@ -191,7 +191,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
 - The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 - Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
-- An entity with no soft delete (`deploymentstore`) is not a `standard.Lifetime`: Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch call `standard`, and an operation `standard` has no shape for is a type that implements a `pipeline` interface.
+- An entity with no soft delete does not implement `standard.Lifetime`.
 
 ## An entity implements one set of row interfaces
 

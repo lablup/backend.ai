@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -14,8 +16,7 @@ import (
 
 // Limits of the inputs.
 const (
-	MaxNameLength     = 256
-	MaxStrategyLength = 64
+	MaxNameLength = 256
 	// MaxBulkItems is the number of items a partial bulk operation takes at most.
 	MaxBulkItems = 100
 )
@@ -103,7 +104,6 @@ func (it UpdateItem) ItemID() entity.DeploymentID { return it.ID }
 // ItemInput returns Input.
 func (it UpdateItem) ItemInput() UpdateInput { return it.Input }
 
-// Conflicts returns the conflict of an update of a deployment whose termination is requested.
 func updateConflict() error {
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the termination of the deployment is requested")
 }
@@ -117,37 +117,59 @@ func CheckUpdatable(desired DesiredState) error {
 	return nil
 }
 
-// CheckStrategy checks a strategy and its settings: the strategy is one the server offers and
-// the settings hold the keys of the strategy with values in range. A missing key takes the
-// default, and a settings value of null or an empty object is the defaults.
-func CheckStrategy(strategy string, settings []byte) error {
-	invalid := func(msg string) error {
-		return errcode.NewEntity(Type(), errcode.Update, errcode.InvalidInput).WithMsg(msg)
+// ChangesStrategy reports whether the input sets the strategy or its settings.
+func (in UpdateInput) ChangesStrategy() bool {
+	return !in.Strategy.IsOmitted() || !in.StrategySettings.IsOmitted()
+}
+
+// EffectiveStrategy returns the strategy and the settings the row has after the update: the input
+// where it sets them, the current ones where it does not.
+func (in UpdateInput) EffectiveStrategy(current string, settings []byte) (string, []byte) {
+	if s, ok := in.Strategy.Get(); ok {
+		current = s
 	}
-	var obj map[string]json.RawMessage
-	if t := bytes.TrimSpace(settings); len(t) > 0 && !bytes.Equal(t, []byte("null")) {
-		if err := json.Unmarshal(t, &obj); err != nil {
+	if s, ok := in.StrategySettings.Get(); ok {
+		settings = s
+	}
+	return current, settings
+}
+
+// CheckStrategy checks a strategy and its settings for the operation op: the strategy is one
+// the server offers, the settings are an object with the keys of the strategy only, no value
+// is null, a count or a number of seconds is an integer, and each value is in range. A
+// missing key takes its default.
+func CheckStrategy(op errcode.Operation, strategy string, settings []byte) error {
+	invalid := func(msg string) error {
+		return errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(msg)
+	}
+	obj := map[string]json.RawMessage{}
+	if t := bytes.TrimSpace(settings); len(t) > 0 {
+		if err := json.Unmarshal(t, &obj); err != nil || obj == nil {
 			return invalid("strategySettings is a JSON object")
 		}
 	}
-	allowed := map[string]bool{}
-	switch strategy {
-	case StrategyRolling:
-		allowed["max_surge"], allowed["max_unavailable"] = true, true
-	case StrategyBlueGreen:
-		allowed["auto_promote"], allowed["promote_delay_seconds"] = true, true
-	case StrategyCanary:
-		allowed["step_weight"], allowed["step_interval_seconds"] = true, true
-	default:
+	keys, ok := strategyKeys[strategy]
+	if !ok {
 		return invalid(fmt.Sprintf("%q is not a deployment strategy", strategy))
 	}
-	for k := range obj {
-		if !allowed[k] {
+	for k, raw := range obj {
+		if !slices.Contains(keys, k) {
 			return invalid(fmt.Sprintf("%q is not a setting of the %s strategy", k, strategy))
+		}
+		if isNull(raw) {
+			return invalid(k + " cannot be null")
 		}
 	}
 	return checkSettingValues(strategy, obj, invalid)
 }
+
+var strategyKeys = map[string][]string{
+	StrategyRolling:   {"max_surge", "max_unavailable"},
+	StrategyBlueGreen: {"auto_promote", "promote_delay_seconds"},
+	StrategyCanary:    {"step_weight", "step_interval_seconds"},
+}
+
+func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
 func checkSettingValues(strategy string, obj map[string]json.RawMessage, invalid func(string) error) error {
 	switch strategy {
@@ -170,25 +192,25 @@ func checkSettingValues(strategy string, obj map[string]json.RawMessage, invalid
 				return invalid("auto_promote is a boolean")
 			}
 		}
-		if raw, ok := obj["promote_delay_seconds"]; ok {
-			var n float64
-			if json.Unmarshal(raw, &n) != nil || n < 0 {
-				return invalid("promote_delay_seconds is 0 or more")
-			}
-		}
+		return checkInt(obj, "promote_delay_seconds", 0, math.MaxInt32, invalid)
 	case StrategyCanary:
-		if raw, ok := obj["step_weight"]; ok {
-			var n float64
-			if json.Unmarshal(raw, &n) != nil || n < 1 || n > 100 {
-				return invalid("step_weight is 1 to 100")
-			}
+		if err := checkInt(obj, "step_weight", 1, 100, invalid); err != nil {
+			return err
 		}
-		if raw, ok := obj["step_interval_seconds"]; ok {
-			var n float64
-			if json.Unmarshal(raw, &n) != nil || n < 0 {
-				return invalid("step_interval_seconds is 0 or more")
-			}
-		}
+		return checkInt(obj, "step_interval_seconds", 0, math.MaxInt32, invalid)
+	}
+	return nil
+}
+
+// checkInt checks that the key, when present, is an integer in [lo, hi].
+func checkInt(obj map[string]json.RawMessage, key string, lo, hi int64, invalid func(string) error) error {
+	raw, ok := obj[key]
+	if !ok {
+		return nil
+	}
+	var n int64
+	if json.Unmarshal(raw, &n) != nil || n < lo || n > hi {
+		return invalid(fmt.Sprintf("%s is an integer from %d to %d", key, lo, hi))
 	}
 	return nil
 }
@@ -199,23 +221,27 @@ func surgeAmount(raw json.RawMessage, defaultPercent float64, invalid func(strin
 	if raw == nil {
 		return defaultPercent, nil
 	}
-	var v struct {
-		Count   *int     `json:"count"`
-		Percent *float64 `json:"percent"`
+	const msg = "max_surge and max_unavailable take exactly one of count and percent"
+	var v map[string]json.RawMessage
+	if json.Unmarshal(raw, &v) != nil || len(v) != 1 {
+		return 0, invalid(msg)
 	}
-	if json.Unmarshal(raw, &v) != nil || (v.Count == nil) == (v.Percent == nil) {
-		return 0, invalid("max_surge and max_unavailable take exactly one of count and percent")
-	}
-	if v.Count != nil {
-		if *v.Count < 0 {
-			return 0, invalid("count is 0 or more")
+	if c, ok := v["count"]; ok {
+		var n int32
+		if json.Unmarshal(c, &n) != nil || n < 0 || isNull(c) {
+			return 0, invalid("count is an integer of 0 or more")
 		}
-		return float64(*v.Count), nil
+		return float64(n), nil
 	}
-	if *v.Percent < 0 || *v.Percent > 1 {
-		return 0, invalid("percent is 0 to 1")
+	p, ok := v["percent"]
+	if !ok {
+		return 0, invalid(msg)
 	}
-	return *v.Percent, nil
+	var f float64
+	if json.Unmarshal(p, &f) != nil || isNull(p) || f < 0 || f > 1 {
+		return 0, invalid("percent is a number from 0 to 1")
+	}
+	return f, nil
 }
 
 // ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most

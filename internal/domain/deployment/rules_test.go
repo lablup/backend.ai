@@ -71,7 +71,13 @@ func TestCheckStrategy(t *testing.T) {
 		invalid  bool
 	}{
 		"rolling defaults":           {"rolling", ``, false},
-		"rolling null":               {"rolling", `null`, false},
+		"rolling null":               {"rolling", `null`, true},
+		"value null":                 {"canary", `{"step_weight":null}`, true},
+		"count null":                 {"rolling", `{"max_surge":{"count":null}}`, true},
+		"canary fractional":          {"canary", `{"step_weight":10.5}`, true},
+		"canary float form":          {"canary", `{"step_weight":10.0}`, true},
+		"seconds fractional":         {"blue_green", `{"promote_delay_seconds":1.5}`, true},
+		"count fractional":           {"rolling", `{"max_surge":{"count":1.5}}`, true},
 		"rolling count":              {"rolling", `{"max_surge":{"count":1},"max_unavailable":{"percent":0}}`, false},
 		"rolling both zero":          {"rolling", `{"max_surge":{"count":0},"max_unavailable":{"count":0}}`, true},
 		"rolling both count percent": {"rolling", `{"max_surge":{"count":1,"percent":0.5}}`, true},
@@ -87,7 +93,7 @@ func TestCheckStrategy(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			err := deployment.CheckStrategy(tc.strategy, []byte(tc.settings))
+			err := deployment.CheckStrategy(errcode.Update, tc.strategy, []byte(tc.settings))
 			if (err != nil) != tc.invalid {
 				t.Fatalf("CheckStrategy() = %v, want invalid %v", err, tc.invalid)
 			}
@@ -113,5 +119,19 @@ func TestValidateBulkIDs(t *testing.T) {
 	}
 	if err := deployment.ValidateBulkIDs(errcode.Update, many); err == nil {
 		t.Fatal("over the limit is invalid")
+	}
+}
+
+func TestEffectiveStrategy(t *testing.T) {
+	in := deployment.UpdateInput{Strategy: patch.Set("canary")}
+	if !in.ChangesStrategy() {
+		t.Fatal("a strategy is a change")
+	}
+	s, settings := in.EffectiveStrategy("rolling", []byte(`{"a":1}`))
+	if s != "canary" || string(settings) != `{"a":1}` {
+		t.Fatalf("EffectiveStrategy() = %q %s", s, settings)
+	}
+	if (deployment.UpdateInput{}).ChangesStrategy() {
+		t.Fatal("no strategy is no change")
 	}
 }

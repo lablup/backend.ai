@@ -124,6 +124,14 @@ func TestGetUpdateAndSearch(t *testing.T) {
 	}
 }
 
+func TestUpdateOutOfRangeCountIsInvalid(t *testing.T) {
+	srv, ops := newServer(t)
+	status, got := do(t, http.MethodPatch, srv.URL+"/api/v2/deployments/"+ops.row.ID.String(), map[string]any{"replica_count": 4294967296})
+	if status != http.StatusBadRequest || len(ops.updated) != 0 {
+		t.Fatalf("out of range = %d %v", status, got)
+	}
+}
+
 func TestOperationsNotWrittenYetAnswer501(t *testing.T) {
 	srv, _ := newServer(t)
 	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+uuid.Must(uuid.NewV7()).String()+"/terminate", map[string]any{})

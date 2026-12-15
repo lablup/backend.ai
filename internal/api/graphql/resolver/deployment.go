@@ -46,6 +46,7 @@ func deploymentNode(d deployment.Deployment) *gen.Deployment {
 		Tags:                    d.Tags,
 		DesiredState:            gen.DeploymentDesiredState(strings.ToUpper(string(d.DesiredState))),
 		State:                   gen.DeploymentState(strings.ToUpper(string(d.State))),
+		CurrentRevisionID:       d.CurrentRevisionID,
 		TargetRevisionID:        d.TargetRevisionID,
 		PrimaryReplicaGroupID:   d.PrimaryReplicaGroup,
 		TargetReplicaGroupID:    d.TargetReplicaGroup,
@@ -99,7 +100,11 @@ func deploymentUpdateInput(in gen.UpdateDeploymentInput) (deployment.UpdateInput
 		out.OpenToPublic = patch.Set(*in.OpenToPublic)
 	}
 	if in.ReplicaCount != nil {
-		out.ReplicaCount = patch.Set(int32(*in.ReplicaCount))
+		v, err := deploymentapi.Int32(errcode.Update, "replicaCount", *in.ReplicaCount)
+		if err != nil {
+			return deployment.UpdateInput{}, err
+		}
+		out.ReplicaCount = patch.Set(v)
 	}
 	if in.Strategy != nil {
 		out.Strategy = patch.Set(*in.Strategy)
@@ -112,10 +117,18 @@ func deploymentUpdateInput(in gen.UpdateDeploymentInput) (deployment.UpdateInput
 		out.StrategySettings = patch.Set(json.RawMessage(b))
 	}
 	if in.RevisionHistoryLimit != nil {
-		out.RevisionHistoryLimit = patch.Set(int32(*in.RevisionHistoryLimit))
+		v, err := deploymentapi.Int32(errcode.Update, "revisionHistoryLimit", *in.RevisionHistoryLimit)
+		if err != nil {
+			return deployment.UpdateInput{}, err
+		}
+		out.RevisionHistoryLimit = patch.Set(v)
 	}
 	if in.DeployingTimeoutSeconds != nil {
-		out.DeployingTimeoutSecs = patch.Set(int32(*in.DeployingTimeoutSeconds))
+		v, err := deploymentapi.Int32(errcode.Update, "deployingTimeoutSeconds", *in.DeployingTimeoutSeconds)
+		if err != nil {
+			return deployment.UpdateInput{}, err
+		}
+		out.DeployingTimeoutSecs = patch.Set(v)
 	}
 	if in.AgentSelectionPolicy != nil {
 		out.AgentSelectionPolicy = patch.Set(deployment.AgentSelectionPolicy(strings.ToLower(string(*in.AgentSelectionPolicy))))
