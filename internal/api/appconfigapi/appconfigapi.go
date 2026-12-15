@@ -2,8 +2,11 @@ package appconfigapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
@@ -33,10 +36,67 @@ type AllowListItemOps interface {
 	PartialBulkPurge(ctx context.Context, ids []entity.AppConfigAllowListItemID) (query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem], error)
 }
 
+// FragmentOps are the operations of the fragment the API calls. Create makes a public
+// fragment and CreateScoped one in a domain or a user.
+type FragmentOps interface {
+	Create(ctx context.Context, in appconfig.FragmentCreateInput) (appconfig.Fragment, error)
+	CreateScoped(ctx context.Context, in appconfig.FragmentCreateInput) (appconfig.Fragment, error)
+	capability.Getter[entity.AppConfigFragmentID, appconfig.Fragment]
+	capability.Updater[entity.AppConfigFragmentID, appconfig.FragmentUpdateInput, appconfig.FragmentUpdateItem, appconfig.Fragment]
+	capability.GlobalOffsetSearcher[appconfig.FragmentSearchInput, appconfig.Fragment]
+	ScopedSearch(ctx context.Context, in appconfig.FragmentScopedSearchInput) (query.Result[appconfig.Fragment], error)
+	capability.Purger[entity.AppConfigFragmentID, appconfig.Fragment]
+}
+
+// MergedOps is the merged read of the settings of the logged-in user.
+type MergedOps interface {
+	ReadMerged(ctx context.Context, names []string) ([]appconfig.Merged, error)
+}
+
 // Stores are the stores the API of the app config calls.
 type Stores struct {
 	Definitions DefinitionOps
 	AllowList   AllowListItemOps
+	Fragments   FragmentOps
+	Merged      MergedOps
+}
+
+// UnsupportedFragmentRelations is the message of a fragment filter that sets labels or
+// definition: the search has no condition on them.
+const UnsupportedFragmentRelations = "the labels and definition conditions of a fragment filter are not supported"
+
+// FragmentScopeFromAPI turns the domain id or the user id of a scope input into the scope;
+// exactly one of them is set.
+func FragmentScopeFromAPI(domainID, userID *uuid.UUID) appconfig.FragmentScope {
+	if domainID != nil {
+		return appconfig.FragmentScope{Type: appconfig.ScopeDomain, ID: *domainID}
+	}
+	return appconfig.FragmentScope{Type: appconfig.ScopeUser, ID: *userID}
+}
+
+// FragmentCreateInput builds the create input from the parts of the API input. A nil scope is
+// the public one.
+func FragmentCreateInput(def *uuid.UUID, name *string, scope *appconfig.FragmentScope, settings []byte) appconfig.FragmentCreateInput {
+	in := appconfig.FragmentCreateInput{Name: name, Scope: scope, Settings: settings}
+	if def != nil {
+		id := entity.NewID[entity.AppConfigDefinitionKind](*def)
+		in.DefinitionID = &id
+	}
+	return in
+}
+
+// Raw encodes the settings value of an API input as JSON.
+func Raw[T any](v T, op errcode.Operation) ([]byte, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, InvalidSettings(op)
+	}
+	return raw, nil
+}
+
+// InvalidSettings is the error of settings that are not JSON.
+func InvalidSettings(op errcode.Operation) error {
+	return errcode.NewEntity(appconfig.FragmentType(), op, errcode.InvalidInput).WithMsg("settings must be a JSON object")
 }
 
 // UnsupportedRankOperators is the message of a rank filter that sets a range operator: the

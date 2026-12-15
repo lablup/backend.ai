@@ -9,7 +9,12 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -20,56 +25,136 @@ func (r *appConfigFragmentResolver) EntityLabels(ctx context.Context, obj *gen.A
 
 // AdminCreateAppConfigFragment is the resolver for the adminCreateAppConfigFragment field.
 func (r *mutationResolver) AdminCreateAppConfigFragment(ctx context.Context, input gen.AdminCreateAppConfigFragmentInput) (*gen.AppConfigFragment, error) {
-	var zero *gen.AppConfigFragment
-	return zero, notImplemented("Mutation", "adminCreateAppConfigFragment", "AppConfigFragment")
+	raw, err := appconfigapi.Raw(input.Settings, errcode.Create)
+	if err != nil {
+		return nil, err
+	}
+	in := appconfigapi.FragmentCreateInput(input.DefinitionID, input.Name, nil, raw)
+	f, err := r.AppConfig.Fragments.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentNode(f), nil
 }
 
 // CreateAppConfigFragment is the resolver for the createAppConfigFragment field.
 func (r *mutationResolver) CreateAppConfigFragment(ctx context.Context, input gen.CreateAppConfigFragmentInput) (*gen.AppConfigFragment, error) {
-	var zero *gen.AppConfigFragment
-	return zero, notImplemented("Mutation", "createAppConfigFragment", "AppConfigFragment")
+	scope := appConfigFragmentScope(*input.Scope)
+	raw, err := appconfigapi.Raw(input.Settings, errcode.Create)
+	if err != nil {
+		return nil, err
+	}
+	in := appconfigapi.FragmentCreateInput(input.DefinitionID, input.Name, &scope, raw)
+	f, err := r.AppConfig.Fragments.CreateScoped(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentNode(f), nil
 }
 
 // UpdateAppConfigFragment is the resolver for the updateAppConfigFragment field.
 func (r *mutationResolver) UpdateAppConfigFragment(ctx context.Context, id uuid.UUID, input gen.UpdateAppConfigFragmentInput) (*gen.AppConfigFragment, error) {
-	var zero *gen.AppConfigFragment
-	return zero, notImplemented("Mutation", "updateAppConfigFragment", "AppConfigFragment")
+	in, err := appConfigFragmentUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	f, err := r.AppConfig.Fragments.Update(ctx, appConfigFragmentID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentNode(f), nil
 }
 
 // PartialBulkUpdateAppConfigFragment is the resolver for the partialBulkUpdateAppConfigFragment field.
 func (r *mutationResolver) PartialBulkUpdateAppConfigFragment(ctx context.Context, input gen.PartialBulkUpdateAppConfigFragmentInput) (*gen.PartialBulkAppConfigFragmentPayload, error) {
-	var zero *gen.PartialBulkAppConfigFragmentPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateAppConfigFragment", "PartialBulkAppConfigFragmentPayload")
+	items := make([]appconfig.FragmentUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := appConfigFragmentUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = appconfig.FragmentUpdateItem{ID: appConfigFragmentID(it.ID), Input: in}
+	}
+	res, err := r.AppConfig.Fragments.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentPayload(res), nil
 }
 
 // PurgeAppConfigFragment is the resolver for the purgeAppConfigFragment field.
 func (r *mutationResolver) PurgeAppConfigFragment(ctx context.Context, id uuid.UUID) (*gen.AppConfigFragment, error) {
-	var zero *gen.AppConfigFragment
-	return zero, notImplemented("Mutation", "purgeAppConfigFragment", "AppConfigFragment")
+	f, err := r.AppConfig.Fragments.Purge(ctx, appConfigFragmentID(id))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentNode(f), nil
 }
 
 // PartialBulkPurgeAppConfigFragment is the resolver for the partialBulkPurgeAppConfigFragment field.
 func (r *mutationResolver) PartialBulkPurgeAppConfigFragment(ctx context.Context, input gen.PartialBulkPurgeAppConfigFragmentInput) (*gen.PartialBulkAppConfigFragmentPayload, error) {
-	var zero *gen.PartialBulkAppConfigFragmentPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeAppConfigFragment", "PartialBulkAppConfigFragmentPayload")
+	ids := make([]entity.AppConfigFragmentID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = appConfigFragmentID(id)
+	}
+	res, err := r.AppConfig.Fragments.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentPayload(res), nil
 }
 
 // AppConfigFragment is the resolver for the appConfigFragment field.
 func (r *queryResolver) AppConfigFragment(ctx context.Context, id uuid.UUID) (*gen.AppConfigFragment, error) {
-	var zero *gen.AppConfigFragment
-	return zero, notImplemented("Query", "appConfigFragment", "AppConfigFragment")
+	f, err := r.AppConfig.Fragments.Get(ctx, appConfigFragmentID(id))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentNode(f), nil
 }
 
 // AdminAppConfigFragments is the resolver for the adminAppConfigFragments field.
 func (r *queryResolver) AdminAppConfigFragments(ctx context.Context, filter *gen.AdminAppConfigFragmentFilter, orderBy []*gen.AppConfigFragmentOrderBy, limit *int, offset *int) (*gen.AppConfigFragmentPage, error) {
-	var zero *gen.AppConfigFragmentPage
-	return zero, notImplemented("Query", "adminAppConfigFragments", "AppConfigFragmentPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := appconfig.FragmentSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = appConfigFragmentAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = appConfigFragmentOrders(orderBy)
+	}
+	res, err := r.AppConfig.Fragments.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentPage(res), nil
 }
 
 // ScopedAppConfigFragments is the resolver for the scopedAppConfigFragments field.
 func (r *queryResolver) ScopedAppConfigFragments(ctx context.Context, scope gen.AppConfigFragmentScope, filter *gen.ScopedAppConfigFragmentFilter, orderBy []*gen.AppConfigFragmentOrderBy, limit *int, offset *int) (*gen.AppConfigFragmentPage, error) {
-	var zero *gen.AppConfigFragmentPage
-	return zero, notImplemented("Query", "scopedAppConfigFragments", "AppConfigFragmentPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := appconfig.FragmentScopedSearchInput{Scope: appConfigFragmentScope(scope), FragmentSearchInput: appconfig.FragmentSearchInput{Page: page, Skip: pageSkip(ctx)}}
+	if filter != nil {
+		if in.Filter, err = appConfigFragmentScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = appConfigFragmentOrders(orderBy)
+	}
+	res, err := r.AppConfig.Fragments.ScopedSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigFragmentPage(res), nil
 }
 
 // AppConfigFragment returns gen.AppConfigFragmentResolver implementation.

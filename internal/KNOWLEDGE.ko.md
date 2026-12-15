@@ -89,6 +89,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
 | state 가 없는 entity(app config definition)의 purge 는 요청 안에서 끝난다. entity store 의 `pipeline.Writer`, `BulkWriter` 타입이 딸린 row 와 각 graph node 를 같은 트랜잭션에서 삭제하고 `row.Purge` 가 그 entity 의 node 를 삭제한다 | `internal/store/api/appconfig/definition.go` |
 | to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
+| fragment 의 settings 는 JSON object 이고, 갱신은 한 문장 `(settings || set) - unset` 으로 계산해 동시에 바뀐 다른 key 를 유지한다 | `internal/store/api/appconfig/queries.sql` |
 
 ## 자원 그룹은 빈 곳을 두고 옮겼다
 

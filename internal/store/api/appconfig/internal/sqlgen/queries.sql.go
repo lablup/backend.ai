@@ -8,9 +8,29 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
+
+const appConfigAllowListItemExists = `-- name: AppConfigAllowListItemExists :one
+SELECT EXISTS (
+    SELECT 1 FROM app_config_allow_list
+    WHERE definition_id = $1 AND scope_type = $2
+) AS found
+`
+
+type AppConfigAllowListItemExistsParams struct {
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+}
+
+func (q *Queries) AppConfigAllowListItemExists(ctx context.Context, db DBTX, arg AppConfigAllowListItemExistsParams) (bool, error) {
+	row := db.QueryRow(ctx, appConfigAllowListItemExists, arg.DefinitionID, arg.ScopeType)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
 
 const createAppConfigAllowListItem = `-- name: CreateAppConfigAllowListItem :one
 INSERT INTO app_config_allow_list (definition_id, scope_type, rank)
@@ -65,6 +85,56 @@ func (q *Queries) CreateAppConfigDefinition(ctx context.Context, db DBTX, name s
 	return i, err
 }
 
+const createAppConfigFragment = `-- name: CreateAppConfigFragment :one
+WITH created AS (
+    INSERT INTO app_config_fragments (definition_id, scope_type, scope_id, settings)
+    VALUES ($1, $2, $3::uuid, $4::jsonb)
+    RETURNING id, definition_id, scope_type, scope_id, settings, created_at, updated_at
+)
+SELECT c.id, c.definition_id, d.name, c.scope_type, c.scope_id, c.settings, c.created_at, c.updated_at
+FROM created c
+JOIN app_config_definitions d ON d.id = c.definition_id
+`
+
+type CreateAppConfigFragmentParams struct {
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	ScopeID      uuid.NullUUID
+	Settings     []byte
+}
+
+type CreateAppConfigFragmentRow struct {
+	ID           uuid.UUID
+	DefinitionID uuid.UUID
+	Name         string
+	ScopeType    string
+	ScopeID      uuid.NullUUID
+	Settings     []byte
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) CreateAppConfigFragment(ctx context.Context, db DBTX, arg CreateAppConfigFragmentParams) (CreateAppConfigFragmentRow, error) {
+	row := db.QueryRow(ctx, createAppConfigFragment,
+		arg.DefinitionID,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.Settings,
+	)
+	var i CreateAppConfigFragmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.Name,
+		&i.ScopeType,
+		&i.ScopeID,
+		&i.Settings,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const deleteAppConfigAllowListItem = `-- name: DeleteAppConfigAllowListItem :execrows
 DELETE FROM app_config_allow_list
 WHERE id = $1
@@ -111,6 +181,19 @@ WHERE id = $1
 
 func (q *Queries) DeleteAppConfigDefinition(ctx context.Context, db DBTX, id entity.AppConfigDefinitionID) (int64, error) {
 	result, err := db.Exec(ctx, deleteAppConfigDefinition, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAppConfigFragment = `-- name: DeleteAppConfigFragment :execrows
+DELETE FROM app_config_fragments
+WHERE id = $1
+`
+
+func (q *Queries) DeleteAppConfigFragment(ctx context.Context, db DBTX, id entity.AppConfigFragmentID) (int64, error) {
+	result, err := db.Exec(ctx, deleteAppConfigFragment, id)
 	if err != nil {
 		return 0, err
 	}
@@ -217,6 +300,127 @@ func (q *Queries) GetAppConfigDefinition(ctx context.Context, db DBTX, id entity
 	return i, err
 }
 
+const getAppConfigFragment = `-- name: GetAppConfigFragment :one
+SELECT f.id, f.definition_id, d.name, f.scope_type, f.scope_id, f.settings, f.created_at, f.updated_at
+FROM app_config_fragments f
+JOIN app_config_definitions d ON d.id = f.definition_id
+WHERE f.id = $1
+`
+
+type GetAppConfigFragmentRow struct {
+	ID           entity.AppConfigFragmentID
+	DefinitionID entity.AppConfigDefinitionID
+	Name         string
+	ScopeType    string
+	ScopeID      uuid.NullUUID
+	Settings     []byte
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) GetAppConfigFragment(ctx context.Context, db DBTX, id entity.AppConfigFragmentID) (GetAppConfigFragmentRow, error) {
+	row := db.QueryRow(ctx, getAppConfigFragment, id)
+	var i GetAppConfigFragmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.Name,
+		&i.ScopeType,
+		&i.ScopeID,
+		&i.Settings,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lookupAppConfigDefinitionIDByName = `-- name: LookupAppConfigDefinitionIDByName :one
+SELECT id
+FROM app_config_definitions
+WHERE name = $1
+`
+
+func (q *Queries) LookupAppConfigDefinitionIDByName(ctx context.Context, db DBTX, name string) (entity.AppConfigDefinitionID, error) {
+	row := db.QueryRow(ctx, lookupAppConfigDefinitionIDByName, name)
+	var id entity.AppConfigDefinitionID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const namesOfAppConfigDefinitions = `-- name: NamesOfAppConfigDefinitions :many
+SELECT id, name
+FROM app_config_definitions
+WHERE id = ANY($1::uuid[])
+`
+
+type NamesOfAppConfigDefinitionsRow struct {
+	ID   entity.AppConfigDefinitionID
+	Name string
+}
+
+func (q *Queries) NamesOfAppConfigDefinitions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]NamesOfAppConfigDefinitionsRow, error) {
+	rows, err := db.Query(ctx, namesOfAppConfigDefinitions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NamesOfAppConfigDefinitionsRow{}
+	for rows.Next() {
+		var i NamesOfAppConfigDefinitionsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readAppConfigFragmentsToMerge = `-- name: ReadAppConfigFragmentsToMerge :many
+SELECT d.name, f.settings
+FROM app_config_fragments f
+JOIN app_config_definitions d ON d.id = f.definition_id
+JOIN app_config_allow_list a ON a.definition_id = f.definition_id AND a.scope_type = f.scope_type
+WHERE d.name = ANY($1::text[])
+  AND ((f.scope_type = 'public' AND f.scope_id IS NULL)
+    OR (f.scope_type = 'domain' AND f.scope_id = $2::uuid)
+    OR (f.scope_type = 'user' AND f.scope_id = $3::uuid))
+ORDER BY d.name, a.rank
+`
+
+type ReadAppConfigFragmentsToMergeParams struct {
+	Names    []string
+	DomainID uuid.UUID
+	UserID   uuid.UUID
+}
+
+type ReadAppConfigFragmentsToMergeRow struct {
+	Name     string
+	Settings []byte
+}
+
+func (q *Queries) ReadAppConfigFragmentsToMerge(ctx context.Context, db DBTX, arg ReadAppConfigFragmentsToMergeParams) ([]ReadAppConfigFragmentsToMergeRow, error) {
+	rows, err := db.Query(ctx, readAppConfigFragmentsToMerge, arg.Names, arg.DomainID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadAppConfigFragmentsToMergeRow{}
+	for rows.Next() {
+		var i ReadAppConfigFragmentsToMergeRow
+		if err := rows.Scan(&i.Name, &i.Settings); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateAppConfigAllowListItem = `-- name: UpdateAppConfigAllowListItem :one
 UPDATE app_config_allow_list
 SET rank = $1, updated_at = now()
@@ -246,6 +450,63 @@ func (q *Queries) UpdateAppConfigAllowListItem(ctx context.Context, db DBTX, arg
 		&i.DefinitionID,
 		&i.ScopeType,
 		&i.Rank,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateAppConfigFragment = `-- name: UpdateAppConfigFragment :one
+WITH updated AS (
+    UPDATE app_config_fragments
+    SET settings = CASE
+            WHEN $1::boolean THEN $2::jsonb
+            ELSE (settings || $3::jsonb) - $4::text[]
+        END,
+        updated_at = now()
+    WHERE app_config_fragments.id = $5
+    RETURNING app_config_fragments.id, definition_id, scope_type, scope_id, settings, created_at, updated_at
+)
+SELECT u.id, u.definition_id, d.name, u.scope_type, u.scope_id, u.settings, u.created_at, u.updated_at
+FROM updated u
+JOIN app_config_definitions d ON d.id = u.definition_id
+`
+
+type UpdateAppConfigFragmentParams struct {
+	Replace    bool
+	Settings   []byte
+	Set        []byte
+	Unset      []string
+	FragmentID entity.AppConfigFragmentID
+}
+
+type UpdateAppConfigFragmentRow struct {
+	ID           uuid.UUID
+	DefinitionID uuid.UUID
+	Name         string
+	ScopeType    string
+	ScopeID      uuid.NullUUID
+	Settings     []byte
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateAppConfigFragment(ctx context.Context, db DBTX, arg UpdateAppConfigFragmentParams) (UpdateAppConfigFragmentRow, error) {
+	row := db.QueryRow(ctx, updateAppConfigFragment,
+		arg.Replace,
+		arg.Settings,
+		arg.Set,
+		arg.Unset,
+		arg.FragmentID,
+	)
+	var i UpdateAppConfigFragmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.Name,
+		&i.ScopeType,
+		&i.ScopeID,
+		&i.Settings,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

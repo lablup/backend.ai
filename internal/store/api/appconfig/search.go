@@ -144,3 +144,96 @@ func scopeTypeCond(f query.EnumFilter[appconfig.ScopeType]) search.Cond {
 	}
 	return search.And(cs...)
 }
+
+func fragmentFilterCond(f appconfig.FragmentFilter) search.Cond {
+	var cs []search.Cond
+	if f.EntityID != nil {
+		cs = append(cs, uuidCond(schema.AppConfigFragmentsID, *f.EntityID))
+	}
+	if f.DefinitionID != nil {
+		cs = append(cs, uuidCond(schema.AppConfigFragmentsDefinitionID, *f.DefinitionID))
+	}
+	if f.ScopeType != nil {
+		cs = append(cs, enumCond(schema.AppConfigFragmentsScopeType, *f.ScopeType))
+	}
+	if f.ScopeID != nil {
+		cs = append(cs, rawUUIDCond(schema.AppConfigFragmentsScopeID, *f.ScopeID))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.AppConfigFragmentsCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.AppConfigFragmentsUpdatedAt, *f.UpdatedAt))
+	}
+	if f.And != nil {
+		cs = append(cs, search.And(fragmentFilterConds(f.And)...))
+	}
+	if f.Or != nil {
+		cs = append(cs, search.Or(fragmentFilterConds(f.Or)...))
+	}
+	if f.Not != nil {
+		cs = append(cs, search.Not(search.Or(fragmentFilterConds(f.Not)...)))
+	}
+	return search.And(cs...)
+}
+
+func fragmentFilterConds(fs []appconfig.FragmentFilter) []search.Cond {
+	out := make([]search.Cond, len(fs))
+	for i, f := range fs {
+		out[i] = fragmentFilterCond(f)
+	}
+	return out
+}
+
+// rawUUIDCond turns a UUID filter on a plain uuid column into a condition.
+func rawUUIDCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, *f.Equals))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, *f.NotEquals)))
+	}
+	anyOf := func(ids []uuid.UUID) search.Cond {
+		out := make([]search.Cond, len(ids))
+		for i, id := range ids {
+			out[i] = search.Eq(col, id)
+		}
+		return search.Or(out...)
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
+	}
+	return search.And(cs...)
+}
+
+// enumCond turns a scope type filter on col into a condition.
+func enumCond(col schema.Col[string], f query.EnumFilter[appconfig.ScopeType]) search.Cond {
+	anyOf := func(vs []appconfig.ScopeType) search.Cond {
+		cs := make([]search.Cond, len(vs))
+		for i, v := range vs {
+			cs[i] = search.Eq(col, string(v))
+		}
+		return search.Or(cs...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, string(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, string(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
+	}
+	if len(cs) == 0 {
+		return search.Or()
+	}
+	return search.And(cs...)
+}
