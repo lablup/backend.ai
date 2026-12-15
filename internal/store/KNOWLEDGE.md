@@ -220,7 +220,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - An entity with no soft delete (the container registry server) implements `Rows`, `Edit` and `Searchable` and not `Lifetime`. Its purge request has no `standard` function, so the store does not provide it yet.
 - A create of a child row whose parent has a state (a container registry namespace under a server) reads the parent under a share lock in a `row.Precondition`: a missing parent is not found, and one whose purge is requested or under way is a conflict.
 - A check that needs a value of another row (the type of the server for a namespace) runs in the `row.Precondition` of the create, and in `Update` of the `row.Updater` for an update, which reads that row in the same transaction.
-- `searchtest.CheckOrderIndexes` checks the order fields of an entity store. A field no index serves (the order by `url` of the container registry server) is left out of the checked map until a migration adds the index.
+- `searchtest.CheckOrderIndexes` checks the order fields of an entity store. A field no index serves (the order by `url` of the container registry server) is left out of the checked map until a migration adds the index `container_registries(url, id)`.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## The worker records transitions too

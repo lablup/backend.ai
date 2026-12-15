@@ -77,11 +77,12 @@ func NamespaceInvalidInput(op errcode.Operation, msg string) error {
 }
 
 // ParseSettings checks the settings of a request of the operation on the entity type t. A
-// settings that breaks the rule is invalid input of that entity and that operation.
+// settings that breaks the rule is invalid input of that entity and that operation, and
+// keeps the field errors of the cause.
 func ParseSettings(t entity.Type, op errcode.Operation, raw []byte) (entityext.Settings, error) {
 	s, err := entityext.NewSettings(raw)
 	if err != nil {
-		return entityext.Settings{}, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg(FailureMessage(err))
+		return entityext.Settings{}, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg(FailureMessage(err)).Wrap(err)
 	}
 	return s, nil
 }

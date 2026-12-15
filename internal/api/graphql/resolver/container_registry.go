@@ -54,7 +54,7 @@ func settingsOf(t entity.Type, op errcode.Operation, v any) (entityext.Settings,
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return entityext.Settings{}, registryapi.InvalidInput(op, "settings is not valid JSON")
+		return entityext.Settings{}, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg("settings is not valid JSON")
 	}
 	return registryapi.ParseSettings(t, op, raw)
 }

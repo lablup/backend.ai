@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/api/registryapi"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -16,6 +17,9 @@ func TestParseSettingsNamesTheOperationOfTheRequest(t *testing.T) {
 	}
 	if code := err.(*errcode.Error).Code(); !strings.Contains(code, "create") || strings.Contains(code, "update") {
 		t.Errorf("code = %q, want the create operation", code)
+	}
+	if _, body := problem.Of(err); body.Data == nil || len(body.Data.Errors) == 0 {
+		t.Errorf("data.errors is lost: %+v", body.Data)
 	}
 	if _, err := registryapi.ParseSettings(containerregistry.Type(), errcode.Create, []byte(`{"a":"b"}`)); err != nil {
 		t.Errorf("an object is valid: %v", err)
