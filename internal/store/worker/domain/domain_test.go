@@ -86,8 +86,8 @@ func (e env) project(t *testing.T, d domain.Domain) uuid.UUID {
 	e.exec(t, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count)
 		VALUES ($1::text, 0, 0, 0) ON CONFLICT DO NOTHING`, "p")
 	var id uuid.UUID
-	err := e.api.Pool.QueryRow(t.Context(), `INSERT INTO projects (name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
-		VALUES ('project', $1::text, 'general', 'p', '{}', '{}', '') RETURNING id`, string(d.Name)).Scan(&id)
+	err := e.api.Pool.QueryRow(t.Context(), `INSERT INTO projects (name, domain_id, type, resource_policy, total_resource_slots, allowed_vfolder_hosts)
+		VALUES ('project', $1, 'general', 'p', '{}', '{}') RETURNING id`, d.ID.UUID()).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,8 +105,8 @@ func (e env) child(t *testing.T, kind string, d domain.Domain) {
 			VALUES ('u', 0, 0, 0, 0) ON CONFLICT DO NOTHING`)
 		e.exec(t, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
-		INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
-			SELECT $1::text, $1::text||'@example.com', 'active', $1::text, $2, 'user', 'u', false, rp.id, sp.id FROM rp, sp`, string(d.Name), d.ID.UUID())
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+			SELECT $1::text, $1::text||'@example.com', $2, 'user', 'u', false, rp.id, sp.id FROM rp, sp`, string(d.Name), d.ID.UUID())
 	case "vfolder":
 		// A vfolder belongs to a project: the project is the child that holds the domain back.
 		p := e.project(t, d)
@@ -191,6 +191,32 @@ func TestADomainWithoutChildrenIsPurgedInTwoTransitions(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("history = %v, want %v", got, want)
+	}
+}
+
+func TestThePurgeDeletesTheAppConfigFragmentsOfTheDomain(t *testing.T) {
+	e := newEnv(t)
+	d := e.purging(t, "withconfig")
+	e.exec(t, `INSERT INTO app_config_definitions (name) VALUES ('theme')`)
+	e.exec(t, `INSERT INTO app_config_allow_list (definition_id, scope_type, rank)
+		SELECT id, 'domain', 0 FROM app_config_definitions WHERE name = 'theme'`)
+	e.exec(t, `INSERT INTO app_config_fragments (definition_id, scope_type, scope_id, settings)
+		SELECT id, 'domain', $1, '{}' FROM app_config_definitions WHERE name = 'theme'`, d.ID.UUID())
+	e.exec(t, `INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'app_config_fragment', id FROM app_config_fragments`)
+	e.exec(t, `INSERT INTO entity_labels (entity_type, entity_id, key, value) SELECT 'app_config_fragment', id, 'k', 'v' FROM app_config_fragments`)
+
+	res, err := e.store.Purge(e.ctx, []entity.DomainID{d.ID})
+	if err != nil || !slices.Equal(res.Purged, []entity.DomainID{d.ID}) {
+		t.Fatalf("Purge = %+v, %v, want the domain purged", res, err)
+	}
+	for _, q := range []string{
+		`SELECT count(*) FROM app_config_fragments`,
+		`SELECT count(*) FROM virtual_entities WHERE entity_type = 'app_config_fragment'`,
+		`SELECT count(*) FROM entity_labels WHERE entity_type = 'app_config_fragment'`,
+	} {
+		if n := e.count(t, q); n != 0 {
+			t.Errorf("%s = %d, want 0", q, n)
+		}
 	}
 }
 
@@ -364,8 +390,8 @@ func TestThePurgeSeesAProjectCommittedWhileItWaitsForTheLock(t *testing.T) {
 		VALUES ('p', 0, 0, 0)`)
 	// The insert takes a key share lock on the domain row, which the purge waits for.
 	var project uuid.UUID
-	err = tx.QueryRow(t.Context(), `INSERT INTO projects (name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
-		VALUES ('project', $1::text, 'general', 'p', '{}', '{}', '') RETURNING id`, string(d.Name)).Scan(&project)
+	err = tx.QueryRow(t.Context(), `INSERT INTO projects (name, domain_id, type, resource_policy, total_resource_slots, allowed_vfolder_hosts)
+		VALUES ('project', $1, 'general', 'p', '{}', '{}') RETURNING id`, d.ID.UUID()).Scan(&project)
 	if err != nil {
 		t.Fatal(err)
 	}

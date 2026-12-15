@@ -54,7 +54,7 @@ type membershipWorld struct {
 func newMembershipWorld(t *testing.T) *membershipWorld {
 	t.Helper()
 	h := newHarness(t)
-	if _, err := h.pool.Exec(t.Context(), `ALTER TABLE user_roles DROP CONSTRAINT fk_user_roles_user_id_users`); err != nil {
+	if _, err := h.pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT fk_role_user_relations_user_id_users`); err != nil {
 		t.Fatal(err)
 	}
 	w := &membershipWorld{harness: h}
@@ -94,7 +94,8 @@ func (w *membershipWorld) newRole(t *testing.T, r role) entity.RoleID {
 	t.Helper()
 	var id uuid.UUID
 	err := w.pool.QueryRow(t.Context(),
-		`INSERT INTO roles (name, scope_type, scope_id, auto_assign, status) VALUES ($1, 'project', $2, $3, $4) RETURNING id`,
+		`INSERT INTO roles (name, source, scope_type, scope_id, auto_assign, state, deleted_at)
+		 VALUES ($1, 'custom', 'project', $2, $3, $4::varchar, CASE WHEN $4::varchar = 'ready' THEN NULL ELSE now() END) RETURNING id`,
 		"r-"+uuid.Must(uuid.NewV7()).String(), r.project.UUID(), r.autoAssign, r.status).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +121,7 @@ func (w *membershipWorld) own(t *testing.T, u entity.UserID) {
 
 func (w *membershipWorld) grant(t *testing.T, u entity.UserID, r entity.RoleID) {
 	t.Helper()
-	if _, err := w.pool.Exec(t.Context(), `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, u.UUID(), r.UUID()); err != nil {
+	if _, err := w.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, u.UUID(), r.UUID()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -152,7 +153,7 @@ func (w *membershipWorld) wantHeld(t *testing.T, want ...entity.UserID) {
 
 func (w *membershipWorld) wantRoles(t *testing.T, u entity.UserID, want ...entity.RoleID) {
 	t.Helper()
-	w.wantUUIDs(t, uuidQuery{what: "roles of " + u.String(), sql: `SELECT role_id FROM user_roles WHERE user_id = $1 ORDER BY role_id`, arg: u.UUID()}, sortedUUIDs(want))
+	w.wantUUIDs(t, uuidQuery{what: "roles of " + u.String(), sql: `SELECT role_id FROM role_user_relations WHERE user_id = $1 ORDER BY role_id`, arg: u.UUID()}, sortedUUIDs(want))
 }
 
 // uuidQuery is a query of ids with one argument, and what its rows are.
@@ -223,10 +224,10 @@ func (w *membershipWorld) leave(ctx context.Context, members ...entity.UserID) (
 func TestJoin(t *testing.T) {
 	t.Run("shares the project to each member capped to READ and grants the active auto_assign roles", func(t *testing.T) {
 		w := newMembershipWorld(t)
-		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "active"})
-		w.newRole(t, role{project: w.project, autoAssign: false, status: "active"})
-		w.newRole(t, role{project: w.project, autoAssign: true, status: "inactive"})
-		w.newRole(t, role{project: w.newProject(t), autoAssign: true, status: "active"})
+		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
+		w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
+		w.newRole(t, role{project: w.project, autoAssign: true, status: "deleted"})
+		w.newRole(t, role{project: w.newProject(t), autoAssign: true, status: "ready"})
 		u1, u2 := w.newMember(t), w.newMember(t)
 		joined, err := w.join(ctxOf(rbac.Superadmin), nil, u1, u2)
 		if err != nil {
@@ -249,8 +250,8 @@ func TestJoin(t *testing.T) {
 	})
 	t.Run("a named role is granted beside the auto_assign roles", func(t *testing.T) {
 		w := newMembershipWorld(t)
-		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "active"})
-		named := w.newRole(t, role{project: w.project, autoAssign: false, status: "active"})
+		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
+		named := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		u := w.newMember(t)
 		if _, err := w.join(ctxOf(rbac.Superadmin), &named, u); err != nil {
 			t.Fatal(err)
@@ -259,8 +260,8 @@ func TestJoin(t *testing.T) {
 	})
 	t.Run("a member the project already reaches is left as it stands", func(t *testing.T) {
 		w := newMembershipWorld(t)
-		w.newRole(t, role{project: w.project, autoAssign: true, status: "active"})
-		named := w.newRole(t, role{project: w.project, autoAssign: false, status: "active"})
+		w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
+		named := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		shared, owned, fresh := w.newMember(t), w.newMember(t), w.newMember(t)
 		w.share(t, shared)
 		w.own(t, owned)
@@ -314,8 +315,8 @@ func TestJoin(t *testing.T) {
 	})
 	t.Run("a role that is not an active role of the project is NotFound and writes nothing", func(t *testing.T) {
 		for name, r := range map[string]role{
-			"another project": {project: uuidProject(), autoAssign: false, status: "active"},
-			"inactive":        {autoAssign: false, status: "inactive"},
+			"another project": {project: uuidProject(), autoAssign: false, status: "ready"},
+			"deleted":         {autoAssign: false, status: "deleted"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				w := newMembershipWorld(t)
@@ -366,7 +367,7 @@ func TestJoin(t *testing.T) {
 	})
 	t.Run("a failure after the store undoes the writes of the store", func(t *testing.T) {
 		w := newMembershipWorld(t)
-		bad := w.newRole(t, role{project: w.project, autoAssign: false, status: "inactive"})
+		bad := w.newRole(t, role{project: w.project, autoAssign: false, status: "deleted"})
 		_, err := pipeline.Join(ctxOf(rbac.Superadmin), w.env, testMembership{req: w.joinReq(&bad, w.newMember(t)), before: write("v", false)})
 		wantCode(t, err, "role_create_not-found")
 		wantWrites(t, w.harness)
@@ -413,9 +414,9 @@ func uuidProject() entity.ProjectID { return entity.NewID[entity.ProjectKind](uu
 func TestLeave(t *testing.T) {
 	t.Run("the project stops holding each member and every role of the project is taken back", func(t *testing.T) {
 		w := newMembershipWorld(t)
-		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "active"})
-		inactive := w.newRole(t, role{project: w.project, autoAssign: false, status: "inactive"})
-		elsewhere := w.newRole(t, role{project: w.newProject(t), autoAssign: false, status: "active"})
+		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
+		inactive := w.newRole(t, role{project: w.project, autoAssign: false, status: "deleted"})
+		elsewhere := w.newRole(t, role{project: w.newProject(t), autoAssign: false, status: "ready"})
 		shared, owned, stays, outsider := w.newMember(t), w.newMember(t), w.newMember(t), w.newMember(t)
 		w.share(t, shared)
 		w.own(t, owned)
@@ -441,7 +442,7 @@ func TestLeave(t *testing.T) {
 	t.Run("a leave that only takes roles back records the permission position", func(t *testing.T) {
 		w := newMembershipWorld(t)
 		actor := w.newUser(t, "bob")
-		r := w.newRole(t, role{project: w.project, autoAssign: true, status: "active"})
+		r := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
 		u := w.newMember(t)
 		w.grant(t, u, r)
 		_, before := w.positions(t, actor)
@@ -474,7 +475,7 @@ func TestLeave(t *testing.T) {
 	})
 	t.Run("a role on a leave is an input error with no entry", func(t *testing.T) {
 		w := newMembershipWorld(t)
-		r := w.newRole(t, role{project: w.project, autoAssign: false, status: "active"})
+		r := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		_, err := pipeline.Leave(ctxOf(rbac.Superadmin), w.env, testMembership{
 			req: rbac.MembershipRequirement{Op: leaveOp(), Project: w.project, Members: []entity.UserID{w.newMember(t)}, Role: &r},
 		})

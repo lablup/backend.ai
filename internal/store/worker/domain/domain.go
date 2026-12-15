@@ -131,7 +131,7 @@ func (s *Store) purge(ctx context.Context, tx pgx.Tx, ids []entity.DomainID) (do
 	}
 	var purged []entity.DomainID
 	for _, id := range without(locked, waiting) {
-		ok, err := row.Purge(ctx, s.graph, tx, purger{q: s.q, id: id})
+		ok, err := row.Purge(ctx, s.graph, tx, purger{q: s.q, graph: s.graph, id: id})
 		if err != nil {
 			return domain.PurgeResult{}, err
 		}
@@ -184,11 +184,22 @@ func uuids(ids []entity.DomainID) []uuid.UUID {
 // purger deletes one locked domain for row.Purge. It has no guard and no conflict: Purge
 // passes only the domains it locked in purging and found without children.
 type purger struct {
-	q  *sqlgen.Queries
-	id entity.DomainID
+	q     *sqlgen.Queries
+	graph *graph.Writer
+	id    entity.DomainID
 }
 
+// Purge deletes the app config fragments of the domain with their nodes, then the domain.
 func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	fragments, err := p.q.DeleteDomainFragments(ctx, tx, uuid.NullUUID{UUID: p.id.UUID(), Valid: true})
+	if err != nil {
+		return false, fmt.Errorf("delete the app config fragments of the domain %s: %w", p.id, err)
+	}
+	for _, f := range fragments {
+		if err := p.graph.Teardown(ctx, tx, f.Runtime()); err != nil {
+			return false, err
+		}
+	}
 	n, err := p.q.DeleteDomain(ctx, tx, p.id)
 	if err != nil {
 		return false, fmt.Errorf("delete the domain %s: %w", p.id, err)

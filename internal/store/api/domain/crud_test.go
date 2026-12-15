@@ -37,7 +37,7 @@ func TestCreateWritesTheDomainTheNodeAndThePresetRoles(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type = 'domain' AND entity_id = $1`, d.ID.UUID()); n != 1 {
 		t.Errorf("graph nodes = %d, want 1", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM roles WHERE scope_type = 'domain' AND scope_id = $1 AND status = 'active'`, d.ID.UUID()); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM roles WHERE scope_type = 'domain' AND scope_id = $1 AND state = 'ready'`, d.ID.UUID()); n != 1 {
 		t.Errorf("preset roles = %d, want 1", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM permissions p JOIN roles r ON r.id = p.role_id WHERE r.scope_id = $1`, d.ID.UUID()); n != 3 {

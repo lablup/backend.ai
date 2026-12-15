@@ -139,6 +139,32 @@ func (q *Queries) DeleteDomain(ctx context.Context, db DBTX, id entity.DomainID)
 	return result.RowsAffected(), nil
 }
 
+const deleteDomainFragments = `-- name: DeleteDomainFragments :many
+DELETE FROM app_config_fragments
+WHERE scope_type = 'domain' AND scope_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteDomainFragments(ctx context.Context, db DBTX, domainID uuid.NullUUID) ([]entity.AppConfigFragmentID, error) {
+	rows, err := db.Query(ctx, deleteDomainFragments, domainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AppConfigFragmentID{}
+	for rows.Next() {
+		var id entity.AppConfigFragmentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPurging = `-- name: LockPurging :many
 SELECT d.id
 FROM domains d
@@ -184,8 +210,8 @@ WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = '
         WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
             AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
     )
-    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
-    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
+    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_id = d.id)
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_id = d.id)
 ORDER BY d.id
 LIMIT $4
 `
@@ -227,8 +253,8 @@ SELECT d.id
 FROM domains d
 WHERE d.id = ANY($1::uuid[])
     AND (
-        EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
-        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
+        EXISTS (SELECT 1 FROM projects p WHERE p.domain_id = d.id)
+        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_id = d.id)
     )
 `
 

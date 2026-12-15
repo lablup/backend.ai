@@ -57,20 +57,20 @@ WHERE entity_type = @entity_type AND entity_id = @entity_id;
 SELECT id, name, role_name_template, auto_assign
 FROM role_presets
 WHERE scope_type = @scope_type
-  AND deleted_at IS NULL
+  AND state = 'ready'
   AND (scope_id IS NULL OR scope_id = @scope_id)
 ORDER BY created_at, id;
 
 -- name: InsertPresetRole :one
-INSERT INTO roles (name, source, status, auto_assign, role_preset_id, scope_type, scope_id)
-VALUES (@name, 'system', 'active', @auto_assign, @role_preset_id, @scope_type, @scope_id)
+INSERT INTO roles (name, source, state, auto_assign, role_preset_id, scope_type, scope_id)
+VALUES (@name, 'system', 'ready', @auto_assign, @role_preset_id, @scope_type, @scope_id)
 RETURNING id;
 
 -- name: InsertPresetRolePermissions :exec
 INSERT INTO permissions (role_id, entity_type, permission)
 SELECT @role_id::uuid, entity_type, permission
 FROM role_permission_presets
-WHERE role_preset_id = @role_preset_id AND permission <> 0
+WHERE role_preset_id = @role_preset_id
 ORDER BY entity_type, permission;
 
 -- name: DeleteGraphOwn :exec

@@ -13,11 +13,11 @@ import (
 )
 
 const grantAutoAssignRoles = `-- name: GrantAutoAssignRoles :exec
-INSERT INTO user_roles (user_id, role_id)
+INSERT INTO role_user_relations (user_id, role_id)
 SELECT u, r.id
 FROM unnest($1::uuid[]) AS u
 CROSS JOIN roles AS r
-WHERE r.scope_type = 'project' AND r.scope_id = $2 AND r.status = 'active' AND r.auto_assign
+WHERE r.scope_type = 'project' AND r.scope_id = $2 AND r.state = 'ready' AND r.auto_assign
 ORDER BY u, r.id
 ON CONFLICT (user_id, role_id) DO NOTHING
 `
@@ -33,7 +33,7 @@ func (q *Queries) GrantAutoAssignRoles(ctx context.Context, db DBTX, arg GrantAu
 }
 
 const grantRole = `-- name: GrantRole :exec
-INSERT INTO user_roles (user_id, role_id)
+INSERT INTO role_user_relations (user_id, role_id)
 SELECT u, $1::uuid FROM unnest($2::uuid[]) AS u
 ORDER BY u
 ON CONFLICT (user_id, role_id) DO NOTHING
@@ -50,7 +50,7 @@ func (q *Queries) GrantRole(ctx context.Context, db DBTX, arg GrantRoleParams) e
 }
 
 const revokeProjectRoles = `-- name: RevokeProjectRoles :exec
-DELETE FROM user_roles
+DELETE FROM role_user_relations
 WHERE user_id = ANY($1::uuid[])
   AND role_id IN (SELECT id FROM roles WHERE scope_type = 'project' AND scope_id = $2)
 `
@@ -68,7 +68,7 @@ func (q *Queries) RevokeProjectRoles(ctx context.Context, db DBTX, arg RevokePro
 const selectActiveProjectRole = `-- name: SelectActiveProjectRole :one
 SELECT EXISTS (
     SELECT 1 FROM roles
-    WHERE id = $1 AND scope_type = 'project' AND scope_id = $2 AND status = 'active'
+    WHERE id = $1 AND scope_type = 'project' AND scope_id = $2 AND state = 'ready'
 )::boolean AS active
 `
 

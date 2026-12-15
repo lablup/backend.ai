@@ -38,13 +38,13 @@ func scopeID() entity.RuntimeID {
 	return entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 }
 
-// addPreset adds an active role preset for the item type with the bits 1, 2 and 0.
+// addPreset adds an active role preset for the item type with the bits 1 and 2.
 func addPreset(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	presetID := queryOne[uuid.UUID](t, pool,
 		`INSERT INTO role_presets (name, role_name_template, scope_type) VALUES ('admin', '{{ scope.name }}-admin', $1) RETURNING id`, string(itemType))
 	if _, err := pool.Exec(t.Context(),
-		`INSERT INTO role_permission_presets (role_preset_id, entity_type, permission) VALUES ($1, $2, 1), ($1, $2, 2), ($1, $2, 0)`,
+		`INSERT INTO role_permission_presets (role_preset_id, entity_type, permission) VALUES ($1, $2, 1), ($1, $2, 2)`,
 		presetID, string(itemType)); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func addPreset(t *testing.T, pool *pgxpool.Pool) {
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile')`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy')`); err != nil {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{

@@ -54,7 +54,7 @@ type roleRow struct {
 func rolesOf(t *testing.T, pool *pgxpool.Pool) []roleRow {
 	t.Helper()
 	rows, err := pool.Query(t.Context(),
-		`SELECT id, name, source, status, auto_assign, role_preset_id, scope_type, scope_id FROM roles ORDER BY name`)
+		`SELECT id, name, source, state, auto_assign, role_preset_id, scope_type, scope_id FROM roles ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +96,9 @@ func TestProvisionPresetRolesWritesRoleNodeOwnGovernAndPermissions(t *testing.T)
 	}
 	r := roles[0]
 	wantName := "admin-" + id.UUID.String()[:8]
-	if r.name != wantName || r.source != "system" || r.status != "active" || !r.autoAssign ||
+	if r.name != wantName || r.source != "system" || r.status != "ready" || !r.autoAssign ||
 		r.presetID == nil || *r.presetID != presetID || r.scopeType != "domain" || r.scopeID != id.UUID {
-		t.Errorf("role = %+v, want name %s, system, active, auto_assign, preset %s, scope domain %s", r, wantName, presetID, id.UUID)
+		t.Errorf("role = %+v, want name %s, system, ready, auto_assign, preset %s, scope domain %s", r, wantName, presetID, id.UUID)
 	}
 
 	// The role is provisioned and created in the entity.
@@ -153,7 +153,7 @@ func TestProvisionPresetRolesSelectsPresets(t *testing.T) {
 	addPreset(t, pool, presetSpec{name: "elsewhere", scopeType: "domain", scopeID: &otherScope, perms: map[string][]int16{"domain": {1}}})
 	addPreset(t, pool, presetSpec{name: "project-only", scopeType: "project", perms: map[string][]int16{"domain": {1}}})
 	deleted := addPreset(t, pool, presetSpec{name: "deleted", scopeType: "domain", perms: map[string][]int16{"domain": {1}}})
-	if _, err := pool.Exec(t.Context(), `UPDATE role_presets SET deleted_at = now() WHERE id = $1`, deleted); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE role_presets SET state = 'deleted', deleted_at = now() WHERE id = $1`, deleted); err != nil {
 		t.Fatal(err)
 	}
 	if err := provisionWithRoles(t, pool, id, "d"); err != nil {
@@ -169,7 +169,7 @@ func TestProvisionPresetRolesSelectsPresets(t *testing.T) {
 	}
 }
 
-func TestProvisionPresetRolesSkipsZeroBitAndNoPreset(t *testing.T) {
+func TestProvisionPresetRolesWithoutPreset(t *testing.T) {
 	pool := newPool(t)
 	empty := domainID()
 	if err := provisionWithRoles(t, pool, empty, "d"); err != nil {
@@ -178,14 +178,13 @@ func TestProvisionPresetRolesSkipsZeroBitAndNoPreset(t *testing.T) {
 	if got := countOf(t, pool, "roles"); got != 0 {
 		t.Fatalf("roles = %d, want 0 without a preset", got)
 	}
-	// role_permission_presets.permission has no CHECK, the table of permissions does.
-	addPreset(t, pool, presetSpec{name: "zero", scopeType: "domain", perms: map[string][]int16{"domain": {0, 4}}})
+	addPreset(t, pool, presetSpec{name: "one", scopeType: "domain", perms: map[string][]int16{"domain": {4}}})
 	id := domainID()
 	if err := provisionWithRoles(t, pool, id, "d"); err != nil {
 		t.Fatal(err)
 	}
 	if got := queryOne[int](t, pool, `SELECT count(*) FROM permissions`); got != 1 {
-		t.Errorf("permissions = %d, want 1 (the zero bit is skipped)", got)
+		t.Errorf("permissions = %d, want 1", got)
 	}
 }
 
