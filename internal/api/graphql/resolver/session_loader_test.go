@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -94,6 +95,30 @@ type sessionReadOps struct {
 	mu      sync.Mutex
 	bulk    int
 	details int
+	kernels int
+	groups  int
+}
+
+func (o *sessionReadOps) KernelsByID(_ context.Context, ids []entity.KernelID) ([]session.Kernel, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.kernels++
+	out := make([]session.Kernel, len(ids))
+	for i, id := range ids {
+		out[i] = session.Kernel{ID: id}
+	}
+	return out, nil
+}
+
+func (o *sessionReadOps) KernelGroupsByID(_ context.Context, ids []entity.KernelGroupID) ([]session.KernelGroup, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.groups++
+	out := make([]session.KernelGroup, len(ids))
+	for i, id := range ids {
+		out[i] = session.KernelGroup{ID: id}
+	}
+	return out, nil
 }
 
 func (o *sessionReadOps) BulkGet(_ context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Session], error) {
@@ -138,5 +163,29 @@ func TestSessionReferencesAreOneRead(t *testing.T) {
 	wg.Wait()
 	if ops.bulk != 1 || ops.details != 1 {
 		t.Errorf("BulkGet %d, Details %d, want 1 each", ops.bulk, ops.details)
+	}
+}
+
+// `node` and `nodes` read a session, a kernel and a kernel group, one read for each type.
+func TestNodesOfSessionKernelAndKernelGroup(t *testing.T) {
+	ops := &sessionReadOps{}
+	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
+	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+	a, b, k, g := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	ids := []string{
+		compat.EncodeRelayID(sessionTypeName, a), compat.EncodeRelayID(sessionTypeName, b),
+		compat.EncodeRelayID(kernelTypeName, k), compat.EncodeRelayID(kernelGroupTypeName, g),
+	}
+	nodes, err := r.resolveNodes(ctx, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range nodes {
+		if n == nil {
+			t.Errorf("node %d is nil", i)
+		}
+	}
+	if ops.bulk != 1 || ops.kernels != 1 || ops.groups != 1 {
+		t.Errorf("BulkGet %d, KernelsByID %d, KernelGroupsByID %d, want 1 each", ops.bulk, ops.kernels, ops.groups)
 	}
 }

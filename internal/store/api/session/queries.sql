@@ -244,8 +244,8 @@ SELECT count(*)::integer
 FROM sessions
 WHERE id = ANY(@ids::uuid[]);
 
--- name: CountExistingVFolders :one
-SELECT count(*)::integer
+-- name: ListExistingVFolders :many
+SELECT id, name
 FROM vfolders
 WHERE id = ANY(@ids::uuid[]) AND state NOT IN ('deleted', 'purging');
 
@@ -272,6 +272,16 @@ FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
 ORDER BY k.session_id, k.local_rank;
+
+-- name: ListKernelSessionIDs :many
+SELECT id, session_id
+FROM kernels
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListKernelGroupSessionIDs :many
+SELECT id, session_id
+FROM kernel_groups
+WHERE id = ANY(@ids::uuid[]);
 
 -- name: SumCurrentAllocations :many
 SELECT t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used

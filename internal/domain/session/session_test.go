@@ -169,3 +169,19 @@ func TestKernelFilterMatchesSessionID(t *testing.T) {
 		t.Errorf("kernels of another session = %d, want 0", len(got.Items))
 	}
 }
+
+func TestMountDefaultDestinationIsTheFolderName(t *testing.T) {
+	m := session.MountInput{VFolderID: entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))}
+	if got := m.WithDefaultDestination("data").Destination(); got != "/home/work/data" {
+		t.Errorf("destination = %q, want /home/work/data", got)
+	}
+	own := "/mnt/x"
+	m.MountDestination = &own
+	if got := m.WithDefaultDestination("data").Destination(); got != own {
+		t.Errorf("destination = %q, want %q", got, own)
+	}
+	a, b := m.WithDefaultDestination("data"), m.WithDefaultDestination("data")
+	if err := session.CheckMountDestinations([]session.MountInput{a, b}); err == nil {
+		t.Error("two mounts of one destination were accepted")
+	}
+}

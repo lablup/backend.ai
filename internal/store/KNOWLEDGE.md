@@ -110,6 +110,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - The kernel groups and kernels of a session are read at once under the READ of the session, and `SelectKernelGroups` and `SelectKernels` of `domain/session` filter, sort and page them in memory.
 - The `domain_id`, `main_kernel_group_id` and `resource_allocation` of a session REST response come from one `Detail` read of the store. `designated_agents` is an empty list: no store reads it.
 - Of the session order fields, `tier`, `priority`, `state` and `requested_starts_at` have no index on `sessions`; the others are served by an index (`TestSearchOrdersAreServedByAnIndex`). The `sessionId` of a kernel list filter applies to the kernels of the parent session.
+- A kernel of a session create has `cluster_idx` from 1 in its role and the hostname `<role><cluster_idx>`, as in the `expand_kernel_groups_rule` of main. A mount with no destination is mounted at `/home/work/<vfolder name>`.
 
 ## pipeline runs steps before and after the body
 

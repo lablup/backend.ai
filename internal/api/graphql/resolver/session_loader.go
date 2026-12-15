@@ -129,3 +129,104 @@ func (r *Resolver) sessionsByID(ctx context.Context, keys []uuid.UUID) ([]*gen.S
 	}
 	return out, errs
 }
+
+// sessionNodeBatch is the batch function of the Session node loader. A session that is missing
+// or unreadable, and a key that is not of a row, is a nil node and no error.
+func (r *Resolver) sessionNodeBatch(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, []error{err}
+	}
+	var want []entity.SessionID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, sessionID(k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	got, err := ops.BulkGet(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	nodes, err := r.sessionNodes(ctx, ops, got.Successes)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.Session, len(nodes))
+	for i, s := range got.Successes {
+		found[s.ID.UUID()] = nodes[i]
+	}
+	for i, k := range keys {
+		if n, ok := found[k.First]; ok && k.isRow() {
+			out[i] = n
+		}
+	}
+	return out, nil
+}
+
+// kernelNodeBatch is the batch function of the Kernel node loader, as sessionNodeBatch.
+func (r *Resolver) kernelNodeBatch(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, []error{err}
+	}
+	var want []entity.KernelID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, entity.NewFieldID[entity.KernelKind](k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	got, err := ops.KernelsByID(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.Kernel, len(got))
+	for _, k := range got {
+		found[k.ID.UUID()] = kernelNode(k)
+	}
+	for i, k := range keys {
+		if n, ok := found[k.First]; ok && k.isRow() {
+			out[i] = n
+		}
+	}
+	return out, nil
+}
+
+// kernelGroupNodeBatch is the batch function of the KernelGroup node loader, as sessionNodeBatch.
+func (r *Resolver) kernelGroupNodeBatch(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, []error{err}
+	}
+	var want []entity.KernelGroupID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, entity.NewFieldID[entity.KernelGroupKind](k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	got, err := ops.KernelGroupsByID(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.KernelGroup, len(got))
+	for _, g := range got {
+		found[g.ID.UUID()] = kernelGroupNode(g)
+	}
+	for i, k := range keys {
+		if n, ok := found[k.First]; ok && k.isRow() {
+			out[i] = n
+		}
+	}
+	return out, nil
+}

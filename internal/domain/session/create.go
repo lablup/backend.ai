@@ -269,22 +269,41 @@ func (g KernelGroupInput) validate() error {
 			return invalid(op, fmt.Sprintf("port %d is reserved", p))
 		}
 	}
-	dests := make(map[string]struct{}, len(g.Mounts))
-	for _, m := range g.Mounts {
+	return CheckMountDestinations(g.Mounts)
+}
+
+// Destination is the mount path inside the container: the given one, or the folder name under
+// /home/work once WithDefaultDestination has set it. It is empty before that.
+func (m MountInput) Destination() string {
+	if m.MountDestination == nil {
+		return ""
+	}
+	return *m.MountDestination
+}
+
+// WithDefaultDestination returns the mount with /home/work/<name> as the destination when it
+// names none.
+func (m MountInput) WithDefaultDestination(name string) MountInput {
+	if m.Destination() == "" {
+		d := "/home/work/" + name
+		m.MountDestination = &d
+	}
+	return m
+}
+
+// CheckMountDestinations rejects two mounts of one destination. A mount with no destination
+// is not compared.
+func CheckMountDestinations(mounts []MountInput) error {
+	dests := make(map[string]struct{}, len(mounts))
+	for _, m := range mounts {
 		d := m.Destination()
+		if d == "" {
+			continue
+		}
 		if _, dup := dests[d]; dup {
-			return invalid(op, fmt.Sprintf("mount destination %s is given twice", d))
+			return invalid(errcode.Create, fmt.Sprintf("mount destination %s is given twice", d))
 		}
 		dests[d] = struct{}{}
 	}
 	return nil
-}
-
-// Destination is the mount path inside the container: the given one, or the folder id under
-// /home/work.
-func (m MountInput) Destination() string {
-	if m.MountDestination != nil && *m.MountDestination != "" {
-		return *m.MountDestination
-	}
-	return "/home/work/" + m.VFolderID.String()
 }

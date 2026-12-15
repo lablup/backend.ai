@@ -30,7 +30,9 @@ type sessionResolvers struct {
 // SetSessions gives the resolver the session Ops.
 func (r *Resolver) SetSessions(ops sessionapi.Ops) { r.Sessions = ops }
 
-func (*sessionResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[string]*nodeLoader) {}
+func (*sessionResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[sessionTypeName] = dataloadgen.NewLoader(r.sessionNodeBatch, opts...)
+}
 
 // sessionTypeName is the GraphQL type name of a session, the type name of its Relay id.
 const sessionTypeName = "Session"

@@ -44,19 +44,6 @@ func (q *Queries) CountExistingSessions(ctx context.Context, db DBTX, ids []uuid
 	return column_1, err
 }
 
-const countExistingVFolders = `-- name: CountExistingVFolders :one
-SELECT count(*)::integer
-FROM vfolders
-WHERE id = ANY($1::uuid[]) AND state NOT IN ('deleted', 'purging')
-`
-
-func (q *Queries) CountExistingVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) (int32, error) {
-	row := db.QueryRow(ctx, countExistingVFolders, ids)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countPendingSessions = `-- name: CountPendingSessions :one
 SELECT count(*)::integer
 FROM sessions s
@@ -914,6 +901,68 @@ func (q *Queries) ListCurrentKernels(ctx context.Context, db DBTX, sessionIds []
 	return items, nil
 }
 
+const listExistingVFolders = `-- name: ListExistingVFolders :many
+SELECT id, name
+FROM vfolders
+WHERE id = ANY($1::uuid[]) AND state NOT IN ('deleted', 'purging')
+`
+
+type ListExistingVFoldersRow struct {
+	ID   entity.VFolderID
+	Name string
+}
+
+func (q *Queries) ListExistingVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListExistingVFoldersRow, error) {
+	rows, err := db.Query(ctx, listExistingVFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExistingVFoldersRow{}
+	for rows.Next() {
+		var i ListExistingVFoldersRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKernelGroupSessionIDs = `-- name: ListKernelGroupSessionIDs :many
+SELECT id, session_id
+FROM kernel_groups
+WHERE id = ANY($1::uuid[])
+`
+
+type ListKernelGroupSessionIDsRow struct {
+	ID        uuid.UUID
+	SessionID entity.SessionID
+}
+
+func (q *Queries) ListKernelGroupSessionIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListKernelGroupSessionIDsRow, error) {
+	rows, err := db.Query(ctx, listKernelGroupSessionIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelGroupSessionIDsRow{}
+	for rows.Next() {
+		var i ListKernelGroupSessionIDsRow
+		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKernelGroups = `-- name: ListKernelGroups :many
 SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
 FROM kernel_groups
@@ -959,6 +1008,37 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uu
 			&i.PreopenPorts,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKernelSessionIDs = `-- name: ListKernelSessionIDs :many
+SELECT id, session_id
+FROM kernels
+WHERE id = ANY($1::uuid[])
+`
+
+type ListKernelSessionIDsRow struct {
+	ID        uuid.UUID
+	SessionID entity.SessionID
+}
+
+func (q *Queries) ListKernelSessionIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListKernelSessionIDsRow, error) {
+	rows, err := db.Query(ctx, listKernelSessionIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelSessionIDsRow{}
+	for rows.Next() {
+		var i ListKernelSessionIDsRow
+		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

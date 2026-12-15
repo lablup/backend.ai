@@ -560,12 +560,25 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 		}
 	}
 	if len(folders) > 0 {
-		n, err := s.q.CountExistingVFolders(ctx, tx, uniqueUUIDs(folders))
+		rows, err := s.q.ListExistingVFolders(ctx, tx, uniqueUUIDs(folders))
 		if err != nil {
 			return wrap(err)
 		}
-		if int(n) != len(uniqueUUIDs(folders)) {
-			return bad("a virtual folder does not exist")
+		if len(rows) != len(uniqueUUIDs(folders)) {
+			return bad("a vfolder does not exist")
+		}
+		names := make(map[entity.VFolderID]string, len(rows))
+		for _, r := range rows {
+			names[r.ID] = r.Name
+		}
+		for gi := range c.plan.Groups {
+			mounts := c.plan.Groups[gi].Mounts
+			for mi := range mounts {
+				mounts[mi] = mounts[mi].WithDefaultDestination(names[mounts[mi].VFolderID])
+			}
+			if err := session.CheckMountDestinations(mounts); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
