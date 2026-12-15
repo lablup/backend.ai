@@ -117,7 +117,8 @@ func describe(o outcome) string {
 // resultOfGate is how an operation ended when its gate returned err: only a refusal is a
 // refusal, as in the Python manager; any other error of the decision is a failure.
 func resultOfGate(err error) audit.Result {
-	if errors.Is(err, errcode.Forbidden) {
+	var r refusal
+	if errors.Is(err, errcode.Forbidden) || errors.As(err, &r) {
 		return audit.Refused
 	}
 	return audit.Failed

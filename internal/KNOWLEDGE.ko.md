@@ -9,7 +9,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |
 | main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.ko.md` |
 | monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Membership`, `Gate.Relation`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/api/rbac/gate.go`(`passesAll`), `internal/store/api/rbac/AGENTS.md` |
-| public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 따로 둔 public 형태는 없다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
+| 요청자가 있는 public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 로그인 전 읽기는 요청자도 판정도 없는 `pipeline.ReadPublic` 이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
 | 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/common/row/write.go`(`Recorder`), `internal/store/api/AGENTS.md` |
 | 이미 요청한 값인 entity 에 대한 반복 요청은 쓰지도 기록하지도 않는다. update 는 `Unchanged` 를 돌려주고, history 는 `Changed` 일 때만 기록한다 | `internal/store/common/row/write.go`(`Updated`), `internal/store/api/standard/write.go`(`applyMove`) |
 
@@ -33,6 +33,9 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | relation 의 동작은 relation 마다 따로 둔 store 가 맡는다. entity store 가 relation store 를 돌려주고(`Store.Registries`), API 는 entity 와 relation 의 interface 를 따로 받는다(`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | 대상이 entity id 가 아니라 이름인 쓰기(entity extension 의 enable, disable)는 `pipeline.AuditDetailer` 로 이름을 audit 기록의 설명에 붙인다 | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
+| id 만 받는 field row 의 gate 는 소유 entity 의 비트다. `FieldOwnerRequirement` 는 요구를 DB 읽기 전에 정하고, 소유 entity 는 `FieldOwnerResolver` 가 gate 전에 읽는다. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput` 이다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/gate.go` (`decideFieldOwner`), `internal/store/api/pipeline/AGENTS.md` |
+| 여러 요구 중 하나면 통과(`AnyOfRequirement`), 참조하는 entity 의 READ 와 입력 field 별 superadmin 은 `Referencer.References()` 로 선언한다. 저장소가 `Gate` 를 직접 호출하지 않는다 | `internal/store/api/pipeline/env.go`, `internal/store/api/pipeline/AGENTS.md` |
+| 로그인 전 읽기는 `pipeline.ReadPublic`(actor, gate, audit 없이 public scope 만)이고, 그 경로는 `middleware.Open(...).Except(Authenticate)` 로 인증 밖에 둔다 | `internal/store/api/pipeline/operation.go`, `internal/api/middleware/middleware.go` |
 | 기본 registry 는 project 와 container registry namespace relation(`project_container_registry_relations`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 이관할 때 구현한다 | `migrations`(`uq_project_default_registry`) |
 | domain 과 container registry namespace relation 은 id column 둘(`domain_id`, `namespace_id`)뿐이다. enable, disable, update 를 두지 않는다 | `migrations`(`domain_container_registry_relations`) |
 | entity table 의 PK 는 UUID `id` 이고 이름 column 은 NOT NULL UNIQUE 다. 이름 FK 는 그 UNIQUE 제약에 걸고 이후 영역별 작업이 id FK 로 변경한다. policy table 3개(`user_resource_policies`, `project_resource_policies`, `keypair_resource_policies`)는 이름이 PK 로 남고, `resource_policies`(UUID `id`)가 3개를 대신한다. 사용자, project, domain 은 `resource_policy_id` 로 참조하고 이전 table 은 마지막 migration 이 삭제할 때까지 남는다 | `migrations/0013_uuid_primary_keys.sql`, `migrations/AGENTS.md` |

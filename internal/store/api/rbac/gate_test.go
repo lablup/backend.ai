@@ -303,3 +303,24 @@ func TestGateDecidesForTheActingUser(t *testing.T) {
 		t.Fatalf("a user acting as a superadmin: got %v, want a pass", err)
 	}
 }
+
+// Superadmin passes only the role superadmin, and does not read the permission graph.
+func TestSuperadminGateAdmitsOnlyTheSuperadminRole(t *testing.T) {
+	g := rbacstore.NewGate(noReader{}, rbacstore.Singletons{})
+	op := rbac.SuperadminOp{Operation: rbac.Operation{EntityType: "user", Permission: rbac.PermissionUpdate, CodeOperation: errcode.Update}}
+	if err := g.Superadmin(ctxOf(rbac.Superadmin), op); err != nil {
+		t.Fatalf("superadmin refused: %v", err)
+	}
+	for _, role := range []rbac.SystemRole{rbac.Monitor, rbac.User} {
+		if err := g.Superadmin(ctxOf(role), op); !errors.Is(err, errcode.Forbidden) {
+			t.Fatalf("role %d: got %v, want Forbidden", role, err)
+		}
+	}
+	if err := g.Superadmin(context.Background(), op); !errors.Is(err, errcode.Unauthorized) {
+		t.Fatalf("no actor: got %v, want Unauthorized", err)
+	}
+	readOp := rbac.SuperadminOp{Operation: rbac.Operation{EntityType: "user", Permission: rbac.PermissionRead, CodeOperation: errcode.Read}}
+	if err := g.Superadmin(ctxOf(rbac.Monitor), readOp); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("a monitor on a read: got %v, want Forbidden", err)
+	}
+}

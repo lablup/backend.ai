@@ -29,6 +29,7 @@
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
+- The gate forms beyond the requirements below (any of several requirements, references, a superadmin gate of a field, field rows named by id alone, a read before the login) are in `pipeline/AGENTS.md`.
 - guard rejects an empty or repeated input before the transaction, with no entry. `Targets(item)` of a bulk item names one entity (`BulkEntities`) or the two ends of a relation (`BulkRelations`).
 
 | Requirement (`domain/rbac`) | Gate | Audit rows of a write (`action_kind`) |

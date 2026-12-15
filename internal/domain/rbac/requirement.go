@@ -43,6 +43,32 @@ type FieldRequirement struct {
 	Global GlobalOp
 }
 
+// SuperadminRequirement needs the role superadmin. It does not read the permission graph: a
+// role that holds every bit on the global singleton is still refused. It is the gate of a
+// field of an operation that only a superadmin may set.
+type SuperadminRequirement struct {
+	Op SuperadminOp
+}
+
+// AnyOfRequirement passes when any option passes, tried in order. An option is a Single,
+// Global, Scope, Relation or Superadmin requirement: a refusal of an option moves on to the
+// next, and any other error stops. When every option refuses, the error is the refusal of the
+// first. Op is the operation of the call, which the audit entry and the error of an invalid
+// input name; the audit entry of a write has the shape and the targets of the option that passed, or of the first when none passes. No option is invalid input.
+type AnyOfRequirement struct {
+	Op      Operation
+	Options []Requirement
+}
+
+// FieldOwnerRequirement needs the bit on the owner of every field row the request names by id
+// alone. The owners are not part of the request: the Writer or Reader implements
+// pipeline.FieldOwnerResolver and the pipeline reads the owners in the transaction before the
+// gate. A row that does not exist and an owner that is refused are the same InvalidInput for
+// a caller that is not a superadmin, so the answer does not tell whether the row exists.
+type FieldOwnerRequirement struct {
+	Op SingleOp
+}
+
 func (r SingleRequirement) Operation() Operation   { return r.Op.Operation }
 func (r GlobalRequirement) Operation() Operation   { return r.Op.Operation }
 func (r ScopeRequirement) Operation() Operation    { return r.Op.Operation }
@@ -56,11 +82,18 @@ func (r FieldRequirement) Operation() Operation {
 	return r.Owners[0].Op.Operation
 }
 
-func (SingleRequirement) requirement()   {}
-func (GlobalRequirement) requirement()   {}
-func (ScopeRequirement) requirement()    {}
-func (RelationRequirement) requirement() {}
-func (FieldRequirement) requirement()    {}
+func (r SuperadminRequirement) Operation() Operation { return r.Op.Operation }
+func (r AnyOfRequirement) Operation() Operation      { return r.Op }
+func (r FieldOwnerRequirement) Operation() Operation { return r.Op.Operation }
+
+func (SuperadminRequirement) requirement() {}
+func (AnyOfRequirement) requirement()      {}
+func (FieldOwnerRequirement) requirement() {}
+func (SingleRequirement) requirement()     {}
+func (GlobalRequirement) requirement()     {}
+func (ScopeRequirement) requirement()      {}
+func (RelationRequirement) requirement()   {}
+func (FieldRequirement) requirement()      {}
 
 // MembershipRequirement puts users on a project or takes them off. It needs the bit of
 // Op for the user entity type in the project; Op of another entity type is invalid input.
@@ -84,6 +117,10 @@ const (
 	BulkEntities BulkKind = iota
 	// BulkRelations: an item is a relation, and both of its ends need the bit.
 	BulkRelations
+	// BulkFieldOwners: an item is a field row named by its id alone, and its owner needs the
+	// bit. The bulk writer or reader implements pipeline.BulkFieldOwnerResolver; Targets is
+	// not called. A row that does not exist fails as a refused item does.
+	BulkFieldOwners
 )
 
 // BulkRequirement is what a bulk operation asks the gate: the bit on the ends of each item.
