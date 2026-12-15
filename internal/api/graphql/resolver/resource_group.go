@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
@@ -65,7 +66,8 @@ func (r *Resolver) resourceGroupNodes(ctx context.Context, keys []nodeKey) ([]ge
 }
 
 // resourceGroupList converts the resource groups to nodes and reads their resources in one
-// call.
+// call. After a write a resource group whose resources the acting user may not read has empty
+// resources and its Forbidden error is added to the errors of the response.
 func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.ResourceGroup, afterWrite bool) ([]*gen.ResourceGroup, error) {
 	out := make([]*gen.ResourceGroup, 0, len(rgs))
 	if len(rgs) == 0 {
@@ -76,13 +78,20 @@ func (r *Resolver) resourceGroupList(ctx context.Context, rgs []resourcegroup.Re
 		ids[i] = rg.ID
 	}
 	infos, err := r.ResourceGroups.Info(ctx, ids)
-	if err == nil {
+	if err != nil {
+		return nil, err
+	}
+	if afterWrite {
+		var denied []error
+		if denied, err = resourcegroupapi.DeniedFailures(infos); err == nil {
+			for _, d := range denied {
+				graphql.AddError(ctx, d)
+			}
+		}
+	} else {
 		err = resourcegroupapi.FirstFailure(infos)
 	}
 	if err != nil {
-		if afterWrite {
-			return emptyResourceGroupNodes(rgs), nil
-		}
 		return nil, err
 	}
 	byID := resourcegroupapi.InfoByID(infos)

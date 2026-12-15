@@ -251,8 +251,8 @@ func sessionTypes(in []gen.SessionType) []resourcegroup.SessionType {
 }
 
 // responses converts the resource groups and reads their resources in one call. After a write
-// the write is committed, so a resource group whose resources the acting user cannot read
-// (the read needs READ, the write another operation) is answered with empty resources.
+// a resource group whose resources the acting user may not read is answered with empty
+// resources (resourcegroupapi.DeniedFailures); the other resource groups keep theirs.
 func (h *Handler) responses(ctx context.Context, rgs []resourcegroup.ResourceGroup, afterWrite bool) ([]gen.ResourceGroup, error) {
 	out := make([]gen.ResourceGroup, 0, len(rgs))
 	if len(rgs) == 0 {
@@ -263,13 +263,15 @@ func (h *Handler) responses(ctx context.Context, rgs []resourcegroup.ResourceGro
 		ids[i] = rg.ID
 	}
 	infos, err := h.ops.Info(ctx, ids)
-	if err == nil {
+	if err != nil {
+		return nil, err
+	}
+	if afterWrite {
+		_, err = resourcegroupapi.DeniedFailures(infos)
+	} else {
 		err = resourcegroupapi.FirstFailure(infos)
 	}
 	if err != nil {
-		if afterWrite {
-			return h.noInfo(rgs), nil
-		}
 		return nil, err
 	}
 	byID := resourcegroupapi.InfoByID(infos)
@@ -287,8 +289,7 @@ func (h *Handler) payload(ctx context.Context, res query.Partial[entity.Resource
 	return partialPayload(items, res.Failed), nil
 }
 
-// noInfo converts resource groups that no longer exist: there is nothing to read their
-// resources from, and the acting user may not read them.
+// noInfo converts the resource groups a purge deleted: there are no resources to read.
 func (*Handler) noInfo(rgs []resourcegroup.ResourceGroup) []gen.ResourceGroup {
 	out := make([]gen.ResourceGroup, len(rgs))
 	for i, rg := range rgs {

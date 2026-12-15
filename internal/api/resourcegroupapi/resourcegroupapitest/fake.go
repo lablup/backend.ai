@@ -1,0 +1,106 @@
+// Package resourcegroupapitest holds the fake operations the REST and GraphQL tests of the
+// resource group use. Only test files import it.
+package resourcegroupapitest
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+)
+
+// Fake answers Groups (RG when Groups is empty) to every operation and records what it got.
+// Info answers InfoErr, or a failure for each id of InfoFailed, or a capacity of one cpu slot.
+type Fake struct {
+	RG         resourcegroup.ResourceGroup
+	Groups     []resourcegroup.ResourceGroup
+	Created    resourcegroup.CreateInput
+	Searched   resourcegroup.SearchInput
+	PurgeErr   error
+	InfoCalls  int
+	InfoErr    error
+	InfoFailed map[entity.ResourceGroupID]error
+}
+
+// New returns a Fake with a resource group of its own.
+func New() *Fake {
+	return &Fake{RG: Group("gpu")}
+}
+
+// Group returns a resource group named name.
+func Group(name string) resourcegroup.ResourceGroup {
+	return resourcegroup.ResourceGroup{
+		ID:                  entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7())),
+		Name:                name,
+		IsActive:            true,
+		SchedulingProfileID: entity.NewID[entity.SchedulingProfileKind](uuid.Must(uuid.NewV7())),
+		AllowedSessionTypes: []resourcegroup.SessionType{resourcegroup.SessionBatch},
+		CreatedAt:           time.Now(),
+		UpdatedAt:           time.Now(),
+	}
+}
+
+func (f *Fake) all() []resourcegroup.ResourceGroup {
+	if len(f.Groups) > 0 {
+		return f.Groups
+	}
+	return []resourcegroup.ResourceGroup{f.RG}
+}
+
+func (f *Fake) Create(_ context.Context, in resourcegroup.CreateInput) (resourcegroup.ResourceGroup, error) {
+	f.Created = in
+	return f.RG, nil
+}
+
+func (f *Fake) Get(context.Context, entity.ResourceGroupID) (resourcegroup.ResourceGroup, error) {
+	return f.RG, nil
+}
+
+func (f *Fake) BulkGet(context.Context, []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
+	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: f.all()}, nil
+}
+
+func (f *Fake) Update(context.Context, entity.ResourceGroupID, resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
+	return f.RG, nil
+}
+
+func (f *Fake) PartialBulkUpdate(context.Context, []resourcegroup.UpdateItem) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
+	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: f.all()}, nil
+}
+
+func (f *Fake) Purge(context.Context, entity.ResourceGroupID) (resourcegroup.ResourceGroup, error) {
+	return f.RG, f.PurgeErr
+}
+
+func (f *Fake) PartialBulkPurge(context.Context, []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
+	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: f.all()}, nil
+}
+
+func (f *Fake) GlobalSearch(_ context.Context, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
+	f.Searched = in
+	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
+}
+
+func (f *Fake) GlobalAggregate(context.Context, resourcegroup.AggregateInput) (query.AggregateResult, error) {
+	return query.AggregateResult{}, nil
+}
+
+func (f *Fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
+	f.InfoCalls++
+	if f.InfoErr != nil {
+		return query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}, f.InfoErr
+	}
+	out := query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}
+	for _, id := range ids {
+		if err, ok := f.InfoFailed[id]; ok {
+			out.Failed = append(out.Failed, query.Failure[entity.ResourceGroupID]{ID: id, Err: err})
+			continue
+		}
+		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}})
+	}
+	return out, nil
+}

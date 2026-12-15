@@ -7,90 +7,19 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
 	resourcegroupsrest "github.com/lablup/backend.ai/internal/api/rest/resourcegroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
-// fake is a resourcegroupapi.Ops that answers one resource group and records what it got.
-type fake struct {
-	rg        resourcegroup.ResourceGroup
-	created   resourcegroup.CreateInput
-	searched  resourcegroup.SearchInput
-	purgeErr  error
-	infoCalls int
-	infoErr   error
-}
-
-func (f *fake) Create(_ context.Context, in resourcegroup.CreateInput) (resourcegroup.ResourceGroup, error) {
-	f.created = in
-	return f.rg, nil
-}
-
-func (f *fake) Get(context.Context, entity.ResourceGroupID) (resourcegroup.ResourceGroup, error) {
-	return f.rg, nil
-}
-
-func (f *fake) BulkGet(context.Context, []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
-	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{}, nil
-}
-
-func (f *fake) Update(context.Context, entity.ResourceGroupID, resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
-	return f.rg, nil
-}
-
-func (f *fake) PartialBulkUpdate(context.Context, []resourcegroup.UpdateItem) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
-	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: []resourcegroup.ResourceGroup{f.rg}}, nil
-}
-
-func (f *fake) Purge(context.Context, entity.ResourceGroupID) (resourcegroup.ResourceGroup, error) {
-	return f.rg, f.purgeErr
-}
-
-func (f *fake) PartialBulkPurge(context.Context, []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
-	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: []resourcegroup.ResourceGroup{f.rg}}, nil
-}
-
-func (f *fake) GlobalSearch(_ context.Context, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
-	f.searched = in
-	return query.Result[resourcegroup.ResourceGroup]{Items: []resourcegroup.ResourceGroup{f.rg}, Total: 1}, nil
-}
-
-func (f *fake) GlobalAggregate(context.Context, resourcegroup.AggregateInput) (query.AggregateResult, error) {
-	return query.AggregateResult{}, nil
-}
-
-func (f *fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
-	f.infoCalls++
-	if f.infoErr != nil {
-		return query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}, f.infoErr
-	}
-	out := query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}
-	for _, id := range ids {
-		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}})
-	}
-	return out, nil
-}
-
-func newAPI(t *testing.T) (*http.ServeMux, *fake) {
+func newAPI(t *testing.T) (*http.ServeMux, *resourcegroupapitest.Fake) {
 	t.Helper()
-	f := &fake{rg: resourcegroup.ResourceGroup{
-		ID:                  entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7())),
-		Name:                "gpu",
-		IsActive:            true,
-		SchedulingProfileID: entity.NewID[entity.SchedulingProfileKind](uuid.Must(uuid.NewV7())),
-		AllowedSessionTypes: []resourcegroup.SessionType{resourcegroup.SessionBatch},
-		CreatedAt:           time.Now(),
-		UpdatedAt:           time.Now(),
-	}}
+	f := resourcegroupapitest.New()
 	mux := http.NewServeMux()
 	resourcegroupsrest.Mount(mux, "/api", resourcegroupapi.Stores{ResourceGroups: f}, validate.New())
 	return mux, f
@@ -114,8 +43,8 @@ func TestCreateAnswersTheResourcesOfTheGroup(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("status = %d, body = %v", status, body)
 	}
-	if f.created.Name != "gpu" || f.created.IsDefault == nil || !*f.created.IsDefault || len(f.created.AllowedSessionTypes) != 1 {
-		t.Errorf("input = %+v", f.created)
+	if f.Created.Name != "gpu" || f.Created.IsDefault == nil || !*f.Created.IsDefault || len(f.Created.AllowedSessionTypes) != 1 {
+		t.Errorf("input = %+v", f.Created)
 	}
 	info, _ := body["resource_info"].(map[string]any)
 	if capacity, _ := info["capacity"].([]any); len(capacity) != 1 {
@@ -138,7 +67,7 @@ func TestSearchConvertsTheFilter(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %v", status, body)
 	}
-	in := f.searched
+	in := f.Searched
 	if in.Filter.Name == nil || *in.Filter.Name.StartsWith != "g" || in.Filter.IsActive == nil || !*in.Filter.IsActive ||
 		*in.Page.Limit != 5 || len(in.Order) != 1 || in.Order[0].Field != resourcegroup.OrderName {
 		t.Errorf("input = %+v", in)
@@ -157,12 +86,12 @@ func TestAggregateRejectsAGroupByABoolean(t *testing.T) {
 
 func TestPurgeAnswersAConflict(t *testing.T) {
 	mux, f := newAPI(t)
-	f.purgeErr = resourcegroup.PurgeBlocked()
-	if status, _ := do(mux, http.MethodPost, "/"+f.rg.ID.String()+"/purge", ""); status != http.StatusConflict {
+	f.PurgeErr = resourcegroup.PurgeBlocked()
+	if status, _ := do(mux, http.MethodPost, "/"+f.RG.ID.String()+"/purge", ""); status != http.StatusConflict {
 		t.Errorf("status = %d, want 409", status)
 	}
-	f.purgeErr = nil
-	if status, _ := do(mux, http.MethodPost, "/"+f.rg.ID.String()+"/purge", ""); status != http.StatusOK {
+	f.PurgeErr = nil
+	if status, _ := do(mux, http.MethodPost, "/"+f.RG.ID.String()+"/purge", ""); status != http.StatusOK {
 		t.Errorf("status = %d, want 200", status)
 	}
 }
@@ -180,16 +109,16 @@ func TestRelationOperationsAreNotImplemented(t *testing.T) {
 
 func TestPurgeAnswersWithoutReadingTheResources(t *testing.T) {
 	mux, f := newAPI(t)
-	status, body := do(mux, http.MethodPost, "/"+f.rg.ID.String()+"/purge", "")
+	status, body := do(mux, http.MethodPost, "/"+f.RG.ID.String()+"/purge", "")
 	if status != http.StatusOK || body["name"] != "gpu" {
 		t.Fatalf("status = %d, body = %v", status, body)
 	}
-	status, body = do(mux, http.MethodPost, "/partial-bulk-purge", `{"ids":["`+f.rg.ID.String()+`"]}`)
+	status, body = do(mux, http.MethodPost, "/partial-bulk-purge", `{"ids":["`+f.RG.ID.String()+`"]}`)
 	if status != http.StatusOK {
 		t.Fatalf("bulk status = %d, body = %v", status, body)
 	}
-	if f.infoCalls != 0 {
-		t.Errorf("Info was called %d times by a purge, want 0", f.infoCalls)
+	if f.InfoCalls != 0 {
+		t.Errorf("Info was called %d times by a purge, want 0", f.InfoCalls)
 	}
 }
 
@@ -207,8 +136,8 @@ func TestRelationFiltersAreRejected(t *testing.T) {
 			}
 		}
 	}
-	if f.searched.Filter.EntityID != nil {
-		t.Errorf("a rejected filter reached the store: %+v", f.searched)
+	if f.Searched.Filter.EntityID != nil {
+		t.Errorf("a rejected filter reached the store: %+v", f.Searched)
 	}
 }
 
@@ -225,18 +154,64 @@ func TestRelationFiltersAreRejectedUnderNotAndAnd(t *testing.T) {
 	}
 }
 
-func TestWriteAnswersWithEmptyResourcesWhenTheyCannotBeRead(t *testing.T) {
+func capacityOf(t *testing.T, item map[string]any) int {
+	t.Helper()
+	info, _ := item["resource_info"].(map[string]any)
+	capacity, _ := info["capacity"].([]any)
+	return len(capacity)
+}
+
+func forbidden() error {
+	return errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Forbidden)
+}
+
+func TestWriteAnswersWithEmptyResourcesWhenTheReadIsDenied(t *testing.T) {
 	mux, f := newAPI(t)
-	f.infoErr = errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Forbidden)
+	f.InfoFailed = map[entity.ResourceGroupID]error{f.RG.ID: forbidden()}
 	status, body := do(mux, http.MethodPost, "", `{"name":"gpu"}`)
-	if status != http.StatusCreated {
+	if status != http.StatusCreated || capacityOf(t, body) != 0 {
 		t.Fatalf("create: status = %d, body = %v", status, body)
 	}
-	info, _ := body["resource_info"].(map[string]any)
-	if capacity, _ := info["capacity"].([]any); len(capacity) != 0 {
-		t.Errorf("resource_info = %v, want empty lists", body["resource_info"])
+	if status, _ := do(mux, http.MethodGet, "/"+f.RG.ID.String(), ""); status != http.StatusForbidden {
+		t.Errorf("a read that is denied: status = %d, want 403", status)
 	}
-	if status, _ := do(mux, http.MethodGet, "/"+f.rg.ID.String(), ""); status != http.StatusForbidden {
-		t.Errorf("a read that cannot read the resources: status = %d, want 403", status)
+}
+
+func TestWriteAnswersAnErrorOtherThanADeniedRead(t *testing.T) {
+	mux, f := newAPI(t)
+	f.InfoFailed = map[entity.ResourceGroupID]error{f.RG.ID: errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Internal)}
+	if status, _ := do(mux, http.MethodPost, "", `{"name":"gpu"}`); status != http.StatusInternalServerError {
+		t.Errorf("a failed item that is not denied: status = %d, want 500", status)
+	}
+	f.InfoFailed = nil
+	f.InfoErr = errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Forbidden)
+	if status, _ := do(mux, http.MethodPost, "", `{"name":"gpu"}`); status != http.StatusForbidden {
+		t.Errorf("a failed read of the whole call: status = %d, want 403", status)
+	}
+}
+
+func TestBulkUpdateKeepsTheResourcesOfTheGroupsThatCanBeRead(t *testing.T) {
+	mux, f := newAPI(t)
+	readable, denied := resourcegroupapitest.Group("a"), resourcegroupapitest.Group("b")
+	f.Groups = []resourcegroup.ResourceGroup{readable, denied}
+	f.InfoFailed = map[entity.ResourceGroupID]error{denied.ID: forbidden()}
+	body := `{"items":[{"id":"` + readable.ID.String() + `","input":{"is_active":false}},{"id":"` + denied.ID.String() + `","input":{"is_active":false}}]}`
+	status, out := do(mux, http.MethodPost, "/partial-bulk-update", body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %v", status, out)
+	}
+	items, _ := out["successes"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("successes = %v", out["successes"])
+	}
+	for _, it := range items {
+		m, _ := it.(map[string]any)
+		want := 1
+		if m["name"] == "b" {
+			want = 0
+		}
+		if got := capacityOf(t, m); got != want {
+			t.Errorf("%v: capacity slots = %d, want %d", m["name"], got, want)
+		}
 	}
 }

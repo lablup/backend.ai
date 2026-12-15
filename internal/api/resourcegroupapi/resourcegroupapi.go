@@ -78,3 +78,19 @@ func FirstFailure(res query.Partial[entity.ResourceGroupID, resourcegroup.Info])
 	}
 	return res.Failed[0].Err
 }
+
+// DeniedFailures splits the failures of reading the resources after a write. The write is
+// committed, so a resource group whose resources the acting user may not read (the read
+// needs READ, the write another operation) is answered with empty resources: its error is
+// in the first return value for the caller to report. Any other failure is the second.
+func DeniedFailures(res query.Partial[entity.ResourceGroupID, resourcegroup.Info]) ([]error, error) {
+	var denied []error
+	for _, f := range res.Failed {
+		if status, _ := problem.Of(f.Err); status == http.StatusForbidden {
+			denied = append(denied, f.Err)
+			continue
+		}
+		return nil, f.Err
+	}
+	return denied, nil
+}

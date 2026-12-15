@@ -1,0 +1,112 @@
+package resolver_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+)
+
+const resourceGroupFields = `name resourceInfo { capacity { slotName } }`
+
+func postResourceGroup(t *testing.T, f *resourcegroupapitest.Fake, query string) response {
+	t.Helper()
+	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{ResourceGroups: f}}), validate.New(), nil)
+	body, err := json.Marshal(map[string]any{"query": query})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out response
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("body %q: %v", rec.Body, err)
+	}
+	return out
+}
+
+func deniedRead() error {
+	return errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Forbidden)
+}
+
+type groupNode struct {
+	Name         string `json:"name"`
+	ResourceInfo struct {
+		Capacity []struct{} `json:"capacity"`
+	} `json:"resourceInfo"`
+}
+
+func TestCreateAnswersEmptyResourcesAndTheDeniedErrorWhenTheReadIsDenied(t *testing.T) {
+	f := resourcegroupapitest.New()
+	f.InfoFailed = map[entity.ResourceGroupID]error{f.RG.ID: deniedRead()}
+	r := postResourceGroup(t, f, `mutation { adminCreateResourceGroup(input: {name: "gpu"}) { `+resourceGroupFields+` } }`)
+	var got groupNode
+	if err := json.Unmarshal(r.Data["adminCreateResourceGroup"], &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "gpu" || len(got.ResourceInfo.Capacity) != 0 {
+		t.Errorf("group = %+v", got)
+	}
+	if len(r.Errors) != 1 || r.Errors[0].Extensions["code"] != "resource-group_read_forbidden" {
+		t.Errorf("errors = %+v, want one forbidden error", r.Errors)
+	}
+}
+
+func TestCreateAnswersAnErrorOtherThanADeniedRead(t *testing.T) {
+	f := resourcegroupapitest.New()
+	f.InfoFailed = map[entity.ResourceGroupID]error{f.RG.ID: errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.Internal)}
+	r := postResourceGroup(t, f, `mutation { adminCreateResourceGroup(input: {name: "gpu"}) { `+resourceGroupFields+` } }`)
+	if len(r.Errors) != 1 || string(r.Data["adminCreateResourceGroup"]) != "" && string(r.Data["adminCreateResourceGroup"]) != "null" {
+		t.Errorf("data = %s, errors = %+v, want an error and no data", r.Data["adminCreateResourceGroup"], r.Errors)
+	}
+	f.InfoFailed = nil
+	f.InfoErr = deniedRead()
+	r = postResourceGroup(t, f, `mutation { adminCreateResourceGroup(input: {name: "gpu"}) { `+resourceGroupFields+` } }`)
+	if len(r.Errors) != 1 || (string(r.Data["adminCreateResourceGroup"]) != "" && string(r.Data["adminCreateResourceGroup"]) != "null") {
+		t.Errorf("a failed read of the whole call: data = %s, errors = %+v", r.Data["adminCreateResourceGroup"], r.Errors)
+	}
+}
+
+func TestBulkUpdateKeepsTheResourcesOfTheGroupsThatCanBeRead(t *testing.T) {
+	f := resourcegroupapitest.New()
+	readable, denied := resourcegroupapitest.Group("a"), resourcegroupapitest.Group("b")
+	f.Groups = []resourcegroup.ResourceGroup{readable, denied}
+	f.InfoFailed = map[entity.ResourceGroupID]error{denied.ID: deniedRead()}
+	q := `mutation { partialBulkUpdateResourceGroup(input: {items: [
+		{id: "` + readable.ID.String() + `", input: {isActive: false}},
+		{id: "` + denied.ID.String() + `", input: {isActive: false}}]}) { successes { ` + resourceGroupFields + ` } } }`
+	r := postResourceGroup(t, f, q)
+	var payload struct {
+		Successes []groupNode `json:"successes"`
+	}
+	if err := json.Unmarshal(r.Data["partialBulkUpdateResourceGroup"], &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Successes) != 2 {
+		t.Fatalf("successes = %+v", payload.Successes)
+	}
+	for _, g := range payload.Successes {
+		want := 1
+		if g.Name == "b" {
+			want = 0
+		}
+		if got := len(g.ResourceInfo.Capacity); got != want {
+			t.Errorf("%s: capacity slots = %d, want %d", g.Name, got, want)
+		}
+	}
+	if len(r.Errors) != 1 || r.Errors[0].Extensions["code"] != "resource-group_read_forbidden" {
+		t.Errorf("errors = %+v, want one forbidden error", r.Errors)
+	}
+}
