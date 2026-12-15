@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -91,9 +92,17 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err != nil {
 		return c, err
 	}
-	order := profileOrder(assigns.profiles.project, project.SessionProfileID, assigns.profiles.user, owner.SessionProfileID,
-		assigns.profiles.domain, domain.SessionProfileID, rg.SessionProfileID)
-	profiles, err := s.profiles(ctx, tx, order)
+	personal := session.Profile{SupplementaryGIDs: owner.ContainerGids}
+	if owner.ContainerUid.Valid {
+		personal.UID = &owner.ContainerUid.Int32
+	}
+	if owner.ContainerMainGid.Valid {
+		personal.MainGID = &owner.ContainerMainGid.Int32
+	}
+	profiles, err := s.profiles(ctx, tx, []*entity.SessionProfileID{
+		targetProfile(assigns.profiles.project, project.SessionProfileID), targetProfile(assigns.profiles.user, owner.SessionProfileID),
+		targetProfile(assigns.profiles.domain, domain.SessionProfileID), rg.SessionProfileID,
+	}, personal)
 	if err != nil {
 		return c, err
 	}
@@ -128,10 +137,17 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err := s.settleImages(ctx, tx, &c); err != nil {
 		return c, err
 	}
-	if err := s.checkPolicies(ctx, tx, c, assigns.policies.list(owner.ResourcePolicyID, project.ResourcePolicyID, domain.ResourcePolicyID)); err != nil {
+	own := struct {
+		user            entity.ResourcePolicyID
+		project, domain *entity.ResourcePolicyID
+	}{owner.ResourcePolicyID, project.ResourcePolicyID, domain.ResourcePolicyID}
+	if err := s.checkPolicies(ctx, tx, c, c.refs(own, assigns)); err != nil {
 		return c, err
 	}
 	if err := s.settleReferences(ctx, tx, in, &c); err != nil {
+		return c, err
+	}
+	if err := s.checkReadable(ctx, tx, in, c); err != nil {
 		return c, err
 	}
 	return c, nil
@@ -175,25 +191,37 @@ type groupAssignments struct {
 
 type policySet struct{ project, user, domain *entity.ResourcePolicyID }
 
-// list returns the policy of each owner: the assignment of the resource group, else the own
-// policy of the owner, without repeats.
-func (p policySet) list(user entity.ResourcePolicyID, project, domain *entity.ResourcePolicyID) []entity.ResourcePolicyID {
-	var out []entity.ResourcePolicyID
-	add := func(v *entity.ResourcePolicyID) {
-		if v != nil && !slices.Contains(out, *v) {
-			out = append(out, *v)
+// policyRef is a place a resource policy is read from: the policy of an owner counts the
+// pending sessions of the owner in every resource group, and the policy of the assignment of the
+// resource group only those in that group.
+type policyRef struct {
+	id    entity.ResourcePolicyID
+	user  *entity.UserID
+	proj  *entity.ProjectID
+	dom   *entity.DomainID
+	group *entity.ResourceGroupID
+}
+
+// refs lists the places of the policies of the three owners: the own policy of each and the
+// policy of its assignment of the resource group.
+func (c created) refs(own struct {
+	user            entity.ResourcePolicyID
+	project, domain *entity.ResourcePolicyID
+}, as groupAssignments) []policyRef {
+	var out []policyRef
+	g := c.resourceGroup
+	add := func(id *entity.ResourcePolicyID, r policyRef) {
+		if id != nil {
+			r.id = *id
+			out = append(out, r)
 		}
 	}
-	pick := func(assignment, own *entity.ResourcePolicyID) {
-		if assignment != nil {
-			add(assignment)
-			return
-		}
-		add(own)
-	}
-	pick(p.project, project)
-	pick(p.user, &user)
-	pick(p.domain, domain)
+	add(own.project, policyRef{proj: &c.projectID})
+	add(as.policies.project, policyRef{proj: &c.projectID, group: &g})
+	add(&own.user, policyRef{user: &c.userID})
+	add(as.policies.user, policyRef{user: &c.userID, group: &g})
+	add(own.domain, policyRef{dom: &c.domainID})
+	add(as.policies.domain, policyRef{dom: &c.domainID, group: &g})
 	return out
 }
 
@@ -225,67 +253,107 @@ func (s *Store) assignments(ctx context.Context, tx pgx.Tx, c created) (groupAss
 	return out, nil
 }
 
-// profileOrder lists the session profile ids that are set, without repeats, in the order the
-// values are taken: the project, the user, the domain, then the resource group, each with the
-// profile of its assignment of the resource group before its own.
-func profileOrder(ids ...*entity.SessionProfileID) []entity.SessionProfileID {
-	var out []entity.SessionProfileID
-	for _, id := range ids {
-		if id != nil && !slices.Contains(out, *id) {
-			out = append(out, *id)
-		}
+// targetProfile is the profile of a target: the one linked to the resource group when there is
+// one, else the profile of the target itself.
+func targetProfile(assigned, own *entity.SessionProfileID) *entity.SessionProfileID {
+	if assigned != nil {
+		return assigned
 	}
-	return out
+	return own
 }
 
-func (s *Store) profiles(ctx context.Context, tx pgx.Tx, ids []entity.SessionProfileID) ([]session.Profile, error) {
-	out := make([]session.Profile, 0, len(ids))
-	for _, id := range ids {
-		r, err := s.q.GetSessionProfile(ctx, tx, id)
+// profile reads one session profile with its slots and mounts.
+func (s *Store) profile(ctx context.Context, tx pgx.Tx, id *entity.SessionProfileID) ([]session.Profile, error) {
+	if id == nil {
+		return nil, nil
+	}
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
+	r, err := s.q.GetSessionProfile(ctx, tx, *id)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	p := session.Profile{ImageID: r.KernelImageID, SupplementaryGIDs: r.SupplementaryGids}
+	if r.ContainerUid.Valid {
+		p.UID = &r.ContainerUid.Int32
+	}
+	if r.ContainerMainGid.Valid {
+		p.MainGID = &r.ContainerMainGid.Int32
+	}
+	if r.UseSudo.Valid {
+		p.UseSudo = &r.UseSudo.Bool
+	}
+	if r.ClusterMode.Valid {
+		m := session.ClusterMode(r.ClusterMode.String)
+		p.ClusterMode = &m
+	}
+	if r.InterpolationDelimiters != nil {
+		var delims []session.Delimiter
+		if err := json.Unmarshal(r.InterpolationDelimiters, &delims); err != nil {
+			return nil, err
+		}
+		p.Interpolation = &session.Interpolation{Delimiters: delims}
+	}
+	if r.KernelSharedMemory.Valid {
+		p.Shmem = &r.KernelSharedMemory.Int64
+	}
+	if r.KernelStartupCommand.Valid {
+		p.StartupCommand = &r.KernelStartupCommand.String
+	}
+	if r.KernelBootstrapScript.Valid {
+		p.BootstrapScript = &r.KernelBootstrapScript.String
+	}
+	if r.KernelBatchTimeoutSeconds.Valid {
+		p.BatchTimeoutSec = &r.KernelBatchTimeoutSeconds.Int32
+	}
+	var environ map[string]string
+	if len(r.KernelEnviron) > 0 {
+		if err := json.Unmarshal(r.KernelEnviron, &environ); err != nil {
+			return nil, err
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(environ)) {
+		p.Environ = append(p.Environ, session.EnvironInput{Key: k, Value: environ[k]})
+	}
+	slots, err := s.q.ListSessionProfileSlots(ctx, tx, *id)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, sl := range slots {
+		p.Slots = append(p.Slots, session.SlotInput{SlotName: sl.SlotName, Quantity: sl.Quantity})
+	}
+	mounts, err := s.q.ListSessionProfileMounts(ctx, tx, *id)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, m := range mounts {
+		mi := session.MountInput{VFolderID: m.VfolderID}
+		if m.Subpath.Valid {
+			mi.Subpath = &m.Subpath.String
+		}
+		if m.MountDestination.Valid {
+			mi.MountDestination = &m.MountDestination.String
+		}
+		if m.MountPermission.Valid {
+			mi.Permission = &m.MountPermission.String
+		}
+		p.Mounts = append(p.Mounts, mi)
+	}
+	return []session.Profile{p}, nil
+}
+
+// profiles lists the profiles in the order the values are taken: the project, the personal
+// values of the user, the user, the domain, then the resource group.
+func (s *Store) profiles(ctx context.Context, tx pgx.Tx, ids []*entity.SessionProfileID, personal session.Profile) ([]session.Profile, error) {
+	var out []session.Profile
+	for i, id := range ids {
+		if i == 1 {
+			out = append(out, personal)
+		}
+		p, err := s.profile(ctx, tx, id)
 		if err != nil {
-			return nil, db.TranslateError(err, session.Type(), errcode.Create)
+			return nil, err
 		}
-		p := session.Profile{ImageID: r.KernelImageID}
-		if r.ContainerUid.Valid {
-			p.UID = &r.ContainerUid.Int32
-		}
-		if r.ContainerMainGid.Valid {
-			p.MainGID = &r.ContainerMainGid.Int32
-		}
-		if r.UseSudo.Valid {
-			p.UseSudo = &r.UseSudo.Bool
-		}
-		if r.ClusterMode.Valid {
-			m := session.ClusterMode(r.ClusterMode.String)
-			p.ClusterMode = &m
-		}
-		if r.InterpolationDelimiters != nil {
-			var delims []session.Delimiter
-			if err := json.Unmarshal(r.InterpolationDelimiters, &delims); err != nil {
-				return nil, err
-			}
-			p.Interpolation = &session.Interpolation{Delimiters: delims}
-		}
-		if r.KernelSharedMemory.Valid {
-			p.Shmem = &r.KernelSharedMemory.Int64
-		}
-		if r.KernelStartupCommand.Valid {
-			p.StartupCommand = &r.KernelStartupCommand.String
-		}
-		if r.KernelBootstrapScript.Valid {
-			p.BootstrapScript = &r.KernelBootstrapScript.String
-		}
-		if r.KernelBatchTimeoutSeconds.Valid {
-			p.BatchTimeoutSec = &r.KernelBatchTimeoutSeconds.Int32
-		}
-		slots, err := s.q.ListSessionProfileSlots(ctx, tx, id)
-		if err != nil {
-			return nil, db.TranslateError(err, session.Type(), errcode.Create)
-		}
-		for _, sl := range slots {
-			p.Slots = append(p.Slots, session.SlotInput{SlotName: sl.SlotName, Quantity: sl.Quantity})
-		}
-		out = append(out, p)
+		out = append(out, p...)
 	}
 	return out, nil
 }
@@ -351,10 +419,15 @@ func (s *Store) settleImages(ctx context.Context, tx pgx.Tx, c *created) error {
 
 // checkPolicies reads the resource policies that apply and the pending sessions of the user,
 // and calls the rule of the domain.
-func (s *Store) checkPolicies(ctx context.Context, tx pgx.Tx, c created, ids []entity.ResourcePolicyID) error {
+func (s *Store) checkPolicies(ctx context.Context, tx pgx.Tx, c created, refs []policyRef) error {
 	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
-	policies := make([]session.Policy, 0, len(ids))
-	for _, id := range ids {
+	owners := []uuid.UUID{c.userID.UUID(), c.projectID.UUID(), c.domainID.UUID()}
+	if err := s.q.LockCreateOwners(ctx, tx, owners); err != nil {
+		return wrap(err)
+	}
+	policies := make([]session.Policy, 0, len(refs))
+	for _, ref := range refs {
+		id := ref.id
 		r, err := s.q.GetResourcePolicy(ctx, tx, id)
 		if err != nil {
 			return wrap(err)
@@ -383,25 +456,36 @@ func (s *Store) checkPolicies(ctx context.Context, tx pgx.Tx, c created, ids []e
 				p.PendingLimits[l.SlotName] = q
 			}
 		}
+		if p.Pending, err = s.pendingOf(ctx, tx, ref); err != nil {
+			return err
+		}
 		policies = append(policies, p)
 	}
-	count, err := s.q.CountPendingSessions(ctx, tx, &c.userID)
+	return session.CheckPolicies(c.plan, policies)
+}
+
+// pendingOf counts the pending sessions of the owner of a policy place, in the resource group
+// of the place or in every one.
+func (s *Store) pendingOf(ctx context.Context, tx pgx.Tx, ref policyRef) (session.PendingUsage, error) {
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
+	user, proj, dom, group := nullID(ref.user), nullID(ref.proj), nullID(ref.dom), nullID(ref.group)
+	count, err := s.q.CountPendingSessions(ctx, tx, sqlgen.CountPendingSessionsParams{UserID: user, ProjectID: proj, DomainID: dom, ResourceGroupID: group})
 	if err != nil {
-		return wrap(err)
+		return session.PendingUsage{}, wrap(err)
 	}
-	held, err := s.q.ListPendingRequestedSlots(ctx, tx, &c.userID)
+	held, err := s.q.ListPendingRequestedSlots(ctx, tx, sqlgen.ListPendingRequestedSlotsParams{UserID: user, ProjectID: proj, DomainID: dom, ResourceGroupID: group})
 	if err != nil {
-		return wrap(err)
+		return session.PendingUsage{}, wrap(err)
 	}
 	usage := session.PendingUsage{Count: count, Slots: make(map[string]*big.Rat, len(held))}
 	for _, h := range held {
 		q, ok := new(big.Rat).SetString(h.Requested)
 		if !ok {
-			return fmt.Errorf("pending slots of %s: %q is not a number", h.SlotName, h.Requested)
+			return session.PendingUsage{}, fmt.Errorf("pending slots of %s: %q is not a number", h.SlotName, h.Requested)
 		}
 		usage.Slots[h.SlotName] = q
 	}
-	return session.CheckPolicies(c.plan, policies, usage)
+	return usage, nil
 }
 
 func int4(v pgtype.Int4) *int32 {
@@ -495,4 +579,44 @@ func uniqueUUIDs(ids []uuid.UUID) []uuid.UUID {
 		}
 	}
 	return out
+}
+
+func nullID[K entity.Kind](id *entity.ID[K]) uuid.NullUUID {
+	if id == nil {
+		return uuid.NullUUID{}
+	}
+	return uuid.NullUUID{UUID: id.UUID(), Valid: true}
+}
+
+// checkReadable asks the READ of the entities the create refers to, the ones the request names
+// and the ones a profile fills in: the images, the virtual folders, the network, the session
+// group and the sessions this session depends on.
+func (s *Store) checkReadable(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) error {
+	var refs []entity.RuntimeID
+	for _, g := range c.plan.Groups {
+		refs = append(refs, g.ImageID.Runtime())
+		for _, m := range g.Mounts {
+			refs = append(refs, m.VFolderID.Runtime())
+		}
+	}
+	if c.network != nil {
+		refs = append(refs, c.network.Runtime())
+	}
+	if in.SessionGroupID != nil {
+		refs = append(refs, in.SessionGroupID.Runtime())
+	}
+	for _, d := range in.Dependencies {
+		refs = append(refs, d.Runtime())
+	}
+	checked := make(map[entity.RuntimeID]struct{}, len(refs))
+	for _, ref := range refs {
+		if _, done := checked[ref]; done {
+			continue
+		}
+		checked[ref] = struct{}{}
+		if err := s.gate.Single(ctx, tx, session.ReferenceReadOperation(ref.Type), ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }

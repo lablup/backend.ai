@@ -1,6 +1,7 @@
 package session
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -52,6 +53,15 @@ func TerminateOperation() rbac.SingleOp {
 // PartialBulkTerminateOperation is the partial bulk terminate request.
 func PartialBulkTerminateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_terminate_sessions", errcode.Purge)}
+}
+
+// ReferenceReadOperation is the read of an entity a session create refers to (an image, a
+// virtual folder, a network, a session group or a session it depends on). The acting user needs
+// the READ of it.
+func ReferenceReadOperation(t entity.Type) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: t, Permission: rbac.PermissionRead, ActionName: "read_" + string(t) + "_for_session_create", CodeOperation: errcode.Create,
+	}}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

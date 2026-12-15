@@ -3,6 +3,7 @@ package session
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -12,17 +13,20 @@ import (
 // Profile is a session profile: the values a session takes when its request gives none, and
 // the account the kernels run as. A nil field is a value the profile does not set.
 type Profile struct {
-	UID             *int32
-	MainGID         *int32
-	UseSudo         *bool
-	ClusterMode     *ClusterMode
-	Interpolation   *Interpolation
-	ImageID         *entity.ImageID
-	Shmem           *int64
-	StartupCommand  *string
-	BootstrapScript *string
-	BatchTimeoutSec *int32
-	Slots           []SlotInput
+	UID               *int32
+	MainGID           *int32
+	UseSudo           *bool
+	ClusterMode       *ClusterMode
+	Interpolation     *Interpolation
+	ImageID           *entity.ImageID
+	Shmem             *int64
+	StartupCommand    *string
+	BootstrapScript   *string
+	BatchTimeoutSec   *int32
+	Slots             []SlotInput
+	SupplementaryGIDs []int32
+	Environ           []EnvironInput
+	Mounts            []MountInput
 }
 
 // Defaults are the values of the scheduling profile of the resource group a session takes when
@@ -61,12 +65,14 @@ type Plan struct {
 	Interpolation        *Interpolation
 	UseSudo              bool
 	// UID is the account the kernels run as; nil leaves it to the agent.
-	UID             *int32
-	Groups          []PlannedGroup
-	BatchStartsAt   *time.Time
-	BatchTimeoutSec *int32
-	Tag             *string
-	CallbackURL     *string
+	UID               *int32
+	MainGID           *int32
+	SupplementaryGIDs []int32
+	Groups            []PlannedGroup
+	BatchStartsAt     *time.Time
+	BatchTimeoutSec   *int32
+	Tag               *string
+	CallbackURL       *string
 }
 
 // Resolve settles the values of a create: the request first, then the profiles in order (the
@@ -119,7 +125,17 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 	if sudo := first(profiles, func(pr Profile) *bool { return pr.UseSudo }); sudo != nil {
 		p.UseSudo = *sudo
 	}
-	p.UID = first(profiles, func(pr Profile) *int32 { return pr.UID })
+	p.UID, p.MainGID = chooseAccount(profiles)
+	for _, pr := range profiles {
+		for _, g := range pr.SupplementaryGIDs {
+			if !slices.Contains(p.SupplementaryGIDs, g) {
+				p.SupplementaryGIDs = append(p.SupplementaryGIDs, g)
+			}
+		}
+	}
+	if p.Interpolation == nil {
+		p.Interpolation = &Interpolation{Delimiters: []Delimiter{{Start: DefaultDelimiterStart, End: DefaultDelimiterEnd}}}
+	}
 	if in.Batch != nil {
 		p.BatchStartsAt, p.BatchTimeoutSec = in.Batch.StartsAt, in.Batch.TimeoutSec
 	}
@@ -150,6 +166,22 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 		if len(pg.Resources) == 0 {
 			return Plan{}, invalid(op, "no resource is given and no session profile sets one")
 		}
+		if len(pg.Environ) == 0 {
+			for _, pr := range profiles {
+				if len(pr.Environ) > 0 {
+					pg.Environ = pr.Environ
+					break
+				}
+			}
+		}
+		if len(pg.Mounts) == 0 {
+			for _, pr := range profiles {
+				if len(pr.Mounts) > 0 {
+					pg.Mounts = pr.Mounts
+					break
+				}
+			}
+		}
 		if pg.Shmem == nil {
 			pg.Shmem = first(profiles, func(pr Profile) *int64 { return pr.Shmem })
 		}
@@ -160,6 +192,9 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 			pg.StartupCommand = &in.Batch.StartupCommand
 		} else {
 			pg.StartupCommand = first(profiles, func(pr Profile) *string { return pr.StartupCommand })
+		}
+		if err := checkShmem(pg); err != nil {
+			return Plan{}, err
 		}
 		p.Groups = append(p.Groups, pg)
 	}
@@ -186,6 +221,9 @@ type Policy struct {
 	// PendingLimits are the limits of the requested slots of the pending sessions by slot
 	// name, set when the policy limits them.
 	PendingLimits map[string]*big.Rat
+	// Pending is the pending usage in the range the policy counts: the owner of the policy in
+	// every resource group, or in the resource group of the assignment.
+	Pending PendingUsage
 }
 
 // PendingUsage is what the unfinished pending sessions of the user hold already.
@@ -198,7 +236,7 @@ type PendingUsage struct {
 // and the uid are checked against each policy, and the pending sessions and their slots
 // against it with the new session added. The limits of the running sessions are checked when
 // the session is placed.
-func CheckPolicies(p Plan, policies []Policy, pending PendingUsage) error {
+func CheckPolicies(p Plan, policies []Policy) error {
 	op := errcode.Create
 	for _, pol := range policies {
 		if m := pol.MaxContainersPerSession; m != nil && p.ClusterSize > *m {
@@ -215,6 +253,7 @@ func CheckPolicies(p Plan, policies []Policy, pending PendingUsage) error {
 				return invalid(op, fmt.Sprintf("uid %d is out of the range of the resource policy", *p.UID))
 			}
 		}
+		pending := pol.Pending
 		if m := pol.MaxPendingSessionCount; m != nil && pending.Count+1 > *m {
 			return invalid(op, fmt.Sprintf("%d pending sessions, over the limit %d of the resource policy", pending.Count+1, *m))
 		}
@@ -243,4 +282,38 @@ func ratOr(r *big.Rat) *big.Rat {
 		return new(big.Rat)
 	}
 	return r
+}
+
+// The default variable syntax of the service arguments.
+const (
+	DefaultDelimiterStart = "${{"
+	DefaultDelimiterEnd   = "}}"
+)
+
+// chooseAccount returns the uid and the main gid: both come from the first place that sets the
+// uid; with no uid anywhere, the gid comes from the first place that sets it.
+func chooseAccount(profiles []Profile) (uid, gid *int32) {
+	for _, pr := range profiles {
+		if pr.UID != nil {
+			return pr.UID, pr.MainGID
+		}
+	}
+	return nil, first(profiles, func(pr Profile) *int32 { return pr.MainGID })
+}
+
+// checkShmem rejects a shared memory that is not smaller than the memory of the group.
+func checkShmem(g PlannedGroup) error {
+	if g.Shmem == nil {
+		return nil
+	}
+	for _, r := range g.Resources {
+		if r.SlotName != "mem" {
+			continue
+		}
+		mem, ok := new(big.Rat).SetString(r.Quantity)
+		if ok && big.NewRat(*g.Shmem, 1).Cmp(mem) >= 0 {
+			return invalid(errcode.Create, "the shared memory is not smaller than the memory of kernel group "+g.Role)
+		}
+	}
+	return nil
 }

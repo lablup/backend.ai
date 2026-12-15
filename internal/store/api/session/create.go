@@ -29,7 +29,12 @@ import (
 // scope of the project, and in the scope of the user when the request names another user.
 // A limit of the running sessions is not checked here: the session waits in pending.
 func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Session, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+	out, err := pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+	if err != nil {
+		return session.Session{}, err
+	}
+	s.std.Wakeup.Notify(session.Type())
+	return out, nil
 }
 
 // createWrite is the write of Create. The audit entry names the session it made.
@@ -69,7 +74,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return session.Session{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c})
+	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID)})
 }
 
 // createSpec is the row.EntityCreator of a session. Record writes the first desired state and
@@ -78,6 +83,8 @@ type createSpec struct {
 	s  *Store
 	in session.CreateInput
 	c  created
+	// kernels collects the ids of the kernels Insert makes, for the first history rows.
+	kernels *[]uuid.UUID
 }
 
 func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, error) {
@@ -203,12 +210,14 @@ func (sp createSpec) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Sess
 		}
 		for idx := range g.ReplicaCount {
 			kid, err := q.CreateKernel(ctx, tx, sqlgen.CreateKernelParams{
-				SessionID: id, KernelGroupID: gid, ClusterIdx: idx, LocalRank: rank,
-				ClusterHostname: fmt.Sprintf("%s%d", g.Role, idx+1),
+				SessionID: id, KernelGroupID: gid, ClusterIdx: idx + 1, LocalRank: rank,
+				ClusterHostname: fmt.Sprintf("%s%d", g.Role, idx+1), SupplementaryGids: orEmpty(sp.c.plan.SupplementaryGIDs),
+				Uid: optInt4(sp.c.plan.UID), MainGid: optInt4(sp.c.plan.MainGID),
 			})
 			if err != nil {
 				return wrap(err)
 			}
+			*sp.kernels = append(*sp.kernels, kid)
 			rank++
 			if err := q.CreateResourceAllocations(ctx, tx, sqlgen.CreateResourceAllocationsParams{KernelID: kid, SlotTypeIds: slotIDs, Quantities: quantities}); err != nil {
 				return wrap(err)
@@ -253,7 +262,12 @@ func (sp createSpec) Record(ctx context.Context, tx pgx.Tx, v session.Session) e
 	}); err != nil {
 		return err
 	}
-	return sp.s.history.RecordState(ctx, tx, history.StateChange{Target: v.ID.Runtime(), To: lifecycle.State(v.State)})
+	states := []history.StateChange{{Target: v.ID.Runtime(), To: lifecycle.State(v.State)}}
+	for _, k := range *sp.kernels {
+		id := entity.NewFieldID[entity.KernelKind](k)
+		states = append(states, history.StateChange{Target: entity.RuntimeID{Type: id.FieldType(), UUID: k}, To: lifecycle.State("pending")})
+	}
+	return sp.s.history.Record(ctx, tx, history.Changes{States: states})
 }
 
 func orEmpty(v []int32) []int32 {
@@ -268,4 +282,11 @@ func deref(s *string, def string) string {
 		return def
 	}
 	return *s
+}
+
+func optInt4(v *int32) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: *v, Valid: true}
 }

@@ -116,7 +116,7 @@ func (s *Store) requestTerminate(ctx context.Context, tx pgx.Tx, req session.Ter
 	if err != nil {
 		return terminated{}, err
 	}
-	if !session.CheckTerminable(cur) {
+	if !session.CheckTerminable(cur, req.Force) {
 		return terminated{value: cur}, nil
 	}
 	r, err := s.q.RequestTerminateSession(ctx, tx, sqlgen.RequestTerminateSessionParams{ID: req.ID, Force: req.Force})
@@ -128,7 +128,7 @@ func (s *Store) requestTerminate(ctx context.Context, tx pgx.Tx, req session.Ter
 		return terminated{}, err
 	}
 	if cur.DesiredState == session.DesiredTerminated {
-		return terminated{value: v, changed: req.Force}, nil
+		return terminated{value: v, changed: true}, nil
 	}
 	err = s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{
 		Target: v.ID.Runtime(), From: lifecycle.DesiredState(cur.DesiredState), To: lifecycle.DesiredState(session.DesiredTerminated),

@@ -47,7 +47,7 @@ func (q *Queries) CountExistingSessions(ctx context.Context, db DBTX, ids []uuid
 const countExistingVFolders = `-- name: CountExistingVFolders :one
 SELECT count(*)::integer
 FROM vfolders
-WHERE id = ANY($1::uuid[])
+WHERE id = ANY($1::uuid[]) AND state NOT IN ('deleted', 'purging')
 `
 
 func (q *Queries) CountExistingVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) (int32, error) {
@@ -59,29 +59,49 @@ func (q *Queries) CountExistingVFolders(ctx context.Context, db DBTX, ids []uuid
 
 const countPendingSessions = `-- name: CountPendingSessions :one
 SELECT count(*)::integer
-FROM sessions
-WHERE user_id = $1 AND state = 'pending'
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.state = 'pending'
+    AND ($1::uuid IS NULL OR s.user_id = $1)
+    AND ($2::uuid IS NULL OR s.project_id = $2)
+    AND ($3::uuid IS NULL OR p.domain_id = $3)
+    AND ($4::uuid IS NULL OR s.resource_group_id = $4)
 `
 
-func (q *Queries) CountPendingSessions(ctx context.Context, db DBTX, userID *entity.UserID) (int32, error) {
-	row := db.QueryRow(ctx, countPendingSessions, userID)
+type CountPendingSessionsParams struct {
+	UserID          uuid.NullUUID
+	ProjectID       uuid.NullUUID
+	DomainID        uuid.NullUUID
+	ResourceGroupID uuid.NullUUID
+}
+
+func (q *Queries) CountPendingSessions(ctx context.Context, db DBTX, arg CountPendingSessionsParams) (int32, error) {
+	row := db.QueryRow(ctx, countPendingSessions,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.ResourceGroupID,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const createKernel = `-- name: CreateKernel :one
-INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, 'pending', now(), now())
+INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::integer[], 'pending', now(), now())
 RETURNING id
 `
 
 type CreateKernelParams struct {
-	SessionID       entity.SessionID
-	KernelGroupID   uuid.UUID
-	ClusterIdx      int32
-	LocalRank       int32
-	ClusterHostname string
+	SessionID         entity.SessionID
+	KernelGroupID     uuid.UUID
+	ClusterIdx        int32
+	LocalRank         int32
+	ClusterHostname   string
+	Uid               pgtype.Int4
+	MainGid           pgtype.Int4
+	SupplementaryGids []int32
 }
 
 func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelParams) (uuid.UUID, error) {
@@ -91,6 +111,9 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 		arg.ClusterIdx,
 		arg.LocalRank,
 		arg.ClusterHostname,
+		arg.Uid,
+		arg.MainGid,
+		arg.SupplementaryGids,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -529,7 +552,7 @@ func (q *Queries) GetCreateSessionGroup(ctx context.Context, db DBTX, id entity.
 }
 
 const getCreateUser = `-- name: GetCreateUser :one
-SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid
+SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
 FROM users u
 WHERE u.id = $1
 `
@@ -541,6 +564,7 @@ type GetCreateUserRow struct {
 	SessionProfileID *entity.SessionProfileID
 	ContainerUid     pgtype.Int4
 	ContainerMainGid pgtype.Int4
+	ContainerGids    []int32
 }
 
 func (q *Queries) GetCreateUser(ctx context.Context, db DBTX, id entity.UserID) (GetCreateUserRow, error) {
@@ -553,6 +577,7 @@ func (q *Queries) GetCreateUser(ctx context.Context, db DBTX, id entity.UserID) 
 		&i.SessionProfileID,
 		&i.ContainerUid,
 		&i.ContainerMainGid,
+		&i.ContainerGids,
 	)
 	return i, err
 }
@@ -731,7 +756,7 @@ func (q *Queries) GetSessionDomain(ctx context.Context, db DBTX, id entity.Sessi
 
 const getSessionProfile = `-- name: GetSessionProfile :one
 SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
-    kernel_image_id, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
+    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
 FROM session_profiles
 WHERE id = $1
 `
@@ -744,6 +769,8 @@ type GetSessionProfileRow struct {
 	ClusterMode               pgtype.Text
 	InterpolationDelimiters   []byte
 	KernelImageID             *entity.ImageID
+	SupplementaryGids         []int32
+	KernelEnviron             []byte
 	KernelSharedMemory        pgtype.Int8
 	KernelStartupCommand      pgtype.Text
 	KernelBootstrapScript     pgtype.Text
@@ -761,6 +788,8 @@ func (q *Queries) GetSessionProfile(ctx context.Context, db DBTX, id entity.Sess
 		&i.ClusterMode,
 		&i.InterpolationDelimiters,
 		&i.KernelImageID,
+		&i.SupplementaryGids,
+		&i.KernelEnviron,
 		&i.KernelSharedMemory,
 		&i.KernelStartupCommand,
 		&i.KernelBootstrapScript,
@@ -795,7 +824,8 @@ func (q *Queries) GetUserGroupProfile(ctx context.Context, db DBTX, arg GetUserG
 const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
-   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = $4 AND urr.resource_group_id = $2) AS usable
+   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = $4 AND urr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
 `
 
 type IsResourceGroupUsableParams struct {
@@ -939,23 +969,71 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionID entit
 	return items, nil
 }
 
+const listMainKernelGroups = `-- name: ListMainKernelGroups :many
+SELECT session_id, id
+FROM kernel_groups
+WHERE session_id = ANY($1::uuid[]) AND role = 'main'
+`
+
+type ListMainKernelGroupsRow struct {
+	SessionID entity.SessionID
+	ID        uuid.UUID
+}
+
+func (q *Queries) ListMainKernelGroups(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListMainKernelGroupsRow, error) {
+	rows, err := db.Query(ctx, listMainKernelGroups, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMainKernelGroupsRow{}
+	for rows.Next() {
+		var i ListMainKernelGroupsRow
+		if err := rows.Scan(&i.SessionID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingRequestedSlots = `-- name: ListPendingRequestedSlots :many
 SELECT t.slot_name, sum(ra.requested)::text AS requested
 FROM sessions s
+JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations ra ON ra.kernel_id = k.id
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
-WHERE s.user_id = $1 AND s.state = 'pending'
+WHERE s.state = 'pending'
+    AND ($1::uuid IS NULL OR s.user_id = $1)
+    AND ($2::uuid IS NULL OR s.project_id = $2)
+    AND ($3::uuid IS NULL OR p.domain_id = $3)
+    AND ($4::uuid IS NULL OR s.resource_group_id = $4)
 GROUP BY t.slot_name
 `
+
+type ListPendingRequestedSlotsParams struct {
+	UserID          uuid.NullUUID
+	ProjectID       uuid.NullUUID
+	DomainID        uuid.NullUUID
+	ResourceGroupID uuid.NullUUID
+}
 
 type ListPendingRequestedSlotsRow struct {
 	SlotName  string
 	Requested string
 }
 
-func (q *Queries) ListPendingRequestedSlots(ctx context.Context, db DBTX, userID *entity.UserID) ([]ListPendingRequestedSlotsRow, error) {
-	rows, err := db.Query(ctx, listPendingRequestedSlots, userID)
+func (q *Queries) ListPendingRequestedSlots(ctx context.Context, db DBTX, arg ListPendingRequestedSlotsParams) ([]ListPendingRequestedSlotsRow, error) {
+	rows, err := db.Query(ctx, listPendingRequestedSlots,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.ResourceGroupID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1068,6 +1146,131 @@ func (q *Queries) ListResourceSlotTypes(ctx context.Context, db DBTX, names []st
 	return items, nil
 }
 
+const listSessionAgents = `-- name: ListSessionAgents :many
+SELECT session_id, agent_id
+FROM session_agent_relations
+WHERE session_id = ANY($1::uuid[])
+ORDER BY session_id, agent_id
+`
+
+func (q *Queries) ListSessionAgents(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]SessionAgentRelation, error) {
+	rows, err := db.Query(ctx, listSessionAgents, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SessionAgentRelation{}
+	for rows.Next() {
+		var i SessionAgentRelation
+		if err := rows.Scan(&i.SessionID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionDependencies = `-- name: ListSessionDependencies :many
+SELECT session_id, depends_on
+FROM session_dependencies
+WHERE session_id = ANY($1::uuid[])
+ORDER BY session_id, depends_on
+`
+
+func (q *Queries) ListSessionDependencies(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]SessionDependency, error) {
+	rows, err := db.Query(ctx, listSessionDependencies, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SessionDependency{}
+	for rows.Next() {
+		var i SessionDependency
+		if err := rows.Scan(&i.SessionID, &i.DependsOn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionDomains = `-- name: ListSessionDomains :many
+SELECT s.id, p.domain_id
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+type ListSessionDomainsRow struct {
+	ID       entity.SessionID
+	DomainID entity.DomainID
+}
+
+func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionDomainsRow, error) {
+	rows, err := db.Query(ctx, listSessionDomains, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionDomainsRow{}
+	for rows.Next() {
+		var i ListSessionDomainsRow
+		if err := rows.Scan(&i.ID, &i.DomainID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionProfileMounts = `-- name: ListSessionProfileMounts :many
+SELECT vfolder_id, subpath, mount_destination, mount_permission
+FROM session_profile_mounts
+WHERE session_profile_id = $1
+ORDER BY id
+`
+
+type ListSessionProfileMountsRow struct {
+	VfolderID        entity.VFolderID
+	Subpath          pgtype.Text
+	MountDestination pgtype.Text
+	MountPermission  pgtype.Text
+}
+
+func (q *Queries) ListSessionProfileMounts(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListSessionProfileMountsRow, error) {
+	rows, err := db.Query(ctx, listSessionProfileMounts, sessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionProfileMountsRow{}
+	for rows.Next() {
+		var i ListSessionProfileMountsRow
+		if err := rows.Scan(
+			&i.VfolderID,
+			&i.Subpath,
+			&i.MountDestination,
+			&i.MountPermission,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionProfileSlots = `-- name: ListSessionProfileSlots :many
 SELECT t.slot_name, p.quantity::text AS quantity
 FROM session_profile_kernel_slots p
@@ -1136,6 +1339,16 @@ func (q *Queries) ListUsableResourceGroups(ctx context.Context, db DBTX, arg Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCreateOwners = `-- name: LockCreateOwners :exec
+SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
+FROM (SELECT DISTINCT unnest($1::uuid[]) AS id ORDER BY 1) AS x
+`
+
+func (q *Queries) LockCreateOwners(ctx context.Context, db DBTX, ownerIds []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockCreateOwners, ownerIds)
+	return err
 }
 
 const lockSession = `-- name: LockSession :one
@@ -1347,6 +1560,48 @@ func (q *Queries) SumCurrentAllocations(ctx context.Context, db DBTX, sessionID 
 	for rows.Next() {
 		var i SumCurrentAllocationsRow
 		if err := rows.Scan(&i.SlotName, &i.Requested, &i.Used); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumCurrentAllocationsOfSessions = `-- name: SumCurrentAllocationsOfSessions :many
+SELECT k.session_id, t.slot_name, sum(ra.requested)::text AS requested, sum(ra.used)::text AS used
+FROM kernels k
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current
+GROUP BY k.session_id, t.slot_name
+ORDER BY k.session_id, t.slot_name
+`
+
+type SumCurrentAllocationsOfSessionsRow struct {
+	SessionID entity.SessionID
+	SlotName  string
+	Requested string
+	Used      string
+}
+
+func (q *Queries) SumCurrentAllocationsOfSessions(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]SumCurrentAllocationsOfSessionsRow, error) {
+	rows, err := db.Query(ctx, sumCurrentAllocationsOfSessions, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SumCurrentAllocationsOfSessionsRow{}
+	for rows.Next() {
+		var i SumCurrentAllocationsOfSessionsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.SlotName,
+			&i.Requested,
+			&i.Used,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

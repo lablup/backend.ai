@@ -101,9 +101,15 @@ type TerminateRequest struct {
 	Force bool
 }
 
-// CheckTerminable reports whether the terminate request changes a session: false for a session
-// that is finished, which a repeated request leaves as it is.
-func CheckTerminable(cur Session) bool { return !cur.State.Finished() }
+// CheckTerminable reports whether the terminate request changes the session: false for a
+// session that is finished, and for a session whose termination is requested already when the
+// request is not a force. A request that changes nothing writes nothing and wakes nobody.
+func CheckTerminable(cur Session, force bool) bool {
+	if cur.State.Finished() {
+		return false
+	}
+	return cur.DesiredState != DesiredTerminated || force
+}
 
 func checkName(op errcode.Operation, name string) error {
 	if n := utf8.RuneCountInString(name); n < 1 || n > MaxNameLength {

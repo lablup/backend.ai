@@ -38,6 +38,7 @@ type Deps struct {
 // Store runs the operations of the session entity. Build it with New.
 type Store struct {
 	std      standard.Env
+	gate     *rbacstore.Gate
 	rows     sessionRows
 	graph    *graph.Writer
 	history  *history.Writer
@@ -80,6 +81,7 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
+		gate:     d.Gate,
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		graph:    d.Graph,
 		history:  d.History,

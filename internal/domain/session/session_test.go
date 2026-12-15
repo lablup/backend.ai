@@ -55,10 +55,10 @@ func TestCheckUpdatable(t *testing.T) {
 }
 
 func TestCheckTerminable(t *testing.T) {
-	if !session.CheckTerminable(session.Session{State: session.StatePending}) {
+	if !session.CheckTerminable(session.Session{State: session.StatePending}, false) {
 		t.Error("a pending session is terminable")
 	}
-	if session.CheckTerminable(session.Session{State: session.StateCancelled}) {
+	if session.CheckTerminable(session.Session{State: session.StateCancelled}, true) {
 		t.Error("a finished session is not terminable")
 	}
 }
@@ -92,22 +92,22 @@ func TestCheckPolicies(t *testing.T) {
 		Groups: []session.PlannedGroup{{Role: "main", ReplicaCount: 2, Resources: []session.SlotInput{{SlotName: "cpu", Quantity: "2"}}}},
 	}
 	one := int32(1)
-	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxContainersPerSession: &one}}, session.PendingUsage{}))
-	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxTier: &one}}, session.PendingUsage{}))
-	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxPendingSessionCount: &one}}, session.PendingUsage{Count: 1}))
-	if err := session.CheckPolicies(plan, []session.Policy{{MaxPendingSessionCount: &one}}, session.PendingUsage{}); err != nil {
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxContainersPerSession: &one}}))
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxTier: &one}}))
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{MaxPendingSessionCount: &one, Pending: session.PendingUsage{Count: 1}}}))
+	if err := session.CheckPolicies(plan, []session.Policy{{MaxPendingSessionCount: &one}}); err != nil {
 		t.Errorf("the first pending session fits: %v", err)
 	}
 	limit := map[string]*big.Rat{"cpu": big.NewRat(5, 1)}
 	pending := session.PendingUsage{Slots: map[string]*big.Rat{"cpu": big.NewRat(2, 1)}}
-	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{PendingLimits: limit}}, pending))
-	if err := session.CheckPolicies(plan, []session.Policy{{PendingLimits: limit}}, session.PendingUsage{}); err != nil {
+	wantInvalid(t, session.CheckPolicies(plan, []session.Policy{{PendingLimits: limit, Pending: pending}}))
+	if err := session.CheckPolicies(plan, []session.Policy{{PendingLimits: limit}}); err != nil {
 		t.Errorf("4 of 5 fits: %v", err)
 	}
 	sudo := false
 	use := plan
 	use.UseSudo = true
-	wantInvalid(t, session.CheckPolicies(use, []session.Policy{{AllowSudo: &sudo}}, session.PendingUsage{}))
+	wantInvalid(t, session.CheckPolicies(use, []session.Policy{{AllowSudo: &sudo}}))
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -148,4 +148,14 @@ func mustV7(t *testing.T) uuid.UUID {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestCheckTerminableRepeatedRequest(t *testing.T) {
+	requested := session.Session{State: session.StateRunning, DesiredState: session.DesiredTerminated}
+	if session.CheckTerminable(requested, false) {
+		t.Error("a repeated request changes nothing")
+	}
+	if !session.CheckTerminable(requested, true) {
+		t.Error("a force changes a requested termination")
+	}
 }
