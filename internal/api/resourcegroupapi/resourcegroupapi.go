@@ -34,10 +34,6 @@ type Stores struct {
 // (domains, projects, users, sessions, deployments), which are not supported yet.
 const UnsupportedRelationFilter = "the filters on domains, projects, users, sessions and deployments are not supported"
 
-// UnsupportedGroup is the message of a group by a boolean field: the aggregate groups by the
-// scheduling profile only.
-const UnsupportedGroup = "the resource group aggregate groups by schedulingProfileId only"
-
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(resourcegroup.Type(), op, errcode.InvalidInput).WithMsg(msg)

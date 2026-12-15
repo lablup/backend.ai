@@ -45,11 +45,11 @@ type Info struct {
 	ID entity.ResourceGroupID
 	// Capacity is the sum of the agents that are alive and schedulable.
 	Capacity []Slot
-	// Used is the sum of the resources used on every alive agent.
+	// Used is the sum of the resources used on the same agents.
 	Used []Slot
-	// Free is Capacity minus the Used of the schedulable agents.
+	// Free is Capacity minus Used.
 	Free []Slot
-	// MaxPerNode is the largest capacity minus used one alive, schedulable agent has, for each slot.
+	// MaxPerNode is the largest capacity minus used one of the same agents has, for each slot.
 	MaxPerNode []Slot
 }
 

@@ -189,6 +189,45 @@ func TestSearchAndAggregate(t *testing.T) {
 	}
 }
 
+func TestAggregateGroupsByTheBooleanFields(t *testing.T) {
+	e := newEnv(t)
+	e.create(t, "on-a")
+	e.create(t, "on-b")
+	off, err := e.store.Create(e.admin, resourcegroup.CreateInput{Name: "off"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	no := false
+	if _, err := e.store.Update(e.admin, off.ID, resourcegroup.UpdateInput{IsActive: &no}); err != nil {
+		t.Fatal(err)
+	}
+	agg, err := e.store.GlobalAggregate(e.admin, resourcegroup.AggregateInput{
+		GroupBy: []query.Group[resourcegroup.GroupField]{{Field: resourcegroup.GroupIsActive}},
+		Order:   []query.Order[resourcegroup.AggregatePart]{{Field: resourcegroup.PartIsActive, Direction: query.Desc}},
+	})
+	if err != nil || agg.Total.Count != 3 || len(agg.Groups) != 2 {
+		t.Fatalf("aggregate = %+v, %v", agg, err)
+	}
+	if k := agg.Groups[0].Keys[0].Bool; k == nil || !*k || agg.Groups[0].Values.Count != 2 {
+		t.Errorf("first group = %+v, want active x 2", agg.Groups[0])
+	}
+	if k := agg.Groups[1].Keys[0].Bool; k == nil || *k || agg.Groups[1].Values.Count != 1 {
+		t.Errorf("second group = %+v, want inactive x 1", agg.Groups[1])
+	}
+	byPublic, err := e.store.GlobalAggregate(e.admin, resourcegroup.AggregateInput{
+		GroupBy: []query.Group[resourcegroup.GroupField]{{Field: resourcegroup.GroupIsPublic}},
+	})
+	if err != nil || byPublic.Total.Count != 3 || len(byPublic.Groups) == 0 {
+		t.Errorf("by is_public = %+v, %v", byPublic, err)
+	}
+	if _, err := e.store.GlobalAggregate(e.admin, resourcegroup.AggregateInput{
+		GroupBy: []query.Group[resourcegroup.GroupField]{{Field: resourcegroup.GroupIsPublic}},
+		Order:   []query.Order[resourcegroup.AggregatePart]{{Field: resourcegroup.PartIsActive}},
+	}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an order by a field not in groupBy: %v, want invalid input", err)
+	}
+}
+
 func TestSearchTakesTheListOperators(t *testing.T) {
 	e := newEnv(t)
 	e.create(t, "alpha")
@@ -333,13 +372,14 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 			t.Errorf("%s = %v, want %v", name, v, want)
 		}
 	}
-	// capacity and free come from the schedulable agents, used from every alive agent, and
-	// maxPerNode is the largest capacity minus used of one schedulable agent.
+	// Every value counts the alive agents that are schedulable, as in main: the alive agent
+	// that is not schedulable (info-c) and the schedulable agent that is not alive (info-lost)
+	// add nothing, so free is capacity minus used.
 	check("capacity", got.Capacity, map[string]float64{"t-cpu": 12, "t-mem": 16})
-	check("used", got.Used, map[string]float64{"t-cpu": 7, "t-mem": 4, "t-gpu": 0})
+	check("used", got.Used, map[string]float64{"t-cpu": 6, "t-mem": 4})
 	check("free", got.Free, map[string]float64{"t-cpu": 6, "t-mem": 12})
 	check("maxPerNode", got.MaxPerNode, map[string]float64{"t-cpu": 6, "t-mem": 12})
-	if got.Used[0].Name != "t-cpu" || got.Used[1].Name != "t-mem" || got.Used[2].Name != "t-gpu" {
+	if len(got.Used) != 2 || got.Used[0].Name != "t-cpu" || got.Used[1].Name != "t-mem" {
 		t.Errorf("slots are not in the order of their rank: %+v", got.Used)
 	}
 }

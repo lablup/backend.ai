@@ -16,14 +16,17 @@ import (
 // Fake answers Groups (RG when Groups is empty) to every operation and records what it got.
 // Info answers InfoErr, or a failure for each id of InfoFailed, or a capacity of one cpu slot.
 type Fake struct {
-	RG         resourcegroup.ResourceGroup
-	Groups     []resourcegroup.ResourceGroup
-	Created    resourcegroup.CreateInput
-	Searched   resourcegroup.SearchInput
-	PurgeErr   error
-	InfoCalls  int
-	InfoErr    error
-	InfoFailed map[entity.ResourceGroupID]error
+	RG       resourcegroup.ResourceGroup
+	Groups   []resourcegroup.ResourceGroup
+	Created  resourcegroup.CreateInput
+	Searched resourcegroup.SearchInput
+	// Aggregated is the input of the last GlobalAggregate; AggregateRes is its answer.
+	Aggregated   resourcegroup.AggregateInput
+	AggregateRes query.AggregateResult
+	PurgeErr     error
+	InfoCalls    int
+	InfoErr      error
+	InfoFailed   map[entity.ResourceGroupID]error
 }
 
 // New returns a Fake with a resource group of its own.
@@ -85,8 +88,9 @@ func (f *Fake) GlobalSearch(_ context.Context, in resourcegroup.SearchInput) (qu
 	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
 }
 
-func (f *Fake) GlobalAggregate(context.Context, resourcegroup.AggregateInput) (query.AggregateResult, error) {
-	return query.AggregateResult{}, nil
+func (f *Fake) GlobalAggregate(_ context.Context, in resourcegroup.AggregateInput) (query.AggregateResult, error) {
+	f.Aggregated = in
+	return f.AggregateRes, nil
 }
 
 func (f *Fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {

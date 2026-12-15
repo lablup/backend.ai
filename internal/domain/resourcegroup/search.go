@@ -48,10 +48,11 @@ func (in SearchInput) OffsetPage() query.Page { return in.Page }
 // GroupField is a field the resource group aggregate groups by.
 type GroupField int
 
-// The group fields. Only the scheduling profile is supported: the search frame has no group
-// of a boolean column.
+// The group fields.
 const (
 	GroupSchedulingProfile GroupField = iota
+	GroupIsActive
+	GroupIsPublic
 )
 
 // AggregatePart is the part of a group an aggregate orders by.
@@ -60,6 +61,8 @@ type AggregatePart int
 // The parts an aggregate orders by.
 const (
 	PartSchedulingProfile AggregatePart = iota
+	PartIsActive
+	PartIsPublic
 	PartCount
 )
 

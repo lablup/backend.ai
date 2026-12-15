@@ -149,11 +149,15 @@ func aggregateGroups(in []query.Group[resourcegroup.GroupField]) ([]search.Group
 	out := make([]search.Group, len(in))
 	for i, g := range in {
 		if g.Interval != nil || g.Timezone != nil {
-			return nil, invalidSearch("a group of schedulingProfileId takes no interval or time zone")
+			return nil, invalidSearch("a group takes no interval or time zone")
 		}
 		switch g.Field {
 		case resourcegroup.GroupSchedulingProfile:
 			out[i] = search.IDGroup(schema.ResourceGroupsSchedulingProfileID)
+		case resourcegroup.GroupIsActive:
+			out[i] = search.BoolGroup(schema.ResourceGroupsIsActive)
+		case resourcegroup.GroupIsPublic:
+			out[i] = search.BoolGroup(schema.ResourceGroupsIsPublic)
 		default:
 			return nil, invalidSearch("unknown group field")
 		}
@@ -171,9 +175,9 @@ func aggregateOrder(in resourcegroup.AggregateInput) ([]query.AggregateOrder, er
 	for i, o := range in.Order {
 		ao := query.AggregateOrder{Direction: o.Direction}
 		switch o.Field {
-		case resourcegroup.PartSchedulingProfile:
+		case resourcegroup.PartSchedulingProfile, resourcegroup.PartIsActive, resourcegroup.PartIsPublic:
 			ao.By = query.ByKey
-			idx, ok := groupIndex(in.GroupBy, resourcegroup.GroupSchedulingProfile)
+			idx, ok := groupIndex(in.GroupBy, partGroup(o.Field))
 			if !ok {
 				return nil, invalidSearch("an order by a group key needs the field in groupBy")
 			}
@@ -195,4 +199,17 @@ func groupIndex(groups []query.Group[resourcegroup.GroupField], f resourcegroup.
 		}
 	}
 	return 0, false
+}
+
+// partGroup is the group field an order by a group key refers to.
+func partGroup(p resourcegroup.AggregatePart) resourcegroup.GroupField {
+	switch p {
+	case resourcegroup.PartIsActive:
+		return resourcegroup.GroupIsActive
+	case resourcegroup.PartIsPublic:
+		return resourcegroup.GroupIsPublic
+	case resourcegroup.PartSchedulingProfile, resourcegroup.PartCount:
+		return resourcegroup.GroupSchedulingProfile
+	}
+	return resourcegroup.GroupSchedulingProfile
 }

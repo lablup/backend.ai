@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
@@ -110,5 +111,35 @@ func TestBulkUpdateKeepsTheResourcesOfTheGroupsThatCanBeRead(t *testing.T) {
 	}
 	if len(r.Errors) != 1 || r.Errors[0].Extensions["code"] != "resource-group_read_forbidden" {
 		t.Errorf("errors = %+v, want one forbidden error", r.Errors)
+	}
+}
+
+func TestAggregateGroupsByABoolean(t *testing.T) {
+	f := resourcegroupapitest.New()
+	no := false
+	f.AggregateRes = query.AggregateResult{Groups: []query.AggregateGroup{{Keys: []query.GroupKey{{Bool: &no}}, Values: query.AggregateValues{Count: 2}}}}
+	r := postResourceGroup(t, f, `{ adminResourceGroupAggregate(groupBy: {isActive: {}}, orderBy: [{isActive: DESC}]) { groups { key { isActive isPublic } count } } }`)
+	if len(r.Errors) != 0 {
+		t.Fatalf("errors = %+v", r.Errors)
+	}
+	var got struct {
+		Groups []struct {
+			Key struct {
+				IsActive *bool `json:"isActive"`
+				IsPublic *bool `json:"isPublic"`
+			} `json:"key"`
+			Count int `json:"count"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal(r.Data["adminResourceGroupAggregate"], &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Groups) != 1 || got.Groups[0].Key.IsActive == nil || *got.Groups[0].Key.IsActive || got.Groups[0].Key.IsPublic != nil || got.Groups[0].Count != 2 {
+		t.Errorf("groups = %+v", got.Groups)
+	}
+	in := f.Aggregated
+	if len(in.GroupBy) != 1 || in.GroupBy[0].Field != resourcegroup.GroupIsActive ||
+		len(in.Order) != 1 || in.Order[0].Field != resourcegroup.PartIsActive || in.Order[0].Direction != query.Desc {
+		t.Errorf("input = %+v", in)
 	}
 }

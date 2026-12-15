@@ -250,12 +250,15 @@ func resourceGroupGroups(g *gen.ResourceGroupGroupBy) ([]query.Group[resourcegro
 	if g == nil {
 		return nil, nil
 	}
-	if g.IsActive != nil || g.IsPublic != nil {
-		return nil, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedGroup)
-	}
 	var out []query.Group[resourcegroup.GroupField]
 	if g.SchedulingProfileID != nil {
 		out = append(out, query.Group[resourcegroup.GroupField]{Field: resourcegroup.GroupSchedulingProfile})
+	}
+	if g.IsActive != nil {
+		out = append(out, query.Group[resourcegroup.GroupField]{Field: resourcegroup.GroupIsActive})
+	}
+	if g.IsPublic != nil {
+		out = append(out, query.Group[resourcegroup.GroupField]{Field: resourcegroup.GroupIsPublic})
 	}
 	return out, nil
 }
@@ -264,8 +267,10 @@ func resourceGroupAggregateOrders(keys []*gen.ResourceGroupAggregateOrderBy) ([]
 	out := make([]query.Order[resourcegroup.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		switch {
-		case k.IsActive != nil || k.IsPublic != nil:
-			return nil, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedGroup)
+		case k.IsActive != nil:
+			out = append(out, query.Order[resourcegroup.AggregatePart]{Field: resourcegroup.PartIsActive, Direction: orderDirection(*k.IsActive)})
+		case k.IsPublic != nil:
+			out = append(out, query.Order[resourcegroup.AggregatePart]{Field: resourcegroup.PartIsPublic, Direction: orderDirection(*k.IsPublic)})
 		case k.SchedulingProfileID != nil:
 			out = append(out, query.Order[resourcegroup.AggregatePart]{Field: resourcegroup.PartSchedulingProfile, Direction: orderDirection(*k.SchedulingProfileID)})
 		case k.Count != nil:
@@ -283,8 +288,13 @@ func resourceGroupAggregate(groups []query.Group[resourcegroup.GroupField], res 
 	for _, g := range res.Groups {
 		key := &gen.ResourceGroupGroupKey{}
 		for i, f := range groups {
-			if f.Field == resourcegroup.GroupSchedulingProfile {
+			switch f.Field {
+			case resourcegroup.GroupSchedulingProfile:
 				key.SchedulingProfileID = g.Keys[i].UUID
+			case resourcegroup.GroupIsActive:
+				key.IsActive = g.Keys[i].Bool
+			case resourcegroup.GroupIsPublic:
+				key.IsPublic = g.Keys[i].Bool
 			}
 		}
 		out.Groups = append(out.Groups, &gen.ResourceGroupAggregateGroup{Key: key, Count: g.Values.Count})

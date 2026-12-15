@@ -154,30 +154,30 @@ func (q *Queries) GetResourceGroup(ctx context.Context, db DBTX, id entity.Resou
 const listResourceGroupSlots = `-- name: ListResourceGroupSlots :many
 SELECT a.resource_group_id AS resource_group_id,
     t.slot_name AS slot_name,
-    COALESCE(sum(r.capacity) FILTER (WHERE a.schedulable), 0)::text AS capacity,
+    COALESCE(sum(r.capacity), 0)::text AS capacity,
     COALESCE(sum(r.used), 0)::text AS used,
-    (COALESCE(sum(r.capacity) FILTER (WHERE a.schedulable), 0) - COALESCE(sum(r.used) FILTER (WHERE a.schedulable), 0))::text AS free,
-    COALESCE(max(r.capacity - r.used) FILTER (WHERE a.schedulable), 0)::text AS max_per_node,
-    (count(*) FILTER (WHERE a.schedulable))::int AS schedulable_agents
+    (COALESCE(sum(r.capacity), 0) - COALESCE(sum(r.used), 0))::text AS free,
+    COALESCE(max(r.capacity - r.used), 0)::text AS max_per_node
 FROM agents a
 JOIN agent_resources r ON r.agent_id = a.id
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE a.resource_group_id = ANY($1::uuid[])
+    AND a.schedulable
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
 GROUP BY a.resource_group_id, t.rank, t.slot_name
 ORDER BY a.resource_group_id, t.rank, t.slot_name
 `
 
 type ListResourceGroupSlotsRow struct {
-	ResourceGroupID   entity.ResourceGroupID
-	SlotName          string
-	Capacity          string
-	Used              string
-	Free              string
-	MaxPerNode        string
-	SchedulableAgents int32
+	ResourceGroupID entity.ResourceGroupID
+	SlotName        string
+	Capacity        string
+	Used            string
+	Free            string
+	MaxPerNode      string
 }
 
+// Capacity, used, free and the largest free of one agent count the alive agents that are schedulable.
 func (q *Queries) ListResourceGroupSlots(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListResourceGroupSlotsRow, error) {
 	rows, err := db.Query(ctx, listResourceGroupSlots, ids)
 	if err != nil {
@@ -194,7 +194,6 @@ func (q *Queries) ListResourceGroupSlots(ctx context.Context, db DBTX, ids []uui
 			&i.Used,
 			&i.Free,
 			&i.MaxPerNode,
-			&i.SchedulableAgents,
 		); err != nil {
 			return nil, err
 		}

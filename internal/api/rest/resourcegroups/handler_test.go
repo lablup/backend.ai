@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
@@ -86,13 +87,29 @@ func TestSearchConvertsTheListOperators(t *testing.T) {
 	}
 }
 
-func TestAggregateRejectsAGroupByABoolean(t *testing.T) {
-	mux, _ := newAPI(t)
-	if status, _ := do(mux, http.MethodPost, "/aggregate", `{"group_by":{"is_active":{}}}`); status != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", status)
+func TestAggregateGroupsByABoolean(t *testing.T) {
+	mux, f := newAPI(t)
+	yes := true
+	f.AggregateRes = query.AggregateResult{Groups: []query.AggregateGroup{{Keys: []query.GroupKey{{Bool: &yes}}, Values: query.AggregateValues{Count: 3}}}}
+	status, body := do(mux, http.MethodPost, "/aggregate", `{"group_by":{"is_active":{}},"order_by":[{"is_active":"desc"}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %v", status, body)
 	}
-	if status, _ := do(mux, http.MethodPost, "/aggregate", `{"group_by":{"scheduling_profile_id":{}}}`); status != http.StatusOK {
-		t.Errorf("status = %d, want 200", status)
+	in := f.Aggregated
+	if len(in.GroupBy) != 1 || in.GroupBy[0].Field != resourcegroup.GroupIsActive ||
+		len(in.Order) != 1 || in.Order[0].Field != resourcegroup.PartIsActive || in.Order[0].Direction != query.Desc {
+		t.Errorf("input = %+v", in)
+	}
+	groups, _ := body["groups"].([]any)
+	if len(groups) != 1 {
+		t.Fatalf("body = %v", body)
+	}
+	key, _ := groups[0].(map[string]any)["key"].(map[string]any)
+	if key["is_active"] != true {
+		t.Errorf("key = %v", key)
+	}
+	if status, _ := do(mux, http.MethodPost, "/aggregate", `{"group_by":{"is_public":{}}}`); status != http.StatusOK {
+		t.Errorf("a group by is_public: status = %d", status)
 	}
 }
 

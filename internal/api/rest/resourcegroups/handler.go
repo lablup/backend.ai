@@ -362,17 +362,20 @@ func orders(keys []gen.ResourceGroupOrderBy) ([]query.Order[resourcegroup.OrderF
 	return out, nil
 }
 
-// groups converts the group fields a request sets. Only schedulingProfileId is supported.
+// groups converts the group fields a request sets.
 func groups(g *gen.ResourceGroupGroupBy) ([]query.Group[resourcegroup.GroupField], error) {
 	if g == nil {
 		return nil, nil
 	}
-	if g.IsActive != nil || g.IsPublic != nil {
-		return nil, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedGroup)
-	}
 	var out []query.Group[resourcegroup.GroupField]
 	if g.SchedulingProfileId != nil {
 		out = append(out, query.Group[resourcegroup.GroupField]{Field: resourcegroup.GroupSchedulingProfile})
+	}
+	if g.IsActive != nil {
+		out = append(out, query.Group[resourcegroup.GroupField]{Field: resourcegroup.GroupIsActive})
+	}
+	if g.IsPublic != nil {
+		out = append(out, query.Group[resourcegroup.GroupField]{Field: resourcegroup.GroupIsPublic})
 	}
 	return out, nil
 }
@@ -380,14 +383,15 @@ func groups(g *gen.ResourceGroupGroupBy) ([]query.Group[resourcegroup.GroupField
 func aggregateOrders(keys []gen.ResourceGroupAggregateOrderBy) ([]query.Order[resourcegroup.AggregatePart], error) {
 	out := make([]query.Order[resourcegroup.AggregatePart], 0, len(keys))
 	for _, k := range keys {
-		if k.IsActive != nil || k.IsPublic != nil {
-			return nil, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedGroup)
-		}
 		var part resourcegroup.AggregatePart
 		var dir gen.OrderDirection
 		switch {
 		case k.SchedulingProfileId != nil:
 			part, dir = resourcegroup.PartSchedulingProfile, *k.SchedulingProfileId
+		case k.IsActive != nil:
+			part, dir = resourcegroup.PartIsActive, *k.IsActive
+		case k.IsPublic != nil:
+			part, dir = resourcegroup.PartIsPublic, *k.IsPublic
 		case k.Count != nil:
 			part, dir = resourcegroup.PartCount, *k.Count
 		default:
@@ -407,8 +411,13 @@ func aggregateOrders(keys []gen.ResourceGroupAggregateOrderBy) ([]query.Order[re
 func groupKey(groups []query.Group[resourcegroup.GroupField], keys []query.GroupKey) gen.ResourceGroupGroupKey {
 	var out gen.ResourceGroupGroupKey
 	for i, g := range groups {
-		if g.Field == resourcegroup.GroupSchedulingProfile && keys[i].UUID != nil {
+		switch {
+		case g.Field == resourcegroup.GroupSchedulingProfile && keys[i].UUID != nil:
 			out.SchedulingProfileId = patch.Set(keys[i].UUID.String())
+		case g.Field == resourcegroup.GroupIsActive && keys[i].Bool != nil:
+			out.IsActive = patch.Set(*keys[i].Bool)
+		case g.Field == resourcegroup.GroupIsPublic && keys[i].Bool != nil:
+			out.IsPublic = patch.Set(*keys[i].Bool)
 		}
 	}
 	return out
