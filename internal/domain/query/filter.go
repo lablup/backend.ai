@@ -7,7 +7,8 @@ import (
 )
 
 // StringFilter matches a string column. Operators that are set apply together.
-// The i-prefixed operators ignore case.
+// The i-prefixed operators ignore case. A list operator that is set matches no row
+// (In, IIn) or every row (NotIn, INotIn) when its list is empty.
 type StringFilter struct {
 	Equals        *string `json:"equals,omitempty"`
 	Contains      *string `json:"contains,omitempty"`
@@ -26,7 +27,53 @@ type StringFilter struct {
 	INotContains   *string `json:"i_not_contains,omitempty"`
 	INotStartsWith *string `json:"i_not_starts_with,omitempty"`
 	INotEndsWith   *string `json:"i_not_ends_with,omitempty"`
+
+	In     []string `json:"in,omitempty"`
+	NotIn  []string `json:"not_in,omitempty"`
+	IIn    []string `json:"i_in,omitempty"`
+	INotIn []string `json:"i_not_in,omitempty"`
 }
+
+// IsEmpty reports whether the filter sets no operator.
+func (f StringFilter) IsEmpty() bool {
+	return f.Equals == nil && f.Contains == nil && f.StartsWith == nil && f.EndsWith == nil &&
+		f.NotEquals == nil && f.NotContains == nil && f.NotStartsWith == nil && f.NotEndsWith == nil &&
+		f.IEquals == nil && f.IContains == nil && f.IStartsWith == nil && f.IEndsWith == nil &&
+		f.INotEquals == nil && f.INotContains == nil && f.INotStartsWith == nil && f.INotEndsWith == nil &&
+		f.In == nil && f.NotIn == nil && f.IIn == nil && f.INotIn == nil
+}
+
+// IntFilter matches an integer column. Operators that are set apply together.
+type IntFilter struct {
+	Equals             *int64  `json:"equals,omitempty"`
+	NotEquals          *int64  `json:"not_equals,omitempty"`
+	In                 []int64 `json:"in,omitempty"`
+	NotIn              []int64 `json:"not_in,omitempty"`
+	GreaterThan        *int64  `json:"greater_than,omitempty"`
+	GreaterThanOrEqual *int64  `json:"greater_than_or_equal,omitempty"`
+	LessThan           *int64  `json:"less_than,omitempty"`
+	LessThanOrEqual    *int64  `json:"less_than_or_equal,omitempty"`
+}
+
+// IsEmpty reports whether the filter sets no operator.
+func (f IntFilter) IsEmpty() bool {
+	return f.Equals == nil && f.NotEquals == nil && f.In == nil && f.NotIn == nil &&
+		f.GreaterThan == nil && f.GreaterThanOrEqual == nil && f.LessThan == nil && f.LessThanOrEqual == nil
+}
+
+// DecimalFilter matches a numeric column with decimal values in the text form of PostgreSQL
+// numeric, such as "12" or "0.50". Operators that are set apply together.
+type DecimalFilter struct {
+	Equals             *Decimal `json:"equals,omitempty"`
+	NotEquals          *Decimal `json:"not_equals,omitempty"`
+	GreaterThan        *Decimal `json:"greater_than,omitempty"`
+	GreaterThanOrEqual *Decimal `json:"greater_than_or_equal,omitempty"`
+	LessThan           *Decimal `json:"less_than,omitempty"`
+	LessThanOrEqual    *Decimal `json:"less_than_or_equal,omitempty"`
+}
+
+// IsEmpty reports whether the filter sets no operator.
+func (f DecimalFilter) IsEmpty() bool { return f == (DecimalFilter{}) }
 
 // UUIDFilter matches a UUID column.
 type UUIDFilter struct {

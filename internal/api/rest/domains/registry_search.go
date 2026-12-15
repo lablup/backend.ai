@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/domains/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 )
 
@@ -34,7 +35,7 @@ func (h *Handler) AdminSearchDomainContainerRegistries(ctx context.Context, req 
 
 // registryFilter converts the filter of the fields of a relation.
 func registryFilter(f gen.DomainContainerRegistryFilter) domain.RegistryFilter {
-	return domain.RegistryFilter{DomainID: uuidFilter(f.DomainId), RegistryID: uuidFilter(f.ContainerRegistryId)}
+	return domain.RegistryFilter{DomainID: restfilter.UUID((*restfilter.UUIDInput)(f.DomainId)), RegistryID: restfilter.UUID((*restfilter.UUIDInput)(f.ContainerRegistryId))}
 }
 
 func globalRegistryFilter(f gen.AdminDomainContainerRegistryFilter) domain.RegistryFilter {

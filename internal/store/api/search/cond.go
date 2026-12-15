@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -31,6 +34,10 @@ const (
 	condTime
 	condIn
 	condContains
+	condInt
+	condNumeric
+	condArrayAny
+	condArrayAll
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -44,6 +51,8 @@ type Cond struct {
 	val   any
 	str   query.StringFilter
 	tm    query.TimeFilter
+	num   query.IntFilter
+	dec   query.DecimalFilter
 	subs  []Cond
 	join  schema.Column // Exists: the column of the child table (table) that equals the row id
 	msg   string        // set when the request built an invalid condition
@@ -89,10 +98,62 @@ func IsNull[T any](c schema.Col[T]) Cond {
 // Match matches a string column with every operator set in f. An empty filter is an
 // invalid condition.
 func Match[T ~string](c schema.Col[T], f query.StringFilter) Cond {
-	if f == (query.StringFilter{}) {
+	if f.IsEmpty() {
 		return invalidCond("Match with an empty filter")
 	}
 	return Cond{kind: condMatch, table: c.Table(), col: c.Name(), str: f}
+}
+
+// Int matches an integer column with every operator set in f. In and NotIn take a list: an
+// empty In matches no row. An empty filter is an invalid condition.
+func Int[T ~int | ~int16 | ~int32 | ~int64](c schema.Col[T], f query.IntFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("Int with an empty filter")
+	}
+	return Cond{kind: condInt, table: c.Table(), col: c.Name(), num: f}
+}
+
+// Numeric matches a numeric column with every operator set in f. A value that is not a
+// decimal number, and an empty filter, are invalid conditions.
+func Numeric(c schema.Col[pgtype.Numeric], f query.DecimalFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("Numeric with an empty filter")
+	}
+	for _, v := range []*query.Decimal{f.Equals, f.NotEquals, f.GreaterThan, f.GreaterThanOrEqual, f.LessThan, f.LessThanOrEqual} {
+		if v != nil && !regexp.MustCompile(decimalPattern).MatchString(string(*v)) {
+			return invalidCond(fmt.Sprintf("%q is not a decimal number", string(*v)))
+		}
+	}
+	return Cond{kind: condNumeric, table: c.Table(), col: c.Name(), dec: f}
+}
+
+// decimalPattern is a fixed-point number: an optional sign, digits, and optional fraction digits.
+const decimalPattern = `^-?[0-9]+(\.[0-9]+)?$`
+
+// ArrayAny matches the rows whose text array column has an element that matches f. A
+// not operator of f matches a row with an element that differs, not a row with none that
+// equals. An empty filter is an invalid condition.
+func ArrayAny(c schema.Col[[]string], f query.StringFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("ArrayAny with an empty filter")
+	}
+	return Cond{kind: condArrayAny, table: c.Table(), col: c.Name(), str: f}
+}
+
+// ArrayContains matches the rows whose text array column holds every one of vs. An empty
+// list is an invalid condition.
+func ArrayContains(c schema.Col[[]string], vs []string) Cond {
+	if len(vs) == 0 {
+		return invalidCond("ArrayContains with an empty list")
+	}
+	return Cond{kind: condArrayAll, table: c.Table(), col: c.Name(), val: slices.Clone(vs)}
+}
+
+// NotOrNull matches the rows where where does not hold and the rows whose column is NULL.
+// A column that may be NULL needs it for a not operator: NULL is not any value, and Not alone
+// leaves its rows out.
+func NotOrNull[T any](c schema.Col[T], where Cond) Cond {
+	return Or(IsNull(c), Not(where))
 }
 
 // Time matches a timestamp column with every operator set in f: Before and After are
@@ -236,7 +297,8 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "", sc.invalid("%s", c.msg)
 	}
 	switch c.kind {
-	case condEq, condIn, condIsNull, condMatch, condTime, condContains:
+	case condEq, condIn, condIsNull, condMatch, condTime, condContains,
+		condInt, condNumeric, condArrayAny, condArrayAll:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -253,6 +315,15 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return ident(sc.table, c.col) + " @> " + b.arg(c.val) + "::jsonb", nil
 	case condIsNull:
 		return ident(sc.table, c.col) + " IS NULL", nil
+	case condInt:
+		return intSQL(b, ident(sc.table, c.col), c.num), nil
+	case condNumeric:
+		return numericSQL(b, ident(sc.table, c.col), c.dec), nil
+	case condArrayAny:
+		return "EXISTS (SELECT 1 FROM unnest(" + ident(sc.table, c.col) + ") AS _e(v) WHERE " +
+			matchSQL(b, "_e.v", c.str) + ")", nil
+	case condArrayAll:
+		return ident(sc.table, c.col) + " @> " + b.arg(c.val) + "::text[]", nil
 	case condMatch:
 		return matchSQL(b, ident(sc.table, c.col), c.str), nil
 	case condTime:
@@ -318,6 +389,58 @@ func timeSQL(b *builder, col string, f query.TimeFilter) string {
 	return "(" + strings.Join(parts, " AND ") + ")"
 }
 
+// intSQL writes the operators of an IntFilter in a fixed order. The values are bigint, which
+// every integer column compares with.
+func intSQL(b *builder, col string, f query.IntFilter) string {
+	ops := []struct {
+		v    *int64
+		verb string
+	}{
+		{f.Equals, "="},
+		{f.NotEquals, "<>"},
+		{f.GreaterThan, ">"},
+		{f.GreaterThanOrEqual, ">="},
+		{f.LessThan, "<"},
+		{f.LessThanOrEqual, "<="},
+	}
+	var parts []string
+	for _, o := range ops {
+		if o.v != nil {
+			parts = append(parts, col+" "+o.verb+" "+b.arg(*o.v)+"::bigint")
+		}
+	}
+	if f.In != nil {
+		parts = append(parts, col+" = ANY("+b.arg(f.In)+"::bigint[])")
+	}
+	if f.NotIn != nil {
+		parts = append(parts, col+" <> ALL("+b.arg(f.NotIn)+"::bigint[])")
+	}
+	return "(" + strings.Join(parts, " AND ") + ")"
+}
+
+// numericSQL writes the operators of a DecimalFilter in a fixed order. A value is bound as
+// text and cast, so it keeps every digit.
+func numericSQL(b *builder, col string, f query.DecimalFilter) string {
+	ops := []struct {
+		v    *query.Decimal
+		verb string
+	}{
+		{f.Equals, "="},
+		{f.NotEquals, "<>"},
+		{f.GreaterThan, ">"},
+		{f.GreaterThanOrEqual, ">="},
+		{f.LessThan, "<"},
+		{f.LessThanOrEqual, "<="},
+	}
+	var parts []string
+	for _, o := range ops {
+		if o.v != nil {
+			parts = append(parts, col+" "+o.verb+" "+b.arg(string(*o.v))+"::text::numeric")
+		}
+	}
+	return "(" + strings.Join(parts, " AND ") + ")"
+}
+
 func escapeLike(v string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)
 }
@@ -358,6 +481,22 @@ func matchSQL(b *builder, col string, f query.StringFilter) string {
 			v = o.prefix + escapeLike(v) + o.suffix
 		}
 		parts = append(parts, col+" "+o.verb+" "+b.arg(v))
+	}
+	// The case-insensitive list operators lower both sides with the database's lower.
+	lower := func(list []string) string {
+		return "ARRAY(SELECT lower(x) FROM unnest(" + b.arg(list) + "::text[]) AS x)"
+	}
+	if f.In != nil {
+		parts = append(parts, col+" = ANY("+b.arg(f.In)+"::text[])")
+	}
+	if f.NotIn != nil {
+		parts = append(parts, col+" <> ALL("+b.arg(f.NotIn)+"::text[])")
+	}
+	if f.IIn != nil {
+		parts = append(parts, "lower("+col+") = ANY("+lower(f.IIn)+")")
+	}
+	if f.INotIn != nil {
+		parts = append(parts, "lower("+col+") <> ALL("+lower(f.INotIn)+")")
 	}
 	return "(" + strings.Join(parts, " AND ") + ")"
 }

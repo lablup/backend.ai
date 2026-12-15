@@ -89,21 +89,14 @@ func domainOrders(keys []*gen.DomainOrderBy) []query.Order[domain.OrderField] {
 	for _, k := range keys {
 		switch {
 		case k.CreatedAt != nil:
-			out = append(out, query.Order[domain.OrderField]{Field: domain.OrderCreatedAt, Direction: domainDirection(*k.CreatedAt)})
+			out = append(out, query.Order[domain.OrderField]{Field: domain.OrderCreatedAt, Direction: orderDirection(*k.CreatedAt)})
 		case k.UpdatedAt != nil:
-			out = append(out, query.Order[domain.OrderField]{Field: domain.OrderUpdatedAt, Direction: domainDirection(*k.UpdatedAt)})
+			out = append(out, query.Order[domain.OrderField]{Field: domain.OrderUpdatedAt, Direction: orderDirection(*k.UpdatedAt)})
 		case k.Name != nil:
-			out = append(out, query.Order[domain.OrderField]{Field: domain.OrderName, Direction: domainDirection(*k.Name)})
+			out = append(out, query.Order[domain.OrderField]{Field: domain.OrderName, Direction: orderDirection(*k.Name)})
 		}
 	}
 	return out
-}
-
-func domainDirection(d gen.OrderDirection) query.Direction {
-	if d == gen.OrderDirectionDesc {
-		return query.Desc
-	}
-	return query.Asc
 }
 
 func globalDomainFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
@@ -145,75 +138,16 @@ func nestedDomainFilters(list []*gen.AdminDomainFilter) ([]domain.Filter, error)
 
 func baseDomainFilter(f gen.DomainFilter) (domain.Filter, error) {
 	var out domain.Filter
-	var err error
-	if out.Name, err = domainStringFilter(f.Name); err != nil {
-		return out, err
-	}
-	if out.Description, err = domainStringFilter(f.Description); err != nil {
-		return out, err
-	}
+	out.Name, out.Description = stringFilter(f.Name), stringFilter(f.Description)
 	out.EntityID = uuidFilter(f.EntityID)
 	if s := f.State; s != nil {
-		out.State = domainEnumFilter[gen.DomainState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.State = enumFilter[gen.DomainState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
 	if s := f.DesiredState; s != nil {
-		out.DesiredState = domainEnumFilter[gen.DomainDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.DesiredState = enumFilter[gen.DomainDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
-	out.CreatedAt, out.UpdatedAt = domainTimeFilter(f.CreatedAt), domainTimeFilter(f.UpdatedAt)
+	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
 	return out, nil
-}
-
-// domainEnumFilter converts the operators of a generated enum filter to the filter of the
-// domain type D, whose values are the lower case of the GraphQL values.
-func domainEnumFilter[G, D ~string](equals, notEquals *G, in, notIn []G) *query.EnumFilter[D] {
-	value := func(v G) D { return D(strings.ToLower(string(v))) }
-	values := func(vs []G) []D {
-		out := make([]D, len(vs))
-		for i, v := range vs {
-			out[i] = value(v)
-		}
-		return out
-	}
-	out := &query.EnumFilter[D]{}
-	if equals != nil {
-		v := value(*equals)
-		out.Equals = &v
-	}
-	if notEquals != nil {
-		v := value(*notEquals)
-		out.NotEquals = &v
-	}
-	if in != nil {
-		out.In = values(in)
-	}
-	if notIn != nil {
-		out.NotIn = values(notIn)
-	}
-	return out
-}
-
-func domainTimeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-// domainStringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func domainStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, domainapi.InvalidFilter(domainapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }
 
 // domainNodes is the batch function of the Domain loader: it reads the domains of keys in one
@@ -370,7 +304,7 @@ func domainAggregateOrders(keys []*gen.DomainAggregateOrderBy) []query.Order[dom
 			{domain.PartIsDefaultTrueCount, k.IsDefaultTrueCount}, {domain.PartIsDefaultFalseCount, k.IsDefaultFalseCount},
 		} {
 			if e.dir != nil {
-				out = append(out, query.Order[domain.AggregatePart]{Field: e.part, Direction: domainDirection(*e.dir)})
+				out = append(out, query.Order[domain.AggregatePart]{Field: e.part, Direction: orderDirection(*e.dir)})
 			}
 		}
 	}

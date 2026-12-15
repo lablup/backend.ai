@@ -55,11 +55,12 @@ type AggregateOrder struct {
 	Direction Direction
 }
 
-// GroupKey is the value of one group field in a group. A NULL key has neither field set.
+// GroupKey is the value of one group field in a group. A NULL key has no field set.
 type GroupKey struct {
 	Text *string
 	Time *time.Time
 	UUID *uuid.UUID
+	Bool *bool
 }
 
 // TimeValue is the AggregateDateTime of a time measure. Min and Max are nil when no row has a value.

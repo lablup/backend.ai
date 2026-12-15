@@ -214,7 +214,7 @@ func enumAnyOf[T ~string](col schema.Col[string], vs []T) search.Cond {
 // notEnum negates c. On a nullable col the NULL rows match too.
 func notEnum(col schema.Col[string], c search.Cond, nullable bool) search.Cond {
 	if nullable {
-		return search.Or(search.IsNull(col), search.Not(c))
+		return search.NotOrNull(col, c)
 	}
 	return search.Not(c)
 }
