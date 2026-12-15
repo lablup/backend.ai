@@ -55,11 +55,6 @@ async def get_predefined_roles_in_scope(
     from ai.backend.manager.models.user.row import UserRole
 
     async def _calculate_role(db_session: AsyncSession) -> frozenset[PredefinedRole]:
-        if isinstance(scope, ProjectScope):
-            roles = await get_predefined_roles_in_project_scopes(
-                ctx, [scope.project_id], db_session
-            )
-            return roles.get(scope.project_id, _EMPTY_FSET)
         match ctx.user_role:
             case UserRole.SUPERADMIN:
                 return await _calculate_role_in_scope_for_suadmin(ctx, db_session, scope)
@@ -68,7 +63,7 @@ async def get_predefined_roles_in_scope(
             case UserRole.ADMIN:
                 return await _calculate_role_in_scope_for_admin(ctx, db_session, scope)
             case UserRole.USER:
-                return await _calculate_role_in_scope_for_user(ctx, scope)
+                return await _calculate_role_in_scope_for_user(ctx, db_session, scope)
 
     if db_session is None:
         async with ctx.db.begin_readonly_session() as _db_session:
@@ -77,45 +72,13 @@ async def get_predefined_roles_in_scope(
         return await _calculate_role(db_session)
 
 
-async def get_predefined_roles_in_project_scopes(
-    ctx: ClientContext,
-    project_ids: Iterable[uuid.UUID],
-    db_session: AsyncSession,
-) -> dict[uuid.UUID, frozenset[PredefinedRole]]:
-    """The roles in each project, from one query for all of them.
-    A project that does not exist is left out of the result."""
-    from ai.backend.manager.models.project.row import ProjectRow
-    from ai.backend.manager.models.user.row import UserRole
-    from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
-
-    stmt = sa.select(
-        ProjectRow.id,
-        ProjectRow.domain_name,
-        user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id),
-    ).where(ProjectRow.id.in_(list(project_ids)))
-    result: dict[uuid.UUID, frozenset[PredefinedRole]] = {}
-    for project_id, domain_name, is_member in await db_session.execute(stmt):
-        roles: frozenset[PredefinedRole] = _EMPTY_FSET
-        match ctx.user_role:
-            case UserRole.SUPERADMIN:
-                roles = frozenset([PredefinedRole.OWNER if is_member else PredefinedRole.ADMIN])
-            case UserRole.ADMIN if domain_name == ctx.domain_name:
-                roles = frozenset([PredefinedRole.OWNER if is_member else PredefinedRole.ADMIN])
-            case UserRole.MONITOR if domain_name == ctx.domain_name:
-                roles = frozenset([PredefinedRole.ADMIN])
-                if is_member:
-                    roles |= {PredefinedRole.PRIVILEGED_MEMBER}
-            case UserRole.USER if is_member:
-                roles = frozenset([PredefinedRole.PRIVILEGED_MEMBER])
-        result[project_id] = roles
-    return result
-
-
 async def _calculate_role_in_scope_for_suadmin(
-    ctx: ClientContext, db_session: AsyncSession, scope: _NonProjectScopeType
+    ctx: ClientContext, db_session: AsyncSession, scope: ScopeType
 ) -> frozenset[PredefinedRole]:
     from ai.backend.manager.models.domain.row import DomainRow
+    from ai.backend.manager.models.project.row import ProjectRow
     from ai.backend.manager.models.user.row import UserRow
+    from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 
     match scope:
         case SystemScope():
@@ -130,6 +93,17 @@ async def _calculate_role_in_scope_for_suadmin(
             if domain_row is not None:
                 return frozenset([PredefinedRole.ADMIN])
             return _EMPTY_FSET
+        case ProjectScope(project_id):
+            project_stmt = sa.select(
+                user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id)
+            ).where(ProjectRow.id == project_id)
+            project_row = (await db_session.execute(project_stmt)).first()
+            if project_row is None:
+                return _EMPTY_FSET
+            (is_member,) = project_row
+            if is_member:
+                return frozenset([PredefinedRole.OWNER])
+            return frozenset([PredefinedRole.ADMIN])
         case UserScope(user_id):
             if ctx.user_id == user_id:
                 return frozenset([PredefinedRole.OWNER])
@@ -143,10 +117,12 @@ async def _calculate_role_in_scope_for_suadmin(
 
 
 async def _calculate_role_in_scope_for_monitor(
-    ctx: ClientContext, db_session: AsyncSession, scope: _NonProjectScopeType
+    ctx: ClientContext, db_session: AsyncSession, scope: ScopeType
 ) -> frozenset[PredefinedRole]:
     from ai.backend.manager.models.domain.row import DomainRow
+    from ai.backend.manager.models.project.row import ProjectRow
     from ai.backend.manager.models.user.row import UserRow
+    from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 
     match scope:
         case SystemScope():
@@ -161,6 +137,20 @@ async def _calculate_role_in_scope_for_monitor(
             if domain_row is not None:
                 return frozenset([PredefinedRole.MONITOR])
             return _EMPTY_FSET
+        case ProjectScope(project_id):
+            project_stmt = sa.select(
+                ProjectRow.domain_name,
+                user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id),
+            ).where(ProjectRow.id == project_id)
+            project_row = (await db_session.execute(project_stmt)).first()
+            if project_row is None:
+                return _EMPTY_FSET
+            project_domain_name, is_member = project_row
+            if project_domain_name != ctx.domain_name:
+                return _EMPTY_FSET
+            if is_member:
+                return frozenset([PredefinedRole.ADMIN, PredefinedRole.PRIVILEGED_MEMBER])
+            return frozenset([PredefinedRole.ADMIN])
         case UserScope(user_id):
             if ctx.user_id == user_id:
                 return frozenset([PredefinedRole.OWNER])
@@ -174,9 +164,11 @@ async def _calculate_role_in_scope_for_monitor(
 
 
 async def _calculate_role_in_scope_for_admin(
-    ctx: ClientContext, db_session: AsyncSession, scope: _NonProjectScopeType
+    ctx: ClientContext, db_session: AsyncSession, scope: ScopeType
 ) -> frozenset[PredefinedRole]:
+    from ai.backend.manager.models.project.row import ProjectRow
     from ai.backend.manager.models.user.row import UserRow
+    from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 
     match scope:
         case SystemScope():
@@ -185,6 +177,20 @@ async def _calculate_role_in_scope_for_admin(
             if ctx.domain_name == domain_name:
                 return frozenset([PredefinedRole.ADMIN])
             return _EMPTY_FSET
+        case ProjectScope(project_id):
+            project_stmt = sa.select(
+                ProjectRow.domain_name,
+                user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id),
+            ).where(ProjectRow.id == project_id)
+            project_row = (await db_session.execute(project_stmt)).first()
+            if project_row is None:
+                return _EMPTY_FSET
+            project_domain_name, is_member = project_row
+            if project_domain_name != ctx.domain_name:
+                return _EMPTY_FSET
+            if is_member:
+                return frozenset([PredefinedRole.OWNER])
+            return frozenset([PredefinedRole.ADMIN])
         case UserScope(user_id, domain_name):
             if ctx.user_id == user_id:
                 return frozenset([PredefinedRole.OWNER])
@@ -206,14 +212,23 @@ async def _calculate_role_in_scope_for_admin(
 
 
 async def _calculate_role_in_scope_for_user(
-    ctx: ClientContext, scope: _NonProjectScopeType
+    ctx: ClientContext, db_session: AsyncSession, scope: ScopeType
 ) -> frozenset[PredefinedRole]:
+    from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
+
     match scope:
         case SystemScope():
             return frozenset([PredefinedRole.MEMBER])
         case DomainScope(domain_name):
             if ctx.domain_name == domain_name:
                 return frozenset([PredefinedRole.MEMBER])
+            return _EMPTY_FSET
+        case ProjectScope(project_id):
+            stmt = sa.select(
+                user_scope_membership_exists(ProjectEntityType(), project_id, ctx.user_id)
+            )
+            if await db_session.scalar(stmt):
+                return frozenset([PredefinedRole.PRIVILEGED_MEMBER])
             return _EMPTY_FSET
         case UserScope(user_id):
             if ctx.user_id == user_id:
@@ -331,8 +346,7 @@ class UserScope(BaseScope):
         return cls(uuid.UUID(raw_user_id))
 
 
-type _NonProjectScopeType = SystemScope | DomainScope | UserScope
-type ScopeType = _NonProjectScopeType | ProjectScope
+type ScopeType = SystemScope | DomainScope | ProjectScope | UserScope
 
 
 def deserialize_scope(val: str) -> ScopeType:
