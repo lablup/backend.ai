@@ -3,5 +3,5 @@
 // row from the facts they return.
 //
 //   - begin_purge: a moved image is Done, any other Stale.
-//   - purge: a deleted image is Done, any other Stale.
+//   - purge: an image in `purging` is deleted and Done, any other Stale.
 package imagemachine

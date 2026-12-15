@@ -355,7 +355,7 @@ func TestGlobalSearchFillsTheResourceLimits(t *testing.T) {
 func TestNotConditionsMatchTheNullColumns(t *testing.T) {
 	e := newEnv(t)
 	ns := e.Namespace(t, "reg")
-	e.Image(t, ns, "tagged", scanned)
+	tagged := e.Image(t, ns, "tagged", scanned)
 	untagged := e.Image(t, ns, "untagged", scanned)
 	if _, err := e.Pool.Exec(t.Context(), `UPDATE images SET tag = NULL, creator_id = NULL WHERE id = $1`, untagged.UUID()); err != nil {
 		t.Fatal(err)
@@ -370,9 +370,25 @@ func TestNotConditionsMatchTheNullColumns(t *testing.T) {
 	if err != nil || res.Total != 1 || res.Items[0].ID != untagged {
 		t.Fatalf("tag notEquals latest = %+v, %v, want the untagged image", res, err)
 	}
+	var creator uuid.UUID
+	err = e.Pool.QueryRow(t.Context(), `WITH d AS (INSERT INTO domains (name, state) VALUES ('d-creator', 'ready') RETURNING id),
+		up AS (INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+			VALUES ('p-creator', 0, 0, 0, 0) RETURNING name),
+		rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id),
+		u AS (INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+			SELECT 'creator', 'creator@example.com', d.id, 'user', up.name, false, rp.id, sp.id FROM d, up, rp, sp RETURNING id)
+		UPDATE images SET creator_id = (SELECT id FROM u) WHERE id = $1 RETURNING creator_id`, tagged.UUID()).Scan(&creator)
+	if err != nil {
+		t.Fatal(err)
+	}
 	someone := uuid.Must(uuid.NewV7())
 	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{CreatorID: &query.UUIDFilter{NotEquals: &someone}}})
 	if err != nil || res.Total != 2 {
 		t.Fatalf("creator notEquals = %+v, %v, want both images, the NULL creator included", res, err)
+	}
+	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{CreatorID: &query.UUIDFilter{NotEquals: &creator}}})
+	if err != nil || res.Total != 1 || res.Items[0].ID != untagged {
+		t.Fatalf("creator notEquals the creator = %+v, %v, want the image with no creator", res, err)
 	}
 }

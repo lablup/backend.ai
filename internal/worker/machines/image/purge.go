@@ -29,7 +29,7 @@ func (s purge) Candidates(ctx context.Context, b reconcile.Backoff, limit int) (
 	return runtimeIDs(ids), nil
 }
 
-// Apply returns Done for a deleted image and Stale for any other.
+// Apply returns Done for an image in `purging` whose row it deleted and Stale for any other.
 func (s purge) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
