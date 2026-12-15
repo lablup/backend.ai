@@ -16,6 +16,19 @@ Changes
 
 <!-- towncrier release notes start -->
 
+## 26.4.22 (2026-12-15)
+
+### Fixes
+* Keep a model service whose first deployment times out while some replicas are serving, instead of destroying it together with the healthy replicas ([#17738](https://github.com/lablup/backend.ai/issues/17738))
+* Cancel a DEPRIORITIZING session and its PENDING kernels on termination instead of leaving the session stuck in TERMINATING, and make every scheduler transition move a session only while it is still in the status it was read in, so a termination or cancellation in between is no longer overwritten ([#17741](https://github.com/lablup/backend.ai/issues/17741))
+* Reject the manager's signup API unless the new `auth.enable-signup` manager option is on; operators who enabled `service.enable-signup` on the web server must also enable it on the manager ([#17742](https://github.com/lablup/backend.ai/issues/17742))
+* Fix user scaling of a model service (legacy REST scale, `modify_endpoint` and route deletion) being ignored when it has auto-scaling rules ([#17743](https://github.com/lablup/backend.ai/issues/17743))
+* Fix the scaling reconcile of a replica group failing with a `ValueError` because its scaling status was read as a replica group lifecycle ([#17775](https://github.com/lablup/backend.ai/issues/17775))
+
+### Test Updates
+* Remove the component tests that start a real Prometheus container, which failed when another test pruned images while the Prometheus image was being pulled ([#17724](https://github.com/lablup/backend.ai/issues/17724))
+
+
 ## 26.4.21 (2026-12-12)
 
 ### Breaking Changes
