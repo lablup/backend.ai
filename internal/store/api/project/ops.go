@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -47,7 +48,28 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := project.CheckPolicyAccess(errcode.Create, acting.Role, w.in.SetsPolicy()); err != nil {
 		return project.Project{}, err
 	}
-	return row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, creator: acting.ID, global: w.s.global, history: w.s.history})
+	p, err := row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, creator: acting.ID, global: w.s.global, history: w.s.history})
+	if err != nil {
+		return project.Project{}, err
+	}
+	for _, policy := range policyNodes(p.ResourcePolicyID, p.StoragePolicyID) {
+		if err := w.s.graph.ResetShare(ctx, tx, graph.Link{Scope: p.ID.Runtime(), Entity: policy}, rbac.PermissionRead); err != nil {
+			return project.Project{}, err
+		}
+	}
+	return p, nil
+}
+
+// policyNodes returns the nodes of the policies that are set.
+func policyNodes(resource *entity.ResourcePolicyID, storage *entity.StoragePolicyID) []entity.RuntimeID {
+	var out []entity.RuntimeID
+	if resource != nil {
+		out = append(out, resource.Runtime())
+	}
+	if storage != nil {
+		out = append(out, storage.Runtime())
+	}
+	return out
 }
 
 func (createWrite) AuditTargets(p project.Project) []entity.RuntimeID {

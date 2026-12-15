@@ -52,7 +52,7 @@ func (c membershipChange) Admit(ctx context.Context, tx pgx.Tx) ([]entity.UserID
 	}
 	p := toProject(sqlgen.GetProjectRow(cur))
 	if c.join {
-		if err := project.CheckJoin(p.Type, p.State); err != nil {
+		if err := project.CheckJoin(errcode.Update, p.Type, p.State); err != nil {
 			return nil, err
 		}
 	} else if err := project.CheckLeave(p.Type); err != nil {

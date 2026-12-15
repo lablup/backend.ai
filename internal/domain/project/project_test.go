@@ -39,11 +39,12 @@ func TestPurgeRequestOfAPersonalProjectWithAnOwnerIsAConflict(t *testing.T) {
 }
 
 func TestJoinAndLeave(t *testing.T) {
-	if err := project.CheckJoin(project.KindGeneral, lifecycle.StateReady); err != nil {
+	if err := project.CheckJoin(errcode.Update, project.KindGeneral, lifecycle.StateReady); err != nil {
 		t.Fatal(err)
 	}
-	wantCode(t, project.CheckJoin(project.KindGeneral, lifecycle.StateDeleted), "project_update_conflict")
-	wantCode(t, project.CheckJoin(project.KindPersonal, lifecycle.StateReady), "project_update_conflict")
+	wantCode(t, project.CheckJoin(errcode.Update, project.KindGeneral, lifecycle.StateDeleted), "project_update_conflict")
+	wantCode(t, project.CheckJoin(errcode.Update, project.KindPersonal, lifecycle.StateReady), "project_update_conflict")
+	wantCode(t, project.CheckJoin(errcode.Create, project.KindPersonal, lifecycle.StateReady), "project_create_conflict")
 	wantCode(t, project.CheckLeave(project.KindModelStore), "project_update_conflict")
 	if err := project.CheckLeave(project.KindGeneral); err != nil {
 		t.Fatal(err)

@@ -177,6 +177,7 @@ type GetProjectSharedRow struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+// The columns of GetProject, read with FOR SHARE.
 func (q *Queries) GetProjectShared(ctx context.Context, db DBTX, id entity.ProjectID) (GetProjectSharedRow, error) {
 	row := db.QueryRow(ctx, getProjectShared, id)
 	var i GetProjectSharedRow

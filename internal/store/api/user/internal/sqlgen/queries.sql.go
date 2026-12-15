@@ -177,6 +177,24 @@ func (q *Queries) DomainIsReady(ctx context.Context, db DBTX, id entity.DomainID
 	return exists, err
 }
 
+const getProjectPolicies = `-- name: GetProjectPolicies :one
+SELECT resource_policy_id, storage_policy_id
+FROM projects
+WHERE id = $1
+`
+
+type GetProjectPoliciesRow struct {
+	ResourcePolicyID *entity.ResourcePolicyID
+	StoragePolicyID  *entity.StoragePolicyID
+}
+
+func (q *Queries) GetProjectPolicies(ctx context.Context, db DBTX, id entity.ProjectID) (GetProjectPoliciesRow, error) {
+	row := db.QueryRow(ctx, getProjectPolicies, id)
+	var i GetProjectPoliciesRow
+	err := row.Scan(&i.ResourcePolicyID, &i.StoragePolicyID)
+	return i, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users
@@ -299,6 +317,34 @@ func (q *Queries) GrantScopeAutoAssignRoles(ctx context.Context, db DBTX, arg Gr
 	return err
 }
 
+const listModelStoreProjects = `-- name: ListModelStoreProjects :many
+SELECT id
+FROM projects
+WHERE domain_id = $1 AND type = 'model-store' AND state = 'ready'
+ORDER BY id
+FOR SHARE
+`
+
+func (q *Queries) ListModelStoreProjects(ctx context.Context, db DBTX, domainID entity.DomainID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, listModelStoreProjects, domainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsToJoin = `-- name: ListProjectsToJoin :many
 SELECT id, domain_id, type, state
 FROM projects
@@ -409,35 +455,35 @@ func (q *Queries) LockUser(ctx context.Context, db DBTX, id entity.UserID) (Lock
 	return i, err
 }
 
-const modelStoreProject = `-- name: ModelStoreProject :one
-SELECT id
+const personalNamesTaken = `-- name: PersonalNamesTaken :many
+SELECT name
 FROM projects
-WHERE domain_id = $1 AND type = 'model-store' AND state = 'ready'
-ORDER BY id
-LIMIT 1
+WHERE domain_id = $1 AND (name = $2::text OR starts_with(name, $2::text || '-'))
 `
 
-func (q *Queries) ModelStoreProject(ctx context.Context, db DBTX, domainID entity.DomainID) (entity.ProjectID, error) {
-	row := db.QueryRow(ctx, modelStoreProject, domainID)
-	var id entity.ProjectID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const personalNameTaken = `-- name: PersonalNameTaken :one
-SELECT EXISTS (SELECT 1 FROM projects WHERE domain_id = $1 AND name = $2)
-`
-
-type PersonalNameTakenParams struct {
+type PersonalNamesTakenParams struct {
 	DomainID entity.DomainID
-	Name     string
+	Base     string
 }
 
-func (q *Queries) PersonalNameTaken(ctx context.Context, db DBTX, arg PersonalNameTakenParams) (bool, error) {
-	row := db.QueryRow(ctx, personalNameTaken, arg.DomainID, arg.Name)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+func (q *Queries) PersonalNamesTaken(ctx context.Context, db DBTX, arg PersonalNamesTakenParams) ([]string, error) {
+	rows, err := db.Query(ctx, personalNamesTaken, arg.DomainID, arg.Base)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const requestPurgeUser = `-- name: RequestPurgeUser :one

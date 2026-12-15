@@ -77,8 +77,15 @@ VALUES (
     (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready')
 RETURNING id;
 
--- name: PersonalNameTaken :one
-SELECT EXISTS (SELECT 1 FROM projects WHERE domain_id = @domain_id AND name = @name);
+-- name: PersonalNamesTaken :many
+SELECT name
+FROM projects
+WHERE domain_id = @domain_id AND (name = @base::text OR starts_with(name, @base::text || '-'));
+
+-- name: GetProjectPolicies :one
+SELECT resource_policy_id, storage_policy_id
+FROM projects
+WHERE id = @id;
 
 -- name: GrantScopeAutoAssignRoles :exec
 -- The auto_assign roles of the scopes of a new user: the user, its domain and the public scope.
@@ -110,12 +117,12 @@ WHERE id = ANY(@ids::uuid[])
 ORDER BY id
 FOR SHARE;
 
--- name: ModelStoreProject :one
+-- name: ListModelStoreProjects :many
 SELECT id
 FROM projects
 WHERE domain_id = @domain_id AND type = 'model-store' AND state = 'ready'
 ORDER BY id
-LIMIT 1;
+FOR SHARE;
 
 -- name: DeleteUserLoginSessions :exec
 DELETE FROM login_sessions

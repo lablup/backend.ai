@@ -142,13 +142,14 @@ func CheckPurgeRequest(kind Kind, hasOwner bool) error {
 	return nil
 }
 
-// CheckJoin rejects a join to a project that is not ready or is personal.
-func CheckJoin(kind Kind, state lifecycle.State) error {
+// CheckJoin rejects a join to a project that is not ready or is personal. op is the operation
+// that joins: Update for a membership change and Create for the create of a user.
+func CheckJoin(op errcode.Operation, kind Kind, state lifecycle.State) error {
 	switch {
 	case state != lifecycle.StateReady:
-		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("users join a ready project only")
+		return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("users join a ready project only")
 	case kind == KindPersonal:
-		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("users do not join a personal project")
+		return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("users do not join a personal project")
 	}
 	return nil
 }

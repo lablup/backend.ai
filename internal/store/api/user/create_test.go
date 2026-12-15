@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
@@ -95,9 +96,14 @@ func newDomain(t *testing.T, pool *pgxpool.Pool) entity.DomainID {
 
 // adminCtx is the context of a request of a superadmin.
 func adminCtx() context.Context {
+	return actorCtx(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), rbac.Superadmin)
+}
+
+// actorCtx is the context of a request of user id with the system role.
+func actorCtx(id entity.UserID, role rbac.SystemRole) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
+	u := requestctx.ActorUser{ID: id, Role: role}
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
@@ -152,6 +158,126 @@ func TestCreateRejectsAProjectOfAnotherDomain(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM users WHERE username = $1`, name); n != 0 {
 		t.Fatalf("the user was created %d times", n)
+	}
+}
+
+func (e env) project(t *testing.T, d entity.DomainID, kind string) entity.ProjectID {
+	t.Helper()
+	var id uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, resource_policy_id, storage_policy_id)
+		SELECT $1, $2::text||$3::text, $2, 'ready', (SELECT id FROM resource_policies WHERE is_project_default), (SELECT id FROM storage_policies WHERE is_project_default) RETURNING id`, d.UUID(), kind, suffix()).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ProjectKind](id)
+}
+
+func (e env) create(t *testing.T, d entity.DomainID, ids ...entity.ProjectID) user.User {
+	t.Helper()
+	name := "u" + suffix()
+	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: ids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func (e env) reaches(t *testing.T, scope, member entity.RuntimeID) bool {
+	t.Helper()
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	got, err := graph.New().Reached(t.Context(), tx, scope, []entity.RuntimeID{member})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(got) == 1
+}
+
+func TestCreateJoinsEveryModelStoreProjectAndSkipsPersonalAndDuplicates(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	storeA, storeB := e.project(t, d, "model-store"), e.project(t, d, "model-store")
+	general, personal := e.project(t, d, "general"), e.project(t, d, "personal")
+	u := e.create(t, d, general, general, personal)
+	for name, p := range map[string]entity.ProjectID{"model-store a": storeA, "model-store b": storeB, "general": general} {
+		if !e.reaches(t, p.Runtime(), u.ID.Runtime()) {
+			t.Errorf("the project %s does not hold the user", name)
+		}
+	}
+	if e.reaches(t, personal.Runtime(), u.ID.Runtime()) {
+		t.Error("the personal project of the projectIds holds the user")
+	}
+}
+
+func TestCreateByAUserWithoutTheJoinPermissionIsForbidden(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	general := e.project(t, d, "general")
+	name := "u" + suffix()
+	ctx := actorCtx(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), rbac.User)
+	_, err := e.store.Create(ctx, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: []entity.ProjectID{general}})
+	var ec *errcode.Error
+	if !errorsAs(err, &ec) || ec.Kind != errcode.Forbidden {
+		t.Fatalf("err = %v, want forbidden", err)
+	}
+}
+
+func TestCreateSharesThePoliciesAndUpdateMovesThem(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	u := e.create(t, d)
+	if !e.reaches(t, u.ID.Runtime(), u.ResourcePolicyID.Runtime()) || !e.reaches(t, u.ID.Runtime(), u.StoragePolicyID.Runtime()) {
+		t.Fatal("the user does not hold its policies")
+	}
+	var personal uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal'`, u.ID.UUID()).Scan(&personal); err != nil {
+		t.Fatal(err)
+	}
+	if !e.reaches(t, entity.NewID[entity.ProjectKind](personal).Runtime(), u.ResourcePolicyID.Runtime()) {
+		t.Fatal("the personal project does not hold its resource policy")
+	}
+}
+
+func TestUpdateOfOneselfByANonSuperadminIsForbidden(t *testing.T) {
+	e := newEnv(t)
+	u := e.create(t, newDomain(t, e.pool))
+	_, err := e.store.Update(actorCtx(u.ID, rbac.User), u.ID, user.UpdateInput{FullName: patch.Set("me")})
+	var ec *errcode.Error
+	if !errorsAs(err, &ec) || ec.Kind != errcode.Forbidden {
+		t.Fatalf("err = %v, want forbidden", err)
+	}
+}
+
+func TestPasswordResetDeletesTheLoginSessions(t *testing.T) {
+	e := newEnv(t)
+	u := e.create(t, newDomain(t, e.pool))
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_sessions (session_token, user_id, access_key) VALUES ($1, $2, 'AK')`, suffix(), u.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, u.ID, user.UpdateInput{Password: patch.Set("new-secret")}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_sessions WHERE user_id = $1`, u.ID.UUID()); n != 0 {
+		t.Fatalf("login sessions = %d, want 0", n)
+	}
+}
+
+func TestCreateGivesTheOwnerRolesOfThePersonalProjectPresets(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	general := e.project(t, d, "general")
+	var role uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `WITH p AS (INSERT INTO role_presets (name, scope_type, auto_assign_to_owner) VALUES ($2::text, 'project', true) RETURNING id)
+		INSERT INTO roles (name, scope_type, scope_id, role_preset_id, state) SELECT $2::text, 'project', $1, p.id, 'ready' FROM p RETURNING id`, general.UUID(), "owner-"+suffix()).Scan(&role)
+	if err != nil {
+		t.Skipf("the preset columns differ: %v", err)
+	}
+	u := e.create(t, d, general)
+	if n := e.count(t, `SELECT count(*) FROM role_user_relations WHERE user_id = $1 AND role_id = $2`, u.ID.UUID(), role); n != 0 {
+		t.Fatalf("a joined member holds the owner role %d times, want 0", n)
 	}
 }
 

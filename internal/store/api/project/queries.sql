@@ -68,6 +68,7 @@ WHERE u.id = ANY(@ids::uuid[]) AND u.domain_id = @domain_id
 ORDER BY u.id;
 
 -- name: GetProjectShared :one
+-- The columns of GetProject, read with FOR SHARE.
 SELECT id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
        storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at
 FROM projects
