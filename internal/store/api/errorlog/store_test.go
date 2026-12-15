@@ -21,9 +21,14 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-type dropAudit struct{}
+type dropAudit struct{ entries *[]audit.Entry }
 
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+func (d dropAudit) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	if d.entries != nil {
+		*d.entries = append(*d.entries, e)
+	}
+	return nil
+}
 
 func TestScopedSearchLeavesOutClearedLogsByDefault(t *testing.T) {
 	pool := dbtest.New(t)
@@ -84,4 +89,32 @@ func insertUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.UserKind](id)
+}
+
+func TestCreateRecordsTheOwnerOnce(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []audit.Entry
+	s, err := errorlogstore.New(errorlogstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{entries: &entries}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := insertUser(t, pool, "error-log-audit")
+	u := requestctx.ActorUser{ID: user, Role: rbac.Superadmin}
+	ctx := requestctx.WithRequestID(context.Background(), "request-2")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	if _, err := s.Create(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || len(entries[0].Targets) != 1 {
+		t.Fatalf("audit entries = %+v, want one entry with the owner once", entries)
+	}
 }

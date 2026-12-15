@@ -45,7 +45,7 @@ func (h *Handler) CreateErrorLog(ctx context.Context, req gen.CreateErrorLogRequ
 	}
 	in := errorlog.CreateInput{
 		Severity: errorlog.Severity(b.Severity), Source: b.Source, Message: b.Message, ContextLang: b.ContextLang,
-		ContextEnv: env, RequestURL: b.RequestUrl,
+		ContextEnv: env, RequestURL: b.RequestUrl, Traceback: b.Traceback,
 	}
 	if b.RequestStatus != nil {
 		v, err := errorlogapi.RequestStatus(errcode.Create, *b.RequestStatus)

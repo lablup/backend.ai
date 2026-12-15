@@ -124,10 +124,6 @@ func (w create) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (error
 	return row.CreateField(ctx, tx, w.owner.Runtime(), fieldCreator(w))
 }
 
-func (w create) AuditTargets(l errorlog.ErrorLog) []entity.RuntimeID {
-	return []entity.RuntimeID{w.owner.Runtime()}
-}
-
 // fieldCreator is the row.FieldCreator of an error log.
 type fieldCreator struct {
 	s     *Store
