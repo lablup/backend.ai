@@ -343,7 +343,8 @@ class TestUpdateWithHistory:
         """The test session, cancelled by a termination request."""
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(SessionRow.id == test_session_id)
                 .values(status=SessionStatus.CANCELLED)
             )
