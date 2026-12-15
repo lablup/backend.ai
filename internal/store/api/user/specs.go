@@ -78,18 +78,19 @@ func (createSpec) Template(u user.User) graph.RoleTemplate {
 	return graph.RoleTemplate{ScopeName: u.Username}
 }
 
-// domainReady rejects a create in a domain that is not ready.
+// domainReady rejects a create in a domain that is not ready: 404 for a domain that does not
+// exist and 409 for one that is not ready.
 type domainReady struct {
 	q  *sqlgen.Queries
 	id entity.DomainID
 }
 
 func (p domainReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
-	ready, err := p.q.DomainIsReady(ctx, tx, p.id)
+	state, err := p.q.DomainState(ctx, tx, p.id)
 	if err != nil {
 		return false, db.TranslateError(err, user.Type(), errcode.Create)
 	}
-	return !ready, nil
+	return lifecycle.State(state) != lifecycle.StateReady, nil
 }
 
 func (domainReady) Err() error {

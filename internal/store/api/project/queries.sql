@@ -59,7 +59,13 @@ RETURNING id, name, description, integration_name, type, domain_id, creator_id, 
           storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at;
 
 -- name: DomainIsReady :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id AND state = 'ready' FOR SHARE);
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id AND state = 'ready');
+
+-- name: DomainState :one
+SELECT state
+FROM domains
+WHERE id = @id
+FOR SHARE;
 
 -- name: ListUsersOfDomain :many
 SELECT u.id

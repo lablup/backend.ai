@@ -93,7 +93,7 @@ func (q *Queries) CreateProject(ctx context.Context, db DBTX, arg CreateProjectP
 }
 
 const domainIsReady = `-- name: DomainIsReady :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1 AND state = 'ready' FOR SHARE)
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1 AND state = 'ready')
 `
 
 func (q *Queries) DomainIsReady(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {
@@ -101,6 +101,20 @@ func (q *Queries) DomainIsReady(ctx context.Context, db DBTX, id entity.DomainID
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const domainState = `-- name: DomainState :one
+SELECT state
+FROM domains
+WHERE id = $1
+FOR SHARE
+`
+
+func (q *Queries) DomainState(ctx context.Context, db DBTX, id entity.DomainID) (string, error) {
+	row := db.QueryRow(ctx, domainState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const getProject = `-- name: GetProject :one

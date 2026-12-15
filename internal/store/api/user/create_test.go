@@ -296,3 +296,14 @@ func TestCreateInADomainThatIsNotReadyIsAConflict(t *testing.T) {
 		t.Fatalf("err = %v, want conflict", err)
 	}
 }
+
+func TestCreateInADomainThatDoesNotExistIsNotFound(t *testing.T) {
+	e := newEnv(t)
+	name := "u" + suffix()
+	missing := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
+	_, err := e.store.Create(e.admin, user.CreateInput{DomainID: missing, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
+	var ec *errcode.Error
+	if !errorsAs(err, &ec) || ec.Kind != errcode.NotFound {
+		t.Fatalf("err = %v, want not found", err)
+	}
+}

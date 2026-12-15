@@ -67,7 +67,13 @@ WHERE id = @id AND state = 'deleted' AND desired_state IS NULL
 RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at;
 
 -- name: DomainIsReady :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id AND state = 'ready' FOR SHARE);
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id AND state = 'ready');
+
+-- name: DomainState :one
+SELECT state
+FROM domains
+WHERE id = @id
+FOR SHARE;
 
 -- name: CreatePersonalProject :one
 INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state)
