@@ -206,3 +206,16 @@ func TestRelationFiltersAreRejected(t *testing.T) {
 		t.Errorf("a rejected filter reached the store: %+v", f.searched)
 	}
 }
+
+func TestRelationFiltersAreRejectedUnderNotAndAnd(t *testing.T) {
+	mux, _ := newAPI(t)
+	rel := `{"users":{"exists":true}}`
+	for path, body := range map[string]string{
+		"/search":    `{"filter":{"NOT":[` + rel + `]}}`,
+		"/aggregate": `{"filter":{"AND":[{"is_active":true},{"AND":[` + rel + `]}]}}`,
+	} {
+		if status, _ := do(mux, http.MethodPost, path, body); status != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", path, status)
+		}
+	}
+}

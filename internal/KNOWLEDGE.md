@@ -119,6 +119,6 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 |---|---|
 | `resourceInfo` is read per request from `agent_resources` of the alive agents: capacity of the schedulable agents, used of all, `maxPerNode` the largest capacity minus used of one schedulable agent. Reserved slots are not subtracted | `internal/store/api/resourcegroup/info.go` |
 | The aggregate groups by `scheduling_profile_id` only. A group by `is_active` or `is_public` is rejected, because the search frame has no boolean group | `internal/store/api/resourcegroup/search.go` |
-| The session template reference check of a purge is a separate query with the `sqlc-vet-disable` mark, because `session_templates.resource_group_id` has no index | `internal/store/api/resourcegroup/queries.sql` |
+| The session template reference check of a purge is a separate query with the `sqlc-vet-disable` mark, because `session_templates.resource_group_id` has no index. A template with `state='deleted'` also blocks the purge | `internal/store/api/resourcegroup/queries.sql` |
 | A search or aggregate filter on `domains`, `projects`, `users`, `sessions` or `deployments` is rejected as invalid input, not dropped | `internal/api/resourcegroupapi/resourcegroupapi.go` |
 | The relations of a resource group, the scoped search and the lists under a parent answer 501 until the Story of the relations | `internal/api/rest/resourcegroups/notimplemented.go` |

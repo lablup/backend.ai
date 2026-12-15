@@ -209,13 +209,42 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 	t.Skip("the agent fixtures of the store tests are not built yet")
 }
 
-func TestPurgeIsBlockedByASessionTemplate(t *testing.T) {
-	e := newEnv(t)
-	rg := e.create(t, "templated")
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO session_templates (resource_group_id) VALUES ($1)`, rg.ID.UUID()); err != nil {
-		t.Skipf("the template row needs more columns than this test sets: %v", err)
+// addTemplate inserts a session template of the resource group in the state, with a domain and
+// a user of its own.
+func (e *env) addTemplate(t *testing.T, rg resourcegroup.ResourceGroup, state string) {
+	t.Helper()
+	ctx := t.Context()
+	var domainID, userID uuid.UUID
+	policy := "p-" + uuid.Must(uuid.NewV7()).String()
+	if err := e.pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`).Scan(&domainID); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.store.Purge(e.admin, rg.ID); !errors.Is(err, errcode.Conflict) {
-		t.Errorf("purge with a session template: %v, want a conflict", err)
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1, 0, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, domainID, policy).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO session_templates (name, domain_id, user_id, session_type, cluster_mode, state, deleted_at, resource_group_id)
+		VALUES ('tpl', $1, $2, 'INTERACTIVE', 'SINGLE_NODE', $3, CASE WHEN $3 = 'deleted' THEN now() END, $4)`,
+		domainID, userID, state, rg.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPurgeIsBlockedByASessionTemplate(t *testing.T) {
+	for _, state := range []string{"ready", "deleted"} {
+		t.Run(state, func(t *testing.T) {
+			e := newEnv(t)
+			rg := e.create(t, "templated")
+			e.addTemplate(t, rg, state)
+			if _, err := e.store.Purge(e.admin, rg.ID); !errors.Is(err, errcode.Conflict) {
+				t.Errorf("purge with a %s session template: %v, want a conflict", state, err)
+			}
+		})
 	}
 }
