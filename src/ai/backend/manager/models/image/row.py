@@ -26,6 +26,7 @@ from sqlalchemy.orm import (
     load_only,
     mapped_column,
     relationship,
+    selectinload,
 )
 from sqlalchemy.sql.expression import true
 
@@ -801,7 +802,7 @@ class ImagePermissionContextBuilder(
             sa.select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
-                joinedload(ImageRow.registry_row).joinedload(
+                selectinload(ImageRow.registry_row).selectinload(
                     ContainerRegistryRow.association_container_registries_groups_rows
                 )
             )
