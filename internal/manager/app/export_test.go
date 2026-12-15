@@ -88,12 +88,15 @@ func SchemaWithout(s *Server, name string) error {
 	return err
 }
 
-// StoreNames returns the names of the fields of stores.
+// StoreNames returns the names of the fields of stores that the schema needs: the slots are
+// left out, as an empty list of slots builds a schema.
 func StoreNames() []string {
 	t := reflect.TypeFor[stores]()
-	out := make([]string, t.NumField())
-	for i := range out {
-		out[i] = t.Field(i).Name
+	var out []string
+	for i := range t.NumField() {
+		if t.Field(i).Name != "slots" {
+			out = append(out, t.Field(i).Name)
+		}
 	}
 	return out
 }
