@@ -83,6 +83,7 @@ func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
+func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
@@ -99,6 +100,7 @@ type Writer[T any] interface {
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
+| `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음 |
 | `NestedRequirement` | 부모마다, 끝마다 |
 
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.

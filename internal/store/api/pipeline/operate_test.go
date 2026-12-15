@@ -31,7 +31,11 @@ var ErrAudit = errors.New("the audit write failed")
 type grants struct {
 	owned    map[entity.RuntimeID]rbac.Permission
 	governed map[entity.RuntimeID]rbac.Permission
-	failWith error
+	// governedBy, when set, gives the bits of a scope for the entity type asked in the
+	// ScopeQuery, and a type it does not name holds none. governedTypes keeps the types asked.
+	governedBy    map[entity.Type]map[entity.RuntimeID]rbac.Permission
+	governedTypes []entity.Type
+	failWith      error
 }
 
 func (g *grants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
@@ -49,9 +53,14 @@ func (g *grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q
 	if g.failWith != nil {
 		return nil, g.failWith
 	}
+	g.governedTypes = append(g.governedTypes, q.Type)
+	bits := g.governed
+	if g.governedBy != nil {
+		bits = g.governedBy[q.Type]
+	}
 	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
 	for _, s := range q.Scopes {
-		out[s] = g.governed[s]
+		out[s] = bits[s]
 	}
 	return out, nil
 }

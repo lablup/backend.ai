@@ -13,6 +13,13 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/common/row/write.go`(`Recorder`), `internal/store/api/AGENTS.md` |
 | 이미 요청한 값인 entity 에 대한 반복 요청은 쓰지도 기록하지도 않는다. update 는 `Unchanged` 를 돌려주고, history 는 `Changed` 일 때만 기록한다 | `internal/store/common/row/write.go`(`Updated`), `internal/store/api/standard/write.go`(`applyMove`) |
 
+## label 과 부모 아래 목록
+
+| 결정 | 정해진 곳 |
+|---|---|
+| label 은 붙은 entity 의 field 다. entity 를 읽을 수 있으면 label 도 읽고, label 검색은 권한 판정을 더하지 않는다 | `internal/store/api/search/labels.go`, `internal/store/api/entitylabel` |
+| 여러 부모 아래의 목록에서 하위 종류의 권한을 부모마다 그 scope 에서 판정하는 경우는 `ScopeEachRequirement` 다. 허용되지 않은 부모의 목록은 비고 다른 부모는 실패하지 않는다. `ScopeRequirement` 는 하나라도 거부되면 전체가 거부된다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
+
 ## relation 동작은 이름과 권한을 정해 두었다
 
 | 결정 | 고정된 위치 |

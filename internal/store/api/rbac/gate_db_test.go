@@ -424,3 +424,101 @@ func TestPublicIsAScope(t *testing.T) {
 		t.Fatalf("a user without a role on the public scope: got %v, want Forbidden", err)
 	}
 }
+
+// ScopeEach decides each scope on its own: a refused scope is in Denied, not an error.
+func TestScopeEachDecidesEachScopeByTheGraph(t *testing.T) {
+	pool := newReaderPool(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	each := func(f *graphFixture, role rbac.SystemRole, perm rbac.Permission, scopes ...entity.RuntimeID) (rbac.BulkDecision, error) {
+		return dbtest.InTxValue(t, pool, func(tx pgx.Tx) (rbac.BulkDecision, error) {
+			return g.ScopeEach(withUser(t.Context(), f.actorUser(role)), tx, rbac.ScopeOp{Operation: opOf(perm)}, scopes)
+		})
+	}
+	t.Run("one scope governed, the other not", func(t *testing.T) {
+		f := newFixture(t, pool)
+		a, _ := f.node(typeProject)
+		b, _ := f.node(typeProject)
+		f.grant(a, "active", typeFolder, read)
+		d, err := each(f, rbac.User, read, b, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Allowed) != 1 || d.Allowed[0] != a || len(d.Denied) != 1 || d.Denied[0] != b {
+			t.Fatalf("decision = %+v, want %v allowed and %v denied", d, a, b)
+		}
+	})
+	t.Run("the scopes keep the input order", func(t *testing.T) {
+		f := newFixture(t, pool)
+		a, _ := f.node(typeProject)
+		b, _ := f.node(typeProject)
+		c, _ := f.node(typeProject)
+		f.grant(a, "active", typeFolder, read)
+		f.grant(c, "active", typeFolder, read)
+		d, err := each(f, rbac.User, read, c, b, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Allowed) != 2 || d.Allowed[0] != c || d.Allowed[1] != a || len(d.Denied) != 1 || d.Denied[0] != b {
+			t.Fatalf("decision = %+v", d)
+		}
+	})
+	t.Run("a scope that holds a lower bit is denied", func(t *testing.T) {
+		f := newFixture(t, pool)
+		a, _ := f.node(typeProject)
+		f.grant(a, "active", typeFolder, read)
+		d, err := each(f, rbac.User, update, a)
+		if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 1 {
+			t.Fatalf("decision = %+v, %v", d, err)
+		}
+	})
+	t.Run("a govern cap clips the bit of the scope", func(t *testing.T) {
+		f := newFixture(t, pool)
+		parent, _ := f.node(typeDomain)
+		s, sn := f.node(typeProject)
+		f.govern(sn, governorNode(f, parent), capOf(read))
+		f.grant(parent, "active", typeFolder, read, create)
+		d, err := each(f, rbac.User, create, s)
+		if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 1 {
+			t.Fatalf("decision = %+v, %v", d, err)
+		}
+	})
+	t.Run("a user with no role is denied everywhere", func(t *testing.T) {
+		f := newFixture(t, pool)
+		a, _ := f.node(typeProject)
+		b, _ := f.node(typeProject)
+		d, err := each(f, rbac.User, read, a, b)
+		if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 2 {
+			t.Fatalf("decision = %+v, %v", d, err)
+		}
+	})
+	t.Run("a superadmin passes every scope, a scope with no node included", func(t *testing.T) {
+		f := newFixture(t, pool)
+		a, _ := f.node(typeProject)
+		d, err := each(f, rbac.Superadmin, rbac.PermissionHardDelete, a, f.bare(typeProject))
+		if err != nil || len(d.Allowed) != 2 || len(d.Denied) != 0 {
+			t.Fatalf("decision = %+v, %v", d, err)
+		}
+	})
+	t.Run("a monitor passes a read and holds no write bit", func(t *testing.T) {
+		f := newFixture(t, pool)
+		a, _ := f.node(typeProject)
+		d, err := each(f, rbac.Monitor, read, a)
+		if err != nil || len(d.Allowed) != 1 {
+			t.Fatalf("read: decision = %+v, %v", d, err)
+		}
+		d, err = each(f, rbac.Monitor, update, a)
+		if err != nil || len(d.Denied) != 1 {
+			t.Fatalf("update: decision = %+v, %v", d, err)
+		}
+	})
+	t.Run("no acting user is unauthorized", func(t *testing.T) {
+		_, err := g.ScopeEach(t.Context(), nil, rbac.ScopeOp{Operation: opOf(read)}, nil)
+		if !errors.Is(err, errcode.Unauthorized) {
+			t.Fatalf("got %v, want Unauthorized", err)
+		}
+	})
+}

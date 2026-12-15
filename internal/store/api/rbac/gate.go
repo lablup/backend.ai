@@ -33,13 +33,14 @@ type PermissionReader interface {
 // method per operation shape; an entity store method calls it first, in its transaction.
 //
 // A superadmin passes every shape, as the validators of the Python manager do. A monitor
-// passes every shape that reads the permission graph (Single, Bulk, Unrestricted, Scope, Membership,
+// passes every shape that reads the permission graph (Single, Bulk, Unrestricted, Scope, ScopeEach, Membership,
 // Relation and Global) when the permission is READ, as a superadmin does, and is decided
 // like any other role for any other permission. Any other role is
 // decided by the bits the PermissionReader reads:
 //
 //	Single, Bulk, Relation  own: the entity (each end of a relation) holds the bit
 //	Scope                   govern: each named scope holds the bit for the entity type
+//	ScopeEach               govern: as Scope, each scope on its own; a refusal is Denied, not an error
 //	Membership              govern: the project holds the bit for the user entity type
 //	Global                  govern on the global singleton; a monitor passes a read
 //
@@ -144,6 +145,31 @@ func (g *Gate) Scope(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []e
 		return nil
 	}
 	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: scopes})
+}
+
+// ScopeEach decides an operation within each of the scopes on its own. A refusal is not an
+// error: the scopes are split into Allowed and Denied, each in input order. A repeated scope
+// keeps every position and gets the same decision. A superadmin passes every scope, and a
+// monitor passes a read.
+func (g *Gate) ScopeEach(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []entity.RuntimeID) (rbac.BulkDecision, error) {
+	p, err := g.actingUser(ctx, op.Operation)
+	if err != nil {
+		return rbac.BulkDecision{}, err
+	}
+	if passesAll(p, op.Operation) {
+		return rbac.BulkDecision{Allowed: slices.Clone(scopes)}, nil
+	}
+	governed, err := g.reader.Governed(ctx, tx, p, ScopeQuery{Type: op.EntityType, Scopes: scopes})
+	if err != nil {
+		return rbac.BulkDecision{}, err
+	}
+	allowed := make(map[entity.RuntimeID]struct{}, len(scopes))
+	for _, scope := range scopes {
+		if governed[scope].Covers(op.Permission) {
+			allowed[scope] = struct{}{}
+		}
+	}
+	return partition(scopes, allowed), nil
 }
 
 // Membership decides putting users on a project or taking them off: the project holds the

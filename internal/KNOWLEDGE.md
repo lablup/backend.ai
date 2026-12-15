@@ -36,6 +36,13 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/common/row/write.go` (`Recorder`), `internal/store/api/AGENTS.md` |
 | A repeated request on an entity that already holds the asked value writes and records nothing. The update returns `Unchanged`, and history records only `Changed` | `internal/store/common/row/write.go` (`Updated`), `internal/store/api/standard/write.go` (`applyMove`) |
 
+## Labels and lists under a parent
+
+| Decision | Where it is fixed |
+|---|---|
+| A label is a field of the entity it is attached to. Whoever may read the entity may read its labels, and a search by label adds no permission check | `internal/store/api/search/labels.go`, `internal/store/api/entitylabel` |
+| A list under several parents whose child type is decided in the scope of each parent is a `ScopeEachRequirement`. A parent that is not allowed has an empty list and does not fail the others, unlike `ScopeRequirement` | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
+
 ## Relation operations have fixed names and permissions
 
 | Decision | Where it is fixed |
