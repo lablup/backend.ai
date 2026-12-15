@@ -192,7 +192,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 - Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
 - An entity with no soft delete does not implement `standard.Lifetime`.
-- A termination request of an entity with no soft delete is a `pipeline.Writer` type in its store. It writes `desired_state`, records the change and wakes the reconciler after the commit, and a repeated request does none of the three.
+- The termination request of an entity with no soft delete is a temporary exception of `deployment` until `standard` has a function for it. A `pipeline.Writer` type in its store writes `desired_state` and calls the history record and the wakeup directly. When `standard` has the function, switch to it.
 - An order field on a nullable column maps it with `search.NullableCol`; with `search.Col` a descending order puts the NULL rows first.
 
 ## An entity implements one set of row interfaces

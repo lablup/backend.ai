@@ -105,6 +105,7 @@ func (s *Store) terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID
 		return terminated{}, db.TranslateError(err, deployment.Type(), op)
 	}
 	if found {
+		// Temporary exception: move to standard when it has a termination request function.
 		err := s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{
 			Target: id.Runtime(),
 			From:   lifecycle.DesiredState(deployment.DesiredReady),
