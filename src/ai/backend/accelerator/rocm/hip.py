@@ -246,7 +246,8 @@ class libhip(LibraryBase):
     @classmethod
     def get_device_props(cls, device_idx: int) -> MutableMapping[str, Any]:
         props_struct = hipDeviceProp()
-        cls.invoke("hipGetDeviceProperties", ctypes.byref(props_struct), device_idx)
+        # hipDeviceProp has the R0600 layout; the unsuffixed symbol fills the older one.
+        cls.invoke("hipGetDevicePropertiesR0600", ctypes.byref(props_struct), device_idx)
         props: MutableMapping[str, Any] = {
             field[0]: getattr(props_struct, field[0]) for field in hipDeviceProp._fields_
         }
