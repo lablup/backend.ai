@@ -3,7 +3,10 @@
 import uuid
 
 from ai.backend.common.data.entity.deployment import DeploymentID
-from ai.backend.manager.models.endpoint.updaters import DeploymentUpdater
+from ai.backend.manager.models.endpoint.updaters import (
+    DeploymentUpdater,
+    LegacyEndpointUpdater,
+)
 from ai.backend.manager.types import OptionalState
 
 
@@ -30,3 +33,21 @@ def test_build_values_syncs_replicas_and_desired_replicas() -> None:
         "replicas": 5,
         "desired_replicas": 5,
     }
+
+
+def test_legacy_build_values_syncs_replicas_and_desired_replicas() -> None:
+    updater = LegacyEndpointUpdater(
+        deployment_id=_deployment_id(),
+        replicas=OptionalState.update(5),
+    )
+
+    assert updater.build_values() == {"replicas": 5, "desired_replicas": 5}
+
+
+def test_legacy_build_values_omits_desired_replicas_without_replicas() -> None:
+    updater = LegacyEndpointUpdater(
+        deployment_id=_deployment_id(),
+        resource_group=OptionalState.update("default"),
+    )
+
+    assert updater.build_values() == {"resource_group": "default"}

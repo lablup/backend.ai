@@ -369,10 +369,13 @@ class ModelServingRepository:
             if not endpoint:
                 return False
 
+            # The scaling goal is COALESCE(desired_replicas, replicas): count down from it.
+            target = endpoint.desired_replicas
+            remaining = max(0, (endpoint.replicas if target is None else target) - 1)
             query = (
                 sa.update(EndpointRow)
                 .where(EndpointRow.id == service_id)
-                .values({"replicas": endpoint.replicas - 1})
+                .values({"replicas": remaining, "desired_replicas": remaining})
             )
             await session.execute(query)
 
@@ -651,7 +654,7 @@ class ModelServingRepository:
             query = (
                 sa.update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
-                .values({"replicas": replicas})
+                .values({"replicas": replicas, "desired_replicas": replicas})
             )
             await session.execute(query)
         return True
