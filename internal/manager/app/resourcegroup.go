@@ -46,6 +46,6 @@ func (s *resourceGroupSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the resource group store is not built")
 	}
-	r.ResourceGroups = s.store
+	r.UseResourceGroups(s.store)
 	return nil
 }

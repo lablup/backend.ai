@@ -226,7 +226,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 ## state 가 없는 entity 는 바로 purge 한다
 
-`state` 가 없는 entity(자원 그룹)는 `standard.PurgeNow` 와 `standard.PartialBulkPurgeNow` 로 row 를 바로 삭제한다. entity 의 rows 가 `standard.Immediate`(`Lock`, `PurgeRow`)를 구현하고, `PurgeRow` 가 충돌 검사(`row.Conflict`)를 가진다. gate 는 entity 의 `HardDelete` 다.
+`state` 가 없는 entity(자원 그룹)의 purge 는 `internal/store/api/AGENTS.md` 의 `Immediate` 행을 따른다. 아래는 자원 그룹의 충돌 검사다.
 
 - 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
 - 요청의 필드에 따라 달라지는 gate(`scheduling_profile_id` 변경은 superadmin)는 `standard.Update` 의 단일 requirement 로 표현되지 않아 update 가 검사하지 않는다.

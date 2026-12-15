@@ -35,7 +35,7 @@ func filterCond(f resourcegroup.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.ResourceGroupsName, *f.Name))
 	}
 	if f.Description != nil {
-		cs = append(cs, search.Match(schema.ResourceGroupsDescription, *f.Description))
+		cs = append(cs, search.MatchNullable(schema.ResourceGroupsDescription, *f.Description))
 	}
 	if f.IsActive != nil {
 		cs = append(cs, search.Eq(schema.ResourceGroupsIsActive, *f.IsActive))

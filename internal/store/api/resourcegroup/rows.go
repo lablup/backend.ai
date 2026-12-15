@@ -17,7 +17,7 @@ import (
 )
 
 // resourceGroupRows is the resource_groups table as the standard operations see it:
-// standard.Rows, standard.Edit and standard.Searchable.
+// standard.Rows, standard.Edit, standard.Searchable and standard.Immediate.
 type resourceGroupRows struct {
 	s *Store
 }

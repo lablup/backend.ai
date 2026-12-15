@@ -74,6 +74,18 @@ func TestSearchConvertsTheFilter(t *testing.T) {
 	}
 }
 
+func TestSearchConvertsTheListOperators(t *testing.T) {
+	mux, f := newAPI(t)
+	status, body := do(mux, http.MethodPost, "/search", `{"filter":{"name":{"in":["a","b"]},"description":{"not_in":["c"]}},"limit":5}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %v", status, body)
+	}
+	in := f.Searched.Filter
+	if in.Name == nil || len(in.Name.In) != 2 || in.Description == nil || len(in.Description.NotIn) != 1 {
+		t.Errorf("filter = %+v", in)
+	}
+}
+
 func TestAggregateRejectsAGroupByABoolean(t *testing.T) {
 	mux, _ := newAPI(t)
 	if status, _ := do(mux, http.MethodPost, "/aggregate", `{"group_by":{"is_active":{}}}`); status != http.StatusBadRequest {

@@ -9,8 +9,8 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with resourceGroupRows.
 //   - Purge and PartialBulkPurge call standard.PurgeNow and standard.PartialBulkPurgeNow, which
-//     delete the row at once. A resource group that an agent, a session, a deployment or a
-//     deployment revision names is a conflict. The resource group has no state.
+//     delete the row at once. A resource group that an agent, a session, a deployment, a
+//     deployment revision or a session template names is a conflict. The resource group has no state.
 //   - GlobalAggregate computes the values in total and by group (search.Spec.Aggregate).
 //   - Info reads the resources of resource groups from their alive agents (pipeline.ReadBulk).
 //

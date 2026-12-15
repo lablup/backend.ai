@@ -189,6 +189,28 @@ func TestSearchAndAggregate(t *testing.T) {
 	}
 }
 
+func TestSearchTakesTheListOperators(t *testing.T) {
+	e := newEnv(t)
+	e.create(t, "alpha")
+	e.create(t, "beta")
+	if _, err := e.store.Create(e.admin, resourcegroup.CreateInput{Name: "gamma", Description: new("has one")}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.GlobalSearch(e.admin, resourcegroup.SearchInput{
+		Filter: resourcegroup.Filter{Name: &query.StringFilter{In: []string{"alpha", "gamma"}}},
+	})
+	if err != nil || res.Total != 2 {
+		t.Errorf("name in = %+v, %v", res, err)
+	}
+	// alpha and beta have a NULL description: a not operator matches them too.
+	res, err = e.store.GlobalSearch(e.admin, resourcegroup.SearchInput{
+		Filter: resourcegroup.Filter{Description: &query.StringFilter{NotIn: []string{"has one"}}},
+	})
+	if err != nil || res.Total != 2 {
+		t.Errorf("description not in = %+v, %v", res, err)
+	}
+}
+
 // addDeploymentRevision inserts a deployment revision of the resource group. The deployment
 // and the runtime variant it names are not created: the foreign keys are off for the insert,
 // because the purge check reads only the column of the resource group.
