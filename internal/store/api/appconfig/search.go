@@ -189,7 +189,7 @@ func rawUUIDCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
 		cs = append(cs, search.Eq(col, *f.Equals))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, *f.NotEquals)))
+		cs = append(cs, search.Or(search.Not(search.Eq(col, *f.NotEquals)), search.IsNull(col)))
 	}
 	anyOf := func(ids []uuid.UUID) search.Cond {
 		out := make([]search.Cond, len(ids))
@@ -202,7 +202,7 @@ func rawUUIDCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
 		cs = append(cs, anyOf(f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(anyOf(f.NotIn)))
+		cs = append(cs, search.Or(search.Not(anyOf(f.NotIn)), search.IsNull(col)))
 	}
 	return search.And(cs...)
 }

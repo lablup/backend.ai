@@ -192,6 +192,9 @@ func orders(keys []gen.AppConfigAllowListItemOrderBy) ([]query.Order[appconfig.A
 }
 
 func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListItemFilter, error) {
+	if f.Labels != nil {
+		return appconfig.AllowListItemFilter{}, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedLabels)
+	}
 	var out appconfig.AllowListItemFilter
 	t := appconfig.AllowListItemType()
 	out.EntityID, out.DefinitionID = uuidFilter(f.Id), uuidFilter(f.DefinitionId)

@@ -163,6 +163,9 @@ func direction(dir gen.OrderDirection) (query.Direction, error) {
 }
 
 func globalFilter(f gen.AdminAppConfigDefinitionFilter) (appconfig.DefinitionFilter, error) {
+	if f.Labels != nil {
+		return appconfig.DefinitionFilter{}, appconfigapi.InvalidFilter(appconfig.DefinitionType(), appconfigapi.UnsupportedLabels)
+	}
 	var out appconfig.DefinitionFilter
 	var err error
 	if out.Name, err = stringFilter(f.Name); err != nil {

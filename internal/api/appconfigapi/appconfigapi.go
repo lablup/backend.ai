@@ -61,6 +61,9 @@ type Stores struct {
 	Merged      MergedOps
 }
 
+// UnsupportedLabels is the message of a filter that sets labels: the search has no condition on them.
+const UnsupportedLabels = "the labels condition of a filter is not supported"
+
 // UnsupportedFragmentRelations is the message of a fragment filter that sets labels or
 // definition: the search has no condition on them.
 const UnsupportedFragmentRelations = "the labels and definition conditions of a fragment filter are not supported"

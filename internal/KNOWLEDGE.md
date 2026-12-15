@@ -125,6 +125,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A to-one reference field (`definition` of an allow list item) is read through the node loader of the target and is null when the target cannot be read | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
 | An error log is a field of a user: the create asks the update of the requester, and the search asks the read of the owner user or the global read. A get or update by id alone is not implemented because the request does not name the owner the gate needs | `internal/store/api/errorlog/store.go` |
 | The settings of a fragment are a JSON object, and an update computes `(settings || set) - unset` in one statement so a key changed at the same time is kept | `internal/store/api/appconfig/queries.sql` |
+| A negation (`notEquals`, `notIn`) on a nullable column includes the rows with NULL | `internal/store/api/appconfig/search.go` |
 
 ## Resource group moved with gaps
 

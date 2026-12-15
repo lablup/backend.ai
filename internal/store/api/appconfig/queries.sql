@@ -108,4 +108,4 @@ WHERE d.name = ANY(@names::text[])
   AND ((f.scope_type = 'public' AND f.scope_id IS NULL)
     OR (f.scope_type = 'domain' AND f.scope_id = @domain_id::uuid)
     OR (f.scope_type = 'user' AND f.scope_id = @user_id::uuid))
-ORDER BY d.name, a.rank;
+ORDER BY d.name, a.rank, a.id;

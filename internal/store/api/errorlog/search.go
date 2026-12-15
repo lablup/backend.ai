@@ -33,7 +33,7 @@ func filterCond(f errorlog.Filter) (search.Cond, error) {
 			add(search.Eq(schema.ErrorLogsRequestStatus, *s.Equals))
 		}
 		if s.NotEquals != nil {
-			add(search.Not(search.Eq(schema.ErrorLogsRequestStatus, *s.NotEquals)))
+			add(search.Or(search.Not(search.Eq(schema.ErrorLogsRequestStatus, *s.NotEquals)), search.IsNull(schema.ErrorLogsRequestStatus)))
 		}
 	}
 	if f.CreatedAt != nil {
@@ -66,17 +66,26 @@ func filterCond(f errorlog.Filter) (search.Cond, error) {
 func rawUUIDCond(f query.UUIDFilter) search.Cond {
 	col := schema.ErrorLogsID
 	eq := func(id uuid.UUID) search.Cond { return search.Eq(col, id) }
-	return uuidFilter(f, eq)
+	return uuidFilter(f, eq, nil)
 }
 
 func userCond(f query.UUIDFilter) search.Cond {
 	eq := func(id uuid.UUID) search.Cond {
 		return search.Eq(schema.ErrorLogsUserID, entity.NewID[entity.UserKind](id))
 	}
-	return uuidFilter(f, eq)
+	null := search.IsNull(schema.ErrorLogsUserID)
+	return uuidFilter(f, eq, &null)
 }
 
-func uuidFilter(f query.UUIDFilter, eq func(uuid.UUID) search.Cond) search.Cond {
+// uuidFilter turns a filter into a condition. A negation of a nullable column (null is set)
+// also matches the rows with NULL.
+func uuidFilter(f query.UUIDFilter, eq func(uuid.UUID) search.Cond, null *search.Cond) search.Cond {
+	not := func(c search.Cond) search.Cond {
+		if null == nil {
+			return search.Not(c)
+		}
+		return search.Or(search.Not(c), *null)
+	}
 	anyOf := func(ids []uuid.UUID) search.Cond {
 		cs := make([]search.Cond, len(ids))
 		for i, id := range ids {
@@ -89,13 +98,13 @@ func uuidFilter(f query.UUIDFilter, eq func(uuid.UUID) search.Cond) search.Cond 
 		cs = append(cs, eq(*f.Equals))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(eq(*f.NotEquals)))
+		cs = append(cs, not(eq(*f.NotEquals)))
 	}
 	if f.In != nil {
 		cs = append(cs, anyOf(f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(anyOf(f.NotIn)))
+		cs = append(cs, not(anyOf(f.NotIn)))
 	}
 	return search.And(cs...)
 }

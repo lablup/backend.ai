@@ -448,6 +448,7 @@ func (r fragmentSearch) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	if r.scope == nil {
 		res, err = r.s.searcher.Global(ctx, tx, q)
 	} else {
+		q.Where = search.And(q.Where, search.Eq(schema.AppConfigFragmentsScopeType, string(r.scope.Type)))
 		res, err = r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{r.scope.Runtime()}, q)
 	}
 	if err != nil {

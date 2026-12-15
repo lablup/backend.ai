@@ -63,6 +63,9 @@ func appConfigAllowListItemOrders(keys []*gen.AppConfigAllowListItemOrderBy) []q
 }
 
 func appConfigAllowListItemFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListItemFilter, error) {
+	if f.Labels != nil {
+		return appconfig.AllowListItemFilter{}, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedLabels)
+	}
 	var out appconfig.AllowListItemFilter
 	out.EntityID, out.DefinitionID = uuidFilter(f.EntityID), uuidFilter(f.DefinitionID)
 	out.CreatedAt, out.UpdatedAt = domainTimeFilter(f.CreatedAt), domainTimeFilter(f.UpdatedAt)

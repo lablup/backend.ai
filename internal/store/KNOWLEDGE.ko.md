@@ -244,6 +244,9 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. `domain/worker.Lease` 의 term 은 `Renew` 와 `Release` 의 조건으로만 씁니다.
 - app config 의 세 entity 는 한 package 를 공유한다(`store/api/appconfig`, `domain/appconfig`): definition, allow list item, fragment. store 타입은 entity 마다 하나다.
 - `search` 에는 숫자 범위 조건이 없다. 정수 filter(allow list item 의 `rank`)는 같음만 받고 범위 연산자는 `InvalidInput` 이다.
+- fragment 검색은 definition 이름을 채우려고 `pipeline.Read` 안에서 이름을 한 번 더 읽는다. 이름은 fragment 테이블의 column 이 아니다.
+- fragment 와 allow list item 의 purge 는 row 마다 `graph.Teardown` 을 호출한다. 공통 패키지에 묶음 삭제가 없다.
+- allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.
 - error log 의 `request_status` filter 는 같음만 받는다(`search` 에 숫자 범위 조건이 없다). 범위 연산자는 `InvalidInput` 이다.
 - app config 의 병합 읽기(`ReadMerged`)는 `pipeline.Read` 로 요청자의 user scope 안에서 gate 를 묻고 standby 에서 읽는다. 로그인 없는 읽기는 `pipeline` 에 요청한 사용자 없는 읽기가 없어 구현하지 않았다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.
