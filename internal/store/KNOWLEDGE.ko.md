@@ -224,9 +224,9 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 다른 table 의 외래 키로 도메인에 이어지는 table 은 도메인 purge 조회에서 따로 읽지 않는다. `networks` 는 project 에 속하므로 도메인 purge 는 project 만 읽는다.
 - `common/migrate.Open` 은 `Up` 용 연결을 열고 migration 의 NOTICE 를 info 로 남긴다. 내용은 `detail` field 에 둔다. 로그는 `slog.Default()` 로 나간다.
 
-## state 가 없는 entity 는 자기 store 에서 purge 한다
+## state 가 없는 entity 는 바로 purge 한다
 
-`standard` 에는 row 를 바로 삭제하는 동작이 없다. 먼저 이관한 entity 는 `state` 가 있고 purge 를 worker 가 하기 때문이다. `state` 가 없는 entity(자원 그룹)는 자기 store 에서 `pipeline.Writer` 와 `pipeline.BulkWriter` 로 purge 를 구현한다: row 를 잠그고, 충돌을 검사하고(`row.Purge`, `row.Conflict`), 삭제하고, 삭제한 row 를 돌려준다. gate 는 entity 의 `HardDelete` 다.
+`state` 가 없는 entity(자원 그룹)는 `standard.PurgeNow` 와 `standard.PartialBulkPurgeNow` 로 row 를 바로 삭제한다. entity 의 rows 가 `standard.Immediate`(`Lock`, `PurgeRow`)를 구현하고, `PurgeRow` 가 충돌 검사(`row.Conflict`)를 가진다. gate 는 entity 의 `HardDelete` 다.
 
 - 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
 - 요청의 필드에 따라 달라지는 gate(`scheduling_profile_id` 변경은 superadmin)는 `standard.Update` 의 단일 requirement 로 표현되지 않아 update 가 검사하지 않는다.

@@ -38,7 +38,6 @@ type Store struct {
 	std      standard.Env
 	rows     resourceGroupRows
 	global   entity.RuntimeID
-	graph    *graph.Writer
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[resourcegroup.ResourceGroup]
@@ -74,9 +73,8 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		global:   d.Gate.GlobalID(),
-		graph:    d.Graph,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, resourceGroupScanner{}),

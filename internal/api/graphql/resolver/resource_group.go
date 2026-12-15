@@ -331,4 +331,3 @@ func nestedResourceGroupFilters(list []*gen.AdminResourceGroupFilter) ([]resourc
 	}
 	return out, nil
 }
-

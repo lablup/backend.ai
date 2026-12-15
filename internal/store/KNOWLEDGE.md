@@ -224,9 +224,9 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
 - `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.
 
-## An entity with no state purges in its own store
+## An entity with no state purges at once
 
-`standard` has no operation that deletes a row at once, because the entities that moved first have a `state` and are purged by the worker. An entity with no `state` (the resource group) implements the purge in its own store as a `pipeline.Writer` and a `pipeline.BulkWriter`: lock the row, check the conflicts (`row.Purge`, `row.Conflict`), delete it and return the old row. The gate is `HardDelete` of the entity.
+An entity with no `state` (the resource group) deletes a row at once with `standard.PurgeNow` and `standard.PartialBulkPurgeNow`. Its rows implement `standard.Immediate` (`Lock`, `PurgeRow`), and `PurgeRow` holds the conflict checks (`row.Conflict`). The gate is `HardDelete` of the entity.
 
 - A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
 - A gate that depends on the fields of the request (a change of `scheduling_profile_id` needs the superadmin) has no form in the single requirement of `standard.Update`, so the update does not check it.

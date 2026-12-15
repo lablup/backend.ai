@@ -8,8 +8,8 @@
 //     global scope. A create with no scheduling profile takes the default one.
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with resourceGroupRows.
-//   - Purge and PartialBulkPurge are a pipeline.Writer and a pipeline.BulkWriter that delete the
-//     row at once (row.Purge). A resource group that an agent, a session, a deployment or a
+//   - Purge and PartialBulkPurge call standard.PurgeNow and standard.PartialBulkPurgeNow, which
+//     delete the row at once. A resource group that an agent, a session, a deployment or a
 //     deployment revision names is a conflict. The resource group has no state.
 //   - GlobalAggregate computes the values in total and by group (search.Spec.Aggregate).
 //   - Info reads the resources of resource groups from their alive agents (pipeline.ReadBulk).

@@ -30,10 +30,6 @@ type Stores struct {
 	ResourceGroups Ops
 }
 
-// UnsupportedStringOperators is the message of a string filter that sets a list operator
-// (in, not_in and the case-insensitive ones): query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
-
 // UnsupportedRelationFilter is the message of a filter on the relations of a resource group
 // (domains, projects, users, sessions, deployments), which are not supported yet.
 const UnsupportedRelationFilter = "the filters on domains, projects, users, sessions and deployments are not supported"

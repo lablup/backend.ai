@@ -2,7 +2,6 @@ package resourcegroupsrest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -12,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/resourcegroups/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -353,24 +353,13 @@ func orders(keys []gen.ResourceGroupOrderBy) ([]query.Order[resourcegroup.OrderF
 		default:
 			continue
 		}
-		d, err := direction(dir)
+		d, err := restfilter.Direction(resourcegroupapi.InvalidFilter, dir)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, query.Order[resourcegroup.OrderField]{Field: field, Direction: d})
 	}
 	return out, nil
-}
-
-// direction converts an order direction; a value that is not asc or desc is invalid input.
-func direction(dir gen.OrderDirection) (query.Direction, error) {
-	switch dir {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, resourcegroupapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }
 
 // groups converts the group fields a request sets. Only schedulingProfileId is supported.
@@ -404,7 +393,7 @@ func aggregateOrders(keys []gen.ResourceGroupAggregateOrderBy) ([]query.Order[re
 		default:
 			continue
 		}
-		d, err := direction(dir)
+		d, err := restfilter.Direction(resourcegroupapi.InvalidFilter, dir)
 		if err != nil {
 			return nil, err
 		}
@@ -430,20 +419,14 @@ func filter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, error) {
 		return resourcegroup.Filter{}, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedRelationFilter)
 	}
 	out := resourcegroup.Filter{
-		EntityID: uuidFilter(f.Id), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
-		SchedulingProfileID: uuidFilter(f.SchedulingProfileId), SessionProfileID: uuidFilter(f.SessionProfileId),
-		CreatedAt: timeFilter(f.CreatedAt),
+		EntityID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
+		SchedulingProfileID: restfilter.UUID((*restfilter.UUIDInput)(f.SchedulingProfileId)), SessionProfileID: restfilter.UUID((*restfilter.UUIDInput)(f.SessionProfileId)),
+		CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
 	}
 	var err error
-	if out.Name, err = stringFilter(f.Name); err != nil {
-		return out, err
-	}
-	if out.Description, err = stringFilter(f.Description); err != nil {
-		return out, err
-	}
-	if out.Labels, err = labels(f.Labels); err != nil {
-		return out, err
-	}
+	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
+	out.Description = restfilter.String((*restfilter.StringInput)(f.Description))
+	out.Labels = labels(f.Labels)
 	if out.And, err = nested(f.AND); err != nil {
 		return out, err
 	}
@@ -471,79 +454,27 @@ func nested(list *[]gen.AdminResourceGroupFilter) ([]resourcegroup.Filter, error
 	return out, nil
 }
 
-func labels(f *gen.EntityLabelRelationFilter) (*query.EntityLabelRelationFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	out := &query.EntityLabelRelationFilter{Exists: f.Exists}
-	var err error
-	if out.Some, err = labelFilter(f.Some); err != nil {
-		return nil, err
-	}
-	if out.Every, err = labelFilter(f.Every); err != nil {
-		return nil, err
-	}
-	if out.None, err = labelFilter(f.None); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func labelFilter(f *gen.EntityLabelFilter) (*query.EntityLabelFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	out := &query.EntityLabelFilter{
-		EntityID: uuidFilter(f.EntityId), FieldID: uuidFilter(f.Id),
-		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
-	}
-	var err error
-	if out.Key, err = stringFilter(f.Key); err != nil {
-		return nil, err
-	}
-	if out.Value, err = stringFilter(f.Value); err != nil {
-		return nil, err
-	}
-	if out.EntityType, err = stringFilter(f.EntityType); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
+// labels converts the labels filter with the shared converter.
+func labels(f *gen.EntityLabelRelationFilter) *query.EntityLabelRelationFilter {
 	if f == nil {
 		return nil
 	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
+	return restfilter.Labels(&restfilter.LabelRelationInput{
+		Some: labelInput(f.Some), Every: labelInput(f.Every), None: labelInput(f.None), Exists: f.Exists,
+	})
 }
 
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
+func labelInput(f *gen.EntityLabelFilter) *restfilter.LabelInput {
 	if f == nil {
 		return nil
 	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-// stringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
+	return &restfilter.LabelInput{
+		CreatedAt:  (*restfilter.DateTimeInput)(f.CreatedAt),
+		EntityID:   (*restfilter.UUIDInput)(f.EntityId),
+		EntityType: (*restfilter.StringInput)(f.EntityType),
+		ID:         (*restfilter.UUIDInput)(f.Id),
+		Key:        (*restfilter.StringInput)(f.Key),
+		UpdatedAt:  (*restfilter.DateTimeInput)(f.UpdatedAt),
+		Value:      (*restfilter.StringInput)(f.Value),
 	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/store/api/resourcegroup/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -44,6 +45,19 @@ func (r resourceGroupRows) Read(ctx context.Context, tx pgx.Tx, id entity.Resour
 		return resourcegroup.ResourceGroup{}, db.TranslateError(err, resourcegroup.Type(), op)
 	}
 	return toResourceGroup(got), nil
+}
+
+// Lock reads the row of id and holds its lock until the end of the transaction.
+func (r resourceGroupRows) Lock(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID, op errcode.Operation) (resourcegroup.ResourceGroup, error) {
+	cur, err := r.s.q.LockResourceGroup(ctx, tx, id)
+	if err != nil {
+		return resourcegroup.ResourceGroup{}, db.TranslateError(err, resourcegroup.Type(), op)
+	}
+	return toResourceGroup(sqlgen.GetResourceGroupRow(cur)), nil
+}
+
+func (r resourceGroupRows) PurgeRow(id entity.ResourceGroupID) row.Purger {
+	return purgeSpec{q: r.s.q, id: id}
 }
 
 func (resourceGroupRows) Updatable(resourcegroup.ResourceGroup) error { return nil }
