@@ -15,12 +15,16 @@ from ai.backend.common.events.event_types.schedule.anycast import (
     DoRouteLifecycleEvent,
     DoRouteLifecycleIfNeededEvent,
 )
+from ai.backend.common.events.event_types.schedule.broadcast import (
+    ReplicaStatusChangedBroadcastEvent,
+)
 from ai.backend.common.leader.tasks import EventTaskSpec
 from ai.backend.common.service_discovery import ServiceDiscovery
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.deployment.types import (
+    RouteData,
     RouteHealthStatus,
     RouteStatus,
     RouteSubStatus,
@@ -336,6 +340,7 @@ class RouteCoordinator:
         # Collect all batch updaters and history specs
         batch_updaters: list[ReplicaBatchUpdater] = []
         all_history_specs: list[RouteHistoryToCreate] = []
+        changed_routes: list[RouteData] = []
 
         # Handle success transitions
         if transitions.success is not None and result.successes:
@@ -369,6 +374,7 @@ class RouteCoordinator:
                 )
             )
             all_history_specs.extend(success_history_specs)
+            changed_routes.extend(result.successes)
 
         # Handle failure transitions
         if transitions.failure is not None and result.errors:
@@ -403,6 +409,7 @@ class RouteCoordinator:
                 )
             )
             all_history_specs.extend(failure_history_specs)
+            changed_routes.extend(e.route_info for e in result.errors)
 
         # Handle stale transitions
         if transitions.stale is not None and result.stale:
@@ -436,12 +443,34 @@ class RouteCoordinator:
                 )
             )
             all_history_specs.extend(stale_history_specs)
+            changed_routes.extend(result.stale)
 
         # Execute all updates in a single transaction
         if batch_updaters:
             await self._deployment_repository.update_route_status_bulk_with_history(
                 batch_updaters, all_history_specs
             )
+            await self._publish_replica_status_changed(changed_routes)
+
+    async def _publish_replica_status_changed(
+        self,
+        routes: list[RouteData],
+    ) -> None:
+        """Broadcast one event per route whose status was just updated."""
+        events = [
+            ReplicaStatusChangedBroadcastEvent(
+                replica_id=r.route_id,
+                deployment_id=r.deployment_id,
+                revision_id=r.revision_id,
+            )
+            for r in routes
+        ]
+        if not events:
+            return
+        try:
+            await self._event_producer.broadcast_events_batch(events)
+        except Exception:
+            log.exception("failed to broadcast replica status changed events")
 
     async def process_if_needed(self, lifecycle_type: RouteLifecycleType) -> None:
         """
