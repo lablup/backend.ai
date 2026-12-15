@@ -19,7 +19,7 @@ import (
 
 // ContainerRegistries is the resolver for the containerRegistries field.
 func (r *domainResolver) ContainerRegistries(ctx context.Context, obj *gen.Domain, filter *gen.DomainContainerRegistryFilter, limit *int, offset *int) (*gen.DomainContainerRegistryPage, error) {
-	return r.loadersOf(ctx).registries.page(ctx, obj.EntityID, filter, limit, offset, pageSkip(ctx))
+	return registryListPage(ctx, r.loadersOf(ctx).registries, obj.EntityID, filter, limit, offset, pageSkip(ctx))
 }
 
 // AdminCreateDomain is the resolver for the adminCreateDomain field.

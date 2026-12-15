@@ -8,6 +8,7 @@ sources:
   - internal/reconcile/doc.go
   - internal/reconcile/reconcile.go
   - internal/reconcile/worker.go
+  - internal/domain/lifecycle
   - internal/reconcile/session.go
   - internal/reconcile/machine.go
   - internal/reconcile/lease_claim.go
@@ -151,4 +152,5 @@ Use in a Machine:
 - Several conditions on one `(From, Desired)`: one Step per `Phase`, in priority order; the store operation of each rechecks the condition and the earlier ones, and `Candidates` leaves out the earlier rows.
 - A state that requests an external operation: an `Action` returned by `Actions()`, with `runtimeobject.Writer.Register` in its operation.
 - An entity with an owner: `lifecycle.OwnedTransitions()`.
+- An entity with no soft delete that takes a purge request on a `ready` row (a registry server, a namespace): `lifecycle.ReadyPurgeTransitions()` (`begin_purge`: `ready`, `purged` → `purging`; `purge`: removes the row). It has no transition from `deleted`; `OwnedTransitions()` is not used, as it carries the `begin_purge` from `deleted`.
 - A job with no Machine: `Worker.RegisterRoutine`.
