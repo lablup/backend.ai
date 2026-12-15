@@ -112,7 +112,7 @@ func kernelQuery(filter *gen.KernelFilter, orderBy []*gen.KernelOrderBy, limit, 
 	q := session.KernelQuery{Page: page}
 	if filter != nil {
 		q.Filter = session.KernelFilter{
-			ID: uuidFilter(filter.FieldID), KernelGroupID: uuidFilter(filter.KernelGroupID), AgentID: uuidFilter(filter.AgentID),
+			ID: uuidFilter(filter.FieldID), SessionID: uuidFilter(filter.SessionID), KernelGroupID: uuidFilter(filter.KernelGroupID), AgentID: uuidFilter(filter.AgentID),
 			CreatedAt: timeFilter(filter.CreatedAt), StartedAt: timeFilter(filter.StartedAt),
 			TerminatedAt: timeFilter(filter.TerminatedAt),
 		}

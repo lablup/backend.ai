@@ -247,18 +247,24 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 		AgentIDs:       uuids[entity.AgentKind](b.AgentIds), Dependencies: uuids[entity.SessionKind](b.Dependencies),
 	}
 	if b.SessionType != nil {
-		k := session.Kind(*b.SessionType)
+		k, err := sessionKind(*b.SessionType)
+		if err != nil {
+			return out, err
+		}
 		out.Kind = &k
 	}
 	if b.ClusterMode != nil {
-		m := session.SingleNode
-		if *b.ClusterMode == gen.MultiNode {
-			m = session.MultiNode
+		m, err := createClusterMode(*b.ClusterMode)
+		if err != nil {
+			return out, err
 		}
 		out.ClusterMode = &m
 	}
 	if b.AgentSelectionPolicy != nil {
-		p := session.AgentSelectionPolicy(*b.AgentSelectionPolicy)
+		p, err := agentSelectionPolicy(*b.AgentSelectionPolicy)
+		if err != nil {
+			return out, err
+		}
 		out.AgentSelectionPolicy = &p
 	}
 	if b.Interpolation != nil {
@@ -345,6 +351,44 @@ func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
 	return out, nil
 }
 
+func notAnEnumValue(what, v string) error {
+	return sessionapi.InvalidInput(errcode.Create, fmt.Sprintf("%q is not a %s", v, what))
+}
+
+func sessionKind(t gen.SessionType) (session.Kind, error) {
+	switch t {
+	case gen.Interactive:
+		return session.KindInteractive, nil
+	case gen.Batch:
+		return session.KindBatch, nil
+	case gen.Inference:
+		return session.KindInference, nil
+	case gen.System:
+		return session.KindSystem, nil
+	}
+	return "", notAnEnumValue("session type", string(t))
+}
+
+func createClusterMode(m gen.ClusterMode) (session.ClusterMode, error) {
+	switch m {
+	case gen.SingleNode:
+		return session.SingleNode, nil
+	case gen.MultiNode:
+		return session.MultiNode, nil
+	}
+	return "", notAnEnumValue("cluster mode", string(m))
+}
+
+func agentSelectionPolicy(p gen.AgentSelectionPolicy) (session.AgentSelectionPolicy, error) {
+	switch p {
+	case gen.Strict:
+		return session.AgentStrict, nil
+	case gen.Preferred:
+		return session.AgentPreferred, nil
+	}
+	return "", notAnEnumValue("agent selection policy", string(p))
+}
+
 func mountPermission(p *gen.VFolderMountPermission) (*string, error) {
 	if p == nil {
 		return nil, nil
@@ -357,6 +401,8 @@ func mountPermission(p *gen.VFolderMountPermission) (*string, error) {
 		v = "rw"
 	case gen.None:
 		return nil, sessionapi.InvalidInput(errcode.Create, "a mount permission none mounts nothing")
+	default:
+		return nil, notAnEnumValue("mount permission", string(*p))
 	}
 	return &v, nil
 }

@@ -88,3 +88,55 @@ func TestSessionLoadersBatchOneRequest(t *testing.T) {
 		t.Errorf("reads = %d, want 1", ops.calls)
 	}
 }
+
+type sessionReadOps struct {
+	sessionapi.Ops
+	mu      sync.Mutex
+	bulk    int
+	details int
+}
+
+func (o *sessionReadOps) BulkGet(_ context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Session], error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.bulk++
+	var out query.Partial[entity.SessionID, session.Session]
+	for _, id := range ids {
+		out.Successes = append(out.Successes, session.Session{ID: id})
+	}
+	return out, nil
+}
+
+func (o *sessionReadOps) Details(_ context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.details++
+	var out query.Partial[entity.SessionID, session.Detail]
+	for _, id := range ids {
+		out.Successes = append(out.Successes, session.Detail{SessionID: id})
+	}
+	return out, nil
+}
+
+// The session of each kernel of a page is one BulkGet and one read of the details.
+func TestSessionReferencesAreOneRead(t *testing.T) {
+	ops := &sessionReadOps{}
+	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
+	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+	var wg sync.WaitGroup
+	for range 4 {
+		id := uuid.Must(uuid.NewV7())
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			n, err := r.loadersOf(ctx).sessions.nodes.Load(ctx, id)
+			if err != nil || n == nil || n.EntityID != id {
+				t.Errorf("session = %v, %v", n, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if ops.bulk != 1 || ops.details != 1 {
+		t.Errorf("BulkGet %d, Details %d, want 1 each", ops.bulk, ops.details)
+	}
+}

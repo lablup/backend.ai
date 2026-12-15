@@ -159,3 +159,13 @@ func TestCheckTerminableRepeatedRequest(t *testing.T) {
 		t.Error("a force changes a requested termination")
 	}
 }
+
+func TestKernelFilterMatchesSessionID(t *testing.T) {
+	a, b := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+	kernels := []session.Kernel{{SessionID: a}, {SessionID: a}}
+	other := b.UUID()
+	got := session.SelectKernels(kernels, session.KernelQuery{Filter: session.KernelFilter{SessionID: &query.UUIDFilter{Equals: &other}}})
+	if len(got.Items) != 0 {
+		t.Errorf("kernels of another session = %d, want 0", len(got.Items))
+	}
+}

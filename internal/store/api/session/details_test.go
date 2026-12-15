@@ -48,7 +48,7 @@ func TestDetailsReadsAllocationWithoutUsage(t *testing.T) {
 		if len(got) != 1 || len(got[0].Allocation) != 1 {
 			t.Fatalf("details = %+v, want one allocation", got)
 		}
-		if a := got[0].Allocation[0]; a.SlotName != "cpu" || a.Requested != "2" || a.Used != "" {
+		if a := got[0].Allocation[0]; a.SlotName != "cpu" || a.Requested != "2.000000" || a.Used != "" {
 			t.Errorf("allocation = %+v, want cpu requested 2 and no usage", a)
 		}
 		return nil

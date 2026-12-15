@@ -57,3 +57,19 @@ func TestCreateInputPassesTheTierAndTheUser(t *testing.T) {
 		t.Errorf("user id = %v, want %v", in.UserID, user)
 	}
 }
+
+func TestCreateInputRejectsValuesOutsideTheEnums(t *testing.T) {
+	project := uuid.Must(uuid.NewV7())
+	mode, policy, kind := gen.ClusterMode("x"), gen.AgentSelectionPolicy("x"), gen.SessionType("x")
+	perm := gen.VFolderMountPermission("x")
+	for name, in := range map[string]gen.CreateSessionInput{
+		"cluster mode":           {ProjectId: project, ClusterMode: &mode},
+		"agent selection policy": {ProjectId: project, AgentSelectionPolicy: &policy},
+		"session type":           {ProjectId: project, SessionType: &kind},
+		"mount permission":       {ProjectId: project, Mounts: &[]gen.KernelGroupVFolderMountInput{{VfolderId: project, MountPermission: &perm}}},
+	} {
+		if _, err := createInput(in); err == nil {
+			t.Errorf("%s outside the enum was accepted", name)
+		}
+	}
+}

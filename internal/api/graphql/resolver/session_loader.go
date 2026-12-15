@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/vikstrous/dataloadgen"
 
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -18,10 +19,13 @@ import (
 type sessionLoaders struct {
 	groups  *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
 	kernels *dataloadgen.Loader[uuid.UUID, []session.Kernel]
+	// nodes reads the session a kernel or a kernel group refers to.
+	nodes *dataloadgen.Loader[uuid.UUID, *gen.Session]
 }
 
 func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders {
 	return &sessionLoaders{
+		nodes: dataloadgen.NewLoader(r.sessionsByID, opts...),
 		groups: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.KernelGroup, []error) {
 			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error) {
 				return ops.KernelGroupsOf(ctx, ids)
@@ -69,6 +73,51 @@ func loadNested[L, T any](ctx context.Context, r *Resolver, keys []uuid.UUID,
 	}
 	failed := make(map[entity.SessionID]error, len(res.Failed))
 	for _, f := range res.Failed {
+		failed[f.ID] = f.Err
+	}
+	for i, id := range ids {
+		if err, ok := failed[id]; ok {
+			errs[i] = err
+			continue
+		}
+		out[i] = found[id]
+	}
+	return out, errs
+}
+
+// sessionsByID is the batch function of the session reference: one BulkGet and one read of the
+// details for all the keys. A session the caller cannot read is the error of its key.
+func (r *Resolver) sessionsByID(ctx context.Context, keys []uuid.UUID) ([]*gen.Session, []error) {
+	out := make([]*gen.Session, len(keys))
+	errs := make([]error, len(keys))
+	fail := func(err error) ([]*gen.Session, []error) {
+		for i := range errs {
+			errs[i] = err
+		}
+		return out, errs
+	}
+	ops, err := r.sessions()
+	if err != nil {
+		return fail(err)
+	}
+	ids := make([]entity.SessionID, len(keys))
+	for i, k := range keys {
+		ids[i] = sessionID(k)
+	}
+	got, err := ops.BulkGet(ctx, ids)
+	if err != nil {
+		return fail(err)
+	}
+	nodes, err := r.sessionNodes(ctx, ops, got.Successes)
+	if err != nil {
+		return fail(err)
+	}
+	found := make(map[entity.SessionID]*gen.Session, len(nodes))
+	for i, s := range got.Successes {
+		found[s.ID] = nodes[i]
+	}
+	failed := make(map[entity.SessionID]error, len(got.Failed))
+	for _, f := range got.Failed {
 		failed[f.ID] = f.Err
 	}
 	for i, id := range ids {

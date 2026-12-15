@@ -16,15 +16,7 @@ import (
 
 // Session is the resolver for the session field.
 func (r *kernelResolver) Session(ctx context.Context, obj *gen.Kernel) (*gen.Session, error) {
-	ops, err := r.sessions()
-	if err != nil {
-		return nil, err
-	}
-	s, err := ops.Get(ctx, sessionID(obj.SessionID))
-	if err != nil {
-		return nil, err
-	}
-	return r.sessionNodeOf(ctx, ops, s)
+	return r.loadersOf(ctx).sessions.nodes.Load(ctx, obj.SessionID)
 }
 
 // KernelGroup is the resolver for the kernelGroup field.

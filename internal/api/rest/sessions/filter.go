@@ -237,7 +237,7 @@ func kernelQuery(b *gen.SearchKernelsOfSessionInput) (session.KernelQuery, error
 	q.Page = page
 	if f := b.Filter; f != nil {
 		q.Filter = session.KernelFilter{
-			ID: uuidFilter(f.Id), KernelGroupID: uuidFilter(f.KernelGroupId), AgentID: uuidFilter(f.AgentId),
+			ID: uuidFilter(f.Id), SessionID: uuidFilter(f.SessionId), KernelGroupID: uuidFilter(f.KernelGroupId), AgentID: uuidFilter(f.AgentId),
 			CreatedAt: timeFilter(f.CreatedAt), StartedAt: timeFilter(f.StartedAt), TerminatedAt: timeFilter(f.TerminatedAt),
 		}
 		if s := f.State; s != nil {

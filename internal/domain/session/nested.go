@@ -70,6 +70,7 @@ func SelectKernelGroups(groups []KernelGroup, q KernelGroupQuery) query.Result[K
 // KernelFilter is the filter of the kernels of a session.
 type KernelFilter struct {
 	ID            *query.UUIDFilter
+	SessionID     *query.UUIDFilter
 	KernelGroupID *query.UUIDFilter
 	AgentID       *query.UUIDFilter
 	State         *query.EnumFilter[string]
@@ -108,7 +109,7 @@ func SelectKernels(kernels []Kernel, q KernelQuery) query.Result[Kernel] {
 			id := k.AgentID.UUID()
 			agent = &id
 		}
-		if matchUUID(f.ID, k.ID.UUID()) && matchUUID(f.KernelGroupID, k.KernelGroupID.UUID()) && matchOptionalUUID(f.AgentID, agent) &&
+		if matchUUID(f.ID, k.ID.UUID()) && matchUUID(f.SessionID, k.SessionID.UUID()) && matchUUID(f.KernelGroupID, k.KernelGroupID.UUID()) && matchOptionalUUID(f.AgentID, agent) &&
 			matchEnum(f.State, k.State) && matchEnum(f.Result, k.Result) && matchTime(f.CreatedAt, &k.CreatedAt) &&
 			matchTime(f.StartedAt, k.StartedAt) && matchTime(f.TerminatedAt, k.TerminatedAt) {
 			kept = append(kept, k)
