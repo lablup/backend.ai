@@ -18,6 +18,7 @@ import (
 	appconfigstore "github.com/lablup/backend.ai/internal/store/api/appconfig"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -148,4 +149,15 @@ func TestMergedReadLeavesOutTheFragmentOfAnotherUser(t *testing.T) {
 	if len(res) != 2 || string(res[0].Settings) != `{"a":1}` || string(res[1].Settings) != `{}` {
 		t.Fatalf("ReadMerged = %+v, want the public fragment and {}", res)
 	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	e.publicFragment(t, "ui", `{}`)
+	dspec, dorders := appconfigstore.DefinitionSpecOf(e.defs)
+	searchtest.CheckOrderIndexes(t, e.pool, dspec, dorders)
+	aspec, aorders := appconfigstore.AllowListSpecOf(e.allow)
+	searchtest.CheckOrderIndexes(t, e.pool, aspec, aorders)
+	fspec, forders := appconfigstore.FragmentSpecOf(e.fragments)
+	searchtest.CheckOrderIndexes(t, e.pool, fspec, forders)
 }

@@ -186,7 +186,7 @@ func globalFilter(f gen.AdminAppConfigDefinitionFilter) (appconfig.DefinitionFil
 }
 
 func nested(list *[]gen.AdminAppConfigDefinitionFilter) ([]appconfig.DefinitionFilter, error) {
-	if list == nil {
+	if list == nil || len(*list) == 0 {
 		return nil, nil
 	}
 	out := make([]appconfig.DefinitionFilter, len(*list))

@@ -24,13 +24,13 @@ func definitionFilterCond(f appconfig.DefinitionFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigDefinitionsUpdatedAt, *f.UpdatedAt))
 	}
-	if f.And != nil {
+	if len(f.And) > 0 {
 		cs = append(cs, search.And(definitionFilterConds(f.And)...))
 	}
-	if f.Or != nil {
+	if len(f.Or) > 0 {
 		cs = append(cs, search.Or(definitionFilterConds(f.Or)...))
 	}
-	if f.Not != nil {
+	if len(f.Not) > 0 {
 		cs = append(cs, search.Not(search.Or(definitionFilterConds(f.Not)...)))
 	}
 	return search.And(cs...)
@@ -96,13 +96,13 @@ func allowListFilterCond(f appconfig.AllowListItemFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigAllowListUpdatedAt, *f.UpdatedAt))
 	}
-	if f.And != nil {
+	if len(f.And) > 0 {
 		cs = append(cs, search.And(allowListFilterConds(f.And)...))
 	}
-	if f.Or != nil {
+	if len(f.Or) > 0 {
 		cs = append(cs, search.Or(allowListFilterConds(f.Or)...))
 	}
-	if f.Not != nil {
+	if len(f.Not) > 0 {
 		cs = append(cs, search.Not(search.Or(allowListFilterConds(f.Not)...)))
 	}
 	return search.And(cs...)
@@ -162,13 +162,13 @@ func fragmentFilterCond(f appconfig.FragmentFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigFragmentsUpdatedAt, *f.UpdatedAt))
 	}
-	if f.And != nil {
+	if len(f.And) > 0 {
 		cs = append(cs, search.And(fragmentFilterConds(f.And)...))
 	}
-	if f.Or != nil {
+	if len(f.Or) > 0 {
 		cs = append(cs, search.Or(fragmentFilterConds(f.Or)...))
 	}
-	if f.Not != nil {
+	if len(f.Not) > 0 {
 		cs = append(cs, search.Not(search.Or(fragmentFilterConds(f.Not)...)))
 	}
 	return search.And(cs...)

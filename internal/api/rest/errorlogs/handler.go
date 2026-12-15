@@ -253,7 +253,7 @@ func scopedFilter(f gen.ScopedErrorLogFilter) (errorlog.Filter, error) {
 }
 
 func nestedAdmin(list *[]gen.AdminErrorLogFilter) ([]errorlog.Filter, error) {
-	if list == nil {
+	if list == nil || len(*list) == 0 {
 		return nil, nil
 	}
 	out := make([]errorlog.Filter, len(*list))
@@ -268,7 +268,7 @@ func nestedAdmin(list *[]gen.AdminErrorLogFilter) ([]errorlog.Filter, error) {
 }
 
 func nestedScoped(list *[]gen.ScopedErrorLogFilter) ([]errorlog.Filter, error) {
-	if list == nil {
+	if list == nil || len(*list) == 0 {
 		return nil, nil
 	}
 	out := make([]errorlog.Filter, len(*list))

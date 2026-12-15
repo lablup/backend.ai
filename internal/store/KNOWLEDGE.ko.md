@@ -244,6 +244,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. `domain/worker.Lease` 의 term 은 `Renew` 와 `Release` 의 조건으로만 씁니다.
 - app config 의 세 entity 는 한 package 를 공유한다(`store/api/appconfig`, `domain/appconfig`): definition, allow list item, fragment. store 타입은 entity 마다 하나다.
 - `search` 에는 숫자 범위 조건이 없다. 정수 filter(allow list item 의 `rank`)는 같음만 받고 범위 연산자는 `InvalidInput` 이다.
+- filter 의 빈 `AND`, `OR`, `NOT` 목록은 조건을 만들지 않는다. 변환 계층과 store 가 모두 건너뛴다.
 - fragment 검색은 definition 이름을 채우려고 `pipeline.Read` 안에서 이름을 한 번 더 읽는다. 이름은 fragment 테이블의 column 이 아니다.
 - fragment 와 allow list item 의 purge 는 row 마다 `graph.Teardown` 을 호출한다. 공통 패키지에 묶음 삭제가 없다.
 - allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.

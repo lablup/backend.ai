@@ -64,6 +64,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - A worker store uses its own sqlc queries. It calls `store/common` for the create, purge, graph and transition records both servers must write the same way. A purge that deletes child rows takes the ids with `DELETE ... RETURNING` and calls `Teardown` for each.
 - The entities of one app config topic share a package (`store/api/appconfig`, `domain/appconfig`): app config definition, allow list item and fragment. One store type serves each entity.
 - `search` has no numeric range condition. An integer filter (the `rank` of an allow list item) takes equality only, and a range operator is `InvalidInput`.
+- An empty `AND`, `OR` or `NOT` list of a filter sets no condition: the conversion and the store both skip it.
 - The fragment search reads the definition names again inside `pipeline.Read`, because the name is not a column of the fragment table.
 - The purge of a fragment or an allow list item calls `graph.Teardown` for each row: the common package has no batch delete.
 - A fragment create for a definition with no allow list item answers `InvalidInput` with a message.

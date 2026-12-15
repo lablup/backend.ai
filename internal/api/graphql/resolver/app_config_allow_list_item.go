@@ -89,7 +89,7 @@ func appConfigAllowListItemFilter(f gen.AdminAppConfigAllowListItemFilter) (appc
 	}
 	var err error
 	nest := func(list []*gen.AdminAppConfigAllowListItemFilter) ([]appconfig.AllowListItemFilter, error) {
-		if list == nil {
+		if len(list) == 0 {
 			return nil, nil
 		}
 		res := make([]appconfig.AllowListItemFilter, len(list))

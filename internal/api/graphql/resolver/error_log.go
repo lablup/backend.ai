@@ -115,6 +115,9 @@ func errorLogAdminFilter(f gen.AdminErrorLogFilter) (errorlog.Filter, error) {
 		return out, err
 	}
 	nest := func(list []*gen.AdminErrorLogFilter) ([]errorlog.Filter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]errorlog.Filter, len(list))
 		for i, c := range list {
 			var err error
@@ -140,6 +143,9 @@ func errorLogScopedFilter(f gen.ScopedErrorLogFilter) (errorlog.Filter, error) {
 		return out, err
 	}
 	nest := func(list []*gen.ScopedErrorLogFilter) ([]errorlog.Filter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]errorlog.Filter, len(list))
 		for i, c := range list {
 			var err error

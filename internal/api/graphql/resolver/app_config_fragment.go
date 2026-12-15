@@ -117,6 +117,9 @@ func appConfigFragmentAdminFilter(f gen.AdminAppConfigFragmentFilter) (appconfig
 		return out, err
 	}
 	nest := func(list []*gen.AdminAppConfigFragmentFilter) ([]appconfig.FragmentFilter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]appconfig.FragmentFilter, len(list))
 		for i, c := range list {
 			var err error
@@ -142,6 +145,9 @@ func appConfigFragmentScopedFilter(f gen.ScopedAppConfigFragmentFilter) (appconf
 		return out, err
 	}
 	nest := func(list []*gen.ScopedAppConfigFragmentFilter) ([]appconfig.FragmentFilter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]appconfig.FragmentFilter, len(list))
 		for i, c := range list {
 			var err error

@@ -73,7 +73,7 @@ func appConfigDefinitionFilter(f gen.AdminAppConfigDefinitionFilter) (appconfig.
 	out.EntityID = uuidFilter(f.EntityID)
 	out.CreatedAt, out.UpdatedAt = domainTimeFilter(f.CreatedAt), domainTimeFilter(f.UpdatedAt)
 	nest := func(list []*gen.AdminAppConfigDefinitionFilter) ([]appconfig.DefinitionFilter, error) {
-		if list == nil {
+		if len(list) == 0 {
 			return nil, nil
 		}
 		res := make([]appconfig.DefinitionFilter, len(list))

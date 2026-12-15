@@ -44,7 +44,7 @@ func filterCond(f errorlog.Filter) (search.Cond, error) {
 		join func(...search.Cond) search.Cond
 		not  bool
 	}{{f.And, search.And, false}, {f.Or, search.Or, false}, {f.Not, search.Or, true}} {
-		if n.list == nil {
+		if len(n.list) == 0 {
 			continue
 		}
 		conds := make([]search.Cond, len(n.list))

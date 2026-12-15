@@ -303,7 +303,7 @@ func scopedFilter(f gen.ScopedAppConfigFragmentFilter) (appconfig.FragmentFilter
 }
 
 func nestedAdmin(list *[]gen.AdminAppConfigFragmentFilter) ([]appconfig.FragmentFilter, error) {
-	if list == nil {
+	if list == nil || len(*list) == 0 {
 		return nil, nil
 	}
 	out := make([]appconfig.FragmentFilter, len(*list))
@@ -318,7 +318,7 @@ func nestedAdmin(list *[]gen.AdminAppConfigFragmentFilter) ([]appconfig.Fragment
 }
 
 func nestedScoped(list *[]gen.ScopedAppConfigFragmentFilter) ([]appconfig.FragmentFilter, error) {
-	if list == nil {
+	if list == nil || len(*list) == 0 {
 		return nil, nil
 	}
 	out := make([]appconfig.FragmentFilter, len(*list))

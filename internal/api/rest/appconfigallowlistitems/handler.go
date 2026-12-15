@@ -206,10 +206,16 @@ func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListI
 		if r.GreaterThan != nil || r.GreaterThanOrEqual != nil || r.LessThan != nil || r.LessThanOrEqual != nil {
 			return out, appconfigapi.InvalidFilter(t, appconfigapi.UnsupportedRankOperators)
 		}
+		rank := &appconfig.RankFilter{}
 		if r.Equals != nil {
 			v := int32(*r.Equals)
-			out.Rank = &appconfig.RankFilter{Equals: &v}
+			rank.Equals = &v
 		}
+		if r.NotEquals != nil {
+			v := int32(*r.NotEquals)
+			rank.NotEquals = &v
+		}
+		out.Rank = rank
 	}
 	var err error
 	if out.And, err = nested(f.AND); err != nil {
@@ -225,7 +231,7 @@ func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListI
 }
 
 func nested(list *[]gen.AdminAppConfigAllowListItemFilter) ([]appconfig.AllowListItemFilter, error) {
-	if list == nil {
+	if list == nil || len(*list) == 0 {
 		return nil, nil
 	}
 	out := make([]appconfig.AllowListItemFilter, len(*list))
