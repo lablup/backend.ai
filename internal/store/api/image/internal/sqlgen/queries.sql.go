@@ -36,6 +36,32 @@ func (q *Queries) DeleteImageLimits(ctx context.Context, db DBTX, imageID entity
 	return err
 }
 
+const existingNamespaceIDs = `-- name: ExistingNamespaceIDs :many
+SELECT id
+FROM container_registry_namespaces
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ExistingNamespaceIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ContainerRegistryNamespaceID, error) {
+	rows, err := db.Query(ctx, existingNamespaceIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ContainerRegistryNamespaceID{}
+	for rows.Next() {
+		var id entity.ContainerRegistryNamespaceID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getImage = `-- name: GetImage :one
 SELECT id, name, registry, project, image, tag, architecture, config_digest, size_bytes,
        is_local, type::text AS type, accelerators, labels, label_overrides, customized,

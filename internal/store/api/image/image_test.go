@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -287,6 +289,16 @@ func TestImagesOfSeveralNamespacesShowOnlyTheReadableOnes(t *testing.T) {
 	if err != nil || res.Total != 1 || res.Items[0].ID != a {
 		t.Fatalf("scoped search = %+v, %v", res, err)
 	}
+}
+
+func TestScopedSearchOfAMissingNamespaceIsNotFound(t *testing.T) {
+	e := newEnv(t)
+	missing := entity.NewID[entity.ContainerRegistryNamespaceKind](uuid.Must(uuid.NewV7()))
+	_, err := e.Store.ScopedSearch(e.Admin, []entity.ContainerRegistryNamespaceID{missing}, image.SearchInput{})
+	wantKind(t, err, errcode.NotFound)
+	// The permission check runs first: a user without it learns nothing of the namespace.
+	_, err = e.Store.ScopedSearch(e.User, []entity.ContainerRegistryNamespaceID{missing}, image.SearchInput{})
+	wantKind(t, err, errcode.Forbidden)
 }
 
 func TestUpdateChangesTheTypeOfAReadyImage(t *testing.T) {

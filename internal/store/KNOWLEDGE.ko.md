@@ -208,6 +208,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - update 는 파생 값(labels 에서 `images.accelerators`)을 읽기 전에 행 잠금을 잡고, 제한 FK 때문에 `purging` 에 머물 요청(deployment revision preset 이 참조하는 image 의 purge 요청)은 같은 잠금 아래에서 conflict 로 거부합니다.
 - entity store 테스트는 `export_test.go` 의 `SpecOf` 로 `searchtest.CheckOrderIndexes` 를 호출해 정렬 field 마다 index 가 있는지 확인합니다.
 - namespace 를 `purging` 으로 두는 테스트는 `desired_state = 'purged'` 도 함께 둡니다. `ck_container_registry_namespaces_purge_request` 가 그것 없는 `purging` 행을 거부합니다.
+- scoped search 는 권한을 먼저 확인한 뒤 요청의 namespace 가 모두 있는지 확인합니다(없으면 not found). 거부된 요청은 namespace 가 있는지 드러내지 않습니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## worker 도 전이 기록을 남긴다

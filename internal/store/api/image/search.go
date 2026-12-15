@@ -76,12 +76,38 @@ func (r scopedSearchRead) Requirement() rbac.Requirement {
 func (scopedSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[image.Image], error) {
+	if err := r.s.namespacesExist(ctx, tx, r.namespaces); err != nil {
+		return query.Result[image.Image]{}, err
+	}
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[image.Image]{}, err
 	}
 	q.Where = search.And(q.Where, personalCond(ctx))
 	return r.s.run(ctx, tx, q, g.Scopes)
+}
+
+// namespacesExist answers not found when a namespace of the list does not exist. It runs
+// after the permission check, so a refused request does not tell whether a namespace exists.
+func (s *Store) namespacesExist(ctx context.Context, tx pgx.Tx, namespaces []entity.ContainerRegistryNamespaceID) error {
+	ids := make([]uuid.UUID, len(namespaces))
+	for i, id := range namespaces {
+		ids[i] = id.UUID()
+	}
+	found, err := s.q.ExistingNamespaceIDs(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, image.EntityType(), errcode.Search)
+	}
+	have := make(map[entity.ContainerRegistryNamespaceID]bool, len(found))
+	for _, id := range found {
+		have[id] = true
+	}
+	for _, id := range namespaces {
+		if !have[id] {
+			return image.NamespaceNotFound()
+		}
+	}
+	return nil
 }
 
 // PublicSearch searches the images of the public container registry namespaces (`is_global`).

@@ -30,13 +30,13 @@ func AggregateOperation() rbac.GlobalOp {
 // ScopedSearchOperation is the search of the images within namespaces: the bit for the image
 // type in each namespace.
 func ScopedSearchOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "scoped_search_images", errcode.Search)}
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "search_images", errcode.Search)}
 }
 
 // PublicSearchOperation is the search of the images of the public namespaces: the bit for
 // the image type in the public scope, which every user holds.
 func PublicSearchOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "public_search_images", errcode.Search)}
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "search_images", errcode.Search)}
 }
 
 // NamespaceListOperation is the list of the images under each of several namespaces: the

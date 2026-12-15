@@ -224,6 +224,13 @@ func NamespaceNotReady() error {
 		WithMsg("the container registry namespace of the image is not ready")
 }
 
+// NamespaceNotFound is the not found of a search within a container registry namespace that
+// does not exist.
+func NamespaceNotFound() error {
+	return errcode.NewEntity(EntityType(), errcode.Search, errcode.NotFound).
+		WithMsg("a container registry namespace of the search does not exist")
+}
+
 // UnknownResourceSlot is the error of a resource limit that names a slot no resource slot
 // type has.
 func UnknownResourceSlot() error {

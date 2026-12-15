@@ -83,6 +83,11 @@ WHERE id = @id;
 DELETE FROM image_aliases
 WHERE id = @id;
 
+-- name: ExistingNamespaceIDs :many
+SELECT id
+FROM container_registry_namespaces
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: ListPublicNamespaceIDs :many
 SELECT id
 FROM container_registry_namespaces
