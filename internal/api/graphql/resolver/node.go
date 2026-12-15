@@ -57,6 +57,8 @@ type requestLoaders struct {
 	// `ContainerRegistryNamespace.images`.
 	imageAliases    *aliasLists
 	namespaceImages *namespaceImageLists
+	labels          *entityLabelListLoader
+	presets         *metricPresetListLoader
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -81,6 +83,8 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		registries:      newRegistryListLoader(r, opts...),
 		imageAliases:    newListLoader(r.aliasListRead, opts...),
 		namespaceImages: newListLoader(r.namespaceImagesRead, opts...),
+		labels:          newEntityLabelListLoader(r, opts...),
+		presets:         newMetricPresetListLoader(r, opts...),
 	}
 }
 

@@ -9,41 +9,113 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/entitylabelapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entitylabel"
 )
 
 // SetEntityLabel is the resolver for the setEntityLabel field.
 func (r *mutationResolver) SetEntityLabel(ctx context.Context, input gen.SetEntityLabelInput) (*gen.EntityLabel, error) {
-	var zero *gen.EntityLabel
-	return zero, notImplemented("Mutation", "setEntityLabel", "EntityLabel")
+	v, err := r.EntityLabels.Set(ctx, entityLabelSetInput(input.Target, input.Key, input.Value))
+	if err != nil {
+		return nil, err
+	}
+	return entityLabelNode(v), nil
 }
 
 // PartialBulkSetEntityLabel is the resolver for the partialBulkSetEntityLabel field.
 func (r *mutationResolver) PartialBulkSetEntityLabel(ctx context.Context, input gen.PartialBulkSetEntityLabelInput) (*gen.PartialBulkSetEntityLabelPayload, error) {
-	var zero *gen.PartialBulkSetEntityLabelPayload
-	return zero, notImplemented("Mutation", "partialBulkSetEntityLabel", "PartialBulkSetEntityLabelPayload")
+	items := make([]entitylabel.SetInput, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = entityLabelSetInput(it.Target, it.Key, it.Value)
+	}
+	res, err := r.EntityLabels.PartialBulkSet(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkSetEntityLabelPayload{
+		Successes: make([]*gen.EntityLabel, 0, len(res.Labels)),
+		Failed:    make([]*gen.PartialBulkSetEntityLabelFailure, 0, len(res.Failed)),
+	}
+	for _, l := range res.Labels {
+		out.Successes = append(out.Successes, entityLabelNode(l))
+	}
+	for _, f := range res.Failed {
+		for _, it := range items {
+			if it.Target == f.Target {
+				out.Failed = append(out.Failed, &gen.PartialBulkSetEntityLabelFailure{
+					EntityType: string(f.Target.Type), EntityID: f.Target.UUID, Key: it.Key, Message: entitylabelapi.FailureMessage(f.Err),
+				})
+			}
+		}
+	}
+	return out, nil
 }
 
 // PurgeEntityLabel is the resolver for the purgeEntityLabel field.
 func (r *mutationResolver) PurgeEntityLabel(ctx context.Context, id uuid.UUID) (*gen.EntityLabel, error) {
-	var zero *gen.EntityLabel
-	return zero, notImplemented("Mutation", "purgeEntityLabel", "EntityLabel")
+	v, err := r.EntityLabels.Purge(ctx, entityLabelID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityLabelNode(v), nil
 }
 
 // PartialBulkPurgeEntityLabel is the resolver for the partialBulkPurgeEntityLabel field.
 func (r *mutationResolver) PartialBulkPurgeEntityLabel(ctx context.Context, input gen.PartialBulkPurgeEntityLabelInput) (*gen.PartialBulkEntityLabelPayload, error) {
-	var zero *gen.PartialBulkEntityLabelPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeEntityLabel", "PartialBulkEntityLabelPayload")
+	ids := make([]entity.EntityLabelID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = entityLabelID(id)
+	}
+	res, err := r.EntityLabels.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkEntityLabelPayload{
+		Successes: make([]*gen.EntityLabel, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, l := range res.Successes {
+		out.Successes = append(out.Successes, entityLabelNode(l))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: entitylabelapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // EntityLabel is the resolver for the entityLabel field.
 func (r *queryResolver) EntityLabel(ctx context.Context, id uuid.UUID) (*gen.EntityLabel, error) {
-	var zero *gen.EntityLabel
-	return zero, notImplemented("Query", "entityLabel", "EntityLabel")
+	v, err := r.EntityLabels.Get(ctx, entityLabelID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityLabelNode(v), nil
 }
 
 // ScopedEntityLabels is the resolver for the scopedEntityLabels field.
 func (r *queryResolver) ScopedEntityLabels(ctx context.Context, scope gen.EntityLabelScope, filter *gen.ScopedEntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Query", "scopedEntityLabels", "EntityLabelPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := entitylabel.ScopedSearchInput{Page: page, Skip: pageSkip(ctx)}
+	for _, t := range scope.Targets {
+		in.Targets = append(in.Targets, entity.RuntimeID{Type: entity.Type(t.Type), UUID: t.ID})
+	}
+	if filter != nil {
+		if in.Filter, err = entityLabelScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = entityLabelOrders(orderBy)
+	}
+	res, err := r.EntityLabels.ScopedSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return entityLabelPage(res), nil
 }

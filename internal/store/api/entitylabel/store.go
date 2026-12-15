@@ -13,6 +13,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/entitylabel/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -29,12 +31,14 @@ const ownerColumn = schema.Col[entitylabel.Owner](schema.EntityLabelsEntityID)
 type Deps struct {
 	Pools     *db.Pools
 	Gate      *rbacstore.Gate
+	Audit     audit.Recorder
 	Positions *writepos.Recorder
 }
 
-// Store runs the reads of the labels. Build it with New.
+// Store runs the operations of the labels. Build it with New.
 type Store struct {
 	env      pipeline.Env
+	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[entitylabel.Label]
 	orders   search.OrderMap[entitylabel.OrderField]
@@ -47,6 +51,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("entity label store: Pools is required")
 	case d.Gate == nil:
 		return nil, errors.New("entity label store: Gate is required")
+	case d.Audit == nil:
+		return nil, errors.New("entity label store: Audit is required")
 	case d.Positions == nil:
 		return nil, errors.New("entity label store: Positions is required")
 	}
@@ -60,8 +66,8 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		// A read records no audit entry, so the env has no recorder.
-		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Positions: d.Positions},
+		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, labelScanner{}),
 		orders: search.OrderMap[entitylabel.OrderField]{

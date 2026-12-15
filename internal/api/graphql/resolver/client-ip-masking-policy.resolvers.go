@@ -10,48 +10,80 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
 )
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *clientIPMaskingPolicyResolver) EntityLabels(ctx context.Context, obj *gen.ClientIPMaskingPolicy, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ClientIPMaskingPolicy", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, clientipmasking.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateClientIPMaskingPolicy is the resolver for the adminCreateClientIpMaskingPolicy field.
 func (r *mutationResolver) AdminCreateClientIPMaskingPolicy(ctx context.Context, input gen.CreateClientIPMaskingPolicyInput) (*gen.ClientIPMaskingPolicy, error) {
-	var zero *gen.ClientIPMaskingPolicy
-	return zero, notImplemented("Mutation", "adminCreateClientIpMaskingPolicy", "ClientIPMaskingPolicy")
+	v, err := r.ClientIPMaskingPolicies.Create(ctx, clientIPMaskingPolicyCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return clientIPMaskingPolicyNode(v), nil
 }
 
 // UpdateClientIPMaskingPolicy is the resolver for the updateClientIpMaskingPolicy field.
 func (r *mutationResolver) UpdateClientIPMaskingPolicy(ctx context.Context, id uuid.UUID, input gen.UpdateClientIPMaskingPolicyInput) (*gen.ClientIPMaskingPolicy, error) {
-	var zero *gen.ClientIPMaskingPolicy
-	return zero, notImplemented("Mutation", "updateClientIpMaskingPolicy", "ClientIPMaskingPolicy")
+	v, err := r.ClientIPMaskingPolicies.Update(ctx, clientIPMaskingPolicyID(id), clientIPMaskingPolicyUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return clientIPMaskingPolicyNode(v), nil
 }
 
 // PurgeClientIPMaskingPolicy is the resolver for the purgeClientIpMaskingPolicy field.
 func (r *mutationResolver) PurgeClientIPMaskingPolicy(ctx context.Context, id uuid.UUID) (*gen.ClientIPMaskingPolicy, error) {
-	var zero *gen.ClientIPMaskingPolicy
-	return zero, notImplemented("Mutation", "purgeClientIpMaskingPolicy", "ClientIPMaskingPolicy")
+	v, err := r.ClientIPMaskingPolicies.Purge(ctx, clientIPMaskingPolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return clientIPMaskingPolicyNode(v), nil
 }
 
 // PartialBulkPurgeClientIPMaskingPolicy is the resolver for the partialBulkPurgeClientIpMaskingPolicy field.
 func (r *mutationResolver) PartialBulkPurgeClientIPMaskingPolicy(ctx context.Context, input gen.PartialBulkPurgeClientIPMaskingPolicyInput) (*gen.PartialBulkClientIPMaskingPolicyPayload, error) {
-	var zero *gen.PartialBulkClientIPMaskingPolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeClientIpMaskingPolicy", "PartialBulkClientIPMaskingPolicyPayload")
+	res, err := r.ClientIPMaskingPolicies.PartialBulkPurge(ctx, clientIPMaskingPolicyIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return clientIPMaskingPolicyPayload(res), nil
 }
 
 // ClientIPMaskingPolicy is the resolver for the clientIpMaskingPolicy field.
 func (r *queryResolver) ClientIPMaskingPolicy(ctx context.Context, id uuid.UUID) (*gen.ClientIPMaskingPolicy, error) {
-	var zero *gen.ClientIPMaskingPolicy
-	return zero, notImplemented("Query", "clientIpMaskingPolicy", "ClientIPMaskingPolicy")
+	v, err := r.ClientIPMaskingPolicies.Get(ctx, clientIPMaskingPolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return clientIPMaskingPolicyNode(v), nil
 }
 
 // AdminClientIPMaskingPolicies is the resolver for the adminClientIpMaskingPolicies field.
 func (r *queryResolver) AdminClientIPMaskingPolicies(ctx context.Context, filter *gen.AdminClientIPMaskingPolicyFilter, orderBy []*gen.ClientIPMaskingPolicyOrderBy, limit *int, offset *int) (*gen.ClientIPMaskingPolicyPage, error) {
-	var zero *gen.ClientIPMaskingPolicyPage
-	return zero, notImplemented("Query", "adminClientIpMaskingPolicies", "ClientIPMaskingPolicyPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := clientipmasking.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = clientIPMaskingPolicyAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = clientIPMaskingPolicyOrders(orderBy)
+	}
+	res, err := r.ClientIPMaskingPolicies.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return clientIPMaskingPolicyPage(res), nil
 }
 
 // ClientIPMaskingPolicy returns gen.ClientIPMaskingPolicyResolver implementation.

@@ -10,60 +10,115 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/loginclienttype"
 )
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *loginClientTypeResolver) EntityLabels(ctx context.Context, obj *gen.LoginClientType, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("LoginClientType", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, loginclienttype.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateLoginClientType is the resolver for the adminCreateLoginClientType field.
 func (r *mutationResolver) AdminCreateLoginClientType(ctx context.Context, input gen.CreateLoginClientTypeInput) (*gen.LoginClientType, error) {
-	var zero *gen.LoginClientType
-	return zero, notImplemented("Mutation", "adminCreateLoginClientType", "LoginClientType")
+	v, err := r.LoginClientTypes.Create(ctx, loginclienttype.CreateInput{Name: input.Name, Description: input.Description})
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypeNode(v), nil
 }
 
 // UpdateLoginClientType is the resolver for the updateLoginClientType field.
 func (r *mutationResolver) UpdateLoginClientType(ctx context.Context, id uuid.UUID, input gen.UpdateLoginClientTypeInput) (*gen.LoginClientType, error) {
-	var zero *gen.LoginClientType
-	return zero, notImplemented("Mutation", "updateLoginClientType", "LoginClientType")
+	v, err := r.LoginClientTypes.Update(ctx, loginClientTypeID(id), loginClientTypeUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypeNode(v), nil
 }
 
 // PartialBulkUpdateLoginClientType is the resolver for the partialBulkUpdateLoginClientType field.
 func (r *mutationResolver) PartialBulkUpdateLoginClientType(ctx context.Context, input gen.PartialBulkUpdateLoginClientTypeInput) (*gen.PartialBulkLoginClientTypePayload, error) {
-	var zero *gen.PartialBulkLoginClientTypePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateLoginClientType", "PartialBulkLoginClientTypePayload")
+	items := make([]loginclienttype.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = loginclienttype.UpdateItem{ID: loginClientTypeID(it.ID), Input: loginClientTypeUpdateInput(*it.Input)}
+	}
+	res, err := r.LoginClientTypes.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypePayload(res), nil
 }
 
 // PurgeLoginClientType is the resolver for the purgeLoginClientType field.
 func (r *mutationResolver) PurgeLoginClientType(ctx context.Context, id uuid.UUID) (*gen.LoginClientType, error) {
-	var zero *gen.LoginClientType
-	return zero, notImplemented("Mutation", "purgeLoginClientType", "LoginClientType")
+	v, err := r.LoginClientTypes.Purge(ctx, loginClientTypeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypeNode(v), nil
 }
 
 // PartialBulkPurgeLoginClientType is the resolver for the partialBulkPurgeLoginClientType field.
 func (r *mutationResolver) PartialBulkPurgeLoginClientType(ctx context.Context, input gen.PartialBulkPurgeLoginClientTypeInput) (*gen.PartialBulkLoginClientTypePayload, error) {
-	var zero *gen.PartialBulkLoginClientTypePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeLoginClientType", "PartialBulkLoginClientTypePayload")
+	res, err := r.LoginClientTypes.PartialBulkPurge(ctx, loginClientTypeIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypePayload(res), nil
 }
 
 // LoginClientType is the resolver for the loginClientType field.
 func (r *queryResolver) LoginClientType(ctx context.Context, id uuid.UUID) (*gen.LoginClientType, error) {
-	var zero *gen.LoginClientType
-	return zero, notImplemented("Query", "loginClientType", "LoginClientType")
+	v, err := r.LoginClientTypes.Get(ctx, loginClientTypeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypeNode(v), nil
 }
 
 // PublicLoginClientTypes is the resolver for the publicLoginClientTypes field.
 func (r *queryResolver) PublicLoginClientTypes(ctx context.Context, filter *gen.LoginClientTypeFilter, orderBy []*gen.LoginClientTypeOrderBy, limit *int, offset *int) (*gen.LoginClientTypePage, error) {
-	var zero *gen.LoginClientTypePage
-	return zero, notImplemented("Query", "publicLoginClientTypes", "LoginClientTypePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := loginclienttype.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = loginClientTypeBaseFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = loginClientTypeOrders(orderBy)
+	}
+	res, err := r.LoginClientTypes.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypePage(res), nil
 }
 
 // AdminLoginClientTypes is the resolver for the adminLoginClientTypes field.
 func (r *queryResolver) AdminLoginClientTypes(ctx context.Context, filter *gen.AdminLoginClientTypeFilter, orderBy []*gen.LoginClientTypeOrderBy, limit *int, offset *int) (*gen.LoginClientTypePage, error) {
-	var zero *gen.LoginClientTypePage
-	return zero, notImplemented("Query", "adminLoginClientTypes", "LoginClientTypePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := loginclienttype.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = loginClientTypeAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = loginClientTypeOrders(orderBy)
+	}
+	res, err := r.LoginClientTypes.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginClientTypePage(res), nil
 }
 
 // LoginClientType returns gen.LoginClientTypeResolver implementation.

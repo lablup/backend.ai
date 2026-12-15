@@ -1,0 +1,75 @@
+package metricpresetstore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// Create makes a metric preset with its permission graph node in the public scope. The
+// gate is the global CREATE. The name is not unique.
+func (s *Store) Create(ctx context.Context, in metricpreset.CreateInput) (metricpreset.MetricPreset, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+}
+
+// createWrite is the write of Create. The audit entry names the row it made.
+type createWrite struct {
+	s  *Store
+	in metricpreset.CreateInput
+}
+
+func (createWrite) Requirement() rbac.Requirement {
+	return rbac.GlobalRequirement{Op: metricpreset.CreateOperation()}
+}
+
+func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (metricpreset.MetricPreset, error) {
+	if err := w.in.Validate(); err != nil {
+		return metricpreset.MetricPreset{}, err
+	}
+	return row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, public: w.s.public})
+}
+
+func (createWrite) AuditTargets(v metricpreset.MetricPreset) []entity.RuntimeID {
+	return []entity.RuntimeID{v.ID.Runtime()}
+}
+
+// Get returns a metric preset, read from the primary. A read records no audit entry.
+func (s *Store) Get(ctx context.Context, id entity.MetricPresetID) (metricpreset.MetricPreset, error) {
+	return standard.Get(ctx, s.std, s.rows, id)
+}
+
+// BulkGet reads each metric preset of ids. One the acting user cannot read or that does
+// not exist is in Failed.
+func (s *Store) BulkGet(ctx context.Context, ids []entity.MetricPresetID) (query.Partial[entity.MetricPresetID, metricpreset.MetricPreset], error) {
+	return standard.BulkGet(ctx, s.std, s.rows, ids)
+}
+
+// Update changes the fields sent: a field left out stays and a null description is cleared.
+func (s *Store) Update(ctx context.Context, id entity.MetricPresetID, in metricpreset.UpdateInput) (metricpreset.MetricPreset, error) {
+	return standard.Update(ctx, s.std, s.rows, metricpreset.UpdateItem{ID: id, Input: in})
+}
+
+// PartialBulkUpdate updates each metric preset of items. An item that fails is in Failed
+// and does not undo the others.
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []metricpreset.UpdateItem) (query.Partial[entity.MetricPresetID, metricpreset.MetricPreset], error) {
+	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+}
+
+// Purge deletes the row and its graph node in the request, and returns the row as it was.
+func (s *Store) Purge(ctx context.Context, id entity.MetricPresetID) (metricpreset.MetricPreset, error) {
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
+}
+
+// PartialBulkPurge deletes each row of ids. An item that fails is in Failed and does not undo
+// the others.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.MetricPresetID) (query.Partial[entity.MetricPresetID, metricpreset.MetricPreset], error) {
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
+}

@@ -10,120 +10,232 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
+	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
 )
 
 // Category is the resolver for the category field.
 func (r *metricPresetResolver) Category(ctx context.Context, obj *gen.MetricPreset) (*gen.MetricPresetCategory, error) {
-	var zero *gen.MetricPresetCategory
-	return zero, notImplemented("MetricPreset", "category", "MetricPresetCategory")
+	if obj.CategoryID == nil {
+		return nil, nil
+	}
+	loader, ok := r.loadersOf(ctx).nodes[metricPresetCategoryTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: *obj.CategoryID})
+	if err != nil {
+		return nil, err
+	}
+	category, _ := n.(*gen.MetricPresetCategory)
+	return category, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *metricPresetResolver) EntityLabels(ctx context.Context, obj *gen.MetricPreset, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("MetricPreset", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, metricpreset.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Presets is the resolver for the presets field.
 func (r *metricPresetCategoryResolver) Presets(ctx context.Context, obj *gen.MetricPresetCategory, filter *gen.MetricPresetFilter, orderBy []*gen.MetricPresetOrderBy, limit *int, offset *int) (*gen.MetricPresetPage, error) {
-	var zero *gen.MetricPresetPage
-	return zero, notImplemented("MetricPresetCategory", "presets", "MetricPresetPage")
+	return metricPresetPageOf(ctx, r.loadersOf(ctx).presets, obj.EntityID, filter, orderBy, limit, offset, pageSkip(ctx))
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *metricPresetCategoryResolver) EntityLabels(ctx context.Context, obj *gen.MetricPresetCategory, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("MetricPresetCategory", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, metricpresetcategory.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateMetricPreset is the resolver for the adminCreateMetricPreset field.
 func (r *mutationResolver) AdminCreateMetricPreset(ctx context.Context, input gen.CreateMetricPresetInput) (*gen.MetricPreset, error) {
-	var zero *gen.MetricPreset
-	return zero, notImplemented("Mutation", "adminCreateMetricPreset", "MetricPreset")
+	v, err := r.MetricPresets.Create(ctx, metricPresetCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetNode(v), nil
 }
 
 // UpdateMetricPreset is the resolver for the updateMetricPreset field.
 func (r *mutationResolver) UpdateMetricPreset(ctx context.Context, id uuid.UUID, input gen.UpdateMetricPresetInput) (*gen.MetricPreset, error) {
-	var zero *gen.MetricPreset
-	return zero, notImplemented("Mutation", "updateMetricPreset", "MetricPreset")
+	v, err := r.MetricPresets.Update(ctx, metricPresetID(id), metricPresetUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetNode(v), nil
 }
 
 // PurgeMetricPreset is the resolver for the purgeMetricPreset field.
 func (r *mutationResolver) PurgeMetricPreset(ctx context.Context, id uuid.UUID) (*gen.MetricPreset, error) {
-	var zero *gen.MetricPreset
-	return zero, notImplemented("Mutation", "purgeMetricPreset", "MetricPreset")
+	v, err := r.MetricPresets.Purge(ctx, metricPresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetNode(v), nil
 }
 
 // PartialBulkUpdateMetricPreset is the resolver for the partialBulkUpdateMetricPreset field.
 func (r *mutationResolver) PartialBulkUpdateMetricPreset(ctx context.Context, input gen.PartialBulkUpdateMetricPresetInput) (*gen.PartialBulkMetricPresetPayload, error) {
-	var zero *gen.PartialBulkMetricPresetPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateMetricPreset", "PartialBulkMetricPresetPayload")
+	items := make([]metricpreset.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = metricpreset.UpdateItem{ID: metricPresetID(it.ID), Input: metricPresetUpdateInput(*it.Input)}
+	}
+	res, err := r.MetricPresets.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetPayload(res), nil
 }
 
 // PartialBulkPurgeMetricPreset is the resolver for the partialBulkPurgeMetricPreset field.
 func (r *mutationResolver) PartialBulkPurgeMetricPreset(ctx context.Context, input gen.PartialBulkPurgeMetricPresetInput) (*gen.PartialBulkMetricPresetPayload, error) {
-	var zero *gen.PartialBulkMetricPresetPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeMetricPreset", "PartialBulkMetricPresetPayload")
+	res, err := r.MetricPresets.PartialBulkPurge(ctx, metricPresetIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetPayload(res), nil
 }
 
 // AdminCreateMetricPresetCategory is the resolver for the adminCreateMetricPresetCategory field.
 func (r *mutationResolver) AdminCreateMetricPresetCategory(ctx context.Context, input gen.CreateMetricPresetCategoryInput) (*gen.MetricPresetCategory, error) {
-	var zero *gen.MetricPresetCategory
-	return zero, notImplemented("Mutation", "adminCreateMetricPresetCategory", "MetricPresetCategory")
+	v, err := r.MetricPresetCategories.Create(ctx, metricpresetcategory.CreateInput{Name: input.Name, Description: input.Description})
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryNode(v), nil
 }
 
 // UpdateMetricPresetCategory is the resolver for the updateMetricPresetCategory field.
 func (r *mutationResolver) UpdateMetricPresetCategory(ctx context.Context, id uuid.UUID, input gen.UpdateMetricPresetCategoryInput) (*gen.MetricPresetCategory, error) {
-	var zero *gen.MetricPresetCategory
-	return zero, notImplemented("Mutation", "updateMetricPresetCategory", "MetricPresetCategory")
+	v, err := r.MetricPresetCategories.Update(ctx, metricPresetCategoryID(id), metricPresetCategoryUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryNode(v), nil
 }
 
 // PurgeMetricPresetCategory is the resolver for the purgeMetricPresetCategory field.
 func (r *mutationResolver) PurgeMetricPresetCategory(ctx context.Context, id uuid.UUID) (*gen.MetricPresetCategory, error) {
-	var zero *gen.MetricPresetCategory
-	return zero, notImplemented("Mutation", "purgeMetricPresetCategory", "MetricPresetCategory")
+	v, err := r.MetricPresetCategories.Purge(ctx, metricPresetCategoryID(id))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryNode(v), nil
 }
 
 // PartialBulkPurgeMetricPresetCategory is the resolver for the partialBulkPurgeMetricPresetCategory field.
 func (r *mutationResolver) PartialBulkPurgeMetricPresetCategory(ctx context.Context, input gen.PartialBulkPurgeMetricPresetCategoryInput) (*gen.PartialBulkMetricPresetCategoryPayload, error) {
-	var zero *gen.PartialBulkMetricPresetCategoryPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeMetricPresetCategory", "PartialBulkMetricPresetCategoryPayload")
+	res, err := r.MetricPresetCategories.PartialBulkPurge(ctx, metricPresetCategoryIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryPayload(res), nil
 }
 
 // MetricPreset is the resolver for the metricPreset field.
 func (r *queryResolver) MetricPreset(ctx context.Context, id uuid.UUID) (*gen.MetricPreset, error) {
-	var zero *gen.MetricPreset
-	return zero, notImplemented("Query", "metricPreset", "MetricPreset")
+	v, err := r.MetricPresets.Get(ctx, metricPresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetNode(v), nil
 }
 
 // AdminMetricPresets is the resolver for the adminMetricPresets field.
 func (r *queryResolver) AdminMetricPresets(ctx context.Context, filter *gen.AdminMetricPresetFilter, orderBy []*gen.MetricPresetOrderBy, limit *int, offset *int) (*gen.MetricPresetPage, error) {
-	var zero *gen.MetricPresetPage
-	return zero, notImplemented("Query", "adminMetricPresets", "MetricPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := metricpreset.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = metricPresetAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = metricPresetOrders(orderBy)
+	}
+	res, err := r.MetricPresets.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetPage(res), nil
 }
 
 // PublicMetricPresets is the resolver for the publicMetricPresets field.
 func (r *queryResolver) PublicMetricPresets(ctx context.Context, filter *gen.MetricPresetFilter, orderBy []*gen.MetricPresetOrderBy, limit *int, offset *int) (*gen.MetricPresetPage, error) {
-	var zero *gen.MetricPresetPage
-	return zero, notImplemented("Query", "publicMetricPresets", "MetricPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := metricpreset.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = metricPresetBaseFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = metricPresetOrders(orderBy)
+	}
+	res, err := r.MetricPresets.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetPage(res), nil
 }
 
 // MetricPresetCategory is the resolver for the metricPresetCategory field.
 func (r *queryResolver) MetricPresetCategory(ctx context.Context, id uuid.UUID) (*gen.MetricPresetCategory, error) {
-	var zero *gen.MetricPresetCategory
-	return zero, notImplemented("Query", "metricPresetCategory", "MetricPresetCategory")
+	v, err := r.MetricPresetCategories.Get(ctx, metricPresetCategoryID(id))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryNode(v), nil
 }
 
 // AdminMetricPresetCategories is the resolver for the adminMetricPresetCategories field.
 func (r *queryResolver) AdminMetricPresetCategories(ctx context.Context, filter *gen.AdminMetricPresetCategoryFilter, orderBy []*gen.MetricPresetCategoryOrderBy, limit *int, offset *int) (*gen.MetricPresetCategoryPage, error) {
-	var zero *gen.MetricPresetCategoryPage
-	return zero, notImplemented("Query", "adminMetricPresetCategories", "MetricPresetCategoryPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := metricpresetcategory.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = metricPresetCategoryAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = metricPresetCategoryOrders(orderBy)
+	}
+	res, err := r.MetricPresetCategories.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryPage(res), nil
 }
 
 // PublicMetricPresetCategories is the resolver for the publicMetricPresetCategories field.
 func (r *queryResolver) PublicMetricPresetCategories(ctx context.Context, filter *gen.MetricPresetCategoryFilter, orderBy []*gen.MetricPresetCategoryOrderBy, limit *int, offset *int) (*gen.MetricPresetCategoryPage, error) {
-	var zero *gen.MetricPresetCategoryPage
-	return zero, notImplemented("Query", "publicMetricPresetCategories", "MetricPresetCategoryPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := metricpresetcategory.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = metricPresetCategoryBaseFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = metricPresetCategoryOrders(orderBy)
+	}
+	res, err := r.MetricPresetCategories.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetCategoryPage(res), nil
 }
 
 // ScopedMetricPresetResult is the resolver for the scopedMetricPresetResult field.
