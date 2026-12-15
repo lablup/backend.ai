@@ -96,12 +96,16 @@ func (e *env) insert(t *testing.T, f fixture) entity.DeploymentID {
 	if f.desired == "" {
 		f.desired = "ready"
 	}
+	state := "ready"
+	if f.terminatedAt != nil {
+		state = "terminated"
+	}
 	_, err := e.pool.Exec(t.Context(), `INSERT INTO deployments
 		(id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, desired_state, state, state_changed_at,
 		 replica_count, desired_replica_count, url, terminated_at, open_to_public, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ready', now(), $9, $10, $11, $12, false, now())`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $13, now(), $9, $10, $11, $12, false, now())`,
 		id, f.name, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), f.creator,
-		uuid.Must(uuid.NewV7()), f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt)
+		uuid.Must(uuid.NewV7()), f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt, state)
 	if err != nil {
 		t.Fatal(err)
 	}

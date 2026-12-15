@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -33,6 +34,16 @@ func (*deploymentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Optio
 const deploymentTypeName = "Deployment"
 
 func deploymentID(id uuid.UUID) entity.DeploymentID { return entity.NewID[entity.DeploymentKind](id) }
+
+// UseDeployments sets the deployment Ops of the resolver. New keeps its signature, so the
+// app calls this after New; the Ops is required like the others and nil is an error.
+func (r *Resolver) UseDeployments(ops deploymentapi.Ops) error {
+	if ops == nil {
+		return errors.New("resolver: the deployment Ops is required")
+	}
+	r.Deployments = ops
+	return nil
+}
 
 func deploymentNode(d deployment.Deployment) *gen.Deployment {
 	out := &gen.Deployment{

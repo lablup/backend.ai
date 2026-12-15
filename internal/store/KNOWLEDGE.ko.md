@@ -193,6 +193,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - relation 은 relation 마다 store 가 따로 있습니다. entity store 가 relation store 를 돌려주고(`domainstore.Store.Registries`), relation store 가 `Linker` 와 relation 검색을 구현합니다. API 는 entity 와 relation 의 interface 를 따로 받습니다(`domainapi.Stores`).
 - soft delete 가 없는 entity 는 `standard.Lifetime` 을 구현하지 않습니다.
 - soft delete 가 없는 entity 의 종료 요청은 그 store 의 `pipeline.Writer` 타입입니다. `desired_state` 를 쓰고, 변경을 기록하고, commit 후 reconciler 를 깨우며, 반복한 요청은 셋 다 하지 않습니다.
+- 정렬 field 가 NULL 가능 컬럼이면 `search.NullableCol` 로 매핑합니다. `search.Col` 로 매핑하면 내림차순에서 NULL 행이 앞에 옵니다.
 
 ## entity 는 행 interface 한 벌을 구현한다
 

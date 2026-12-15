@@ -79,7 +79,7 @@ func New(d Deps) (*Store, error) {
 			deployment.OrderUpdatedAt:    search.Col(schema.DeploymentsUpdatedAt),
 			deployment.OrderName:         search.Col(schema.DeploymentsName),
 			deployment.OrderState:        search.Col(schema.DeploymentsState),
-			deployment.OrderTerminatedAt: search.Col(schema.DeploymentsTerminatedAt),
+			deployment.OrderTerminatedAt: search.NullableCol(schema.DeploymentsTerminatedAt),
 		},
 	}
 	s.rows = deploymentRows{s: s}
