@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
-// MaxNodes is the number of ids `nodes` takes at most (BEP-1086).
+// MaxNodes is the most ids `nodes` takes (BEP-1086); it takes 1 to MaxNodes, and the `min=1,max=100` tag of the argument answers an empty list.
 const MaxNodes = 100
 
 // DefaultNodeWait is the wait of a node loader when Options.NodeWait is zero.
@@ -96,7 +96,7 @@ func (r *Resolver) loadersOf(ctx context.Context) *requestLoaders {
 }
 
 // resolveNodes returns one node per id in the order of ids, through the loaders of the
-// request. An id that does not decode, or more than MaxNodes ids, is an InvalidInput error; an
+// request. An id that does not decode, or more than MaxNodes ids (an empty list is rejected before, by the argument tag), is an InvalidInput error; an
 // id of a type with no loader, and a node that is missing or unreadable, is nil.
 func (r *Resolver) resolveNodes(ctx context.Context, ids []string) ([]gen.Node, error) {
 	if len(ids) > MaxNodes {

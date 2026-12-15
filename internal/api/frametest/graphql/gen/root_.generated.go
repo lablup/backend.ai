@@ -688,7 +688,7 @@ type Query {
   """
   node(id: ID!): Node
   """
-  Relay Global Object Identification: resolve Nodes by their global IDs, in the given order, at most 100 IDs (more is a bad request). Each ID is answered as for ` + "`" + `node` + "`" + `.
+  Relay Global Object Identification: resolve Nodes by their global IDs, in the given order, 1 to 100 IDs (an empty list or more is a bad request). Each ID is answered as for ` + "`" + `node` + "`" + `.
   """
   nodes(ids: [ID!]! @goTag(key: "validate", value: "min=1,max=100")): [Node]!
 }
