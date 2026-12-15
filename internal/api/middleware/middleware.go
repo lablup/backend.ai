@@ -143,37 +143,43 @@ func Authenticate(a Authenticator) Middleware {
 	}
 }
 
-// OpenPaths is the request paths that are served without authentication: a read that runs
-// before the login, such as the public app config. A path is matched whole, with any method
-// and no pattern, so a path that is not named is authenticated.
+// OpenPaths is the requests that are served without authentication: a read that runs
+// before the login, such as the public app config. A request is matched whole by its method
+// and its full path as the server receives it, with the `/api` prefix, and no pattern. A
+// request whose path is percent-encoded (`URL.RawPath` is set) is never open, so an encoded
+// form of an open path is authenticated.
 type OpenPaths struct {
-	paths map[string]struct{}
+	routes map[string]struct{}
 }
 
-// Open returns the set of the paths.
-func Open(paths ...string) OpenPaths {
-	set := make(map[string]struct{}, len(paths))
-	for _, p := range paths {
-		set[p] = struct{}{}
+// Open returns the set of the routes. A route is `"<METHOD> <path>"`, for example
+// `"POST /api/v2/app-configs/public/get"`.
+func Open(routes ...string) OpenPaths {
+	set := make(map[string]struct{}, len(routes))
+	for _, r := range routes {
+		set[r] = struct{}{}
 	}
-	return OpenPaths{paths: set}
+	return OpenPaths{routes: set}
 }
 
-// Has reports whether path is open.
-func (o OpenPaths) Has(path string) bool {
-	_, ok := o.paths[path]
+// Has reports whether the request is open.
+func (o OpenPaths) Has(r *http.Request) bool {
+	if r.URL.RawPath != "" {
+		return false
+	}
+	_, ok := o.routes[r.Method+" "+r.URL.Path]
 	return ok
 }
 
-// Except returns a middleware that applies m to every request whose path is not open. A
-// request of an open path reaches the handler with no actor in its context, so the handler
-// reads through pipeline.ReadPublic only. Put it where Authenticate is in the chain;
-// WritePositions passes a request without an acting user on as it is.
+// Except returns a middleware that applies m to every request that is not open. A request
+// that is open reaches the handler with no actor in its context, so the handler reads through
+// pipeline.ReadPublic only. Put it where Authenticate is in the chain; WritePositions passes
+// a request without an acting user on as it is.
 func (o OpenPaths) Except(m Middleware) Middleware {
 	return func(next http.Handler) http.Handler {
 		guarded := m(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if o.Has(r.URL.Path) {
+			if o.Has(r) {
 				next.ServeHTTP(w, r)
 				return
 			}

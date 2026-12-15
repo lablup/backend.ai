@@ -24,7 +24,7 @@
 | `Global` | `Governed(op.EntityType)` of the `global` singleton covers it; a monitor passes without reading when `op.Permission` is `PermissionRead` |
 | `Superadmin` | the role is superadmin; no bits are read and no other role passes, a monitor on a read included |
 
-- A public operation is a `Scope` decision on `PublicID()`; there is no separate shape.
+- A public operation with a requester is a `Scope` decision on `PublicID()`. A read before the login has no requester and no decision: `pipeline.ReadPublic` (`pipeline/AGENTS.md`), whose rows `pipeline.PublicSearch` reads with `PublicID()` as the scope.
 - Migration `0005_global_entities.sql` makes the `global` and `public` rows with their nodes and self own and govern edges, and does nothing where they exist.
 
 ## Reader

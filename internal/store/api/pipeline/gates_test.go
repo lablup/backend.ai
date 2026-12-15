@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,7 +17,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 func readOp() rbac.Operation {
@@ -148,7 +151,7 @@ func TestAnyOfRequirement(t *testing.T) {
 			t.Fatal("a field option ran")
 		}
 	})
-	t.Run("a write is audited with the shape of the first option", func(t *testing.T) {
+	t.Run("a write is audited with the shape and targets of the option that passed", func(t *testing.T) {
 		h, id := newHarness(t), newID()
 		req := rbac.AnyOfRequirement{Op: op(), Options: []rbac.Requirement{singleReq(id), globalReq()}}
 		h.grants.governed[h.global] = rbac.PermissionUpdate
@@ -158,10 +161,18 @@ func TestAnyOfRequirement(t *testing.T) {
 		}
 		wantWrites(t, h, v)
 		wantResults(t, h, audit.Succeeded)
-		if e := h.rec.entries[0]; e.Kind != audit.KindSingleEntity {
+		if e := h.rec.entries[0]; e.Kind != audit.KindGlobal {
+			t.Fatalf("kind = %s, want global", e.Kind)
+		}
+		wantTargets(t, h.rec.entries[0])
+		h.grants.owned[id.Runtime()] = rbac.PermissionUpdate
+		if _, err := pipeline.Write(ctxOf(rbac.User), h.env, testWriter[string]{req: req, body: write(newV7String(), false)}); err != nil {
+			t.Fatal(err)
+		}
+		if e := h.rec.entries[1]; e.Kind != audit.KindSingleEntity {
 			t.Fatalf("kind = %s, want single_entity", e.Kind)
 		}
-		wantTargets(t, h.rec.entries[0], id.Runtime())
+		wantTargets(t, h.rec.entries[1], id.Runtime())
 	})
 	t.Run("a write refused by every option leaves a refusal and no write", func(t *testing.T) {
 		h, id := newHarness(t), newID()
@@ -170,6 +181,10 @@ func TestAnyOfRequirement(t *testing.T) {
 		wantCode(t, err, "domain_update_forbidden")
 		wantWrites(t, h)
 		wantResults(t, h, audit.Refused)
+		if e := h.rec.entries[0]; e.Kind != audit.KindSingleEntity {
+			t.Fatalf("kind = %s, want the shape of the first option", e.Kind)
+		}
+		wantTargets(t, h.rec.entries[0], id.Runtime())
 	})
 }
 
@@ -238,6 +253,15 @@ func TestReferences(t *testing.T) {
 			} else if err != nil {
 				t.Fatalf("role %d: %v", role, err)
 			}
+		}
+	})
+	t.Run("a superadmin requirement of a write leaves a detail in the entry", func(t *testing.T) {
+		h := newHarness(t)
+		if _, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, testWriter[string]{req: superadminOnly(), body: write(newV7String(), false)}); err != nil {
+			t.Fatal(err)
+		}
+		if d := h.rec.entries[0].Description; d != "Success (superadmin only)" {
+			t.Fatalf("description = %q", d)
 		}
 	})
 	t.Run("no reference is the main requirement alone", func(t *testing.T) {
@@ -340,8 +364,22 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		_, err := pipeline.Write(ctxOf(rbac.User), h.env, w)
 		wantCode(t, err, "domain_update_bad-request")
 		wantWrites(t, h)
+		wantResults(t, h, audit.Refused)
+		wantTargets(t, h.rec.entries[0], owner.Runtime())
+	})
+	t.Run("a missing row of a write is a failure entry", func(t *testing.T) {
+		h := newHarness(t)
+		w := missingOwnerWriter{testWriter: testWriter[string]{req: fieldOwnerReq(), body: write("w", false)}}
+		_, err := pipeline.Write(ctxOf(rbac.User), h.env, w)
+		wantCode(t, err, "domain_update_bad-request")
 		wantResults(t, h, audit.Failed)
 	})
+}
+
+type missingOwnerWriter struct{ testWriter[string] }
+
+func (missingOwnerWriter) FieldOwners(context.Context, pgx.Tx) ([]entity.RuntimeID, error) {
+	return nil, missingRow()
 }
 
 // ownerBulk is a bulk of field rows named by id alone. Targets is not set: a bulk of field
@@ -421,6 +459,16 @@ func TestBulkFieldOwners(t *testing.T) {
 			t.Fatalf("got %+v", res)
 		}
 		wantCode(t, res.Failed[1].Err, "domain_update_forbidden")
+	})
+	t.Run("a missing row is denied before the gate even when the reader would grant it", func(t *testing.T) {
+		h := newHarness(t)
+		bulk, _ := setup(h)
+		h.grants.owned[entity.RuntimeID{}] = rbac.PermissionFull()
+		res, err := pipeline.WriteBulk(ctxOf(rbac.User), h.env, bulk)
+		if err != nil || !slices.Equal(res.Successes, []string{"a"}) || len(res.Failed) != 2 || res.Failed[1].ID != "gone" {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+		wantWrites(t, h, "a")
 	})
 	t.Run("a bulk with no resolver is an error", func(t *testing.T) {
 		h := newHarness(t)
@@ -635,4 +683,57 @@ func TestReadGateOfAnExternalCall(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+const (
+	publicRows     schema.Table          = "public_rows"
+	colPublicID    schema.Col[uuid.UUID] = "public_rows.id"
+	colPublicAt    schema.Col[time.Time] = "public_rows.created_at"
+	colPublicScope schema.Col[uuid.UUID] = "public_rows.scope"
+	colPublicName  schema.Col[string]    = "public_rows.v"
+)
+
+type publicRow struct{ V string }
+
+type publicRowScanner struct{}
+
+func (publicRowScanner) Scan(r search.Row) (publicRow, error) {
+	var row publicRow
+	return row, r.Scan(&row.V)
+}
+
+// PublicSearch reads the rows of the public scope whatever the query holds.
+func TestPublicSearch(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	if _, err := h.pool.Exec(ctx, `CREATE TABLE public_rows (id uuid PRIMARY KEY, scope uuid NOT NULL, v text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+		t.Fatal(err)
+	}
+	public := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
+	other := uuid.Must(uuid.NewV7())
+	for _, row := range []struct {
+		scope uuid.UUID
+		v     string
+	}{{public.UUID, "open"}, {other, "domain"}} {
+		if _, err := h.pool.Exec(ctx, `INSERT INTO public_rows (id, scope, v) VALUES ($1, $2, $3)`, uuid.Must(uuid.NewV7()), row.scope, row.v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table: publicRows, Entity: "domain", ID: colPublicID, CreatedAt: colPublicAt,
+		Scopes: map[entity.Type]schema.AnyCol{rbacstore.GlobalType: colPublicScope},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := h.env
+	env.Gate = rbacstore.NewGate(h.grants, rbacstore.Singletons{Global: h.global, Public: public})
+	res, err := pipeline.ReadPublicSearch(context.Background(), env, pipeline.PublicSearch[publicRow]{
+		Searcher: search.New(spec, publicRowScanner{}),
+		Op:       readOp(),
+		Query:    search.Query{Columns: []schema.AnyCol{colPublicName}},
+	})
+	if err != nil || len(res.Items) != 1 || res.Items[0].V != "open" {
+		t.Fatalf("got %+v, %v", res, err)
+	}
 }

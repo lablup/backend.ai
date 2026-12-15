@@ -45,6 +45,7 @@ func (c *call) decideAnyOf(ctx context.Context, r rbac.AnyOfRequirement) (Grante
 	for _, option := range r.Options {
 		granted, err := c.decide(ctx, option)
 		if err == nil {
+			c.adopt(option)
 			return granted, nil
 		}
 		if !errors.Is(err, errcode.Forbidden) {
@@ -55,6 +56,16 @@ func (c *call) decideAnyOf(ctx context.Context, r rbac.AnyOfRequirement) (Grante
 		}
 	}
 	return Granted{}, first
+}
+
+// adopt makes the audit shape of the entry the one of the option that passed. When no option
+// passes the shape stays the one of the first.
+func (c *call) adopt(option rbac.Requirement) {
+	shape, err := shapeOf(option)
+	if err != nil {
+		return
+	}
+	c.kind, c.run.kind, c.targets, c.scopes = shape.kind, shape.kind, shape.targets, shape.scopes
 }
 
 // decideFieldOwner reads the owners of the field rows and decides the bit on all of them with
@@ -82,10 +93,17 @@ func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequiremen
 		return err
 	}
 	if len(decision.Denied) > 0 {
-		return unresolvable(a.ActedAs, op, forbidden(op))
+		return refusal{unresolvable(a.ActedAs, op, forbidden(op))}
 	}
 	return nil
 }
+
+// refusal is an error that answers as the error it wraps but is recorded as a refusal: the
+// answer of a refused owner is the one of a missing row, and the audit entry still says it was
+// refused.
+type refusal struct{ error }
+
+func (r refusal) Unwrap() error { return r.error }
 
 // decideField passes when the acting user may read every owner, or else passes the global
 // read of the field rows, so the rows of a purged owner, which has no node left, are read
@@ -250,14 +268,26 @@ func bulkKeys(kind rbac.BulkKind, targets [][]entity.RuntimeID) []entity.Runtime
 }
 
 // denied decides the entities with Gate.Bulk and returns the denied ones.
+// The zero entity.RuntimeID names a row that does not exist: it is not given to the gate and
+// is denied, except for a user that passes every decision, whose body gets the miss.
 func (c *call) denied(ctx context.Context, op rbac.BulkOp, ids []entity.RuntimeID) (map[entity.RuntimeID]struct{}, error) {
-	decision, err := c.env.Gate.Bulk(ctx, c.tx, op, ids)
+	named := slices.DeleteFunc(slices.Clone(ids), func(e entity.RuntimeID) bool { return e == entity.RuntimeID{} })
+	decision, err := c.env.Gate.Bulk(ctx, c.tx, op, named)
 	if err != nil {
 		return nil, err
 	}
-	denied := make(map[entity.RuntimeID]struct{}, len(decision.Denied))
+	denied := make(map[entity.RuntimeID]struct{}, len(decision.Denied)+1)
 	for _, id := range decision.Denied {
 		denied[id] = struct{}{}
+	}
+	if len(named) < len(ids) {
+		all, err := c.env.Gate.Unrestricted(ctx, op.Operation)
+		if err != nil {
+			return nil, err
+		}
+		if !all {
+			denied[entity.RuntimeID{}] = struct{}{}
+		}
 	}
 	return denied, nil
 }

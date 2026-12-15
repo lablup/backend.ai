@@ -9,7 +9,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |
 | main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.ko.md` |
 | monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Membership`, `Gate.Relation`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/api/rbac/gate.go`(`passesAll`), `internal/store/api/rbac/AGENTS.md` |
-| public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 따로 둔 public 형태는 없다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
+| 요청자가 있는 public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 로그인 전 읽기는 요청자도 판정도 없는 `pipeline.ReadPublic` 이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
 | 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/common/row/write.go`(`Recorder`), `internal/store/api/AGENTS.md` |
 | 이미 요청한 값인 entity 에 대한 반복 요청은 쓰지도 기록하지도 않는다. update 는 `Unchanged` 를 돌려주고, history 는 `Changed` 일 때만 기록한다 | `internal/store/common/row/write.go`(`Updated`), `internal/store/api/standard/write.go`(`applyMove`) |
 

@@ -28,6 +28,9 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error) {
 		c.detail = d.AuditDetail()
 	}
 	c.owners, _ = w.(FieldOwnerResolver)
+	if _, only := req.(rbac.SuperadminRequirement); only && c.detail == "" {
+		c.detail = "superadmin only"
+	}
 	refs := referencesOf(w)
 	body := &writeBody[T]{w: w}
 	steps := chain{writeCaller{}, guard{err: validateAll(req, refs)}, position{}, writeTx{}, auditStep{}, gateStep{req: req, refs: refs}, body}
@@ -297,7 +300,7 @@ func (s *bulkWrite[K, T]) around(ctx context.Context, c *call, _ chain) error {
 		if anyDenied(denied, targets[i]) {
 			c.failed = forbidden(s.req.Op.Operation)
 			o := outcome{result: audit.Refused, err: c.failed, started: time.Now()}
-			if err := c.env.Audit.Record(ctx, c.tx, c.run.entry(o, c.targets, c.scopes)); err != nil {
+			if err := c.env.Audit.Record(ctx, c.tx, c.entry(o, c.targets, c.scopes)); err != nil {
 				return err
 			}
 		} else if err := (chain{auditStep{}, body}).run(ctx, c); err != nil {

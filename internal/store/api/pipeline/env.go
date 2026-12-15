@@ -114,7 +114,9 @@ type Public struct {
 }
 
 // PublicReader reads what the public scope holds for a caller that has no identity, such as
-// a read before the login. It is the only form that runs without an actor.
+// a read before the login. It is the only form that runs without an actor. An entity store
+// reads rows through PublicSearch, which fixes the public scope in the statement; it
+// implements PublicReader itself only for a read that is not a search of rows.
 type PublicReader[T any] interface {
 	// Operation is a READ. The error of the read names it.
 	Operation() rbac.Operation

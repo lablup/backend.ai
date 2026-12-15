@@ -275,20 +275,26 @@ func TestOpenPathsSkipAuthentication(t *testing.T) {
 	failing := middleware.Authenticate(authFunc(func(*http.Request) (requestctx.ActorUser, error) {
 		return requestctx.ActorUser{}, errors.New("no token")
 	}))
-	h := middleware.Open("/v2/app-configs/public/get").Except(failing)(next)
+	h := middleware.Open("POST /api/v2/app-configs/public/get").Except(failing)(next)
 
-	serve := func(method, path string) *httptest.ResponseRecorder {
+	serve := func(method, target string) *httptest.ResponseRecorder {
 		reached, hasActor = "", false
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, path, nil))
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, target, nil))
 		return rec
 	}
-	if rec := serve(http.MethodPost, "/v2/app-configs/public/get"); rec.Code != http.StatusOK || reached == "" || hasActor {
-		t.Fatalf("an open path: status %d, reached %q, actor %v; want the handler with no actor", rec.Code, reached, hasActor)
+	if rec := serve(http.MethodPost, "/api/v2/app-configs/public/get"); rec.Code != http.StatusOK || reached == "" || hasActor {
+		t.Fatalf("an open route: status %d, reached %q, actor %v; want the handler with no actor", rec.Code, reached, hasActor)
 	}
-	for _, path := range []string{"/v2/app-configs/public/get/x", "/v2/app-configs/my/get", "/v2/app-configs/public"} {
-		if rec := serve(http.MethodPost, path); rec.Code != http.StatusUnauthorized || reached != "" {
-			t.Fatalf("%s: status %d, reached %q; want 401 before the handler", path, rec.Code, reached)
+	for _, tc := range []struct{ method, target string }{
+		{http.MethodGet, "/api/v2/app-configs/public/get"},
+		{http.MethodPost, "/api/v2/app-configs/public/get/x"},
+		{http.MethodPost, "/v2/app-configs/public/get"},
+		{http.MethodPost, "/api/v2/app-configs/my/get"},
+		{http.MethodPost, "/api/v2/app-configs/%70ublic/get"},
+	} {
+		if rec := serve(tc.method, tc.target); rec.Code != http.StatusUnauthorized || reached != "" {
+			t.Fatalf("%s %s: status %d, reached %q; want 401 before the handler", tc.method, tc.target, rec.Code, reached)
 		}
 	}
 }

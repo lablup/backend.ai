@@ -54,7 +54,7 @@ type SuperadminRequirement struct {
 // Global, Scope, Relation or Superadmin requirement: a refusal of an option moves on to the
 // next, and any other error stops. When every option refuses, the error is the refusal of the
 // first. Op is the operation of the call, which the audit entry and the error of an invalid
-// input name; a write takes the audit shape of the first option. No option is invalid input.
+// input name; the audit entry of a write has the shape and the targets of the option that passed, or of the first when none passes. No option is invalid input.
 type AnyOfRequirement struct {
 	Op      Operation
 	Options []Requirement
