@@ -98,7 +98,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 
 | 결정 | 정해 둔 곳 |
 |---|---|
-| image 는 자식 table(`image_resource_limits`)이 있으므로 검색을 한 줄짜리 `standard.GlobalSearch` 대신 `pipeline` read 타입으로 두고, 한 page 의 자원 제한을 statement 하나로 더 읽는다. namespace 아래 검색은 모든 page 의 제한을 statement 하나로 읽는다 | `internal/store/api/image/search.go`, `internal/store/api/image/store.go`(`fillLimits`) |
+| image 는 자식 table(`image_resource_limits`)이 있다. 전역 검색은 `standard.GlobalSearch` 에 한 page 의 limit 을 문장 하나로 더 읽는 `standard.Filler` 를 쓰고, scope, public, namespace 아래 검색은 같은 방식으로 limit 을 읽는 `pipeline` read 타입이다 | `internal/store/api/image/search.go`, `internal/store/api/image/rows.go`, `internal/store/api/image/store.go` (`fillLimits`) |
 | namespace 아래 image 는 namespace 를 부모 scope 로 하는 `ReadScopeEach` 이고, image 아래 alias 는 image 의 READ 로 정하는 `ReadNested` 이다. 부모 아래 GraphQL field 는 부모와 인자를 key 로 하는 loader(`listLoader`)로 읽는다 | `internal/store/api/image/search.go`, `internal/api/graphql/resolver/image.go` |
 | `ImageAlias` 의 Relay id 는 image uuid 와 alias uuid 의 쌍(`EncodePairID`)이고, `ImageAlias` loader 는 쌍들을 alias 목록 하나로 읽는다 | `internal/api/graphql/resolver/image.go` |
 | update 는 `type`, `label_overrides`, 자원 제한을 변경한다. 스캔이 정한 값(주소, digest, `is_local`, `labels`)은 입력이 없다. `accelerators` 는 update 마다 스캔한 label `ai.backend.accelerators` 와 같은 key 의 override 로 다시 계산하고 override 가 먼저이며, `null` override 는 없음이다 | `internal/domain/image/labels.go`, `internal/store/api/image/specs.go` |

@@ -332,3 +332,13 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	spec, orders := imagestore.SpecOf(e.Store)
 	searchtest.CheckOrderIndexes(t, e.Pool, spec, orders)
 }
+
+func TestGlobalSearchReturnsTheImage(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	res, err := e.Store.GlobalSearch(e.Admin, image.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != id {
+		t.Fatalf("search = %+v, %v", res, err)
+	}
+	_ = imagestore.RowsFiller(e.Store)
+}

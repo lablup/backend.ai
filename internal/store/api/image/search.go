@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -23,29 +24,9 @@ import (
 // GlobalSearch searches the images of the whole table (a superadmin or a monitor). A filter
 // with no state condition, nested ones included, returns the ready images only. It reads from
 // the standby when the standby replayed the write positions of the request (BEP-1094) and
-// records no audit entry.
+// records no audit entry. The resource limits of the page are read by imageRows.Fill.
 func (s *Store) GlobalSearch(ctx context.Context, in image.SearchInput) (query.Result[image.Image], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, globalSearchRead{s: s, in: in})
-}
-
-// globalSearchRead is the read of GlobalSearch.
-type globalSearchRead struct {
-	s  *Store
-	in image.SearchInput
-}
-
-func (globalSearchRead) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: image.SearchOperation()}
-}
-
-func (globalSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r globalSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[image.Image], error) {
-	q, err := r.s.searchQuery(r.in)
-	if err != nil {
-		return query.Result[image.Image]{}, err
-	}
-	return r.s.run(ctx, tx, q, nil)
+	return standard.GlobalSearch(ctx, s.std, imageRows{s: s}, in)
 }
 
 // ScopedSearch searches the images of the container registry namespaces named in the input.

@@ -8,13 +8,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// imageRows is the images table as the standard operations see it: standard.Lifetime and
-// standard.Edit. The search is not a standard.Searchable: the resource limits of the images
-// of a page come from one more statement (search.go).
+// imageRows is the images table as the standard operations see it: standard.Lifetime,
+// standard.Edit and standard.Searchable. It is a standard.Filler: the resource limits of the
+// images of a page come from one more statement.
 type imageRows struct {
 	s *Store
 }
@@ -68,4 +70,16 @@ func (r imageRows) RestoreRow(id entity.ImageID) row.Updater[image.Image] {
 func (r imageRows) RequestPurgeRow(id entity.ImageID) row.PurgeRequester[image.Image] {
 	return lifetimeSpec{s: r.s, id: id, op: errcode.Purge, statement: purgeRequestStatement{},
 		guards: []row.Guard{purgeAccepted{s: r.s, id: id}}}
+}
+
+func (imageRows) SearchOp() rbac.GlobalOp { return image.SearchOperation() }
+
+func (r imageRows) Searcher() *search.Searcher[image.Image] { return r.s.searcher }
+
+func (r imageRows) SearchQuery(in image.SearchInput) (search.Query, error) {
+	return r.s.searchQuery(in)
+}
+
+func (r imageRows) Fill(ctx context.Context, tx pgx.Tx, items []image.Image) error {
+	return r.s.fillLimits(ctx, tx, items)
 }

@@ -43,6 +43,6 @@ func (s *imageSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the image store is not built")
 	}
-	r.Images = s.store
+	r.UseImages(s.store)
 	return nil
 }

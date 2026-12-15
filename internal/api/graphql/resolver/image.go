@@ -25,6 +25,9 @@ type imageResolvers struct {
 	Images imageapi.Ops
 }
 
+// UseImages sets the Ops of the image.
+func (r *Resolver) UseImages(ops imageapi.Ops) { r.Images = ops }
+
 func (*imageResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[imageTypeName] = dataloadgen.NewLoader(r.imageNodes, opts...)
 	nodes[imageAliasTypeName] = dataloadgen.NewLoader(r.imageAliasNodes, opts...)

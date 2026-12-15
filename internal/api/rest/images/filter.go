@@ -17,19 +17,10 @@ func baseFilter(f gen.ImageFilter) (image.Filter, error) {
 		IsLocal: f.IsLocal, Customized: f.Customized,
 		LastUsedAt: timeFilter(f.LastUsedAt), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 	}
+	out.Name, out.RegistryHost, out.Project, out.Image = stringFilter(f.Name), stringFilter(f.RegistryHost), stringFilter(f.Project), stringFilter(f.Image)
+	out.Tag, out.Architecture, out.ConfigDigest = stringFilter(f.Tag), stringFilter(f.Architecture), stringFilter(f.ConfigDigest)
+	out.Accelerators = stringFilter(f.Accelerators)
 	var err error
-	for _, m := range []struct {
-		dst **query.StringFilter
-		src *gen.StringFilter
-	}{
-		{&out.Name, f.Name}, {&out.RegistryHost, f.RegistryHost}, {&out.Project, f.Project}, {&out.Image, f.Image},
-		{&out.Tag, f.Tag}, {&out.Architecture, f.Architecture}, {&out.ConfigDigest, f.ConfigDigest},
-		{&out.Accelerators, f.Accelerators},
-	} {
-		if *m.dst, err = stringFilter(m.src); err != nil {
-			return out, err
-		}
-	}
 	if s := f.Type; s != nil {
 		if out.Type, err = enumFilter[gen.ImageType, image.Type](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
 			return out, err
@@ -54,11 +45,9 @@ func topFilter(f gen.ImageFilter, aliases *gen.ImageAliasRelationFilter, labels 
 	if err != nil {
 		return out, err
 	}
-	if out.Aliases, err = aliasRelation(aliases); err != nil {
-		return out, err
-	}
-	out.Labels, err = labelRelation(labels)
-	return out, err
+	out.Aliases = aliasRelation(aliases)
+	out.Labels = labelRelation(labels)
+	return out, nil
 }
 
 func adminFilter(f gen.AdminImageFilter) (image.Filter, error) {
@@ -120,17 +109,13 @@ func scopedFilter(f gen.ScopedImageFilter) (image.Filter, error) {
 // publicFilter converts the filter of the public search: the fields of the entity.
 func publicFilter(f gen.ImageFilter) (image.Filter, error) { return baseFilter(f) }
 
-func aliasFilter(f *gen.ImageAliasFilter) (image.AliasFilter, error) {
-	alias, err := stringFilter(f.Alias)
-	if err != nil {
-		return image.AliasFilter{}, err
-	}
-	return image.AliasFilter{FieldID: uuidFilter(f.Id), Alias: alias}, nil
+func aliasFilter(f *gen.ImageAliasFilter) image.AliasFilter {
+	return image.AliasFilter{FieldID: uuidFilter(f.Id), Alias: stringFilter(f.Alias)}
 }
 
-func aliasRelation(f *gen.ImageAliasRelationFilter) (*image.AliasRelationFilter, error) {
+func aliasRelation(f *gen.ImageAliasRelationFilter) *image.AliasRelationFilter {
 	if f == nil {
-		return nil, nil
+		return nil
 	}
 	out := &image.AliasRelationFilter{Exists: f.Exists}
 	for _, m := range []struct {
@@ -140,48 +125,30 @@ func aliasRelation(f *gen.ImageAliasRelationFilter) (*image.AliasRelationFilter,
 		if m.src == nil {
 			continue
 		}
-		c, err := aliasFilter(m.src)
-		if err != nil {
-			return nil, err
-		}
+		c := aliasFilter(m.src)
 		*m.dst = &c
 	}
-	return out, nil
+	return out
 }
 
-func labelFilter(f *gen.EntityLabelFilter) (*query.EntityLabelFilter, error) {
+func labelFilter(f *gen.EntityLabelFilter) *query.EntityLabelFilter {
 	if f == nil {
-		return nil, nil
+		return nil
 	}
-	out := &query.EntityLabelFilter{
+	return &query.EntityLabelFilter{
 		EntityID: uuidFilter(f.EntityId), FieldID: uuidFilter(f.Id),
+		Key: stringFilter(f.Key), Value: stringFilter(f.Value), EntityType: stringFilter(f.EntityType),
 		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 	}
-	var err error
-	if out.Key, err = stringFilter(f.Key); err != nil {
-		return nil, err
-	}
-	if out.Value, err = stringFilter(f.Value); err != nil {
-		return nil, err
-	}
-	out.EntityType, err = stringFilter(f.EntityType)
-	return out, err
 }
 
-func labelRelation(f *gen.EntityLabelRelationFilter) (*query.EntityLabelRelationFilter, error) {
+func labelRelation(f *gen.EntityLabelRelationFilter) *query.EntityLabelRelationFilter {
 	if f == nil {
-		return nil, nil
+		return nil
 	}
-	out := &query.EntityLabelRelationFilter{Exists: f.Exists}
-	var err error
-	if out.Some, err = labelFilter(f.Some); err != nil {
-		return nil, err
+	return &query.EntityLabelRelationFilter{
+		Some: labelFilter(f.Some), Every: labelFilter(f.Every), None: labelFilter(f.None), Exists: f.Exists,
 	}
-	if out.Every, err = labelFilter(f.Every); err != nil {
-		return nil, err
-	}
-	out.None, err = labelFilter(f.None)
-	return out, err
 }
 
 // validEnum is a generated enum type: the request validation does not check its values.
@@ -255,19 +222,21 @@ func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
 	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
 }
 
-// stringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
+func stringFilter(f *gen.StringFilter) *query.StringFilter {
 	if f == nil {
-		return nil, nil
+		return nil
 	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, imageapi.InvalidFilter(imageapi.UnsupportedStringOperators)
+	list := func(v *[]string) []string {
+		if v == nil {
+			return nil
+		}
+		return *v
 	}
 	return &query.StringFilter{
 		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
 		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
 		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
 		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
+		In: list(f.In), NotIn: list(f.NotIn), IIn: list(f.IIn), INotIn: list(f.INotIn),
+	}
 }

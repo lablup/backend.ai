@@ -14,9 +14,10 @@
 //   - Restore needs the namespace of the image to be ready. Purge is a request on a soft
 //     deleted image; the worker (store/worker/image) removes the row, and its aliases and
 //     resource limits go with it.
-//   - GlobalSearch, ScopedSearch, PublicSearch and ListUnderNamespaces are pipeline.Read and
-//     pipeline.ReadScopeEach types: the rows come from search.Searcher and the resource limits
-//     of the page from one more statement. A filter with no `state` returns the ready images
+//   - GlobalSearch is a standard.GlobalSearch with imageRows, which is a standard.Filler that
+//     reads the resource limits of the page. ScopedSearch, PublicSearch and ListUnderNamespaces
+//     are pipeline.Read and pipeline.ReadScopeEach types: the rows come from search.Searcher
+//     and the resource limits of the page from one more statement. A filter with no `state` returns the ready images
 //     only. ScopedSearch, PublicSearch and ListUnderNamespaces leave out the customized images
 //     the acting user did not create; a superadmin and a monitor read them all.
 //   - ListUnderNamespaces is the list of ContainerRegistryNamespace.images: each namespace is
