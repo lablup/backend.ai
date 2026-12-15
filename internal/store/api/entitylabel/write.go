@@ -133,57 +133,58 @@ func (w bulkSetWrite) Write(ctx context.Context, tx pgx.Tx, t entity.RuntimeID) 
 	return labels, nil
 }
 
-// owners reads the owner of each label of ids from the primary, before the gate decides. A
-// label that does not exist has no entry.
-func (s *Store) owners(ctx context.Context, ids []entity.EntityLabelID) (map[entity.EntityLabelID]entity.RuntimeID, error) {
+// ownersIn reads the owner of each label of ids in the transaction, in order. A label that
+// does not exist has the zero entity.RuntimeID.
+func (s *Store) ownersIn(ctx context.Context, tx pgx.Tx, ids []entity.EntityLabelID, op errcode.Operation) ([]entity.RuntimeID, error) {
 	raw := make([]uuid.UUID, len(ids))
 	for i, id := range ids {
 		raw[i] = id.UUID()
 	}
-	rows, err := s.q.ListEntityLabelOwners(ctx, s.env.Pools.Primary(), raw)
+	rows, err := s.q.ListEntityLabelOwners(ctx, tx, raw)
 	if err != nil {
-		return nil, db.TranslateError(err, fieldType(), errcode.Read)
+		return nil, db.TranslateError(err, fieldType(), op)
 	}
-	out := make(map[entity.EntityLabelID]entity.RuntimeID, len(rows))
+	byID := make(map[entity.EntityLabelID]entity.RuntimeID, len(rows))
 	for _, r := range rows {
-		out[labelID(r.ID)] = entity.RuntimeID{Type: entity.Type(r.EntityType), UUID: r.EntityID}
+		byID[labelID(r.ID)] = entity.RuntimeID{Type: entity.Type(r.EntityType), UUID: r.EntityID}
+	}
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = byID[id]
 	}
 	return out, nil
+}
+
+// ownerIn is the owner of the label id, or NotFound.
+func (s *Store) ownerIn(ctx context.Context, tx pgx.Tx, id entity.EntityLabelID, op errcode.Operation) ([]entity.RuntimeID, error) {
+	owners, err := s.ownersIn(ctx, tx, []entity.EntityLabelID{id}, op)
+	if err != nil {
+		return nil, err
+	}
+	if owners[0] == (entity.RuntimeID{}) {
+		return nil, errcode.NewEntity(fieldType(), op, errcode.NotFound)
+	}
+	return owners, nil
 }
 
 // Get returns a label. The gate is the READ of its owner, so a label of an owner the acting
 // user cannot read is as if it did not exist. It reads from the primary and records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.EntityLabelID) (entitylabel.Label, error) {
-	owner, err := s.ownerOf(ctx, id, errcode.Read)
-	if err != nil {
-		return entitylabel.Label{}, err
-	}
-	return pipeline.Read(ctx, s.env, getRead{s: s, id: id, owner: owner})
-}
-
-// ownerOf is the owner of the label id, or Forbidden: a label that does not exist and one the
-// acting user cannot reach answer the same.
-func (s *Store) ownerOf(ctx context.Context, id entity.EntityLabelID, op errcode.Operation) (entity.RuntimeID, error) {
-	owners, err := s.owners(ctx, []entity.EntityLabelID{id})
-	if err != nil {
-		return entity.RuntimeID{}, err
-	}
-	o, ok := owners[id]
-	if !ok {
-		return entity.RuntimeID{}, errcode.NewEntity(fieldType(), op, errcode.Forbidden)
-	}
-	return o, nil
+	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
 }
 
 // getRead is the read of Get.
 type getRead struct {
-	s     *Store
-	id    entity.EntityLabelID
-	owner entity.RuntimeID
+	s  *Store
+	id entity.EntityLabelID
 }
 
-func (r getRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: entitylabel.GetOperation(), ID: r.owner}
+func (getRead) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: entitylabel.GetOperation()}
+}
+
+func (r getRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	return r.s.ownerIn(ctx, tx, r.id, errcode.Read)
 }
 
 func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
@@ -202,53 +203,28 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.EntityLabelID) (query.
 	if err := entitylabel.ValidateBulkIDs(ids); err != nil {
 		return query.Partial[entity.EntityLabelID, entitylabel.Label]{}, err
 	}
-	owners, err := s.owners(ctx, ids)
-	if err != nil {
-		return query.Partial[entity.EntityLabelID, entitylabel.Label]{}, err
-	}
-	known, missing := splitKnown(ids, owners, errcode.Read)
-	if len(known) == 0 {
-		return query.Partial[entity.EntityLabelID, entitylabel.Label]{Failed: missing}, nil
-	}
-	res, err := pipeline.ReadBulk(ctx, s.env, bulkGetRead{s: s, ids: known, owners: owners})
-	if err != nil {
-		return res, err
-	}
-	res.Failed = append(res.Failed, missing...)
-	return res, nil
-}
-
-// splitKnown splits ids into those that have an owner and a Forbidden failure for each that has none.
-func splitKnown(ids []entity.EntityLabelID, owners map[entity.EntityLabelID]entity.RuntimeID, op errcode.Operation) ([]entity.EntityLabelID, []query.Failure[entity.EntityLabelID]) {
-	var known []entity.EntityLabelID
-	var missing []query.Failure[entity.EntityLabelID]
-	for _, id := range ids {
-		if _, ok := owners[id]; ok {
-			known = append(known, id)
-			continue
-		}
-		missing = append(missing, query.Failure[entity.EntityLabelID]{ID: id, Err: errcode.NewEntity(fieldType(), op, errcode.Forbidden)})
-	}
-	return known, missing
+	return pipeline.ReadBulk(ctx, s.env, bulkGetRead{s: s, ids: ids})
 }
 
 // bulkGetRead is the bulk read of BulkGet.
 type bulkGetRead struct {
-	s      *Store
-	ids    []entity.EntityLabelID
-	owners map[entity.EntityLabelID]entity.RuntimeID
+	s   *Store
+	ids []entity.EntityLabelID
 }
 
 func (bulkGetRead) Requirement() rbac.BulkRequirement {
-	return rbac.BulkRequirement{Op: entitylabel.BulkGetOperation(), Kind: rbac.BulkEntities}
+	return rbac.BulkRequirement{Op: entitylabel.BulkGetOperation(), Kind: rbac.BulkFieldOwners}
 }
 
 func (bulkGetRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r bulkGetRead) Items() []entity.EntityLabelID { return r.ids }
 
-func (r bulkGetRead) Targets(id entity.EntityLabelID) []entity.RuntimeID {
-	return []entity.RuntimeID{r.owners[id]}
+// Targets is not called: the owners are read by FieldOwners.
+func (bulkGetRead) Targets(entity.EntityLabelID) []entity.RuntimeID { return nil }
+
+func (r bulkGetRead) FieldOwners(ctx context.Context, tx pgx.Tx, ids []entity.EntityLabelID) ([]entity.RuntimeID, error) {
+	return r.s.ownersIn(ctx, tx, ids, errcode.Read)
 }
 
 func (r bulkGetRead) Read(ctx context.Context, tx pgx.Tx, id entity.EntityLabelID) (entitylabel.Label, error) {
@@ -261,22 +237,21 @@ func (r bulkGetRead) Read(ctx context.Context, tx pgx.Tx, id entity.EntityLabelI
 
 // Purge deletes a label and returns it as it was. The gate is the UPDATE of its owner.
 func (s *Store) Purge(ctx context.Context, id entity.EntityLabelID) (entitylabel.Label, error) {
-	owner, err := s.ownerOf(ctx, id, errcode.Purge)
-	if err != nil {
-		return entitylabel.Label{}, err
-	}
-	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id, owner: owner})
+	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id})
 }
 
 // purgeWrite is the write of Purge.
 type purgeWrite struct {
-	s     *Store
-	id    entity.EntityLabelID
-	owner entity.RuntimeID
+	s  *Store
+	id entity.EntityLabelID
 }
 
-func (w purgeWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: entitylabel.PurgeOperation(), ID: w.owner}
+func (purgeWrite) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: entitylabel.PurgeOperation()}
+}
+
+func (w purgeWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	return w.s.ownerIn(ctx, tx, w.id, errcode.Purge)
 }
 
 // AuditDetail names the label. A bulk purge has no detail: its entries name the owners.
@@ -308,34 +283,26 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.EntityLabelID
 	if err := entitylabel.ValidateBulkIDs(ids); err != nil {
 		return query.Partial[entity.EntityLabelID, entitylabel.Label]{}, err
 	}
-	owners, err := s.owners(ctx, ids)
-	if err != nil {
-		return query.Partial[entity.EntityLabelID, entitylabel.Label]{}, err
-	}
-	known, missing := splitKnown(ids, owners, errcode.Purge)
-	res, err := pipeline.WriteBulk(ctx, s.env, bulkPurgeWrite{s: s, ids: known, owners: owners})
-	if err != nil {
-		return res, err
-	}
-	res.Failed = append(res.Failed, missing...)
-	return res, nil
+	return pipeline.WriteBulk(ctx, s.env, bulkPurgeWrite{s: s, ids: ids})
 }
 
 // bulkPurgeWrite is the bulk write of PartialBulkPurge.
 type bulkPurgeWrite struct {
-	s      *Store
-	ids    []entity.EntityLabelID
-	owners map[entity.EntityLabelID]entity.RuntimeID
+	s   *Store
+	ids []entity.EntityLabelID
 }
 
 func (bulkPurgeWrite) Requirement() rbac.BulkRequirement {
-	return rbac.BulkRequirement{Op: entitylabel.BulkPurgeOperation(), Kind: rbac.BulkEntities}
+	return rbac.BulkRequirement{Op: entitylabel.BulkPurgeOperation(), Kind: rbac.BulkFieldOwners}
 }
 
 func (w bulkPurgeWrite) Items() []entity.EntityLabelID { return w.ids }
 
-func (w bulkPurgeWrite) Targets(id entity.EntityLabelID) []entity.RuntimeID {
-	return []entity.RuntimeID{w.owners[id]}
+// Targets is not called: the owners are read by FieldOwners.
+func (bulkPurgeWrite) Targets(entity.EntityLabelID) []entity.RuntimeID { return nil }
+
+func (w bulkPurgeWrite) FieldOwners(ctx context.Context, tx pgx.Tx, ids []entity.EntityLabelID) ([]entity.RuntimeID, error) {
+	return w.s.ownersIn(ctx, tx, ids, errcode.Purge)
 }
 
 func (w bulkPurgeWrite) Write(ctx context.Context, tx pgx.Tx, id entity.EntityLabelID) (entitylabel.Label, error) {

@@ -114,16 +114,20 @@ func TestSetWaitsForAPurgeOfTheTarget(t *testing.T) {
 	}
 }
 
-func TestBulkGetOfOnlyMissingIdsFailsEachWithForbidden(t *testing.T) {
+func missingLabel() entity.EntityLabelID {
+	return entity.NewFieldID[entity.EntityLabelKind](newOwner())
+}
+
+func TestBulkGetOfOnlyMissingIdsFailsEachWithNotFoundForSuperadmin(t *testing.T) {
 	e := newEnv(t)
-	ids := []entity.EntityLabelID{entity.NewFieldID[entity.EntityLabelKind](newOwner()), entity.NewFieldID[entity.EntityLabelKind](newOwner())}
+	ids := []entity.EntityLabelID{missingLabel(), missingLabel()}
 	res, err := e.store.BulkGet(e.admin, ids)
 	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 2 {
 		t.Fatalf("BulkGet of missing ids = %+v, %v", res, err)
 	}
 	for _, f := range res.Failed {
-		if !errors.Is(f.Err, errcode.Forbidden) {
-			t.Fatalf("failure = %v, want Forbidden", f.Err)
+		if !errors.Is(f.Err, errcode.NotFound) {
+			t.Fatalf("failure = %v, want NotFound", f.Err)
 		}
 	}
 }
@@ -135,22 +139,92 @@ func TestGetAndPurgeFollowTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Get(e.user, l.ID); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("get without READ = %v, want Forbidden", err)
+	if _, err := e.store.Get(e.user, l.ID); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("get without READ = %v, want InvalidInput", err)
 	}
 	e.grant[target] = rbac.PermissionRead
 	if got, err := e.store.Get(e.user, l.ID); err != nil || got.ID != l.ID {
 		t.Fatalf("get with READ = %+v, %v", got, err)
 	}
-	if _, err := e.store.Purge(e.user, l.ID); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("purge with READ only = %v, want Forbidden", err)
+	if _, err := e.store.Purge(e.user, l.ID); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("purge with READ only = %v, want InvalidInput", err)
 	}
 	e.grant[target] = rbac.PermissionUpdate
 	if _, err := e.store.Purge(e.user, l.ID); err != nil {
 		t.Fatalf("purge with UPDATE = %v", err)
 	}
-	if _, err := e.store.Get(e.admin, l.ID); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("get after the purge = %v, want Forbidden", err)
+	if _, err := e.store.Get(e.admin, l.ID); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("get after the purge = %v, want NotFound", err)
+	}
+}
+
+func TestAMissingLabelAnswersAsALabelOfAnotherOwner(t *testing.T) {
+	e := newEnv(t)
+	target := e.node(t, newOwner())
+	l, err := e.store.Set(e.admin, entitylabel.SetInput{Target: target, Key: "k", Value: "v"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := missingLabel()
+	t.Run("get", func(t *testing.T) {
+		_, refused := e.store.Get(e.user, l.ID)
+		_, absent := e.store.Get(e.user, missing)
+		if refused == nil || absent == nil || refused.Error() != absent.Error() {
+			t.Fatalf("refused = %v, absent = %v", refused, absent)
+		}
+		if _, err := e.store.Get(e.admin, missing); !errors.Is(err, errcode.NotFound) {
+			t.Fatalf("superadmin get of a missing label = %v, want NotFound", err)
+		}
+	})
+	t.Run("purge", func(t *testing.T) {
+		_, refused := e.store.Purge(e.user, l.ID)
+		_, absent := e.store.Purge(e.user, missing)
+		if refused == nil || absent == nil || refused.Error() != absent.Error() {
+			t.Fatalf("refused = %v, absent = %v", refused, absent)
+		}
+		if _, err := e.store.Purge(e.admin, missing); !errors.Is(err, errcode.NotFound) {
+			t.Fatalf("superadmin purge of a missing label = %v, want NotFound", err)
+		}
+	})
+	t.Run("bulk get", func(t *testing.T) {
+		res, err := e.store.BulkGet(e.user, []entity.EntityLabelID{l.ID, missing})
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 2 {
+			t.Fatalf("BulkGet = %+v, %v", res, err)
+		}
+		if res.Failed[0].Err.Error() != res.Failed[1].Err.Error() {
+			t.Fatalf("the answers differ: %v and %v", res.Failed[0].Err, res.Failed[1].Err)
+		}
+	})
+	t.Run("bulk purge", func(t *testing.T) {
+		res, err := e.store.PartialBulkPurge(e.user, []entity.EntityLabelID{l.ID, missing})
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 2 {
+			t.Fatalf("PartialBulkPurge = %+v, %v", res, err)
+		}
+		if res.Failed[0].Err.Error() != res.Failed[1].Err.Error() {
+			t.Fatalf("the answers differ: %v and %v", res.Failed[0].Err, res.Failed[1].Err)
+		}
+	})
+}
+
+func TestBulkGetAndPurgeOfOwnLabelsSucceed(t *testing.T) {
+	e := newEnv(t)
+	target := e.node(t, newOwner())
+	var ids []entity.EntityLabelID
+	for _, k := range []string{"a", "b"} {
+		l, err := e.store.Set(e.admin, entitylabel.SetInput{Target: target, Key: k, Value: "v"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, l.ID)
+	}
+	e.grant[target] = rbac.PermissionRead | rbac.PermissionUpdate
+	got, err := e.store.BulkGet(e.user, ids)
+	if err != nil || len(got.Successes) != 2 || len(got.Failed) != 0 {
+		t.Fatalf("BulkGet = %+v, %v", got, err)
+	}
+	purged, err := e.store.PartialBulkPurge(e.user, ids)
+	if err != nil || len(purged.Successes) != 2 || len(purged.Failed) != 0 {
+		t.Fatalf("PartialBulkPurge = %+v, %v", purged, err)
 	}
 }
 

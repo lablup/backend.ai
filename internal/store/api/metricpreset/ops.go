@@ -15,7 +15,7 @@ import (
 )
 
 // Create makes a metric preset with its permission graph node in the public scope. The
-// gate is the global CREATE. A taken name is a conflict.
+// gate is the global CREATE. The name is not unique.
 func (s *Store) Create(ctx context.Context, in metricpreset.CreateInput) (metricpreset.MetricPreset, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 }
