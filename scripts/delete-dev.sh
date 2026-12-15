@@ -130,7 +130,6 @@ fi
 if [ $REMOVE_VENVS -eq 1 ]; then
   show_info "Removing the unified and temporary venvs..."
   rm -rf dist/export
-  pyenv uninstall -f "tmp-grpcio-build"
 else
   show_info "Skipped removal of Python virtual environments."
 fi

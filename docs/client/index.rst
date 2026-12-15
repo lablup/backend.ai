@@ -6,8 +6,8 @@ Python 3.8 or higher is required.
 You can download `its official installer from python.org
 <https://www.python.org/downloads/>`_, or use a 3rd-party package/version manager
 such as `homebrew <http://brew.sh/index_ko.html>`_, `miniconda
-<http://conda.pydata.org/miniconda.html>`_, or `pyenv
-<https://github.com/pyenv/pyenv>`_.  It works on Linux, macOS, and Windows.
+<http://conda.pydata.org/miniconda.html>`_, or `uv
+<https://docs.astral.sh/uv/>`_.  It works on Linux, macOS, and Windows.
 
 We recommend to create a virtual environment for isolated, unobtrusive installation
 of the client SDK library and tools.

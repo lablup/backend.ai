@@ -236,11 +236,12 @@ async def check_docker_desktop_mount(ctx: Context) -> None:
     """
     echo "validating Docker Desktop mount permissions..."
     docker pull alpine:3.8 > /dev/null
-    docker run --rm -v "$HOME/.pyenv:/root/vol" alpine:3.8 ls /root/vol > /dev/null 2>&1
+    UV_PYTHON_DIR=$(uv python dir)
+    docker run --rm -v "$UV_PYTHON_DIR:/root/vol" alpine:3.8 ls /root/vol > /dev/null 2>&1
     if [ $? -ne 0 ]; then
-      # backend.ai-krunner-DISTRO pkgs are installed in pyenv's virtualenv,
-      # so ~/.pyenv must be mountable.
-      show_error "You must allow mount of '$HOME/.pyenv' in the File Sharing preference of the Docker Desktop app."
+      # The exported virtualenvs link to the uv-managed Python,
+      # so its installation directory must be mountable.
+      show_error "You must allow mount of '$UV_PYTHON_DIR' in the File Sharing preference of the Docker Desktop app."
       exit 1
     fi
     docker run --rm -v "$ROOT_PATH:/root/vol" alpine:3.8 ls /root/vol > /dev/null 2>&1

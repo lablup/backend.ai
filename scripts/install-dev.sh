@@ -294,12 +294,6 @@ show_guide() {
   echo "  > ${WHITE}$(dirname $0)/delete-dev.sh${NC}"
   echo "  ${LRED}This will delete all your database!${NC}"
   echo " "
-  if [ $_INSTALLED_PYENV -eq 1 ]; then
-    show_info "About pyenv installation:"
-    echo "Since we have installed ${BOLD}pyenv${NC} during setup, you should reload the shell to make it working as expected."
-    echo "Run the following command or re-login:"
-    echo "  ${WHITE}exec \$SHELL -l${NC}"
-  fi
 }
 
 # Prepare sudo command options
@@ -416,7 +410,6 @@ LOCAL_STORAGE_VOLUME="volume1"
 CODESPACES_ON_CREATE=0
 CODESPACES_POST_CREATE=0
 CODESPACES=${CODESPACES:-"false"}
-_INSTALLED_PYENV=0
 
 # Only Used in HA mode
 REDIS_MASTER_PORT="9500"
@@ -533,28 +526,6 @@ install_script_deps() {
   esac
 }
 
-install_pybuild_deps() {
-  case $DISTRO in
-  Debian)
-    $sudo apt-get install -y libssl-dev libreadline-dev libgdbm-dev zlib1g-dev libbz2-dev libsqlite3-dev libffi-dev liblzma-dev
-    ;;
-  RedHat)
-    $sudo yum install -y openssl-devel readline-devel gdbm-devel zlib-devel bzip2-devel sqlite-devel libffi-devel xz-devel
-    ;;
-  SUSE)
-    $sudo zypper update
-    $sudo zypper install -y openssl-devel readline-devel gdbm-devel zlib-devel libbz2-devel sqlite3-devel libffi-devel xz-devel
-    ;;
-  Darwin)
-    brew install openssl
-    brew install readline
-    brew install zlib xz
-    brew install sqlite3 gdbm
-    brew install tcl-tk
-    ;;
-  esac
-}
-
 install_git_lfs() {
   case $DISTRO in
   Debian)
@@ -634,44 +605,15 @@ install_node() {
   fi
 }
 
-set_brew_python_build_flags() {
-  local _prefix_openssl="$(brew --prefix openssl)"
-  local _prefix_sqlite3="$(brew --prefix sqlite3)"
-  local _prefix_readline="$(brew --prefix readline)"
-  local _prefix_zlib="$(brew --prefix zlib)"
-  local _prefix_gdbm="$(brew --prefix gdbm)"
-  local _prefix_tcltk="$(brew --prefix tcl-tk)"
-  local _prefix_xz="$(brew --prefix xz)"
-  local _prefix_libffi="$(brew --prefix libffi)"
-  local _prefix_protobuf="$(brew --prefix protobuf)"
-  export CFLAGS="-I${_prefix_openssl}/include -I${_prefix_sqlite3}/include -I${_prefix_readline}/include -I${_prefix_zlib}/include -I${_prefix_gdbm}/include -I${_prefix_tcltk}/include -I${_prefix_xz}/include -I${_prefix_libffi}/include -I${_prefix_protobuf}/include"
-  export LDFLAGS="-L${_prefix_openssl}/lib -L${_prefix_sqlite3}/lib -L${_prefix_readline}/lib -L${_prefix_zlib}/lib -L${_prefix_gdbm}/lib -L${_prefix_tcltk}/lib -L${_prefix_xz}/lib -L${_prefix_libffi}/lib -L${_prefix_protobuf}/lib"
-}
-
 install_python() {
-  if [ -z "$(pyenv versions | grep -E "^\\*?[[:space:]]+${PYTHON_VERSION//./\\.}([[:blank:]]+.*)?$")" ]; then
-    if [ "$DISTRO" = "Darwin" ]; then
-      export PYTHON_CONFIGURE_OPTS="--enable-framework --with-tcl-tk"
-      local _prefix_openssl="$(brew --prefix openssl)"
-      local _prefix_sqlite3="$(brew --prefix sqlite3)"
-      local _prefix_readline="$(brew --prefix readline)"
-      local _prefix_zlib="$(brew --prefix zlib)"
-      local _prefix_gdbm="$(brew --prefix gdbm)"
-      local _prefix_tcltk="$(brew --prefix tcl-tk)"
-      local _prefix_xz="$(brew --prefix xz)"
-      export CFLAGS="-I${_prefix_openssl}/include -I${_prefix_sqlite3}/include -I${_prefix_readline}/include -I${_prefix_zlib}/include -I${_prefix_gdbm}/include -I${_prefix_tcltk}/include -I${_prefix_xz}/include"
-      export LDFLAGS="-L${_prefix_openssl}/lib -L${_prefix_sqlite3}/lib -L${_prefix_readline}/lib -L${_prefix_zlib}/lib -L${_prefix_gdbm}/lib -L${_prefix_tcltk}/lib -L${_prefix_xz}/lib"
-    fi
-    pyenv install --skip-existing "${PYTHON_VERSION}"
-    if [ $? -ne 0 ]; then
-      show_error "Installing the Python version ${PYTHON_VERSION} via pyenv has failed."
-      show_note "${PYTHON_VERSION} is not supported by your current installation of pyenv."
-      show_note "Please update pyenv or lower PYTHON_VERSION in install-dev.sh script."
-      exit 1
-    fi
-  else
-    echo "✓ Python ${PYTHON_VERSION} as the Backend.AI runtime is already installed."
+  uv python install "${PYTHON_VERSION}"
+  if [ $? -ne 0 ]; then
+    show_error "Installing the Python version ${PYTHON_VERSION} via uv has failed."
+    show_note "${PYTHON_VERSION} may not be available in your current installation of uv."
+    show_note "Please update uv with \`uv self update\` or lower PYTHON_VERSION in install-dev.sh script."
+    exit 1
   fi
+  PYTHON_BIN=$(uv python find --managed-python "${PYTHON_VERSION}")
 }
 
 install_git_hooks() {
@@ -704,29 +646,29 @@ install_git_hooks() {
 }
 
 check_python() {
-  pyenv shell "${PYTHON_VERSION}"
-  local _pyprefix=$(python -c 'import sys; print(sys.prefix, end="")')
-  python -c 'import ssl' > /dev/null 2>&1 /dev/null
+  local _pyprefix=$("$PYTHON_BIN" -c 'import sys; print(sys.prefix, end="")')
+  "$PYTHON_BIN" -c 'import ssl' > /dev/null 2>&1 /dev/null
   if [ $? -ne 0 ]; then
     show_error "Your Python (prefix: ${_pyprefix}) is missing SSL support. Please reinstall or rebuild it."
     exit 1
   else
     echo "SSL support: ok"
   fi
-  python -c 'import lzma' > /dev/null 2>&1 /dev/null
+  "$PYTHON_BIN" -c 'import lzma' > /dev/null 2>&1 /dev/null
   if [ $? -ne 0 ]; then
     show_error "Your Python (prefix: ${_pyprefix}) is missing LZMA (XZ) support. Please reinstall or rebuild it."
     exit 1
   else
     echo "LZMA support: ok"
   fi
-  pyenv shell --unset
 }
 
 bootstrap_pants() {
   pants_local_exec_root=$($docker_sudo scripts/pyscript.sh scripts/check-docker.py --get-preferred-pants-local-exec-root)
   mkdir -p "$pants_local_exec_root"
   scripts/pyscript.sh scripts/tomltool.py -f .pants.rc set 'GLOBAL.local_execution_root_dir' "$pants_local_exec_root"
+  # Let Pants use the uv-managed Python installed by install_python().
+  scripts/pyscript.sh scripts/tomltool.py -f .pants.rc set 'python-bootstrap.search_path' "['$(dirname "$PYTHON_BIN")']"
   set +e
   if command -v pants &> /dev/null ; then
     echo "Pants system command is already installed."
@@ -829,11 +771,12 @@ if [ $CODESPACES != "true" ] || [ $CODESPACES_ON_CREATE -eq 1 ]; then
   if [ "$DISTRO" = "Darwin" ]; then
     echo "validating Docker Desktop mount permissions..."
     docker pull alpine:3.8 > /dev/null
-    docker run --rm -v "$HOME/.pyenv:/root/vol" alpine:3.8 ls /root/vol > /dev/null 2>&1
+    UV_PYTHON_DIR=$(uv python dir)
+    docker run --rm -v "$UV_PYTHON_DIR:/root/vol" alpine:3.8 ls /root/vol > /dev/null 2>&1
     if [ $? -ne 0 ]; then
-      # backend.ai-krunner-DISTRO pkgs are installed in pyenv's virtualenv,
-      # so ~/.pyenv must be mountable.
-      show_error "You must allow mount of '$HOME/.pyenv' in the File Sharing preference of the Docker Desktop app."
+      # The exported virtualenvs link to the uv-managed Python,
+      # so its installation directory must be mountable.
+      show_error "You must allow mount of '$UV_PYTHON_DIR' in the File Sharing preference of the Docker Desktop app."
       exit 1
     fi
     docker run --rm -v "$ROOT_PATH:/root/vol" alpine:3.8 ls /root/vol > /dev/null 2>&1
@@ -851,14 +794,6 @@ if [ $count -gt 1 ]; then
   show_error "Please remove --enable-cuda, --enable-cuda-mock, --enable-cuda-mig-mock, --enable-rocm-mock flag to continue."
   exit 1
 fi
-
-read -r -d '' pyenv_init_script <<"EOS"
-export PYENV_ROOT="$HOME/.pyenv"
-export PATH="$PYENV_ROOT/bin:$PATH"
-eval "$(pyenv init --path)"
-eval "$(pyenv init -)"
-eval "$(pyenv virtualenv-init -)"
-EOS
 
 wait_for_docker() {
   # Wait for Docker to start
@@ -916,21 +851,6 @@ export APOLLO_ELV2_LICENSE=accept'
 
 setup_environment() {
   wait_for_docker
-  # Install pyenv
-  if ! type "pyenv" >/dev/null 2>&1 && [ ! -d "$HOME/.pyenv" ]; then
-    show_info "Installing pyenv..."
-    set -e
-    curl https://pyenv.run | sh
-    set +e
-    _INSTALLED_PYENV=1
-  fi
-  append_to_profiles "$pyenv_init_script"
-  eval "$pyenv_init_script"
-  pyenv --version
-
-  # Install Python and pyenv virtualenvs
-  show_info "Checking and installing Python dependencies..."
-  install_pybuild_deps
 
   show_info "Setting additional git configs..."
   git config blame.ignoreRevsFile .git-blame-ignore-revs
@@ -952,7 +872,6 @@ setup_environment() {
 
   show_info "Checking Python features..."
   check_python
-  pyenv shell "${PYTHON_VERSION}"
 
   show_info "Bootstrapping the Pants build system..."
   bootstrap_pants
@@ -1156,7 +1075,7 @@ password = \"develove\""
   printf '\n[redis]\n%s\n' "$REDIS_TOML_CONFIG" >> ./manager.toml
 
   cp configs/manager/sample.etcd.volumes.json ./dev.etcd.volumes.json
-  MANAGER_AUTH_KEY=$(python -c 'import secrets; print(secrets.token_hex(32), end="")')
+  MANAGER_AUTH_KEY=$(scripts/python.sh -c 'import secrets; print(secrets.token_hex(32), end="")')
   sed_inplace "s/\"secret\": \"some-secret-shared-with-storage-proxy\"/\"secret\": \"${MANAGER_AUTH_KEY}\"/" ./dev.etcd.volumes.json
   sed_inplace "s/\"default_host\": .*$/\"default_host\": \"${LOCAL_STORAGE_PROXY}:${LOCAL_STORAGE_VOLUME}\",/" ./dev.etcd.volumes.json
 
@@ -1175,9 +1094,9 @@ password = \"develove\""
   # TODO: traefik mode option
   # TODO: support ha config
   show_info "Copy default configuration files to app-proxy root..."
-  APPPROXY_API_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(32), end="")')
-  APPPROXY_JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(32), end="")')
-  APPPROXY_PERMIT_HASH_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(32), end="")')
+  APPPROXY_API_SECRET=$(scripts/python.sh -c 'import secrets; print(secrets.token_urlsafe(32), end="")')
+  APPPROXY_JWT_SECRET=$(scripts/python.sh -c 'import secrets; print(secrets.token_urlsafe(32), end="")')
+  APPPROXY_PERMIT_HASH_SECRET=$(scripts/python.sh -c 'import secrets; print(secrets.token_urlsafe(32), end="")')
   cp configs/app-proxy-coordinator/halfstack.toml ./app-proxy-coordinator.toml
   sed_inplace "s/port = 8100/port = ${POSTGRES_PORT}/" ./app-proxy-coordinator.toml
   sed_inplace "s/port = 8110/port = ${REDIS_PORT}/" ./app-proxy-coordinator.toml
@@ -1245,7 +1164,7 @@ password = \"develove\""
 
   # configure storage-proxy
   cp configs/storage-proxy/halfstack.toml ./storage-proxy.toml
-  STORAGE_PROXY_RANDOM_KEY=$(python -c 'import secrets; print(secrets.token_hex(32), end="")')
+  STORAGE_PROXY_RANDOM_KEY=$(scripts/python.sh -c 'import secrets; print(secrets.token_hex(32), end="")')
   sed_inplace "s/port = 2379/port = ${ETCD_PORT}/" ./storage-proxy.toml
   sed_inplace "s/secret = \"some-secret-private-for-storage-proxy\"/secret = \"${STORAGE_PROXY_RANDOM_KEY}\"/" ./storage-proxy.toml
   sed_inplace "s/secret = \"some-secret-shared-with-manager\"/secret = \"${MANAGER_AUTH_KEY}\"/" ./storage-proxy.toml

@@ -9,113 +9,116 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Backend.AI Client SDK for Python 18.12\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-06-06 03:39+0000\n"
+"POT-Creation-Date: 2026-12-06 07:40+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: ko\n"
+"Language-Team: ko <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.10.1\n"
+"Generated-By: Babel 2.19.0\n"
 
 # 0f5bd6d355184c2482bfc19991248ac5
-#: ../../client/gsg/installation.rst:2 f3628316e39348a3b7b38a7c974a3e9f
+#: ../../client/gsg/installation.rst:2 a923ca2f742a44ab914293f1627cbe2e
 msgid "Installation"
 msgstr "설치하기"
 
 # 4f1319d791a04b1ea43d6574b87c76bc
-#: ../../client/gsg/installation.rst:5 4be8beb7d0d54dc1892d6f16aa547cdf
+#: ../../client/gsg/installation.rst:5 602d2745e78f4d3d93aaf4e315fd1d0f
 msgid "Linux/macOS"
 msgstr ""
 
-# 348d06ccc9294718a879e4f6d7b99308
-#: ../../client/gsg/installation.rst:7 d1a10c8350054b65a880b76b0702123a
+#: ../../client/gsg/installation.rst:7 b8249a3899c34aca83c8854acb6674d5
 msgid ""
-"We recommend using `pyenv <https://github.com/pyenv/pyenv>`_ to manage your "
+"We recommend using `uv <https://docs.astral.sh/uv/>`_ to manage your "
 "Python versions and virtual environments to avoid conflicts with other "
 "Python applications."
 msgstr ""
 
-#: ../../client/gsg/installation.rst:10 c980d3507b624c43bb0213544a1535b8
+#: ../../client/gsg/installation.rst:10 81679441481f4874a42aab52874fa34b
 msgid ""
-"Create a new virtual environment (Python 3.6 or higher) and activate it on "
-"your shell.  Then run the following commands:"
+"Create a new virtual environment (Python 3.6 or higher) and activate it "
+"on your shell.  Then run the following commands:"
 msgstr ""
 
 # 90c98126d3cc42c5955eba1dd55c52e7
-#: ../../client/gsg/installation.rst:18 adab81fe3dee47e29a4365489934d2af
+#: ../../client/gsg/installation.rst:18 905735bc17e1459a9dd96ff098a75aa9
 msgid "Create a shell script ``my-backendai-env.sh`` like:"
 msgstr ""
 
 # c251ca34006d49b0b068ac8db5ceef7e
-#: ../../client/gsg/installation.rst:27 126402929e7b4754b2c7433717350dc2
+#: ../../client/gsg/installation.rst:27 eba94ef0144e41df8996facf035453bf
 msgid "Run this shell script before using ``backend.ai`` command."
 msgstr ""
 
-#: ../../client/gsg/installation.rst:31 b4c094b295dd419583a1aa70fe454518
+#: ../../client/gsg/installation.rst:31 58373dd6053545b6a146c772834ef14d
 msgid ""
 "The console-server users should set ``BACKEND_ENDPOINT_TYPE`` to "
-"``session``. For details, check out :doc:`the client configuration document "
-"<config>`."
+"``session``. For details, check out :doc:`the client configuration "
+"document <config>`."
 msgstr ""
 
 # 2c3ce805cf3e46b89f408fdfe6fcf872
-#: ../../client/gsg/installation.rst:35 f323b3c8993146948b7ddae0f4125b4e
+#: ../../client/gsg/installation.rst:35 b3fe67a687f64a70b19ee874eb2f18e5
 msgid "Windows"
 msgstr ""
 
 # 06edc0fe633c4854ac461c0d4ac285d5
-#: ../../client/gsg/installation.rst:37 4612de8f9a4748cc90eee176bb72d95b
+#: ../../client/gsg/installation.rst:37 8572fa756d0f481ea40a5db8404e209f
 msgid ""
-"We recommend using `the Anaconda Navigator <https://www.anaconda.com/"
-"download/>`_ to manage your Python environments with a slick GUI app."
+"We recommend using `the Anaconda Navigator "
+"<https://www.anaconda.com/download/>`_ to manage your Python environments"
+" with a slick GUI app."
 msgstr ""
 
-#: ../../client/gsg/installation.rst:40 2cc504733d06462688912df64824abdb
+#: ../../client/gsg/installation.rst:40 1a069e8adfc444deb8653f9079b5f93e
 msgid ""
 "Create a new environment (Python 3.6 or higher) and launch a terminal "
 "(command prompt).  Then run the following commands:"
 msgstr ""
 
 # ce7e20dc8d0f4b008bb3228bc8e9f614
-#: ../../client/gsg/installation.rst:48 ec0617404dad4c57a35fb45a07b9d68a
+#: ../../client/gsg/installation.rst:48 03c7de87437f421b8cc1ca5c749d5e67
 msgid "Create a batch file ``my-backendai-env.bat`` like:"
 msgstr ""
 
 # 8ae133725e214634a53181992644acfa
-#: ../../client/gsg/installation.rst:59 017cef0236204446948ada80e97a9fe8
+#: ../../client/gsg/installation.rst:59 bce9280455c347608181b500a39073d6
 msgid "Run this batch file before using ``backend.ai`` command."
 msgstr ""
 
 # c719c14703004e9288f9c957fbdcbeaf
-#: ../../client/gsg/installation.rst:61 c32c1e8bfb3b40898eebf88a0a13da61
+#: ../../client/gsg/installation.rst:61 0498f2d213184f3292634a5c2f04abb2
 msgid ""
 "Note that this batch file switches your command prompt to use the UTF-8 "
 "codepage for correct display of special characters in the console logs."
 msgstr ""
 
 # a55aeccbf7aa438ba3b8a545429b8f8c
-#: ../../client/gsg/installation.rst:65 7bb796b8889f46fd9f4f418868245338
+#: ../../client/gsg/installation.rst:65 1a76505acfc741d096fd52e7bf8f6df2
 msgid "Verification"
 msgstr ""
 
 # da9af8348ce2464692036e9a4e99b079
-#: ../../client/gsg/installation.rst:67 d7020376e2e04454a4031aa8d13fe917
+#: ../../client/gsg/installation.rst:67 5dcd1f3ad6e6430084219af4ed94101a
 msgid ""
 "Run ``backend.ai ps`` command and check if it says \"there is no compute "
 "sessions running\" or something similar."
 msgstr ""
 
 # 98c0bbb7ad464135a80833e7c94e6011
-#: ../../client/gsg/installation.rst:70 8f0ae59289e04aa786fc3b19bcd74195
+#: ../../client/gsg/installation.rst:70 c07229b7cd21478082ede517d5a38dc5
 msgid ""
 "If you encounter error messages about \"ACCESS_KEY\", then check if your "
 "batch/shell scripts have the correct environment variable names."
 msgstr ""
 
 # b8dc7c9878bc4b8f93a83def0e4bb248
-#: ../../client/gsg/installation.rst:73 7741015d53ff41e0be0834748e0eff27
+#: ../../client/gsg/installation.rst:73 2ea94739ccfd4fbd93ed2cf2032fd5a1
 msgid ""
-"If you encounter network connection error messages, check if the endpoint "
-"server is configured correctly and accessible."
+"If you encounter network connection error messages, check if the endpoint"
+" server is configured correctly and accessible."
 msgstr ""
+
