@@ -31,6 +31,7 @@ from ai.backend.manager.repositories.replica_group.types import (
 from ai.backend.manager.views.replica_group import (
     ReplicaGroupDeploySchedulingView,
     ReplicaGroupScalingSchedulingView,
+    ReplicaGroupServingView,
 )
 
 from .db_source import ReplicaGroupDBSource
@@ -76,6 +77,13 @@ class ReplicaGroupRepository:
         querier: BatchQuerier,
     ) -> list[ReplicaGroupScalingSchedulingView]:
         return await self._db_source.search_scaling_scheduling_views(querier)
+
+    @replica_group_repository_resilience.apply()
+    async def search_serving_views(
+        self,
+        querier: BatchQuerier,
+    ) -> list[ReplicaGroupServingView]:
+        return await self._db_source.search_serving_views(querier)
 
     @replica_group_repository_resilience.apply()
     async def fetch_scaling_reconcile_views(

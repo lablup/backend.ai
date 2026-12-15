@@ -84,6 +84,7 @@ from ai.backend.manager.views.replica_group import (
     ReplicaGroupLifecycleReconcileView,
     ReplicaGroupScalingReconcileView,
     ReplicaGroupScalingSchedulingView,
+    ReplicaGroupServingView,
 )
 
 if TYPE_CHECKING:
@@ -140,6 +141,42 @@ class ReplicaGroupDBSource:
         async with self._ops.read_ops() as r:
             result = await r.batch_query_in_global(sa.select(ReplicaGroupRow), querier)
             return [row.ReplicaGroupRow.to_scaling_scheduling_view() for row in result.rows]
+
+    async def search_serving_views(
+        self,
+        querier: BatchQuerier,
+    ) -> list[ReplicaGroupServingView]:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            group_result = await execute_batch_querier(db_sess, sa.select(ReplicaGroupRow), querier)
+            groups: list[ReplicaGroupRow] = [row.ReplicaGroupRow for row in group_result.rows]
+            counts = await self._count_live_serving_by_revision(
+                db_sess, [group.id for group in groups]
+            )
+            empty = RevisionReplicaCount(live=0, serving=0)
+            views: list[ReplicaGroupServingView] = []
+            for group in groups:
+                group_counts = counts.get(group.id, {})
+                current_counts = (
+                    group_counts.get(group.current_revision_id, empty)
+                    if group.current_revision_id is not None
+                    else empty
+                )
+                target_counts = (
+                    group_counts.get(group.target_revision_id, empty)
+                    if group.target_revision_id is not None
+                    else empty
+                )
+                views.append(
+                    ReplicaGroupServingView(
+                        group_id=group.id,
+                        deployment_id=group.deployment_id,
+                        current_revision_id=group.current_revision_id,
+                        target_revision_id=group.target_revision_id,
+                        current_serving_replica_count=current_counts.serving,
+                        target_serving_replica_count=target_counts.serving,
+                    )
+                )
+            return views
 
     async def fetch_scaling_reconcile_views(
         self,

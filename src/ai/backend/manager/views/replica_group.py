@@ -29,6 +29,18 @@ class ReplicaGroupDeploySchedulingView:
 
 
 @dataclass
+class ReplicaGroupServingView:
+    """A replica group's revision pointers with the serving replica count of each revision."""
+
+    group_id: ReplicaGroupID
+    deployment_id: DeploymentID
+    current_revision_id: DeploymentRevisionID | None
+    target_revision_id: DeploymentRevisionID | None
+    current_serving_replica_count: int
+    target_serving_replica_count: int
+
+
+@dataclass
 class ReplicaGroupScalingSchedulingView:
     """Replica group scaling-axis information (desired replica counts + scaling status)."""
 
