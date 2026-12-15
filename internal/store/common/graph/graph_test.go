@@ -45,12 +45,12 @@ func mustTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) {
 	}
 }
 
-// newPool returns a migrated database without the global singletons, so the tests count
-// only the rows they write.
+// newPool returns a migrated database without the global singletons and the default scheduling
+// profile, so the tests count only the rows they write.
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global'`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile')`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
