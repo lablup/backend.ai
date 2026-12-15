@@ -6,7 +6,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
@@ -53,20 +55,21 @@ func (c createSpec) CreatedIn(registrynamespace.Namespace) []entity.RuntimeID {
 }
 
 func (c createSpec) Preconditions() []row.Precondition {
-	return []row.Precondition{&registryAccepts{q: c.q, id: c.in.RegistryID}}
+	return []row.Precondition{&registryAccepts{q: c.q, in: c.in}}
 }
 
-// registryAccepts refuses a create under a server that does not exist (not found) or whose
-// purge is requested or under way (a conflict). It reads the server under a share lock, so
+// registryAccepts refuses a create under a server that does not exist (not found), whose
+// purge is requested or under way (a conflict), or whose type does not accept the namespace
+// or its settings (invalid input). It reads the server under a share lock, so
 // the purge request waits for the create.
 type registryAccepts struct {
 	q   *sqlgen.Queries
-	id  entity.ContainerRegistryID
+	in  registrynamespace.CreateInput
 	err error
 }
 
 func (p *registryAccepts) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
-	cur, found, err := db.Optional(p.q.ShareContainerRegistry(ctx, tx, p.id))
+	cur, found, err := db.Optional(p.q.ShareContainerRegistry(ctx, tx, p.in.RegistryID))
 	if err != nil {
 		return false, db.TranslateError(err, registrynamespace.Type(), errcode.Create)
 	}
@@ -74,7 +77,10 @@ func (p *registryAccepts) Violated(ctx context.Context, tx pgx.Tx) (bool, error)
 		p.err = registrynamespace.RegistryNotFound()
 		return true, nil
 	}
-	p.err = registrynamespace.CheckRegistryAccepts(lifecycle.State(cur.State), lifecycle.DesiredState(cur.DesiredState.String))
+	if p.err = registrynamespace.CheckRegistryAccepts(lifecycle.State(cur.State), lifecycle.DesiredState(cur.DesiredState.String)); p.err != nil {
+		return true, nil
+	}
+	p.err = checkKind(errcode.Create, cur.Type, p.in.Namespace, &p.in.Settings)
 	return p.err != nil, nil
 }
 
@@ -88,10 +94,44 @@ type updateSpec struct {
 	in registrynamespace.UpdateInput
 }
 
+// checkKind checks the namespace and the settings of the input against the type of the
+// server of the namespace. A namespace that does not exist passes: the statement then
+// reports it missing.
+func (u updateSpec) checkKind(ctx context.Context, tx pgx.Tx) error {
+	typ, found, err := db.Optional(u.q.GetContainerRegistryTypeOfNamespace(ctx, tx, u.id))
+	if err != nil {
+		return db.TranslateError(err, registrynamespace.Type(), errcode.Update)
+	}
+	if !found {
+		return nil
+	}
+	if v, ok := u.in.Namespace.Get(); ok {
+		if err := containerregistry.NamespaceRuleOf(typ).CheckNamespace(errcode.Update, v); err != nil {
+			return err
+		}
+	}
+	if v, ok := u.in.Settings.Get(); ok {
+		return containerregistry.NamespaceRuleOf(typ).CheckSettings(errcode.Update, v)
+	}
+	return nil
+}
+
+// checkKind checks a namespace and its settings against the rule of the server type.
+func checkKind(op errcode.Operation, typ, namespace string, s *entityext.Settings) error {
+	rule := containerregistry.NamespaceRuleOf(typ)
+	if err := rule.CheckNamespace(op, namespace); err != nil {
+		return err
+	}
+	return rule.CheckSettings(op, *s)
+}
+
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[registrynamespace.Namespace], error) {
 	p := sqlgen.UpdateContainerRegistryNamespaceParams{ID: u.id}
 	if v, ok := u.in.Namespace.Get(); ok {
 		p.Namespace = pgtype.Text{String: v, Valid: true}
+	}
+	if err := u.checkKind(ctx, tx); err != nil {
+		return row.Updated[registrynamespace.Namespace]{}, err
 	}
 	if v, ok := u.in.Settings.Get(); ok {
 		p.Settings = v.JSON()

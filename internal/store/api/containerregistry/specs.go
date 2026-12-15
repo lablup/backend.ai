@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/containerregistry/internal/sqlgen"
@@ -63,6 +64,19 @@ type updateSpec struct {
 	in containerregistry.UpdateInput
 }
 
+// checkSettings checks the new settings against the type of the server. A server that does
+// not exist passes: the statement then reports it missing.
+func (u updateSpec) checkSettings(ctx context.Context, tx pgx.Tx, v entityext.Settings) error {
+	cur, found, err := db.Optional(u.q.GetContainerRegistry(ctx, tx, u.id))
+	if err != nil {
+		return db.TranslateError(err, containerregistry.Type(), errcode.Update)
+	}
+	if !found {
+		return nil
+	}
+	return containerregistry.CheckServerSettings(errcode.Update, cur.Type, v)
+}
+
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[containerregistry.Registry], error) {
 	p := sqlgen.UpdateContainerRegistryParams{ID: u.id}
 	if v, ok := u.in.RegistryName.Get(); ok {
@@ -75,6 +89,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[containe
 		p.SslVerify = pgtype.Bool{Bool: v, Valid: true}
 	}
 	if v, ok := u.in.Settings.Get(); ok {
+		if err := u.checkSettings(ctx, tx, v); err != nil {
+			return row.Updated[containerregistry.Registry]{}, err
+		}
 		p.Settings = v.JSON()
 	}
 	r, found, err := db.Optional(u.q.UpdateContainerRegistry(ctx, tx, p))

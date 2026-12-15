@@ -98,8 +98,22 @@ func (q *Queries) GetContainerRegistryNamespace(ctx context.Context, db DBTX, id
 	return i, err
 }
 
+const getContainerRegistryTypeOfNamespace = `-- name: GetContainerRegistryTypeOfNamespace :one
+SELECT r.type
+FROM container_registry_namespaces n
+JOIN container_registries r ON r.id = n.registry_id
+WHERE n.id = $1
+`
+
+func (q *Queries) GetContainerRegistryTypeOfNamespace(ctx context.Context, db DBTX, id entity.ContainerRegistryNamespaceID) (string, error) {
+	row := db.QueryRow(ctx, getContainerRegistryTypeOfNamespace, id)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
+}
+
 const shareContainerRegistry = `-- name: ShareContainerRegistry :one
-SELECT desired_state, state
+SELECT desired_state, state, type
 FROM container_registries
 WHERE id = $1
 FOR SHARE
@@ -108,12 +122,13 @@ FOR SHARE
 type ShareContainerRegistryRow struct {
 	DesiredState pgtype.Text
 	State        string
+	Type         string
 }
 
 func (q *Queries) ShareContainerRegistry(ctx context.Context, db DBTX, id entity.ContainerRegistryID) (ShareContainerRegistryRow, error) {
 	row := db.QueryRow(ctx, shareContainerRegistry, id)
 	var i ShareContainerRegistryRow
-	err := row.Scan(&i.DesiredState, &i.State)
+	err := row.Scan(&i.DesiredState, &i.State, &i.Type)
 	return i, err
 }
 

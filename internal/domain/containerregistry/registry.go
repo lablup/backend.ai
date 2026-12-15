@@ -74,7 +74,7 @@ func (in CreateInput) Validate() error {
 	if !slices.Contains(Types(), in.Type) {
 		return invalid(errcode.Create, fmt.Sprintf("%q is not a type of a container registry", in.Type))
 	}
-	return nil
+	return CheckServerSettings(errcode.Create, in.Type, in.Settings)
 }
 
 // UpdateInput is the input of an update. A field left out stays. The type does not change.

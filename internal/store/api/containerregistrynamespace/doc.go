@@ -7,11 +7,11 @@
 //   - Create is a row.Create spec: the row, the permission graph node and the global scope that
 //     owns and governs the namespace. A precondition reads the server under a share lock: a
 //     server that does not exist is not found, and one whose purge is requested or under way
-//     is a conflict. It records the first state in the transition history.
-//   - Get, BulkGet, Update, PartialBulkUpdate, UpdateIsGlobal, PartialBulkUpdateIsGlobal and
-//     GlobalSearch are one line each that calls internal/store/api/standard with namespaceRows
+//     is a conflict; a namespace or settings the type of the server does not accept is invalid
+//     input. It records the first state in the transition history.
+//   - Get, BulkGet, Update, PartialBulkUpdate, UpdateIsGlobal and GlobalSearch are one line each that calls internal/store/api/standard with namespaceRows
 //     or isGlobalRows. An update names a namespace whose purge is requested or under way a
-//     conflict.
+//     conflict; Update checks the namespace and the settings against the type of the server.
 //   - GlobalSearch returns the ready namespaces when the filter, or a filter nested in it,
 //     names no `state`.
 //   - GlobalAggregate computes the namespaces in total and by group with the gate and the

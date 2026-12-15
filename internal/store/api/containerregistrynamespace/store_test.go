@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -76,10 +77,16 @@ func newEnv(t *testing.T) env {
 // newServer inserts a ready container registry server row.
 func (e env) newServer(t *testing.T, name string) entity.ContainerRegistryID {
 	t.Helper()
+	return e.newServerOfType(t, name, "harbor2")
+}
+
+// newServerOfType inserts a ready container registry server row of the type.
+func (e env) newServerOfType(t *testing.T, name, typ string) entity.ContainerRegistryID {
+	t.Helper()
 	var id uuid.UUID
 	err := e.pool.QueryRow(t.Context(),
-		`INSERT INTO container_registries (registry_name, url, type, settings, ssl_verify) VALUES ($1, $2, 'harbor2', '{}', true) RETURNING id`,
-		name, "https://"+name).Scan(&id)
+		`INSERT INTO container_registries (registry_name, url, type, settings, ssl_verify) VALUES ($1, $2, $3, '{}', true) RETURNING id`,
+		name, "https://"+name, typ).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,5 +182,49 @@ func TestSearchReturnsTheReadyNamespacesByDefault(t *testing.T) {
 	}
 	if _, err := s.GlobalSearch(user, in); err == nil {
 		t.Error("a user with no permission cannot search")
+	}
+}
+
+func TestCreateUnderAPurgingServerIsAConflict(t *testing.T) {
+	e := newEnv(t)
+	srv := e.newServer(t, "cr.example.com")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE container_registries SET desired_state = 'purged', state = 'purging' WHERE id = $1`, srv.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.store.Create(e.admin, registrynamespace.CreateInput{RegistryID: srv, Namespace: "late"})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
+		t.Errorf("err = %v, want Conflict", err)
+	}
+}
+
+func TestTypeRules(t *testing.T) {
+	e := newEnv(t)
+	local := e.newServerOfType(t, "local.example.com", "local")
+	if _, err := e.store.Create(e.admin, registrynamespace.CreateInput{RegistryID: local, Namespace: "library"}); err == nil {
+		t.Error("a local registry takes only the empty namespace")
+	} else if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Errorf("kind = %v, want InvalidInput", k)
+	}
+	if _, err := e.store.Create(e.admin, registrynamespace.CreateInput{RegistryID: local, Namespace: ""}); err != nil {
+		t.Errorf("the empty namespace of a local registry: %v", err)
+	}
+	gh := e.newServerOfType(t, "ghcr.example.com", "github")
+	if _, err := e.store.Create(e.admin, registrynamespace.CreateInput{RegistryID: gh, Namespace: "me"}); err == nil {
+		t.Error("a github namespace needs owner_kind")
+	}
+	settings, err := entityext.NewSettings([]byte(`{"owner_kind":"users"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.store.Create(e.admin, registrynamespace.CreateInput{RegistryID: gh, Namespace: "me", Settings: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, err := entityext.NewSettings([]byte(`{"owner_kind":"teams"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, v.ID, registrynamespace.UpdateInput{Settings: patch.Set(bad)}); err == nil {
+		t.Error("an owner_kind that is not users or orgs is invalid input")
 	}
 }

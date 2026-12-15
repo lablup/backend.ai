@@ -24,7 +24,13 @@ WHERE id = @id AND desired_state IS NULL AND state <> 'purging'
 RETURNING id, registry_id, namespace, settings, (webhook_secret_hash IS NOT NULL)::boolean AS has_webhook_secret, is_global, desired_state, state, created_at, updated_at;
 
 -- name: ShareContainerRegistry :one
-SELECT desired_state, state
+SELECT desired_state, state, type
 FROM container_registries
 WHERE id = @id
 FOR SHARE;
+
+-- name: GetContainerRegistryTypeOfNamespace :one
+SELECT r.type
+FROM container_registry_namespaces n
+JOIN container_registries r ON r.id = n.registry_id
+WHERE n.id = @id;
