@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -120,6 +121,40 @@ func (o *sessionReadOps) Details(_ context.Context, ids []entity.SessionID) (que
 	return out, nil
 }
 
+// detailsFailOps fails the details of one session.
+type detailsFailOps struct {
+	sessionReadOps
+	bad entity.SessionID
+}
+
+func (o *detailsFailOps) Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
+	res, _ := o.sessionReadOps.Details(ctx, ids)
+	var out query.Partial[entity.SessionID, session.Detail]
+	for _, d := range res.Successes {
+		if d.SessionID == o.bad {
+			out.Failed = append(out.Failed, query.Failure[entity.SessionID]{ID: d.SessionID, Err: errors.New("details failed")})
+			continue
+		}
+		out.Successes = append(out.Successes, d)
+	}
+	return out, nil
+}
+
+// A session whose details failed to read is the error of its key only.
+func TestSessionReferenceFailsOnlyTheSessionWhoseDetailsFailed(t *testing.T) {
+	good, bad := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	ops := &detailsFailOps{bad: sessionID(bad)}
+	r := &Resolver{Options: Options{NodeWait: 100 * time.Millisecond}}
+	r.UseSessions(ops)
+	out, errs := r.sessionsByID(t.Context(), []uuid.UUID{good, bad})
+	if errs[0] != nil || out[0] == nil || out[0].EntityID != good {
+		t.Errorf("good session = %v, %v", out[0], errs[0])
+	}
+	if errs[1] == nil || out[1] != nil {
+		t.Errorf("bad session = %v, %v, want the error", out[1], errs[1])
+	}
+}
+
 // The session of each kernel of a page is one BulkGet and one read of the details.
 func TestSessionReferencesAreOneRead(t *testing.T) {
 	ops := &sessionReadOps{}
@@ -131,7 +166,7 @@ func TestSessionReferencesAreOneRead(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			n, err := r.loadersOf(ctx).sessions.nodes.Load(ctx, id)
+			n, err := r.loadersOf(ctx).sessions.refs.Load(ctx, id)
 			if err != nil || n == nil || n.EntityID != id {
 				t.Errorf("session = %v, %v", n, err)
 			}

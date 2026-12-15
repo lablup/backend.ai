@@ -12,11 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
-	kernelgroupsrest "github.com/lablup/backend.ai/internal/api/rest/kernelgroups"
-	kernelsrest "github.com/lablup/backend.ai/internal/api/rest/kernels"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
-	resourceallocationsrest "github.com/lablup/backend.ai/internal/api/rest/resourceallocations"
-	sessionsrest "github.com/lablup/backend.ai/internal/api/rest/sessions"
 	historyrest "github.com/lablup/backend.ai/internal/api/rest/transitionhistory"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -42,18 +38,6 @@ func restMounts(st stores) []restMount {
 		},
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			historyrest.Mount(mux, baseURL, st.history, v)
-		},
-		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			sessionsrest.Mount(mux, baseURL, st.session, v)
-		},
-		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			kernelsrest.Mount(mux, baseURL, v)
-		},
-		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			kernelgroupsrest.Mount(mux, baseURL, v)
-		},
-		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			resourceallocationsrest.Mount(mux, baseURL, v)
 		},
 	}
 	for _, sl := range st.slots {

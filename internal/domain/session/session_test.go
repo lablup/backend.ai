@@ -162,11 +162,16 @@ func TestCheckTerminableRepeatedRequest(t *testing.T) {
 
 func TestKernelFilterMatchesSessionID(t *testing.T) {
 	a, b := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
-	kernels := []session.Kernel{{SessionID: a}, {SessionID: a}}
+	kernels := []session.Kernel{{SessionID: a, IsCurrent: true}, {SessionID: a, IsCurrent: true}}
 	other := b.UUID()
 	got := session.SelectKernels(kernels, session.KernelQuery{Filter: session.KernelFilter{SessionID: &query.UUIDFilter{Equals: &other}}})
 	if len(got.Items) != 0 {
 		t.Errorf("kernels of another session = %d, want 0", len(got.Items))
+	}
+	same := a.UUID()
+	got = session.SelectKernels(kernels, session.KernelQuery{Filter: session.KernelFilter{SessionID: &query.UUIDFilter{Equals: &same}}})
+	if len(got.Items) != len(kernels) {
+		t.Errorf("kernels of the same session = %d, want %d", len(got.Items), len(kernels))
 	}
 }
 

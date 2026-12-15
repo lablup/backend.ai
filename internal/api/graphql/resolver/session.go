@@ -23,12 +23,12 @@ import (
 // sessionResolvers is the part of the Resolver the Session resolvers read: its Ops and, in
 // addNodeLoaders, its node loaders.
 type sessionResolvers struct {
-	// Sessions runs the operations of the session. It is set by SetSessions.
+	// Sessions runs the operations of the session. UseSessions sets it.
 	Sessions sessionapi.Ops
 }
 
-// SetSessions gives the resolver the session Ops.
-func (r *Resolver) SetSessions(ops sessionapi.Ops) { r.Sessions = ops }
+// UseSessions gives the resolver the session Ops. The session slot calls it in connect.
+func (r *Resolver) UseSessions(ops sessionapi.Ops) { r.Sessions = ops }
 
 func (*sessionResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[sessionTypeName] = dataloadgen.NewLoader(r.sessionNodeBatch, opts...)

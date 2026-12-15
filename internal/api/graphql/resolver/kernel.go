@@ -2,10 +2,10 @@ package resolver
 
 import (
 	"context"
-	"github.com/vikstrous/dataloadgen"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"

@@ -19,13 +19,13 @@ import (
 type sessionLoaders struct {
 	groups  *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
 	kernels *dataloadgen.Loader[uuid.UUID, []session.Kernel]
-	// nodes reads the session a kernel or a kernel group refers to.
-	nodes *dataloadgen.Loader[uuid.UUID, *gen.Session]
+	// refs reads the session a kernel or a kernel group refers to.
+	refs *dataloadgen.Loader[uuid.UUID, *gen.Session]
 }
 
 func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders {
 	return &sessionLoaders{
-		nodes: dataloadgen.NewLoader(r.sessionsByID, opts...),
+		refs: dataloadgen.NewLoader(r.sessionsByID, opts...),
 		groups: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.KernelGroup, []error) {
 			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error) {
 				return ops.KernelGroupsOf(ctx, ids)
@@ -86,7 +86,8 @@ func loadNested[L, T any](ctx context.Context, r *Resolver, keys []uuid.UUID,
 }
 
 // sessionsByID is the batch function of the session reference: one BulkGet and one read of the
-// details for all the keys. A session the caller cannot read is the error of its key.
+// details for all the keys. A session the caller cannot read, or whose details failed to read,
+// is the error of its key only.
 func (r *Resolver) sessionsByID(ctx context.Context, keys []uuid.UUID) ([]*gen.Session, []error) {
 	out := make([]*gen.Session, len(keys))
 	errs := make([]error, len(keys))
@@ -108,17 +109,26 @@ func (r *Resolver) sessionsByID(ctx context.Context, keys []uuid.UUID) ([]*gen.S
 	if err != nil {
 		return fail(err)
 	}
-	nodes, err := r.sessionNodes(ctx, ops, got.Successes)
+	details, err := ops.Details(ctx, successIDs(got.Successes))
 	if err != nil {
 		return fail(err)
 	}
-	found := make(map[entity.SessionID]*gen.Session, len(nodes))
-	for i, s := range got.Successes {
-		found[s.ID] = nodes[i]
-	}
-	failed := make(map[entity.SessionID]error, len(got.Failed))
+	failed := make(map[entity.SessionID]error, len(got.Failed)+len(details.Failed))
 	for _, f := range got.Failed {
 		failed[f.ID] = f.Err
+	}
+	for _, f := range details.Failed {
+		failed[f.ID] = f.Err
+	}
+	allocations := make(map[entity.SessionID]session.Detail, len(details.Successes))
+	for _, d := range details.Successes {
+		allocations[d.SessionID] = d
+	}
+	found := make(map[entity.SessionID]*gen.Session, len(got.Successes))
+	for _, s := range got.Successes {
+		if d, ok := allocations[s.ID]; ok {
+			found[s.ID] = sessionNode(s, d.Allocation)
+		}
 	}
 	for i, id := range ids {
 		if err, ok := failed[id]; ok {
@@ -165,4 +175,12 @@ func (r *Resolver) sessionNodeBatch(ctx context.Context, keys []nodeKey) ([]gen.
 		}
 	}
 	return out, nil
+}
+
+func successIDs(ss []session.Session) []entity.SessionID {
+	ids := make([]entity.SessionID, len(ss))
+	for i, s := range ss {
+		ids[i] = s.ID
+	}
+	return ids
 }
