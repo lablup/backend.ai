@@ -292,7 +292,7 @@ func (s *Store) purge(ctx context.Context, tx pgx.Tx, id entity.EntityLabelID) (
 	if err != nil {
 		return entitylabel.Label{}, db.TranslateError(err, fieldType(), errcode.Purge)
 	}
-	n, err := s.q.DeleteEntityLabel(ctx, tx, id.UUID())
+	n, err := s.q.PurgeEntityLabel(ctx, tx, id.UUID())
 	if err != nil {
 		return entitylabel.Label{}, db.TranslateError(err, fieldType(), errcode.Purge)
 	}

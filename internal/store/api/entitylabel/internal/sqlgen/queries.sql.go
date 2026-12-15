@@ -11,19 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteEntityLabel = `-- name: DeleteEntityLabel :execrows
-DELETE FROM entity_labels
-WHERE id = $1
-`
-
-func (q *Queries) DeleteEntityLabel(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
-	result, err := db.Exec(ctx, deleteEntityLabel, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const getEntityLabel = `-- name: GetEntityLabel :one
 SELECT id, entity_type, entity_id, key, value, created_at, updated_at
 FROM entity_labels
@@ -94,6 +81,19 @@ func (q *Queries) LockEntityNode(ctx context.Context, db DBTX, arg LockEntityNod
 	var entity_id uuid.UUID
 	err := row.Scan(&entity_id)
 	return entity_id, err
+}
+
+const purgeEntityLabel = `-- name: PurgeEntityLabel :execrows
+DELETE FROM entity_labels
+WHERE id = $1
+`
+
+func (q *Queries) PurgeEntityLabel(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
+	result, err := db.Exec(ctx, purgeEntityLabel, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setEntityLabel = `-- name: SetEntityLabel :one

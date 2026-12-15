@@ -16,7 +16,7 @@ SELECT id, entity_type, entity_id
 FROM entity_labels
 WHERE id = ANY(@ids::uuid[]);
 
--- name: DeleteEntityLabel :execrows
+-- name: PurgeEntityLabel :execrows
 DELETE FROM entity_labels
 WHERE id = @id;
 
