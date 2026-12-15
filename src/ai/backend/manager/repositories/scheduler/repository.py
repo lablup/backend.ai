@@ -709,7 +709,7 @@ class SchedulerRepository:
         self,
         updater: BatchUpdater[SessionRow],
         bulk_creator: BulkCreator[SessionSchedulingHistoryRow],
-    ) -> int:
+    ) -> list[SessionId]:
         """Update session statuses and record history in same transaction.
 
         This method combines batch status update with history recording,
@@ -720,7 +720,7 @@ class SchedulerRepository:
             bulk_creator: BulkCreator containing specs for history records
 
         Returns:
-            Number of sessions updated
+            IDs of the sessions updated
         """
         return await self._db_source.update_with_history(updater, bulk_creator)
 
