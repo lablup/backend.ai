@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -464,3 +465,9 @@ func TestSearchNotOperatorsKeepTheNullRows(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestOrdersUseAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := userstore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
