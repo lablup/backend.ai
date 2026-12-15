@@ -10,12 +10,19 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
 // Registry is the resolver for the registry field.
 func (r *containerRegistryNamespaceResolver) Registry(ctx context.Context, obj *gen.ContainerRegistryNamespace) (*gen.ContainerRegistry, error) {
-	var zero *gen.ContainerRegistry
-	return zero, notImplemented("ContainerRegistryNamespace", "registry", "ContainerRegistry")
+	n, err := r.loadersOf(ctx).nodes[containerRegistryTypeName].Load(ctx, nodeKey{First: obj.RegistryID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ContainerRegistry)
+	return v, nil
 }
 
 // Images is the resolver for the images field.
@@ -43,20 +50,39 @@ func (r *containerRegistryNamespaceResolver) EntityLabels(ctx context.Context, o
 
 // AdminCreateContainerRegistryNamespace is the resolver for the adminCreateContainerRegistryNamespace field.
 func (r *mutationResolver) AdminCreateContainerRegistryNamespace(ctx context.Context, input gen.CreateContainerRegistryNamespaceInput) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("Mutation", "adminCreateContainerRegistryNamespace", "ContainerRegistryNamespace")
+	settings, err := settingsOf(errcode.Create, input.Settings)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Namespaces.Create(ctx, registrynamespace.CreateInput{
+		RegistryID: containerRegistryID(input.RegistryID), Namespace: input.Namespace, Settings: settings, IsGlobal: input.IsGlobal,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceNode(v), nil
 }
 
 // UpdateContainerRegistryNamespace is the resolver for the updateContainerRegistryNamespace field.
 func (r *mutationResolver) UpdateContainerRegistryNamespace(ctx context.Context, id uuid.UUID, input gen.UpdateContainerRegistryNamespaceInput) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("Mutation", "updateContainerRegistryNamespace", "ContainerRegistryNamespace")
+	in, err := containerRegistryNamespaceUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Namespaces.Update(ctx, containerRegistryNamespaceID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceNode(v), nil
 }
 
 // UpdateContainerRegistryNamespaceIsGlobal is the resolver for the updateContainerRegistryNamespaceIsGlobal field.
 func (r *mutationResolver) UpdateContainerRegistryNamespaceIsGlobal(ctx context.Context, id uuid.UUID, input gen.UpdateContainerRegistryNamespaceIsGlobalInput) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("Mutation", "updateContainerRegistryNamespaceIsGlobal", "ContainerRegistryNamespace")
+	v, err := r.Namespaces.UpdateIsGlobal(ctx, containerRegistryNamespaceID(id), registrynamespace.IsGlobalInput{IsGlobal: input.IsGlobal})
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceNode(v), nil
 }
 
 // IssueContainerRegistryNamespaceWebhookSecret is the resolver for the issueContainerRegistryNamespaceWebhookSecret field.
@@ -97,14 +123,32 @@ func (r *mutationResolver) DeleteContainerRegistryNamespaceQuota(ctx context.Con
 
 // ContainerRegistryNamespace is the resolver for the containerRegistryNamespace field.
 func (r *queryResolver) ContainerRegistryNamespace(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("Query", "containerRegistryNamespace", "ContainerRegistryNamespace")
+	v, err := r.Namespaces.Get(ctx, containerRegistryNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceNode(v), nil
 }
 
 // AdminContainerRegistryNamespaces is the resolver for the adminContainerRegistryNamespaces field.
 func (r *queryResolver) AdminContainerRegistryNamespaces(ctx context.Context, filter *gen.AdminContainerRegistryNamespaceFilter, orderBy []*gen.ContainerRegistryNamespaceOrderBy, limit *int, offset *int) (*gen.ContainerRegistryNamespacePage, error) {
-	var zero *gen.ContainerRegistryNamespacePage
-	return zero, notImplemented("Query", "adminContainerRegistryNamespaces", "ContainerRegistryNamespacePage")
+	in := registrynamespace.SearchInput{Order: containerRegistryNamespaceOrders(orderBy), Page: query.Page{Limit: limit, Offset: offset}, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := adminContainerRegistryNamespaceFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.Namespaces.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ContainerRegistryNamespacePage{Items: make([]*gen.ContainerRegistryNamespace, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, containerRegistryNamespaceNode(v))
+	}
+	return out, nil
 }
 
 // ScopedContainerRegistryNamespaces is the resolver for the scopedContainerRegistryNamespaces field.
@@ -115,8 +159,28 @@ func (r *queryResolver) ScopedContainerRegistryNamespaces(ctx context.Context, s
 
 // AdminContainerRegistryNamespaceAggregate is the resolver for the adminContainerRegistryNamespaceAggregate field.
 func (r *queryResolver) AdminContainerRegistryNamespaceAggregate(ctx context.Context, filter *gen.AdminContainerRegistryNamespaceFilter, groupBy *gen.ContainerRegistryNamespaceGroupBy, orderBy []*gen.ContainerRegistryNamespaceAggregateOrderBy, limit *int) (*gen.ContainerRegistryNamespaceAggregate, error) {
-	var zero *gen.ContainerRegistryNamespaceAggregate
-	return zero, notImplemented("Query", "adminContainerRegistryNamespaceAggregate", "ContainerRegistryNamespaceAggregate")
+	orders, err := containerRegistryNamespaceAggregateOrders(orderBy)
+	if err != nil {
+		return nil, err
+	}
+	in := registrynamespace.AggregateInput{Order: orders, Limit: limit}
+	if filter != nil {
+		f, err := adminContainerRegistryNamespaceFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	groups, err := containerRegistryNamespaceGroups(groupBy)
+	if err != nil {
+		return nil, err
+	}
+	in.GroupBy = groups
+	res, err := r.Namespaces.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceAggregate(groups, res), nil
 }
 
 // ContainerRegistryNamespaceQuota is the resolver for the containerRegistryNamespaceQuota field.

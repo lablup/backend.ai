@@ -108,6 +108,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | `dotfiles` of main moves to `auto_generated_files` | `migrations/0001_initial_schema.sql` |
 | `is_active` and `status` of main move to `state` and `deleted_at` | `proposals/BEP-1086-v2-api.md` |
 | The search of the container registry server rejects a filter on `settings`, `namespaces` or `labels` as invalid input. `Resolver.WithRegistries` sets the Ops of the container registry entities, so `resolver.New` keeps its signature | `internal/api/rest/containerregistries/filter.go`, `internal/api/graphql/resolver/container_registry.go` |
+| The search of the container registry namespace rejects a filter on `images`, `projects` or `labels`, and a group or an order by `is_global`, as invalid input: `search` has no boolean group. `Resolver.WithNamespaces` sets its Ops | `internal/api/rest/containerregistrynamespaces/filter.go`, `internal/api/graphql/resolver/container_registry_namespace.go` |
 | `total_resource_slots` and `allowed_vfolder_hosts` move to the resource policy later. They stay in the DB and are not exposed in the API | `migrations/0001_initial_schema.sql` (`domains`) |
 | The comment of the `0003` migration is wrong about why `allowed_docker_registries` and `dotfiles` were dropped. The migration is not edited and this row is the record | `migrations/0003_domain_drop_legacy_columns.sql` |
 

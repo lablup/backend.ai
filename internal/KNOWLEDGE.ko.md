@@ -74,6 +74,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | main 의 `dotfiles` 는 `auto_generated_files` 로 옮긴다 | `migrations/0001_initial_schema.sql` |
 | main 의 `is_active` 와 `status` 는 `state` 와 `deleted_at` 으로 옮긴다 | `proposals/BEP-1086-v2-api.ko.md` |
 | container registry 서버 검색은 `settings`, `namespaces`, `labels` 조건을 잘못된 입력으로 거부한다. `Resolver.WithRegistries` 가 container registry entity 의 Ops 를 설정하므로 `resolver.New` 의 시그니처는 그대로다 | `internal/api/rest/containerregistries/filter.go`, `internal/api/graphql/resolver/container_registry.go` |
+| container registry namespace 검색은 `images`, `projects`, `labels` 조건과 `is_global` 그룹, 정렬을 잘못된 입력으로 거부한다. `search` 에 boolean 그룹이 없다. `Resolver.WithNamespaces` 가 Ops 를 설정한다 | `internal/api/rest/containerregistrynamespaces/filter.go`, `internal/api/graphql/resolver/container_registry_namespace.go` |
 | `total_resource_slots` 와 `allowed_vfolder_hosts` 는 나중에 resource policy 로 옮긴다. DB 에는 두고 API 로 노출하지 않는다 | `migrations/0001_initial_schema.sql`(`domains`) |
 | `0003` migration 의 주석이 적은 `allowed_docker_registries`, `dotfiles` 제거 이유는 틀렸다. migration 은 수정하지 않고 이 행이 기록이다 | `migrations/0003_domain_drop_legacy_columns.sql` |
 

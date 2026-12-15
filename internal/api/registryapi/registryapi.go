@@ -4,6 +4,7 @@
 package registryapi
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -11,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
 // Ops are the operations of the container registry server the API calls. The store methods
@@ -21,6 +23,16 @@ type Ops interface {
 	capability.Updater[entity.ContainerRegistryID, containerregistry.UpdateInput, containerregistry.UpdateItem, containerregistry.Registry]
 	capability.GlobalOffsetSearcher[containerregistry.SearchInput, containerregistry.Registry]
 	capability.GlobalAggregator[containerregistry.AggregateInput]
+}
+
+// NamespaceOps are the operations of the container registry namespace the API calls.
+type NamespaceOps interface {
+	capability.Creator[registrynamespace.CreateInput, registrynamespace.Namespace]
+	capability.Getter[entity.ContainerRegistryNamespaceID, registrynamespace.Namespace]
+	capability.Updater[entity.ContainerRegistryNamespaceID, registrynamespace.UpdateInput, registrynamespace.UpdateItem, registrynamespace.Namespace]
+	capability.GlobalOffsetSearcher[registrynamespace.SearchInput, registrynamespace.Namespace]
+	capability.GlobalAggregator[registrynamespace.AggregateInput]
+	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
 }
 
 // UnsupportedStringOperators is the message of a string filter that sets a list operator
@@ -51,4 +63,14 @@ func FailureMessage(err error) string {
 		return body.Title
 	}
 	return body.Msg
+}
+
+// NamespaceInvalidFilter is InvalidFilter for the namespace.
+func NamespaceInvalidFilter(msg string) error {
+	return errcode.NewEntity(registrynamespace.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
+}
+
+// NamespaceInvalidInput is InvalidInput for the namespace.
+func NamespaceInvalidInput(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(registrynamespace.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }

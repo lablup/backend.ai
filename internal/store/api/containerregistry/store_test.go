@@ -42,7 +42,13 @@ func userCtx(role rbac.SystemRole) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
-func newStore(t *testing.T) (*registrystore.Store, context.Context, context.Context, func(id entity.ContainerRegistryID)) {
+type env struct {
+	store        *registrystore.Store
+	admin, user  context.Context
+	requestPurge func(id entity.ContainerRegistryID)
+}
+
+func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -67,7 +73,7 @@ func newStore(t *testing.T) (*registrystore.Store, context.Context, context.Cont
 			t.Fatal(err)
 		}
 	}
-	return store, userCtx(rbac.Superadmin), userCtx(rbac.User), requestPurge
+	return env{store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
 }
 
 func newInput(name string) containerregistry.CreateInput {
@@ -75,7 +81,8 @@ func newInput(name string) containerregistry.CreateInput {
 }
 
 func TestCreateAndGet(t *testing.T) {
-	s, admin, _, _ := newStore(t)
+	e := newEnv(t)
+	s, admin := e.store, e.admin
 	v, err := s.Create(admin, newInput("cr.example.com"))
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +97,8 @@ func TestCreateAndGet(t *testing.T) {
 }
 
 func TestCreateErrors(t *testing.T) {
-	s, admin, user, _ := newStore(t)
+	e := newEnv(t)
+	s, admin, user := e.store, e.admin, e.user
 	if _, err := s.Create(admin, newInput("taken")); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +116,8 @@ func TestCreateErrors(t *testing.T) {
 }
 
 func TestUpdate(t *testing.T) {
-	s, admin, user, requestPurge := newStore(t)
+	e := newEnv(t)
+	s, admin, user, requestPurge := e.store, e.admin, e.user, e.requestPurge
 	v, err := s.Create(admin, newInput("before"))
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +136,8 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestSearchReturnsTheReadyServersByDefault(t *testing.T) {
-	s, admin, user, requestPurge := newStore(t)
+	e := newEnv(t)
+	s, admin, user, requestPurge := e.store, e.admin, e.user, e.requestPurge
 	a, err := s.Create(admin, newInput("a.example.com"))
 	if err != nil {
 		t.Fatal(err)
