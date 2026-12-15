@@ -361,6 +361,12 @@ sql:
         <<: *go
         out: internal/store/api/image/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/entitylabel/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/entitylabel/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/wakeup/queries.sql
     gen:
       go:

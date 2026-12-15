@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -42,6 +43,10 @@ func (o owners) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids [
 func (owners) Governed(context.Context, pgx.Tx, requestctx.ActorUser, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	return nil, nil
 }
+
+type dropAudit struct{}
+
+func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 type env struct {
 	pool  *pgxpool.Pool
@@ -70,6 +75,7 @@ func newEnv(t *testing.T) *env {
 	store, err := entitylabelstore.New(entitylabelstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(grant, singletons),
+		Audit:     dropAudit{},
 		Positions: writepos.New(),
 	})
 	if err != nil {

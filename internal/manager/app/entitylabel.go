@@ -1,5 +1,40 @@
 package app
 
-// entityLabelSlot is the slot of the EntityLabel (REST tag entitylabels). It does nothing until the
-// entity moves; then this file holds its store field, build, mount and connect.
-type entityLabelSlot struct{ emptySlot }
+import (
+	"net/http"
+
+	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	entitylabelsrest "github.com/lablup/backend.ai/internal/api/rest/entitylabels"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
+)
+
+// entityLabelSlot is the slot of the EntityLabel (REST tag entitylabels).
+type entityLabelSlot struct {
+	emptySlot
+	store *entitylabelstore.Store
+}
+
+func (s *entityLabelSlot) build(d storeDeps) error {
+	store, err := entitylabelstore.New(entitylabelstore.Deps{
+		Pools:     d.pools,
+		Gate:      d.gate,
+		Audit:     audit.New(),
+		Positions: d.positions,
+	})
+	if err != nil {
+		return err
+	}
+	s.store = store
+	return nil
+}
+
+func (s *entityLabelSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+	entitylabelsrest.Mount(mux, baseURL, s.store, v)
+}
+
+func (s *entityLabelSlot) connect(r *resolver.Resolver) error {
+	r.UseEntityLabels(s.store)
+	return nil
+}

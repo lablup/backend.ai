@@ -12,6 +12,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 요청자가 있는 public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 로그인 전 읽기는 요청자도 판정도 없는 `pipeline.ReadPublic` 이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
 | 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/common/row/write.go`(`Recorder`), `internal/store/api/AGENTS.md` |
 | 이미 요청한 값인 entity 에 대한 반복 요청은 쓰지도 기록하지도 않는다. update 는 `Unchanged` 를 돌려주고, history 는 `Changed` 일 때만 기록한다 | `internal/store/common/row/write.go`(`Updated`), `internal/store/api/standard/write.go`(`applyMove`) |
+| label 은 key 로 쓴다(`INSERT ... ON CONFLICT (entity_type, entity_id, key) DO UPDATE`). `updated_at` 은 값이 바뀔 때만 바뀐다. 모두 없는 label id 의 bulk get 은 id 마다 Forbidden 실패이다. table 에 `virtual_entities` 로 가는 FK 가 없으므로 쓰는 중에 대상의 `virtual_entities` node 를 `FOR KEY SHARE` 로 읽고, 그래서 대상의 purge 와 경쟁하지 않는다. 없는 label id 와 읽을 수 없는 label id 는 모두 Forbidden 이다. `purging` 상태 대상에 쓰는 일은 아직 거부하지 않는다(후속). scoped search 는 `rbac.FieldRequirement` 로 여러 대상의 label 을 사용자와 권한의 write position 을 반영한 standby 에서 읽고, 모든 대상을 읽을 수 있어야 한다 | `internal/store/api/entitylabel/write.go`, `internal/store/api/entitylabel/search.go` |
 
 ## label 과 부모 아래 목록
 
