@@ -264,6 +264,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A write of a worker store does not check the lease term. The term of `domain/worker.Lease` is only the condition of `Renew` and `Release`.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.
 - A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
+- A user and a project have an owner: the purge of the domain (and of the owner of a personal project, the user) writes `desired_state` `purged` to a child in `ready` or `deleted`. The Machine moves a `ready` child with the Step `begin_purge` from `ready` (`lifecycle.OwnedTransitions`), which also sets `deleted_at`. The Action `request_children` of the domain and of the user writes that request, with a `desired_state` history row for each child, while the purge waits for the children it names (`WithChildren`).
 - `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.
 
 ## An entity with no state purges at once

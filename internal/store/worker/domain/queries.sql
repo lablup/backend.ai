@@ -77,3 +77,39 @@ WHERE id = @id;
 DELETE FROM app_config_fragments
 WHERE scope_type = 'domain' AND scope_id = @domain_id
 RETURNING id;
+
+-- name: RequestChildrenCandidates :many
+SELECT d.id
+FROM domains d
+WHERE d.desired_state = 'purged' AND d.state = 'purging'
+    AND (
+        EXISTS (SELECT 1 FROM projects p WHERE p.domain_id = d.id AND p.desired_state IS NULL AND p.state IN ('ready', 'deleted'))
+        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_id = d.id AND u.desired_state IS NULL AND u.state IN ('ready', 'deleted'))
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'domain' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'request_children')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: RequestProjectsPurge :many
+UPDATE projects
+SET desired_state = 'purged', updated_at = now()
+WHERE domain_id = @domain_id AND desired_state IS NULL AND state IN ('ready', 'deleted')
+RETURNING id;
+
+-- name: RequestUsersPurge :many
+UPDATE users
+SET desired_state = 'purged', updated_at = now()
+WHERE domain_id = @domain_id AND desired_state IS NULL AND state IN ('ready', 'deleted')
+RETURNING id;

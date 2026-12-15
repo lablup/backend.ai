@@ -248,6 +248,117 @@ func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandida
 	return items, nil
 }
 
+const requestChildrenCandidates = `-- name: RequestChildrenCandidates :many
+SELECT d.id
+FROM domains d
+WHERE d.desired_state = 'purged' AND d.state = 'purging'
+    AND (
+        EXISTS (SELECT 1 FROM projects p WHERE p.domain_id = d.id AND p.desired_state IS NULL AND p.state IN ('ready', 'deleted'))
+        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_id = d.id AND u.desired_state IS NULL AND u.state IN ('ready', 'deleted'))
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'domain' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'request_children')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT $4
+`
+
+type RequestChildrenCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+func (q *Queries) RequestChildrenCandidates(ctx context.Context, db DBTX, arg RequestChildrenCandidatesParams) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, requestChildrenCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var id entity.DomainID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestProjectsPurge = `-- name: RequestProjectsPurge :many
+UPDATE projects
+SET desired_state = 'purged', updated_at = now()
+WHERE domain_id = $1 AND desired_state IS NULL AND state IN ('ready', 'deleted')
+RETURNING id
+`
+
+func (q *Queries) RequestProjectsPurge(ctx context.Context, db DBTX, domainID entity.DomainID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, requestProjectsPurge, domainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestUsersPurge = `-- name: RequestUsersPurge :many
+UPDATE users
+SET desired_state = 'purged', updated_at = now()
+WHERE domain_id = $1 AND desired_state IS NULL AND state IN ('ready', 'deleted')
+RETURNING id
+`
+
+func (q *Queries) RequestUsersPurge(ctx context.Context, db DBTX, domainID entity.DomainID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, requestUsersPurge, domainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const withChildren = `-- name: WithChildren :many
 SELECT d.id
 FROM domains d

@@ -61,8 +61,8 @@ func machineSlots() []machineSlot {
 		networkMachine(),
 		sessionMachine(),
 		vFolderMachine(),
-		projectMachine(),
-		userMachine(),
+		projectSlot{},
+		userSlot{},
 	}
 }
 

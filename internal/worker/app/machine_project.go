@@ -1,9 +1,29 @@
 package app
 
-import "github.com/lablup/backend.ai/internal/domain/entity"
+import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	workerproject "github.com/lablup/backend.ai/internal/store/worker/project"
+	projectmachine "github.com/lablup/backend.ai/internal/worker/machines/project"
+)
 
-// projectMachine is the slot of the Machine of `projects`. It registers nothing until the
-// entity moves: then this file builds the store and the Machine and registers it.
-func projectMachine() machineSlot {
-	return unbuilt{tbl: "projects", typ: entity.ProjectKind{}.Type()}
+// projectSlot is the slot of the Machine of `projects`.
+type projectSlot struct{}
+
+func (projectSlot) table() string { return "projects" }
+
+func (projectSlot) entityType() entity.Type { return entity.ProjectKind{}.Type() }
+
+func (projectSlot) built() bool { return true }
+
+func (projectSlot) register(w *reconcile.Worker, d machineDeps) error {
+	projects, err := workerproject.New(d.pool)
+	if err != nil {
+		return err
+	}
+	project, err := projectmachine.New(projects)
+	if err != nil {
+		return err
+	}
+	return reconcile.Register(w, project, d.opts)
 }
