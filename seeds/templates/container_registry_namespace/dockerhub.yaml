@@ -1,0 +1,8 @@
+kind: container_registry_namespace
+version: 1
+items:
+- id: abc42a05-4471-41fa-8772-10bf6452c7d1
+  registry_id: d90f7e13-1ad1-48c5-b7fc-8d49759de398  # index.docker.io
+  namespace: library
+  settings: {}
+  is_global: true

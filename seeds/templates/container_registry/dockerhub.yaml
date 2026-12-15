@@ -1,9 +1,9 @@
 kind: container_registry
 version: 1
 items:
-- id: abc42a05-4471-41fa-8772-10bf6452c7d1
+- id: d90f7e13-1ad1-48c5-b7fc-8d49759de398
   registry_name: index.docker.io
   url: https://registry-1.docker.io
   type: docker
-  username: lablup
-  project: library
+  ssl_verify: true
+  settings: {}

@@ -1,0 +1,8 @@
+kind: container_registry_namespace
+version: 1
+items:
+- id: 8c5e2dc4-0c9a-4172-b0d6-456db669f59b
+  registry_id: f7f321ab-b61a-4349-8fad-2de24b551ef1  # ghcr.io
+  namespace: <username>
+  settings: {owner_kind: users}
+  is_global: true

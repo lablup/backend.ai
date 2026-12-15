@@ -1,0 +1,8 @@
+kind: container_registry_namespace
+version: 1
+items:
+- id: fe878f09-06cc-4b91-9242-4c71015cce05
+  registry_id: 6e594539-57d6-49cf-a7ef-5dd15b5a8cb7  # local
+  namespace: ''
+  settings: {}
+  is_global: true
