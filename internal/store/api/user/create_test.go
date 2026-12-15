@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -39,6 +40,17 @@ type env struct {
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
+	for _, q := range []string{
+		`INSERT INTO resource_policies (name, is_user_default, default_for_unspecified) VALUES ('user-default', true, 'UNLIMITED'), ('project-default', false, 'UNLIMITED')`,
+		`UPDATE resource_policies SET is_project_default = true WHERE name = 'project-default'`,
+		`INSERT INTO storage_policies (name, is_user_default) VALUES ('user-default', true), ('project-default', false)`,
+		`UPDATE storage_policies SET is_project_default = true WHERE name = 'project-default'`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provisionPolicies(t, pool)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +71,47 @@ func newEnv(t *testing.T) env {
 	return env{pool: pool, admin: adminCtx(), store: s}
 }
 
+// provisionPolicies gives the policies of newEnv the permission graph node their store makes.
+func provisionPolicies(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	for _, id := range policyIDs(t, tx, `SELECT id FROM resource_policies`) {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.ResourcePolicyKind](id).Runtime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range policyIDs(t, tx, `SELECT id FROM storage_policies`) {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.StoragePolicyKind](id).Runtime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func policyIDs(t *testing.T, tx pgx.Tx, query string) []uuid.UUID {
+	t.Helper()
+	rows, err := tx.Query(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (e env) count(t *testing.T, sql string, args ...any) int {
 	t.Helper()
 	var n int
@@ -68,12 +121,17 @@ func (e env) count(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
-// skipLegacy skips the test when the create hits a NOT NULL column that the schema keeps from
-// before the user took its policies by id (users.resource_policy, users.sudo_session_enabled).
+// notNullViolation is the SQLSTATE of a NOT NULL violation.
+const notNullViolation = "23502"
+
+// skipLegacy skips the test when the create hits the NOT NULL column resource_policy of users
+// or projects, which the schema keeps until its migration. Any other error is the caller's.
 func skipLegacy(t *testing.T, err error) {
 	t.Helper()
-	if err != nil && strings.Contains(err.Error(), `violates not-null constraint`) {
-		t.Skipf("the legacy NOT NULL columns of users stay: %v", err)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == notNullViolation && pg.ColumnName == "resource_policy" &&
+		(pg.TableName == "users" || pg.TableName == "projects") {
+		t.Skip("legacy resource_policy column is NOT NULL until its migration")
 	}
 }
 
@@ -248,7 +306,11 @@ func TestCreateSharesThePoliciesAndUpdateMovesThem(t *testing.T) {
 	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal'`, u.ID.UUID()).Scan(&personal); err != nil {
 		t.Fatal(err)
 	}
-	if !e.reaches(t, entity.NewID[entity.ProjectKind](personal).Runtime(), u.ResourcePolicyID.Runtime()) {
+	var policy uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT resource_policy_id FROM projects WHERE id = $1`, personal).Scan(&policy); err != nil {
+		t.Fatal(err)
+	}
+	if !e.reaches(t, entity.NewID[entity.ProjectKind](personal).Runtime(), entity.NewID[entity.ResourcePolicyKind](policy).Runtime()) {
 		t.Fatal("the personal project does not hold its resource policy")
 	}
 }
@@ -266,7 +328,7 @@ func TestUpdateOfOneselfByANonSuperadminIsForbidden(t *testing.T) {
 func TestPasswordResetDeletesTheLoginSessions(t *testing.T) {
 	e := newEnv(t)
 	u := e.create(t, newDomain(t, e.pool))
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_sessions (session_token, user_id, access_key) VALUES ($1, $2, 'AK')`, suffix(), u.ID.UUID()); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, sha256($2::text::bytea), now() + interval '1 hour')`, u.ID.UUID(), suffix()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Update(e.admin, u.ID, user.UpdateInput{Password: patch.Set("new-secret")}); err != nil {
@@ -280,16 +342,16 @@ func TestPasswordResetDeletesTheLoginSessions(t *testing.T) {
 func TestCreateGivesTheOwnerRolesOfThePersonalProjectPresets(t *testing.T) {
 	e := newEnv(t)
 	d := newDomain(t, e.pool)
-	general := e.project(t, d, "general")
-	var role uuid.UUID
-	err := e.pool.QueryRow(t.Context(), `WITH p AS (INSERT INTO role_presets (name, scope_type, auto_assign_to_owner) VALUES ($2::text, 'project', true) RETURNING id)
-		INSERT INTO roles (name, scope_type, scope_id, role_preset_id, state) SELECT $2::text, 'project', $1, p.id, 'ready' FROM p RETURNING id`, general.UUID(), "owner-"+suffix()).Scan(&role)
+	var preset uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO role_presets (name, scope_type, auto_assign_to_owner) VALUES ($1, 'project', true) RETURNING id`, "owner-"+suffix()).Scan(&preset)
 	if err != nil {
-		t.Skipf("the preset columns differ: %v", err)
+		t.Fatal(err)
 	}
-	u := e.create(t, d, general)
-	if n := e.count(t, `SELECT count(*) FROM role_user_relations WHERE user_id = $1 AND role_id = $2`, u.ID.UUID(), role); n != 0 {
-		t.Fatalf("a joined member holds the owner role %d times, want 0", n)
+	u := e.create(t, d)
+	n := e.count(t, `SELECT count(*) FROM role_user_relations ur JOIN roles r ON r.id = ur.role_id
+		WHERE ur.user_id = $1 AND r.role_preset_id = $2 AND r.scope_type = 'project'`, u.ID.UUID(), preset)
+	if n != 1 {
+		t.Fatalf("the owner holds the role of the preset %d times, want 1", n)
 	}
 }
 

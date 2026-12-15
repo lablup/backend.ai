@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	workerproject "github.com/lablup/backend.ai/internal/store/worker/project"
 )
 
@@ -98,12 +99,29 @@ func TestPurgeDeletesTheSessionGroupsOfAProject(t *testing.T) {
 	domain := newDomain(t, pool)
 	owner := newUser(t, pool, domain)
 	purging := newProject(t, pool, domain, true)
-	exec(t, pool, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred')`, purging, owner)
+	group := scan(t, pool, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, purging, owner)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ProvisionGlobal(ctx, tx, entity.NewID[entity.SessionGroupKind](group).Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 	res, err := s.Purge(ctx, []entity.ProjectID{entity.NewID[entity.ProjectKind](purging)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Purged) != 1 {
 		t.Fatalf("purged = %v, with children = %v", res.Purged, res.WithChildren)
+	}
+	var rows, nodes int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM session_groups WHERE id = $1), (SELECT count(*) FROM virtual_entities WHERE entity_type = 'session_group' AND entity_id = $1)`, group).Scan(&rows, &nodes); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 || nodes != 0 {
+		t.Fatalf("session group rows = %d, nodes = %d, want 0 and 0", rows, nodes)
 	}
 }

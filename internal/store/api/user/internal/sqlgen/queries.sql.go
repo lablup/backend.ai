@@ -15,11 +15,11 @@ import (
 )
 
 const createPersonalProject = `-- name: CreatePersonalProject :one
-INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state)
+INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state, total_resource_slots, allowed_vfolder_hosts)
 VALUES (
     $1, $2, 'personal', $3,
     (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default),
-    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready')
+    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready', '{}', '{}')
 RETURNING id
 `
 
@@ -40,14 +40,14 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (domain_id, username, email, password, need_password_change, role, is_active, email_verified,
                    full_name, description, integration_name, allowed_client_ips,
                    resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id,
-                   container_uid, container_main_gid, state)
+                   container_uid, container_main_gid, state, sudo_session_enabled)
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12::cidr[],
     COALESCE($13::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_user_default)),
     COALESCE($14::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_user_default)),
     $15, $16,
-    $17, $18, $19)
+    $17, $18, $19, false)
 RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 

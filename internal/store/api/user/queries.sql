@@ -2,14 +2,14 @@
 INSERT INTO users (domain_id, username, email, password, need_password_change, role, is_active, email_verified,
                    full_name, description, integration_name, allowed_client_ips,
                    resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id,
-                   container_uid, container_main_gid, state)
+                   container_uid, container_main_gid, state, sudo_session_enabled)
 VALUES (
     @domain_id, @username, @email, sqlc.narg(password), @need_password_change, @role, @is_active, @email_verified,
     sqlc.narg(full_name), sqlc.narg(description), sqlc.narg(integration_name), sqlc.narg(allowed_client_ips)::cidr[],
     COALESCE(sqlc.narg(resource_policy_id)::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_user_default)),
     COALESCE(sqlc.narg(storage_policy_id)::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_user_default)),
     sqlc.narg(storage_profile_id), sqlc.narg(session_profile_id),
-    sqlc.narg(container_uid), sqlc.narg(container_main_gid), @state)
+    sqlc.narg(container_uid), sqlc.narg(container_main_gid), @state, false)
 RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at;
 
 -- name: GetUser :one
@@ -76,11 +76,11 @@ WHERE id = @id
 FOR SHARE;
 
 -- name: CreatePersonalProject :one
-INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state)
+INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state, total_resource_slots, allowed_vfolder_hosts)
 VALUES (
     @domain_id, @name, 'personal', @creator_id,
     (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default),
-    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready')
+    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready', '{}', '{}')
 RETURNING id;
 
 -- name: PersonalNamesTaken :many

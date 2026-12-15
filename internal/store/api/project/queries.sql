@@ -1,11 +1,11 @@
 -- name: CreateProject :one
 INSERT INTO projects (domain_id, name, description, integration_name, type, creator_id,
-                      resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, state)
+                      resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, state, total_resource_slots, allowed_vfolder_hosts)
 VALUES (
     @domain_id, @name, sqlc.narg(description), sqlc.narg(integration_name), @type, sqlc.narg(creator_id),
     COALESCE(sqlc.narg(resource_policy_id)::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default)),
     COALESCE(sqlc.narg(storage_policy_id)::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default)),
-    sqlc.narg(storage_profile_id), sqlc.narg(session_profile_id), @state)
+    sqlc.narg(storage_profile_id), sqlc.narg(session_profile_id), @state, '{}', '{}')
 RETURNING id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
           storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at;
 

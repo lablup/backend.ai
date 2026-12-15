@@ -15,12 +15,12 @@ import (
 
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (domain_id, name, description, integration_name, type, creator_id,
-                      resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, state)
+                      resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, state, total_resource_slots, allowed_vfolder_hosts)
 VALUES (
     $1, $2, $3, $4, $5, $6,
     COALESCE($7::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default)),
     COALESCE($8::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default)),
-    $9, $10, $11)
+    $9, $10, $11, '{}', '{}')
 RETURNING id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
           storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at
 `
