@@ -139,9 +139,6 @@ func scopeTypeCond(f query.EnumFilter[appconfig.ScopeType]) search.Cond {
 	if f.NotIn != nil {
 		cs = append(cs, search.Not(anyOf(f.NotIn)))
 	}
-	if len(cs) == 0 {
-		return search.Or()
-	}
 	return search.And(cs...)
 }
 
@@ -231,9 +228,6 @@ func enumCond(col schema.Col[string], f query.EnumFilter[appconfig.ScopeType]) s
 	}
 	if f.NotIn != nil {
 		cs = append(cs, search.Not(anyOf(f.NotIn)))
-	}
-	if len(cs) == 0 {
-		return search.Or()
 	}
 	return search.And(cs...)
 }

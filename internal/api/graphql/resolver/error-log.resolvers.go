@@ -10,12 +10,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errorlog"
 )
 
 // CreateErrorLog is the resolver for the createErrorLog field.
 func (r *mutationResolver) CreateErrorLog(ctx context.Context, input gen.CreateErrorLogInput) (*gen.ErrorLog, error) {
-	var zero *gen.ErrorLog
-	return zero, notImplemented("Mutation", "createErrorLog", "ErrorLog")
+	in, err := errorLogCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	l, err := r.ErrorLogs.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return errorLogNode(l), nil
 }
 
 // UpdateErrorLog is the resolver for the updateErrorLog field.
@@ -38,12 +48,44 @@ func (r *queryResolver) ErrorLog(ctx context.Context, id uuid.UUID) (*gen.ErrorL
 
 // AdminErrorLogs is the resolver for the adminErrorLogs field.
 func (r *queryResolver) AdminErrorLogs(ctx context.Context, filter *gen.AdminErrorLogFilter, orderBy []*gen.ErrorLogOrderBy, limit *int, offset *int) (*gen.ErrorLogPage, error) {
-	var zero *gen.ErrorLogPage
-	return zero, notImplemented("Query", "adminErrorLogs", "ErrorLogPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := errorlog.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = errorLogAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = errorLogOrders(orderBy)
+	}
+	res, err := r.ErrorLogs.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return errorLogPage(res), nil
 }
 
 // ScopedErrorLogs is the resolver for the scopedErrorLogs field.
 func (r *queryResolver) ScopedErrorLogs(ctx context.Context, scope gen.ErrorLogScope, filter *gen.ScopedErrorLogFilter, orderBy []*gen.ErrorLogOrderBy, limit *int, offset *int) (*gen.ErrorLogPage, error) {
-	var zero *gen.ErrorLogPage
-	return zero, notImplemented("Query", "scopedErrorLogs", "ErrorLogPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := errorlog.ScopedSearchInput{UserID: entity.NewID[entity.UserKind](scope.UserID), SearchInput: errorlog.SearchInput{Page: page, Skip: pageSkip(ctx)}}
+	if filter != nil {
+		if in.Filter, err = errorLogScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = errorLogOrders(orderBy)
+	}
+	res, err := r.ErrorLogs.ScopedSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return errorLogPage(res), nil
 }

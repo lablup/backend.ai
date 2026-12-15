@@ -349,6 +349,12 @@ sql:
         <<: *go
         out: internal/store/api/appconfig/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/errorlog/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/errorlog/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/domain/queries.sql
     gen:
       go:
