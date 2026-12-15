@@ -147,7 +147,7 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err := s.settleReferences(ctx, tx, in, &c); err != nil {
 		return c, err
 	}
-	if err := s.checkReadable(ctx, tx, in, c); err != nil {
+	if err := s.checkProfileReferences(ctx, tx, in, c); err != nil {
 		return c, err
 	}
 	return c, nil
@@ -601,19 +601,20 @@ func nullID[K entity.Kind](id *entity.ID[K]) uuid.NullUUID {
 	return uuid.NullUUID{UUID: id.UUID(), Valid: true}
 }
 
-// checkReadable asks the READ of the entities the create refers to, the ones the request names
-// and the ones a profile fills in: the images, the virtual folders, the network, the session
-// group and the sessions this session depends on.
-func (s *Store) checkReadable(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) error {
+// namedReferences lists the entities the request names that a create refers to: the images, the
+// virtual folders, the network, the session group and the sessions this session depends on.
+func namedReferences(in session.CreateInput) []entity.RuntimeID {
 	var refs []entity.RuntimeID
-	for _, g := range c.plan.Groups {
-		refs = append(refs, g.ImageID.Runtime())
+	for _, g := range append([]session.KernelGroupInput{in.KernelGroup}, in.KernelGroups...) {
+		if g.ImageID != nil {
+			refs = append(refs, g.ImageID.Runtime())
+		}
 		for _, m := range g.Mounts {
 			refs = append(refs, m.VFolderID.Runtime())
 		}
 	}
-	if c.network != nil {
-		refs = append(refs, c.network.Runtime())
+	if in.NetworkID != nil {
+		refs = append(refs, in.NetworkID.Runtime())
 	}
 	if in.SessionGroupID != nil {
 		refs = append(refs, in.SessionGroupID.Runtime())
@@ -621,12 +622,36 @@ func (s *Store) checkReadable(ctx context.Context, tx pgx.Tx, in session.CreateI
 	for _, d := range in.Dependencies {
 		refs = append(refs, d.Runtime())
 	}
-	checked := make(map[entity.RuntimeID]struct{}, len(refs))
+	return uniqueRefs(refs)
+}
+
+func uniqueRefs(refs []entity.RuntimeID) []entity.RuntimeID {
+	out := make([]entity.RuntimeID, 0, len(refs))
 	for _, ref := range refs {
-		if _, done := checked[ref]; done {
+		if !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// checkProfileReferences asks the READ of the entities a profile fills in (an image or a virtual
+// folder the request does not name). The request's own references are decided by the pipeline
+// before the write (`createWrite.References`); these are known only after the profiles are
+// resolved, so the gate is asked here.
+func (s *Store) checkProfileReferences(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) error {
+	var refs []entity.RuntimeID
+	for _, g := range c.plan.Groups {
+		refs = append(refs, g.ImageID.Runtime())
+		for _, m := range g.Mounts {
+			refs = append(refs, m.VFolderID.Runtime())
+		}
+	}
+	named := namedReferences(in)
+	for _, ref := range uniqueRefs(refs) {
+		if slices.Contains(named, ref) {
 			continue
 		}
-		checked[ref] = struct{}{}
 		if err := s.gate.Single(ctx, tx, session.ReferenceReadOperation(ref.Type), ref); err != nil {
 			return err
 		}

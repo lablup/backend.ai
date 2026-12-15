@@ -51,6 +51,17 @@ func (w createWrite) Requirement() rbac.Requirement {
 	return rbac.ScopeRequirement{Op: session.CreateOperation(), Scopes: scopes}
 }
 
+// References are the READ of the entities the request names. The pipeline decides them before
+// the write, and a refusal is audited as a refusal.
+func (w createWrite) References() []rbac.Requirement {
+	refs := namedReferences(w.in)
+	out := make([]rbac.Requirement, len(refs))
+	for i, ref := range refs {
+		out[i] = rbac.SingleRequirement{Op: session.ReferenceReadOperation(ref.Type), ID: ref}
+	}
+	return out
+}
+
 func (createWrite) AuditTargets(v session.Session) []entity.RuntimeID {
 	return []entity.RuntimeID{v.ID.Runtime()}
 }
