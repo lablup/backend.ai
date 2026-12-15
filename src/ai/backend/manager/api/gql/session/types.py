@@ -660,7 +660,9 @@ class EnqueueSessionPayloadGQL:
     name="TerminateSessionsPayload",
 )
 class TerminateSessionsPayloadGQL:
-    cancelled: list[ID] = gql_field(description="Sessions cancelled from PENDING.")
+    cancelled: list[ID] = gql_field(
+        description="Sessions cancelled from PENDING or DEPRIORITIZING."
+    )
     terminating: list[ID] = gql_field(description="Sessions marked TERMINATING.")
     force_terminated: list[ID] = gql_field(description="Sessions force-terminated.")
     skipped: list[ID] = gql_field(description="Sessions already terminated or not found.")

@@ -243,7 +243,7 @@ class TerminateSessionsPayload(BaseResponseModel):
     """Payload for session termination with per-session outcome."""
 
     cancelled: list[SessionId] = Field(
-        default_factory=list, description="Sessions cancelled from PENDING."
+        default_factory=list, description="Sessions cancelled from PENDING or DEPRIORITIZING."
     )
     terminating: list[SessionId] = Field(
         default_factory=list, description="Sessions marked TERMINATING."

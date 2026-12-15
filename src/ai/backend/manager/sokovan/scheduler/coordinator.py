@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Mapping, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Final
+from typing import Final
 from uuid import UUID
 
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
@@ -932,17 +932,18 @@ class ScheduleCoordinator:
         if sessions_to_transition:
             # Create TransitionStatus with kernel=None (promotion doesn't change kernel status)
             transition = TransitionStatus(session=to_status, kernel=None)
-            await self._apply_transition(
+            promoted = await self._apply_transition(
                 spec.name,
                 sessions_to_transition,
                 transition,
                 SchedulingResult.SUCCESS,
                 records,
                 current_time,
+                from_statuses=spec.target_statuses,
             )
 
             # Broadcast events for successful transitions
-            await self._broadcast_transition_events(sessions_to_transition, to_status)
+            await self._broadcast_transition_events(promoted, to_status)
 
     async def _execute_transition_hooks(
         self,
@@ -1127,18 +1128,19 @@ class ScheduleCoordinator:
 
         # SUCCESS transitions
         if transitions.success and result.successes:
-            await self._apply_transition(
+            moved_successes = await self._apply_transition(
                 handler_name,
                 result.successes,
                 transitions.success,
                 SchedulingResult.SUCCESS,
                 records,
                 current_time,
+                from_statuses=handler.target_statuses(),
             )
             # Broadcast events for successful transitions
             if transitions.success.session:
                 await self._broadcast_transition_events(
-                    result.successes, transitions.success.session
+                    moved_successes, transitions.success.session
                 )
 
         # FAILURE transitions - Coordinator classifies failures into give_up/expired/need_retry.
@@ -1158,6 +1160,7 @@ class ScheduleCoordinator:
                         SchedulingResult.GIVE_UP,
                         records,
                         current_time,
+                        from_statuses=handler.target_statuses(),
                     )
                 else:
                     await self._record_history_without_transition(
@@ -1173,6 +1176,7 @@ class ScheduleCoordinator:
                         SchedulingResult.EXPIRED,
                         records,
                         current_time,
+                        from_statuses=handler.target_statuses(),
                     )
                 else:
                     await self._record_history_without_transition(
@@ -1188,6 +1192,7 @@ class ScheduleCoordinator:
                         SchedulingResult.NEED_RETRY,
                         records,
                         current_time,
+                        from_statuses=handler.target_statuses(),
                     )
                 else:
                     await self._record_history_without_transition(
@@ -1272,13 +1277,19 @@ class ScheduleCoordinator:
     async def _apply_transition(
         self,
         handler_name: str,
-        session_infos: list[Any],
+        session_infos: list[SessionTransitionInfo],
         transition: TransitionStatus,
         scheduling_result: SchedulingResult,
         records: Mapping[SessionId, ExecutionRecord],
         status_changed_at: datetime,
-    ) -> None:
+        *,
+        from_statuses: list[SessionStatus],
+    ) -> list[SessionTransitionInfo]:
         """Apply a single transition type to sessions (BEP-1030).
+
+        Compare-and-set: only sessions still in ``from_statuses``, the statuses
+        they were read in, move. Returns the session infos that moved; history,
+        events and kernel resets follow only those.
 
         Args:
             handler_name: Name of the handler for logging and history
@@ -1287,9 +1298,10 @@ class ScheduleCoordinator:
             scheduling_result: Result type for history recording
             records: Mapping of session IDs to their execution records
             status_changed_at: Database timestamp for status change
+            from_statuses: Statuses the sessions were read in
         """
         if not session_infos:
-            return
+            return []
 
         session_ids = [s.session_id for s in session_infos]
 
@@ -1300,7 +1312,10 @@ class ScheduleCoordinator:
                     to_status=transition.session,
                     status_changed_at=status_changed_at,
                 ),
-                conditions=[SessionConditions.by_ids(session_ids)],
+                conditions=[
+                    SessionConditions.by_ids(session_ids),
+                    SessionConditions.by_statuses(from_statuses),
+                ],
             )
             history_specs = [
                 SessionSchedulingHistoryCreatorSpec(
@@ -1321,14 +1336,19 @@ class ScheduleCoordinator:
             log.debug(
                 "{}: Updated {} sessions to {} ({})",
                 handler_name,
-                updated,
+                len(updated),
                 transition.session,
                 scheduling_result.value,
             )
+            moved_ids = set(updated)
+            moved = [s for s in session_infos if s.session_id in moved_ids]
+        else:
+            moved = session_infos
 
         # Kernel status reset if transitioning to PENDING
         if transition.kernel == KernelStatus.PENDING:
-            await self._apply_kernel_pending_resets(handler_name, session_ids)
+            await self._apply_kernel_pending_resets(handler_name, [s.session_id for s in moved])
+        return moved
 
     async def _apply_kernel_pending_resets(
         self,

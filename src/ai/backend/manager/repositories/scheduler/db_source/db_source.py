@@ -107,7 +107,7 @@ from ai.backend.manager.repositories.base.rbac.entity_creator import (
     execute_rbac_bulk_entity_creator,
     execute_rbac_entity_creator,
 )
-from ai.backend.manager.repositories.base.updater import BatchUpdater, execute_batch_updater
+from ai.backend.manager.repositories.base.updater import BatchUpdater
 from ai.backend.manager.repositories.resource_slot.types import (
     accumulate_to_quantities,
     resource_slot_to_quantities,
@@ -919,12 +919,15 @@ class ScheduleDBSource:
     async def _cancel_pending_sessions(
         self, db_sess: SASession, session_ids: list[SessionId], reason: str, now: datetime
     ) -> list[SessionId]:
-        """Cancel PENDING sessions and their kernels, and free the kernels'
+        """Cancel PENDING and DEPRIORITIZING sessions and their kernels, and free the kernels'
         ``resource_allocations`` rows in the same transaction.
         """
         # Capture from_statuses before update for history recording
         status_query = sa.select(SessionRow.id, SessionRow.status).where(
-            sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
+            sa.and_(
+                SessionRow.id.in_(session_ids),
+                SessionRow.status.in_(SessionStatus.cancellable_statuses()),
+            )
         )
         status_result = await db_sess.execute(status_query)
         from_statuses: dict[SessionId, SessionStatus] = {
@@ -944,7 +947,10 @@ class ScheduleDBSource:
                 ),
             )
             .where(
-                sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
+                sa.and_(
+                    SessionRow.id.in_(session_ids),
+                    SessionRow.status.in_(SessionStatus.cancellable_statuses()),
+                )
             )
             .returning(SessionRow.id)
         )
@@ -3776,29 +3782,46 @@ class ScheduleDBSource:
         self,
         updater: BatchUpdater[SessionRow],
         bulk_creator: BulkCreator[SessionSchedulingHistoryRow],
-    ) -> int:
+    ) -> list[SessionId]:
         """Update session statuses and record history in same transaction.
 
         This method combines batch status update with history recording,
         ensuring both operations are atomic within a single transaction.
         Uses merge logic to prevent duplicate history records when status
-        doesn't change.
+        doesn't change. A history whose session the updater did not select is dropped.
 
         Args:
             updater: BatchUpdater containing spec and conditions for session update
             bulk_creator: BulkCreator containing specs for history records
 
         Returns:
-            Number of sessions updated
+            IDs of the sessions updated
         """
         async with self._begin_session_read_committed() as db_sess:
             # 1. Execute batch update
-            update_result = await execute_batch_updater(db_sess, updater)
+            update_stmt = (
+                sa.update(SessionRow)
+                .where(*(condition() for condition in updater.conditions))
+                .values(updater.spec.build_values())
+                .returning(SessionRow.id)
+                .execution_options(synchronize_session=False)
+            )
+            updated_ids = [SessionId(row.id) for row in await db_sess.execute(update_stmt)]
 
-            # 2. Record history
-            await self._record_scheduling_history(db_sess, bulk_creator)
+            # 2. Record history of the updated sessions
+            updated_id_set = set(updated_ids)
+            await self._record_scheduling_history(
+                db_sess,
+                BulkCreator(
+                    specs=[
+                        spec
+                        for spec in bulk_creator.specs
+                        if SessionId(spec.build_row().session_id) in updated_id_set
+                    ]
+                ),
+            )
 
-            return update_result.updated_count
+            return updated_ids
 
     async def create_scheduling_history(
         self,

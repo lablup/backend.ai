@@ -37,6 +37,7 @@ from ai.backend.manager.models.resource_policy import (
 from ai.backend.manager.models.scaling_group import ScalingGroupRow
 from ai.backend.manager.models.scheduling_history.row import SessionSchedulingHistoryRow
 from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.session.conditions import SessionConditions
 from ai.backend.manager.models.user import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.base.creator import BulkCreator
@@ -282,6 +283,109 @@ class TestUpdateWithHistory:
 
         yield session_id
 
+    @pytest.fixture
+    async def cancelled_session_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+    ) -> SessionId:
+        """The test session, cancelled by a termination request."""
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.update(SessionRow)
+                .where(SessionRow.id == test_session_id)
+                .values(status=SessionStatus.CANCELLED)
+            )
+        return test_session_id
+
+    @pytest.fixture
+    async def deprioritizing_session_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain_name: str,
+        test_group_id: uuid.UUID,
+    ) -> SessionId:
+        """A session still DEPRIORITIZING, as the deprioritize handler read it."""
+        session_id = SessionId(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                SessionRow(
+                    id=session_id,
+                    creation_id=f"creation-{uuid.uuid4().hex[:8]}",
+                    name=f"test-session-{uuid.uuid4().hex[:8]}",
+                    session_type=SessionTypes.INTERACTIVE,
+                    domain_name=test_domain_name,
+                    group_id=test_group_id,
+                    status=SessionStatus.DEPRIORITIZING,
+                    status_info="deprioritizing",
+                    result=SessionResult.UNDEFINED,
+                    cluster_mode=ClusterMode.SINGLE_NODE,
+                    cluster_size=1,
+                    occupying_slots=ResourceSlot(),
+                    requested_slots=ResourceSlot(),
+                    vfolder_mounts={},
+                    environ={},
+                    priority=0,
+                    created_at=datetime.now(tzutc()),
+                    num_queries=0,
+                    use_host_network=False,
+                )
+            )
+        return session_id
+
+    async def test_from_statuses_leaves_a_session_that_left_them(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        cancelled_session_id: SessionId,
+        deprioritizing_session_id: SessionId,
+    ) -> None:
+        """A session cancelled after the deprioritize handler read it stays CANCELLED
+        with no history of the skipped transition; one still DEPRIORITIZING moves."""
+        db_source = ScheduleDBSource(db_with_cleanup)
+        session_ids = [cancelled_session_id, deprioritizing_session_id]
+        updater = BatchUpdater(
+            spec=SessionStatusBatchUpdaterSpec(
+                to_status=SessionStatus.PENDING,
+                status_changed_at=datetime.now(tzutc()),
+            ),
+            conditions=[
+                SessionConditions.by_ids(session_ids),
+                SessionConditions.by_statuses([SessionStatus.DEPRIORITIZING]),
+            ],
+        )
+        bulk_creator = BulkCreator(
+            specs=[
+                SessionSchedulingHistoryCreatorSpec(
+                    session_id=sid,
+                    phase="deprioritize-sessions",
+                    result=SchedulingResult.SUCCESS,
+                    message="deprioritize-sessions success",
+                    from_status=SessionStatus.DEPRIORITIZING,
+                    to_status=SessionStatus.PENDING,
+                )
+                for sid in session_ids
+            ]
+        )
+
+        updated = await db_source.update_with_history(updater, bulk_creator)
+
+        assert updated == [deprioritizing_session_id]
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            rows = await db_sess.execute(
+                sa.select(SessionRow.id, SessionRow.status).where(SessionRow.id.in_(session_ids))
+            )
+            statuses: dict[SessionId, SessionStatus] = {row.id: row.status for row in rows}
+            history_owners = (
+                await db_sess.scalars(
+                    sa.select(SessionSchedulingHistoryRow.session_id).where(
+                        SessionSchedulingHistoryRow.session_id.in_(session_ids)
+                    )
+                )
+            ).all()
+        assert statuses[cancelled_session_id] == SessionStatus.CANCELLED
+        assert statuses[deprioritizing_session_id] == SessionStatus.PENDING
+        assert list(history_owners) == [deprioritizing_session_id]
+
     async def test_update_with_history_success(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -321,10 +425,10 @@ class TestUpdateWithHistory:
         )
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, bulk_creator)
+        updated = await db_source.update_with_history(updater, bulk_creator)
 
         # Verify - session should be updated
-        assert updated_count == 1
+        assert len(updated) == 1
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             # Check session status
@@ -386,10 +490,10 @@ class TestUpdateWithHistory:
         )
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, bulk_creator)
+        updated = await db_source.update_with_history(updater, bulk_creator)
 
         # Verify
-        assert updated_count == 1
+        assert len(updated) == 1
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             # Check session status
@@ -480,10 +584,10 @@ class TestUpdateWithHistory:
         )
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, bulk_creator)
+        updated = await db_source.update_with_history(updater, bulk_creator)
 
         # Verify - all sessions should be updated
-        assert updated_count == 3
+        assert len(updated) == 3
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             # Check all sessions are updated
@@ -536,11 +640,10 @@ class TestUpdateWithHistory:
         )
 
         # Execute - should not fail, but update count should be 0
-        updated_count = await db_source.update_with_history(updater, bulk_creator)
+        updated = await db_source.update_with_history(updater, bulk_creator)
 
-        # Verify - no sessions updated, but history record is still created
-        # (This matches the current behavior where history is always created)
-        assert updated_count == 0
+        # Verify - no sessions updated, so no history is recorded either
+        assert len(updated) == 0
 
     async def test_update_with_history_empty_bulk_creator(
         self,
@@ -570,10 +673,10 @@ class TestUpdateWithHistory:
         bulk_creator: BulkCreator[SessionSchedulingHistoryRow] = BulkCreator(specs=[])
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, bulk_creator)
+        updated = await db_source.update_with_history(updater, bulk_creator)
 
         # Verify - session should be updated, no history records
-        assert updated_count == 1
+        assert len(updated) == 1
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stmt = sa.select(SessionRow).where(SessionRow.id == test_session_id)

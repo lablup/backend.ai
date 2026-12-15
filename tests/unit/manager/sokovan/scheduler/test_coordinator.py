@@ -845,7 +845,9 @@ class TestScheduleCoordinatorStatusTransition:
             kernel=KernelStatus.PENDING,
         )
 
-        mock_coordinator._repository.update_with_history = AsyncMock(return_value=1)
+        mock_coordinator._repository.update_with_history = AsyncMock(
+            return_value=[session_info.session_id]
+        )
         mock_coordinator._apply_kernel_pending_resets = AsyncMock()
 
         # Act
@@ -857,6 +859,7 @@ class TestScheduleCoordinatorStatusTransition:
             scheduling_result=SchedulingResult.NEED_RETRY,
             records={},
             status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
         )
 
         # Assert
@@ -879,7 +882,9 @@ class TestScheduleCoordinatorStatusTransition:
             kernel=KernelStatus.SCHEDULED,
         )
 
-        mock_coordinator._repository.update_with_history = AsyncMock(return_value=1)
+        mock_coordinator._repository.update_with_history = AsyncMock(
+            return_value=[session_info.session_id]
+        )
         mock_coordinator._apply_kernel_pending_resets = AsyncMock()
 
         # Act
@@ -891,6 +896,7 @@ class TestScheduleCoordinatorStatusTransition:
             scheduling_result=SchedulingResult.SUCCESS,
             records={},
             status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
         )
 
         # Assert
@@ -915,10 +921,12 @@ class TestScheduleCoordinatorStatusTransition:
 
         captured_updater = None
 
-        async def capture_update_with_history(updater: Any, history_creator: Any) -> int:
+        async def capture_update_with_history(
+            updater: Any, history_creator: Any
+        ) -> list[SessionId]:
             nonlocal captured_updater
             captured_updater = updater
-            return 1
+            return [session_info.session_id]
 
         mock_coordinator._repository.update_with_history = capture_update_with_history
         mock_coordinator._apply_kernel_pending_resets = AsyncMock()
@@ -932,6 +940,7 @@ class TestScheduleCoordinatorStatusTransition:
             scheduling_result=SchedulingResult.SUCCESS,
             records={},
             status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
         )
 
         # Assert
@@ -940,6 +949,115 @@ class TestScheduleCoordinatorStatusTransition:
         built = captured_updater.spec.build_values()
         assert "status_info" in built
         assert built["status_info"] is None
+
+    async def test_apply_transition_moves_only_sessions_in_from_statuses(
+        self,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """The update is a compare-and-set on the statuses the sessions were read in."""
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        mock_coordinator._repository.update_with_history = AsyncMock(return_value=[])
+
+        await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="deprioritize-sessions",
+            session_infos=[session_info],
+            transition=TransitionStatus(session=SessionStatus.PENDING, kernel=None),
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.DEPRIORITIZING],
+        )
+
+        updater = mock_coordinator._repository.update_with_history.await_args.args[0]
+        bound_values = [
+            value
+            for condition in updater.conditions
+            for value in condition().compile().params.values()
+        ]
+        assert [SessionStatus.DEPRIORITIZING] in bound_values
+
+    async def test_handle_result_applies_transitions_from_handler_target_statuses(
+        self,
+        mock_coordinator: MagicMock,
+        status_transitions_with_all_outcomes: StatusTransitions,
+    ) -> None:
+        """Every outcome of a handler moves only sessions still in its target statuses."""
+        mock_handler = MagicMock()
+        mock_handler.name.return_value = "test_handler"
+        mock_handler.status_transitions.return_value = status_transitions_with_all_outcomes
+        mock_handler.target_statuses.return_value = [SessionStatus.PENDING]
+        success = _create_session_transition_info(session_id=SessionId(uuid4()))
+        failure = _create_session_transition_info(session_id=SessionId(uuid4()))
+        result = SessionExecutionResult(successes=[success], failures=[failure], skipped=[])
+        mock_coordinator._classify_failures = MagicMock(
+            return_value=FailureClassificationResult(give_up=[failure], expired=[], need_retry=[])
+        )
+        mock_coordinator._apply_transition = AsyncMock(return_value=[])
+        mock_coordinator._broadcast_transition_events = AsyncMock()
+
+        await ScheduleCoordinator._handle_result(
+            mock_coordinator,
+            handler=mock_handler,
+            result=result,
+            records={},
+            sessions=[_create_session_with_kernels(session_id=success.session_id)],
+        )
+
+        calls = mock_coordinator._apply_transition.await_args_list
+        assert len(calls) == 2
+        assert all(c.kwargs["from_statuses"] == [SessionStatus.PENDING] for c in calls)
+
+    async def test_apply_transition_returns_only_moved_sessions(
+        self,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """A session the update skipped (cancelled meanwhile) is not returned."""
+        moved = _create_session_transition_info(session_id=SessionId(uuid4()))
+        skipped = _create_session_transition_info(session_id=SessionId(uuid4()))
+        transition = TransitionStatus(session=SessionStatus.PENDING, kernel=None)
+        mock_coordinator._repository.update_with_history = AsyncMock(
+            return_value=[moved.session_id]
+        )
+
+        result = await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="deprioritize-sessions",
+            session_infos=[moved, skipped],
+            transition=transition,
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
+        )
+
+        assert result == [moved]
+
+    async def test_success_events_broadcast_only_for_moved_sessions(
+        self,
+        mock_coordinator: MagicMock,
+        status_transitions_with_all_outcomes: StatusTransitions,
+    ) -> None:
+        """Events go out only for the sessions the transition actually moved."""
+        mock_handler = MagicMock()
+        mock_handler.name.return_value = "test_handler"
+        mock_handler.status_transitions.return_value = status_transitions_with_all_outcomes
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        result = SessionExecutionResult(successes=[session_info], failures=[], skipped=[])
+        mock_coordinator._apply_transition = AsyncMock(return_value=[])
+        mock_coordinator._broadcast_transition_events = AsyncMock()
+
+        await ScheduleCoordinator._handle_result(
+            mock_coordinator,
+            handler=mock_handler,
+            result=result,
+            records={},
+            sessions=[_create_session_with_kernels(session_id=session_info.session_id)],
+        )
+
+        mock_coordinator._broadcast_transition_events.assert_awaited_once_with(
+            [], SessionStatus.SCHEDULED
+        )
 
 
 # =============================================================================
@@ -1221,6 +1339,10 @@ class TestScheduleCoordinatorPromotionRecordOrdering:
         # Assert: records passed to _apply_transition include the sub-step recorded
         # during hook execution, proving the build happened after hooks ran.
         records = mock_coordinator._apply_transition.await_args.args[4]
+        assert (
+            mock_coordinator._apply_transition.await_args.kwargs["from_statuses"]
+            == promotion_spec.target_statuses
+        )
         (finalize,) = records[session_id].phases
         assert finalize.name == "finalize_start"
         assert [step.name for step in finalize.steps] == ["trigger_batch_execution"]
