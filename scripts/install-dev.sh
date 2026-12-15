@@ -52,10 +52,10 @@ seed_account() {
   ./py -c '
 import sys, yaml
 username, field = sys.argv[1:3]
-for user in yaml.safe_load(open("seeds/examples/manager/user/default.yaml"))["items"]:
+for user in yaml.safe_load(open(sys.argv[3] + "/manager/user/default.yaml"))["items"]:
     if user["username"] == username:
         print(user[field] if field in user else user["keypairs"][0][field])
-' "$1" "$2"
+' "$1" "$2" "$SEED_EXAMPLES_PATH"
 }
 
 enable_observability_in_toml() {
@@ -154,6 +154,13 @@ usage() {
   echo "    + Loki) and enable [otel] in component configs. Default ON for the"
   echo "    dev install; pass --disable-telemetry to opt out. Implied by"
   echo "    --enable-observability."
+  echo ""
+  echo "  ${LWHITE}--randomize-credentials${NC}"
+  echo "    Generate random passwords and keys instead of the well-known development"
+  echo "    defaults: etcd, PostgreSQL, Redis, Grafana and MinIO passwords, the"
+  echo "    manager-agent RPC keypairs, and the passwords and API secret keys of the"
+  echo "    example accounts. Requires a fresh install (run delete-dev.sh first)."
+  echo "    (default: false)"
   echo ""
   echo "  ${LWHITE}--editable-webui${NC}"
   echo "    Install the webui as an editable repository under src/ai/backend/webui."
@@ -410,6 +417,17 @@ LOCAL_STORAGE_VOLUME="volume1"
 CODESPACES_ON_CREATE=0
 CODESPACES_POST_CREATE=0
 CODESPACES=${CODESPACES:-"false"}
+RANDOMIZE_CREDENTIALS=0
+ETCD_PASSWORD="develove"
+POSTGRES_PASSWORD="develove"
+APPPROXY_DB_PASSWORD="develove"
+REDIS_PASSWORD="develove"
+GRAFANA_PASSWORD="develove"
+MINIO_ROOT_USER="minioadmin"
+MINIO_ROOT_PASSWORD="minioadmin"
+RANDOMIZED_PATH="tmp/randomized-credentials"
+RPC_KEY_PATH="fixtures"  # replaced by "${RANDOMIZED_PATH}/rpc" with --randomize-credentials
+SEED_EXAMPLES_PATH="seeds/examples"  # replaced by "${RANDOMIZED_PATH}/seeds-examples" with --randomize-credentials
 
 # Only Used in HA mode
 REDIS_MASTER_PORT="9500"
@@ -433,6 +451,7 @@ while [ $# -gt 0 ]; do
     --enable-storage)      ENABLE_STORAGE=1 ;;
     --enable-telemetry)    ENABLE_TELEMETRY=1 ;;
     --disable-telemetry)   ENABLE_TELEMETRY=0 ;;
+    --randomize-credentials) RANDOMIZE_CREDENTIALS=1 ;;
     --editable-webui)      EDITABLE_WEBUI=1 ;;
     --postgres-port)       POSTGRES_PORT=$2; shift ;;
     --postgres-port=*)     POSTGRES_PORT="${1#*=}" ;;
@@ -470,6 +489,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ $RANDOMIZE_CREDENTIALS -eq 1 ] && { [ $CODESPACES_ON_CREATE -eq 1 ] || [ $CODESPACES_POST_CREATE -eq 1 ]; }; then
+  echo "--randomize-credentials cannot be combined with the Codespaces phases, which run in separate processes."
+  exit 1
+fi
 
 # Build the docker compose --profile flags from the ENABLE_* booleans now,
 # right after argument parsing, so every code path (including Codespaces
@@ -850,6 +874,9 @@ export APOLLO_ELV2_LICENSE=accept'
 }
 
 setup_environment() {
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+    check_fresh_install
+  fi
   wait_for_docker
 
   show_info "Setting additional git configs..."
@@ -892,6 +919,10 @@ setup_environment() {
   show_info "Installing ruff, flake8 and ty into dist/devtools-venv for the editors and the git hooks..."
   ./ruff --version
   ./ty --version
+
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+    prepare_random_credentials
+  fi
 
   # Install postgresql, etcd packages via docker
   show_info "Creating docker compose configuration file for \"halfstack\"..."
@@ -943,20 +974,25 @@ setup_environment() {
     # Appends the given text to sentinel01.conf
     echo "" >> $sentinel01_cfg_path
     sed_inplace "s/REDIS_SENTINEL_SELF_HOST/sentinel01/g" "$sentinel01_cfg_path"
-    sed_inplace "s/REDIS_PASSWORD/develove/g" "$sentinel01_cfg_path"
+    sed_inplace "s/REDIS_PASSWORD/${REDIS_PASSWORD}/g" "$sentinel01_cfg_path"
     sed_inplace "s/REDIS_SENTINEL_SELF_PORT/9503/g" "$sentinel01_cfg_path"
 
     # Appends the given text to sentinel02.conf
     echo "" >> $sentinel02_cfg_path
     sed_inplace "s/REDIS_SENTINEL_SELF_HOST/sentinel02/g" "$sentinel02_cfg_path"
-    sed_inplace "s/REDIS_PASSWORD/develove/g" "$sentinel02_cfg_path"
+    sed_inplace "s/REDIS_PASSWORD/${REDIS_PASSWORD}/g" "$sentinel02_cfg_path"
     sed_inplace "s/REDIS_SENTINEL_SELF_PORT/9504/g" "$sentinel02_cfg_path"
 
     # Appends the given text to sentinel03.conf
     echo "" >> $sentinel03_cfg_path
     sed_inplace "s/REDIS_SENTINEL_SELF_HOST/sentinel03/g" "$sentinel03_cfg_path"
-    sed_inplace "s/REDIS_PASSWORD/develove/g" "$sentinel03_cfg_path"
+    sed_inplace "s/REDIS_PASSWORD/${REDIS_PASSWORD}/g" "$sentinel03_cfg_path"
     sed_inplace "s/REDIS_SENTINEL_SELF_PORT/9505/g" "$sentinel03_cfg_path"
+    if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+      for cfg in "$sentinel01_cfg_path" "$sentinel02_cfg_path" "$sentinel03_cfg_path"; do
+        sed_inplace "s/develove/${REDIS_PASSWORD}/g" "$cfg"
+      done
+    fi
 
     # macOS only (BA-6289): Docker Desktop's bridge IPs aren't routable from the
     # host, so uncomment announce-hostnames to reach master/replicas by hostname
@@ -994,6 +1030,10 @@ setup_environment() {
   sed_inplace "s/8110:6379/${REDIS_PORT}:6379/" "docker-compose.halfstack.current.yml"
   sed_inplace "s/8120:2379/${ETCD_PORT}:2379/" "docker-compose.halfstack.current.yml"
 
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+    randomize_compose_credentials "docker-compose.halfstack.current.yml"
+  fi
+
   mkdir -p "${HALFSTACK_VOLUME_PATH}/postgres-data"
   mkdir -p "${HALFSTACK_VOLUME_PATH}/etcd-data"
   mkdir -p "${HALFSTACK_VOLUME_PATH}/redis-data"
@@ -1009,6 +1049,96 @@ setup_environment() {
   fi
 }
 
+random_secret() {
+  scripts/python.sh -c "import secrets; print(secrets.token_hex(${1:-16}), end='')"
+}
+
+set_toml() {
+  # set_toml <file> <dotted.key> <value>
+  scripts/pyscript.sh scripts/tomltool.py -f "$1" set "$2" "$3"
+}
+
+check_fresh_install() {
+  # The passwords are applied only when the data directories are initialized,
+  # so an existing installation cannot be re-keyed in place.
+  if [ -f docker-compose.halfstack.current.yml ] \
+      || [ -n "$(ls -A "${HALFSTACK_VOLUME_PATH}/postgres-data" "${HALFSTACK_VOLUME_PATH}/etcd-data" 2>/dev/null)" ]; then
+    show_error "--randomize-credentials requires a fresh install. Run $(dirname $0)/delete-dev.sh first."
+    exit 1
+  fi
+}
+
+prepare_random_credentials() {
+  show_info "Generating random credentials..."
+  ETCD_PASSWORD=$(random_secret)
+  POSTGRES_PASSWORD=$(random_secret)
+  APPPROXY_DB_PASSWORD=$(random_secret)
+  REDIS_PASSWORD=$(random_secret)
+  GRAFANA_PASSWORD=$(random_secret)
+  MINIO_ROOT_USER="minio-$(random_secret 4)"
+  MINIO_ROOT_PASSWORD=$(random_secret)
+  rm -rf "$RANDOMIZED_PATH"
+  mkdir -p "$RANDOMIZED_PATH"
+  chmod 700 "$RANDOMIZED_PATH"
+  RPC_KEY_PATH="${RANDOMIZED_PATH}/rpc"
+  mkdir -p "$RPC_KEY_PATH"
+  ./backend.ai mgr generate-rpc-keypair "$RPC_KEY_PATH" manager
+  ./backend.ai mgr generate-rpc-keypair "$RPC_KEY_PATH" agent
+  SEED_EXAMPLES_PATH="${RANDOMIZED_PATH}/seeds-examples"
+  mkdir -p "$SEED_EXAMPLES_PATH"
+  cp -R seeds/examples/. "$SEED_EXAMPLES_PATH"
+  ./py -c '
+import secrets, sys, yaml
+path = sys.argv[1] + "/manager/user/default.yaml"
+with open(path) as f:
+    data = yaml.safe_load(f)
+for user in data["items"]:
+    user["password"] = secrets.token_urlsafe(12)
+    for keypair in user.get("keypairs", []):
+        keypair["secret_key"] = secrets.token_urlsafe(30)
+with open(path, "w") as f:
+    yaml.safe_dump(data, f, sort_keys=False)
+' "$SEED_EXAMPLES_PATH"
+}
+
+randomize_compose_credentials() {
+  local f="$1"
+  sed_inplace "s/\(POSTGRES_PASSWORD[=:-]*\)develove/\1${POSTGRES_PASSWORD}/g" "$f"
+  sed_inplace "s/\(DATA_SOURCE_PASS=\)develove/\1${POSTGRES_PASSWORD}/" "$f"
+  sed_inplace "s/\(REDIS_PASSWORD[=:-]*\)develove/\1${REDIS_PASSWORD}/g" "$f"
+  sed_inplace "s/\(GF_SECURITY_ADMIN_PASSWORD=\)develove/\1${GRAFANA_PASSWORD}/" "$f"
+  sed_inplace "s/\(GRAFANA_PASSWORD=\)develove/\1${GRAFANA_PASSWORD}/" "$f"
+  sed_inplace "s/\(MINIO_ROOT_USER=\)minioadmin/\1${MINIO_ROOT_USER}/" "$f"
+  sed_inplace "s/\(MINIO_ROOT_PASSWORD=\)minioadmin/\1${MINIO_ROOT_PASSWORD}/" "$f"
+  if [ $CONFIGURE_HA -eq 0 ]; then
+    # The standalone Redis has no password in the template.
+    sed_inplace "s/--appendonly yes/--appendonly yes --requirepass ${REDIS_PASSWORD}/" "$f"
+    sed_inplace "s/valkey-cli ping/valkey-cli -a ${REDIS_PASSWORD} ping/" "$f"
+    sed_inplace "s#redis://backendai-half-redis:6379#redis://:${REDIS_PASSWORD}@backendai-half-redis:6379#" "$f"
+  fi
+}
+
+randomize_component_credentials() {
+  set_toml ./manager.toml etcd.password "$ETCD_PASSWORD"
+  set_toml ./manager.toml db.password "$POSTGRES_PASSWORD"
+  set_toml ./manager.toml redis.password "$REDIS_PASSWORD"
+  set_toml ./manager.toml manager.rpc-auth-manager-keypair "${RPC_KEY_PATH}/manager.key_secret"
+  set_toml ./account-manager.toml etcd.password "$ETCD_PASSWORD"
+  set_toml ./account-manager.toml db.password "$POSTGRES_PASSWORD"
+  set_toml ./agent.toml etcd.password "$ETCD_PASSWORD"
+  set_toml ./agent.toml redis.password "$REDIS_PASSWORD"
+  set_toml ./agent.toml agent.rpc-auth-manager-public-key "${RPC_KEY_PATH}/manager.key"
+  set_toml ./agent.toml agent.rpc-auth-agent-keypair "${RPC_KEY_PATH}/agent.key_secret"
+  set_toml ./storage-proxy.toml etcd.password "$ETCD_PASSWORD"
+  set_toml ./storage-proxy.toml redis.password "$REDIS_PASSWORD"
+  set_toml ./app-proxy-coordinator.toml db.password "$APPPROXY_DB_PASSWORD"
+  set_toml ./app-proxy-coordinator.toml redis.password "$REDIS_PASSWORD"
+  set_toml ./app-proxy-worker.toml redis.password "$REDIS_PASSWORD"
+  set_toml ./webserver.conf session.redis.password "$REDIS_PASSWORD"
+  sed_inplace "s/postgres:develove@/postgres:${POSTGRES_PASSWORD}@/" ./alembic.ini ./alembic-accountmgr.ini
+  sed_inplace "s/appproxy:develove@/appproxy:${APPPROXY_DB_PASSWORD}@/" ./alembic-appproxy.ini
+}
+
 enable_etcd_auth() {
   # The etcd image has no shell, so etcdctl runs through `docker compose exec`.
   local etcd_service="backendai-half-etcd"
@@ -1018,7 +1148,7 @@ enable_etcd_auth() {
   local etcdctl="$docker_sudo docker compose -f docker-compose.halfstack.current.yml exec -T ${etcd_service} etcdctl"
   if $etcdctl auth status </dev/null 2>/dev/null | grep -q "Authentication Status: false"; then
     show_info "Enabling etcd authentication..."
-    $etcdctl user add root --new-user-password=develove </dev/null 2>/dev/null || true
+    $etcdctl user add root --new-user-password=${ETCD_PASSWORD} </dev/null 2>/dev/null || true
     $etcdctl auth enable </dev/null
   fi
 }
@@ -1068,7 +1198,7 @@ configure_backendai() {
   if [ $CONFIGURE_HA -eq 1 ]; then
     REDIS_TOML_CONFIG="sentinel = \"127.0.0.1:${REDIS_SENTINEL1_PORT},127.0.0.1:${REDIS_SENTINEL2_PORT},127.0.0.1:${REDIS_SENTINEL3_PORT}\"
 service_name = \"mymaster\"
-password = \"develove\""
+password = \"${REDIS_PASSWORD}\""
   else
     REDIS_TOML_CONFIG="addr = \"127.0.0.1:${REDIS_PORT}\""
   fi
@@ -1121,13 +1251,13 @@ password = \"develove\""
       sed_inplace "s/^addr = { host = \"127.0.0.1\", port = ${REDIS_PORT} }/# addr = { host = \"127.0.0.1\", port = ${REDIS_PORT} }/" "$f"
       sed_inplace "s/# sentinel = \[/sentinel = [/" "$f"
       sed_inplace "s/# service_name = \"mymaster\"/service_name = \"mymaster\"/" "$f"
-      sed_inplace "s/# password = \"develove\"/password = \"develove\"/" "$f"
+      sed_inplace "s/# password = \"develove\"/password = \"${REDIS_PASSWORD}\"/" "$f"
     done
   fi
 
   # configure agent
   cp configs/agent/halfstack.toml ./agent.toml
-  if [ ! -f fixtures/agent/agent.key_secret ]; then
+  if [ $RANDOMIZE_CREDENTIALS -eq 0 ] && [ ! -f fixtures/agent/agent.key_secret ]; then
     mkdir -p fixtures/agent
     ./backend.ai mgr generate-rpc-keypair fixtures/agent agent
   fi
@@ -1197,7 +1327,7 @@ password = \"develove\""
 
   if [ $CONFIGURE_HA -eq 1 ]; then
     sed_inplace "s/addr = \"localhost:8111\"/# addr = \"localhost:8111\"/" ./webserver.conf
-    sed_inplace "s/# password = \"mysecret\"/password = \"develove\"/" ./webserver.conf
+    sed_inplace "s/# password = \"mysecret\"/password = \"${REDIS_PASSWORD}\"/" ./webserver.conf
     sed_inplace "s/# service_name = \"mymaster\"/service_name = \"mymaster\"/" ./webserver.conf
     sed_inplace "s/# sentinel = \"127.0.0.1:9503,127.0.0.1:9504,127.0.0.1:9505\"/sentinel = \"127.0.0.1:9503,127.0.0.1:9504,127.0.0.1:9505\"/" ./webserver.conf
   else
@@ -1228,6 +1358,10 @@ password = \"develove\""
   enable_observability_in_toml ./app-proxy-worker.toml
   enable_observability_in_toml ./webserver.conf
 
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+    randomize_component_credentials
+  fi
+
   # initialize the DB schema
   POSTGRES_CONTAINER_ID=$($docker_sudo docker compose -f "docker-compose.halfstack.current.yml" ps | grep "[-_]backendai-half-db[-_]1" | awk '{print $1}')
 
@@ -1237,10 +1371,10 @@ password = \"develove\""
   # Apply any pending migrations for existing databases
   ./py -m alembic upgrade head
 
-  ./backend.ai mgr seed apply seeds/manager seeds/examples/manager
+  ./backend.ai mgr seed apply seeds/manager ${SEED_EXAMPLES_PATH}/manager
   ./backend.ai mgr permissions provision
   # The example domain admins are granted roles that `permissions provision` creates.
-  ./backend.ai mgr seed apply seeds/examples/domain_admin
+  ./backend.ai mgr seed apply ${SEED_EXAMPLES_PATH}/domain_admin
 
   # Populate artifact registries only when the storage halfstack profile is
   # active; the example registry points at the local MinIO and depends on
@@ -1260,15 +1394,15 @@ password = \"develove\""
   # TODO: populate fixtures
 
   show_info "Setting up databases... (app-proxy)"
-  _psql_core="$docker_sudo docker exec -e PGPASSWORD=develove $POSTGRES_CONTAINER_ID psql -U postgres -d backend -q"
-  _psql_appproxy="$docker_sudo docker exec -e PGPASSWORD=develove $POSTGRES_CONTAINER_ID psql -U postgres -d appproxy -q"
+  _psql_core="$docker_sudo docker exec -e PGPASSWORD=${POSTGRES_PASSWORD} $POSTGRES_CONTAINER_ID psql -U postgres -d backend -q"
+  _psql_appproxy="$docker_sudo docker exec -e PGPASSWORD=${POSTGRES_PASSWORD} $POSTGRES_CONTAINER_ID psql -U postgres -d appproxy -q"
   $_psql_core -c "\
     DO \$\$
     BEGIN
        IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'appproxy') THEN
-          CREATE ROLE appproxy WITH LOGIN PASSWORD 'develove';
+          CREATE ROLE appproxy WITH LOGIN PASSWORD '${APPPROXY_DB_PASSWORD}';
        ELSE
-          ALTER ROLE appproxy WITH LOGIN PASSWORD 'develove';
+          ALTER ROLE appproxy WITH LOGIN PASSWORD '${APPPROXY_DB_PASSWORD}';
        END IF;
     END
     \$\$;"
@@ -1397,11 +1531,24 @@ password = \"develove\""
   echo "echo 'Password: $(seed_account user password)'" >> "${CLIENT_USER_CONF_FOR_SESSION}"
   chmod +x "${CLIENT_USER_CONF_FOR_SESSION}"
 
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+    rm -rf "$SEED_EXAMPLES_PATH"
+  fi
+
   show_info "Dumping the installed etcd configuration to ./dev.etcd.installed.json as a backup."
   ./backend.ai mgr etcd get --prefix '' > ./dev.etcd.installed.json
 
   show_info "Installation finished."
   echo "${GREEN}Development environment is now ready.${NC}"
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+    show_important_note "Random credentials were generated. They are stored in the generated *.toml and env-local-*.sh files and in ${RPC_KEY_PATH}/."
+    if [ $ENABLE_OBSERVABILITY -eq 1 ]; then
+      echo "  Grafana admin password: ${GRAFANA_PASSWORD}"
+    fi
+    if [ $ENABLE_STORAGE -eq 1 ]; then
+      echo "  MinIO root user/password: ${MINIO_ROOT_USER} / ${MINIO_ROOT_PASSWORD}"
+    fi
+  fi
 
   # TODO: Automate the following steps
   if [ $CONFIGURE_HA -eq 1 ]; then
