@@ -3,6 +3,7 @@ package resolver
 import (
 	"errors"
 
+	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/historyapi"
 )
@@ -19,6 +20,8 @@ type Resolver struct {
 	Domains domainapi.Ops
 	// DomainRegistries runs the operations of the relation of domains and container registries.
 	DomainRegistries domainapi.RegistryOps
+	// AppConfig runs the operations of the app config entities. The app sets it after New.
+	AppConfig appconfigapi.Stores
 	// History runs the two searches of the transition history.
 	History historyapi.Ops
 	// Options are the settings of the resolver; the zero value is the default.

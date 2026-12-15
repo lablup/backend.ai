@@ -343,6 +343,12 @@ sql:
         <<: *go
         out: internal/store/api/writepos/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/appconfig/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/appconfig/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/domain/queries.sql
     gen:
       go:

@@ -87,6 +87,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
 | Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+| state 가 없는 entity(app config definition)의 purge 는 요청 안에서 끝난다. entity store 의 `pipeline.Writer`, `BulkWriter` 타입이 딸린 row 와 각 graph node 를 같은 트랜잭션에서 삭제하고 `row.Purge` 가 그 entity 의 node 를 삭제한다 | `internal/store/api/appconfig/definition.go` |
 
 ## 자원 그룹은 빈 곳을 두고 옮겼다
 
