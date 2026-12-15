@@ -81,11 +81,6 @@ func (h *Handler) MySearchDeployments(_ context.Context, _ gen.MySearchDeploymen
 	return nil, notImplemented(errcode.Search, "MySearchDeployments")
 }
 
-// PartialBulkTerminateDeployment is not implemented yet.
-func (h *Handler) PartialBulkTerminateDeployment(_ context.Context, _ gen.PartialBulkTerminateDeploymentRequestObject) (gen.PartialBulkTerminateDeploymentResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "PartialBulkTerminateDeployment")
-}
-
 // ScopedAggregateDeployments is not implemented yet.
 func (h *Handler) ScopedAggregateDeployments(_ context.Context, _ gen.ScopedAggregateDeploymentsRequestObject) (gen.ScopedAggregateDeploymentsResponseObject, error) {
 	return nil, notImplemented(errcode.Search, "ScopedAggregateDeployments")
@@ -159,11 +154,6 @@ func (h *Handler) AddDeploymentRevision(_ context.Context, _ gen.AddDeploymentRe
 // SearchDeploymentRevisionsOfDeployment is not implemented yet.
 func (h *Handler) SearchDeploymentRevisionsOfDeployment(_ context.Context, _ gen.SearchDeploymentRevisionsOfDeploymentRequestObject) (gen.SearchDeploymentRevisionsOfDeploymentResponseObject, error) {
 	return nil, notImplemented(errcode.Search, "SearchDeploymentRevisionsOfDeployment")
-}
-
-// TerminateDeployment is not implemented yet.
-func (h *Handler) TerminateDeployment(_ context.Context, _ gen.TerminateDeploymentRequestObject) (gen.TerminateDeploymentResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "TerminateDeployment")
 }
 
 // GetReplicaGroup is not implemented yet.

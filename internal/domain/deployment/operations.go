@@ -33,3 +33,20 @@ func PartialBulkUpdateOperation() rbac.BulkOp {
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }
+
+// TerminateOperation is the termination request of one deployment. A forced one needs the
+// permission to hard delete.
+func TerminateOperation(force bool) rbac.SingleOp {
+	if force {
+		return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "force_terminate_deployment", errcode.Purge)}
+	}
+	return rbac.SingleOp{Operation: operation(rbac.PermissionSoftDelete, "terminate_deployment", errcode.SoftDelete)}
+}
+
+// PartialBulkTerminateOperation is the partial bulk termination request.
+func PartialBulkTerminateOperation(force bool) rbac.BulkOp {
+	if force {
+		return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_force_terminate_deployments", errcode.Purge)}
+	}
+	return rbac.BulkOp{Operation: operation(rbac.PermissionSoftDelete, "partial_bulk_terminate_deployments", errcode.SoftDelete)}
+}

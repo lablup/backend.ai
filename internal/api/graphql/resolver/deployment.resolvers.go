@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // Domain is the resolver for the domain field.
@@ -131,8 +132,15 @@ func (r *mutationResolver) ActivateDeploymentRevision(ctx context.Context, id uu
 
 // TerminateDeployment is the resolver for the terminateDeployment field.
 func (r *mutationResolver) TerminateDeployment(ctx context.Context, id uuid.UUID, input *gen.TerminateDeploymentInput) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("Mutation", "terminateDeployment", "Deployment")
+	var terminate deployment.TerminateInput
+	if input != nil && input.Force != nil {
+		terminate.Force = *input.Force
+	}
+	d, err := r.Deployments.Terminate(ctx, deploymentID(id), terminate)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
 }
 
 // PartialBulkUpdateDeployment is the resolver for the partialBulkUpdateDeployment field.
@@ -154,8 +162,18 @@ func (r *mutationResolver) PartialBulkUpdateDeployment(ctx context.Context, inpu
 
 // PartialBulkTerminateDeployment is the resolver for the partialBulkTerminateDeployment field.
 func (r *mutationResolver) PartialBulkTerminateDeployment(ctx context.Context, input gen.PartialBulkTerminateDeploymentInput) (*gen.PartialBulkDeploymentPayload, error) {
-	var zero *gen.PartialBulkDeploymentPayload
-	return zero, notImplemented("Mutation", "partialBulkTerminateDeployment", "PartialBulkDeploymentPayload")
+	terminate := deployment.BulkTerminateInput{IDs: make([]entity.DeploymentID, len(input.Ids))}
+	for i, id := range input.Ids {
+		terminate.IDs[i] = deploymentID(id)
+	}
+	if input.Force != nil {
+		terminate.Force = *input.Force
+	}
+	res, err := r.Deployments.PartialBulkTerminate(ctx, terminate)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentPayload(res), nil
 }
 
 // LinkDeploymentAgent is the resolver for the linkDeploymentAgent field.

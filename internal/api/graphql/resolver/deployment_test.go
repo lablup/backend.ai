@@ -29,6 +29,7 @@ type fakeDeployments struct {
 	row     deployment.Deployment
 	updated []deployment.UpdateItem
 	search  []deployment.SearchInput
+	stopped []deployment.BulkTerminateInput
 }
 
 func (f *fakeDeployments) Get(_ context.Context, id entity.DeploymentID) (deployment.Deployment, error) {
@@ -51,6 +52,13 @@ func (f *fakeDeployments) BulkGet(_ context.Context, ids []entity.DeploymentID) 
 func (f *fakeDeployments) Update(_ context.Context, id entity.DeploymentID, in deployment.UpdateInput) (deployment.Deployment, error) {
 	f.updated = append(f.updated, deployment.UpdateItem{ID: id, Input: in})
 	return f.row, nil
+}
+
+func (f *fakeDeployments) Terminate(_ context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error) {
+	f.stopped = append(f.stopped, deployment.BulkTerminateInput{IDs: []entity.DeploymentID{id}, Force: in.Force})
+	d := f.row
+	d.DesiredState = deployment.DesiredTerminated
+	return d, nil
 }
 
 func (f *fakeDeployments) GlobalSearch(_ context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
@@ -168,6 +176,16 @@ func TestUpdateDeploymentInput(t *testing.T) {
 	}
 	if !in.Name.IsOmitted() {
 		t.Fatal("name is left out")
+	}
+}
+
+func TestTerminateDeploymentInput(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `mutation($id: UUID!) { terminateDeployment(id: $id, input: {force: true}) { desiredState } }`,
+		map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] != nil || len(ops.stopped) != 1 || !ops.stopped[0].Force {
+		t.Fatalf("terminate: %v %+v", out["errors"], ops.stopped)
 	}
 }
 

@@ -36,6 +36,7 @@ type Store struct {
 	std      standard.Env
 	rows     deploymentRows
 	q        *sqlgen.Queries
+	history  *history.Writer
 	spec     *search.Spec
 	searcher *search.Searcher[deployment.Deployment]
 	orders   search.OrderMap[deployment.OrderField]
@@ -70,6 +71,7 @@ func New(d Deps) (*Store, error) {
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		q:        sqlgen.New(),
+		history:  d.History,
 		spec:     spec,
 		searcher: search.New(spec, deploymentScanner{}),
 		orders: search.OrderMap[deployment.OrderField]{

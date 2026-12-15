@@ -224,3 +224,62 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 		t.Fatalf("not url equals = %v, want none", got)
 	}
 }
+
+func TestTerminate(t *testing.T) {
+	t.Run("requests the termination, records it and wakes the reconciler", func(t *testing.T) {
+		e := newEnv(t)
+		id := e.insert(t, fixture{name: "web"})
+		got, err := e.store.Terminate(e.admin, id, deployment.TerminateInput{Force: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.DesiredState != deployment.DesiredTerminated {
+			t.Fatalf("desired_state = %s, want terminated", got.DesiredState)
+		}
+		var forced bool
+		var records int
+		if err := e.pool.QueryRow(t.Context(), `SELECT force_requested_at IS NOT NULL FROM deployments WHERE id = $1`, id.UUID()).Scan(&forced); err != nil || !forced {
+			t.Fatalf("force_requested_at set = %v, err = %v", forced, err)
+		}
+		if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM transition_history WHERE target_id = $1 AND to_state = 'terminated'`, id.UUID()).Scan(&records); err != nil || records != 1 {
+			t.Fatalf("history rows = %d, err = %v, want 1", records, err)
+		}
+		if e.wake.n.Load() != 1 {
+			t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+		}
+	})
+	t.Run("a repeated request changes nothing and succeeds", func(t *testing.T) {
+		e := newEnv(t)
+		id := e.insert(t, fixture{name: "web", desired: "terminated"})
+		if _, err := e.store.Terminate(e.admin, id, deployment.TerminateInput{}); err != nil {
+			t.Fatal(err)
+		}
+		var records int
+		if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM transition_history WHERE target_id = $1`, id.UUID()).Scan(&records); err != nil || records != 0 {
+			t.Fatalf("history rows = %d, err = %v, want 0", records, err)
+		}
+		if e.wake.n.Load() != 0 {
+			t.Fatalf("notifications = %d, want 0", e.wake.n.Load())
+		}
+	})
+	t.Run("a deployment that does not exist is not found", func(t *testing.T) {
+		e := newEnv(t)
+		_, err := e.store.Terminate(e.admin, entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())), deployment.TerminateInput{})
+		wantKind(t, err, errcode.NotFound)
+	})
+	t.Run("a partial bulk request fails the missing item only and wakes once", func(t *testing.T) {
+		e := newEnv(t)
+		a, b := e.insert(t, fixture{name: "a"}), e.insert(t, fixture{name: "b"})
+		missing := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+		res, err := e.store.PartialBulkTerminate(e.admin, deployment.BulkTerminateInput{IDs: []entity.DeploymentID{a, b, missing}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Successes) != 2 || len(res.Failed) != 1 {
+			t.Fatalf("result = %+v, want two successes and one failure", res)
+		}
+		if e.wake.n.Load() != 1 {
+			t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+		}
+	})
+}

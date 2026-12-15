@@ -111,6 +111,36 @@ func (h *Handler) PartialBulkUpdateDeployment(ctx context.Context, req gen.Parti
 	return gen.PartialBulkUpdateDeployment200JSONResponse(payload(res)), nil
 }
 
+// TerminateDeployment requests the termination of a deployment: 202, the deployment as it
+// stands with desired_state terminated.
+func (h *Handler) TerminateDeployment(ctx context.Context, req gen.TerminateDeploymentRequestObject) (gen.TerminateDeploymentResponseObject, error) {
+	var in deployment.TerminateInput
+	if req.Body != nil && req.Body.Force != nil {
+		in.Force = *req.Body.Force
+	}
+	d, err := h.ops.Terminate(ctx, deploymentID(req.DeploymentId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.TerminateDeployment202JSONResponse(response(d)), nil
+}
+
+// PartialBulkTerminateDeployment requests the termination of each deployment of ids.
+func (h *Handler) PartialBulkTerminateDeployment(ctx context.Context, req gen.PartialBulkTerminateDeploymentRequestObject) (gen.PartialBulkTerminateDeploymentResponseObject, error) {
+	in := deployment.BulkTerminateInput{IDs: make([]entity.DeploymentID, len(req.Body.Ids))}
+	for i, id := range req.Body.Ids {
+		in.IDs[i] = deploymentID(id)
+	}
+	if req.Body.Force != nil {
+		in.Force = *req.Body.Force
+	}
+	res, err := h.ops.PartialBulkTerminate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkTerminateDeployment202JSONResponse(payload(res)), nil
+}
+
 func deploymentID(id openapi_types.UUID) entity.DeploymentID {
 	return entity.NewID[entity.DeploymentKind](id)
 }

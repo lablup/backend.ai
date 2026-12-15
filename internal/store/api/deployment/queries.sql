@@ -85,3 +85,11 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     updated_at = now()
 WHERE deployments.id = @id AND deployments.desired_state <> 'terminated'
 RETURNING deployments.id;
+
+-- name: TerminateDeployment :one
+UPDATE deployments
+SET desired_state = 'terminated',
+    force_requested_at = CASE WHEN @force::boolean THEN now() ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = @id AND desired_state <> 'terminated'
+RETURNING id;

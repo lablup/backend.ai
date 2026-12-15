@@ -236,6 +236,27 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 	return i, err
 }
 
+const terminateDeployment = `-- name: TerminateDeployment :one
+UPDATE deployments
+SET desired_state = 'terminated',
+    force_requested_at = CASE WHEN $1::boolean THEN now() ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = $2 AND desired_state <> 'terminated'
+RETURNING id
+`
+
+type TerminateDeploymentParams struct {
+	Force bool
+	ID    entity.DeploymentID
+}
+
+func (q *Queries) TerminateDeployment(ctx context.Context, db DBTX, arg TerminateDeploymentParams) (entity.DeploymentID, error) {
+	row := db.QueryRow(ctx, terminateDeployment, arg.Force, arg.ID)
+	var id entity.DeploymentID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updateDeployment = `-- name: UpdateDeployment :one
 UPDATE deployments
 SET name = COALESCE($1::varchar, name),

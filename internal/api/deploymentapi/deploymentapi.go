@@ -1,6 +1,7 @@
 package deploymentapi
 
 import (
+	"context"
 	"math"
 	"net/http"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Ops are the operations of the deployment the API calls. The store methods document the
@@ -17,6 +19,13 @@ type Ops interface {
 	capability.Getter[entity.DeploymentID, deployment.Deployment]
 	capability.Updater[entity.DeploymentID, deployment.UpdateInput, deployment.UpdateItem, deployment.Deployment]
 	capability.GlobalOffsetSearcher[deployment.SearchInput, deployment.Deployment]
+	Terminator
+}
+
+// Terminator is the termination request of deployments.
+type Terminator interface {
+	Terminate(ctx context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error)
+	PartialBulkTerminate(ctx context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error)
 }
 
 // UnsupportedStringOperators is the message of a string filter that sets a list operator

@@ -24,6 +24,7 @@ type fakeOps struct {
 	row     deployment.Deployment
 	updated []deployment.UpdateItem
 	search  []deployment.SearchInput
+	stopped []deployment.BulkTerminateInput
 }
 
 func (f *fakeOps) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
@@ -43,6 +44,18 @@ func (f *fakeOps) PartialBulkUpdate(_ context.Context, items []deployment.Update
 func (f *fakeOps) GlobalSearch(_ context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
 	f.search = append(f.search, in)
 	return query.Result[deployment.Deployment]{Items: []deployment.Deployment{f.row}, Total: 1}, nil
+}
+
+func (f *fakeOps) Terminate(_ context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error) {
+	f.stopped = append(f.stopped, deployment.BulkTerminateInput{IDs: []entity.DeploymentID{id}, Force: in.Force})
+	d := f.row
+	d.DesiredState = deployment.DesiredTerminated
+	return d, nil
+}
+
+func (f *fakeOps) PartialBulkTerminate(_ context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	f.stopped = append(f.stopped, in)
+	return query.Partial[entity.DeploymentID, deployment.Deployment]{Successes: []deployment.Deployment{f.row}}, nil
 }
 
 func newServer(t *testing.T) (*httptest.Server, *fakeOps) {
@@ -124,6 +137,19 @@ func TestGetUpdateAndSearch(t *testing.T) {
 	}
 }
 
+func TestTerminate(t *testing.T) {
+	srv, ops := newServer(t)
+	base := srv.URL + "/api/v2/deployments"
+	status, got := do(t, http.MethodPost, base+"/"+ops.row.ID.String()+"/terminate", map[string]any{"force": true})
+	if status != http.StatusAccepted || got["desired_state"] != "terminated" || !ops.stopped[0].Force {
+		t.Fatalf("terminate = %d %v %+v", status, got, ops.stopped)
+	}
+	status, _ = do(t, http.MethodPost, base+"/partial-bulk-terminate", map[string]any{"ids": []string{ops.row.ID.String()}})
+	if status != http.StatusAccepted || ops.stopped[1].Force || len(ops.stopped[1].IDs) != 1 {
+		t.Fatalf("bulk terminate = %d %+v", status, ops.stopped)
+	}
+}
+
 func TestUpdateOutOfRangeCountIsInvalid(t *testing.T) {
 	srv, ops := newServer(t)
 	status, got := do(t, http.MethodPatch, srv.URL+"/api/v2/deployments/"+ops.row.ID.String(), map[string]any{"replica_count": 4294967296})
@@ -134,8 +160,8 @@ func TestUpdateOutOfRangeCountIsInvalid(t *testing.T) {
 
 func TestOperationsNotWrittenYetAnswer501(t *testing.T) {
 	srv, _ := newServer(t)
-	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+uuid.Must(uuid.NewV7()).String()+"/terminate", map[string]any{})
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+uuid.Must(uuid.NewV7()).String()+"/revisions/search", map[string]any{})
 	if status != http.StatusNotImplemented {
-		t.Fatalf("terminate = %d %v", status, got)
+		t.Fatalf("revisions = %d %v", status, got)
 	}
 }
