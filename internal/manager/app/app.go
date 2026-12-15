@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -47,6 +48,9 @@ type Options struct {
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.
 	Authenticator middleware.Authenticator
+	// SecretEncryption configures the encryption of the secret columns. The zero value
+	// stores plaintext.
+	SecretEncryption SecretEncryption
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -59,6 +63,7 @@ type Completed struct {
 	wakeupInterval    time.Duration
 	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
+	secrets           *secret.Pool
 }
 
 // Complete fills the defaults and validates the options.
@@ -100,6 +105,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	secrets, err := o.SecretEncryption.pool()
+	if err != nil {
+		return Completed{}, err
+	}
 	return Completed{
 		listenAddr:        o.ListenAddr,
 		postgres:          pg,
@@ -109,6 +118,7 @@ func (o Options) Complete() (Completed, error) {
 		wakeupInterval:    o.WakeupInterval,
 		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
+		secrets:           secrets,
 	}, nil
 }
 
@@ -136,8 +146,10 @@ type Server struct {
 	auth    middleware.Authenticator
 	// nodeWait is the wait of the GraphQL node loaders.
 	nodeWait time.Duration
-	http     *http.Server
-	addr     string
+	// secrets encrypts and decrypts the secret columns of the stores.
+	secrets *secret.Pool
+	http    *http.Server
+	addr    string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -163,6 +175,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		reader:            newPositionReader(pools, writePositions),
 		auth:              c.authenticator,
 		nodeWait:          c.nodeWait,
+		secrets:           c.secrets,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -216,6 +229,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
+		secrets: s.secrets,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

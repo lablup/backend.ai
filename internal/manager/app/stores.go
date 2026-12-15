@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
@@ -23,11 +24,13 @@ import (
 )
 
 // stores are the stores of the entities that moved, built once at Start and shared by the
-// assemblies that mount them.
+// assemblies that mount them. The domain, the history and the entity extensions have a field;
+// every other entity has a slot (slots.go) that holds its own store.
 type stores struct {
 	domain    *domainstore.Store
 	history   *historystore.Store
 	entityExt *entityextstore.Store
+	slots     []slot
 }
 
 // check returns an error naming the first store that is nil. A nil *Store given to a
@@ -53,11 +56,15 @@ type storeDeps struct {
 	// registries are the entity extension registries of the entity kinds.
 	registries        []entityext.Switchable
 	entityExtNotifier *wakeup.Notifier
+	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
+	// and builds its columns with secretcol.New(pool, col).
+	secrets *secret.Pool
 }
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
 // recorder, the permission graph writer, the history writer, the write position recorder, the
-// wake-up notifier and the entity extension registries.
+// wake-up notifier, the entity extension registries and the secret pool, then asks each slot to
+// build its store.
 func newStores(d storeDeps) (stores, error) {
 	domain, err := domainstore.New(domainstore.Deps{
 		Pools:     d.pools,
@@ -86,7 +93,13 @@ func newStores(d storeDeps) (stores, error) {
 	if err != nil {
 		return stores{}, err
 	}
-	return stores{domain: domain, history: hist, entityExt: extStore}, nil
+	slots := newSlots()
+	for _, sl := range slots {
+		if err := sl.build(d); err != nil {
+			return stores{}, err
+		}
+	}
+	return stores{domain: domain, history: hist, entityExt: extStore, slots: slots}, nil
 }
 
 // newPositionReader returns the reader of the write positions for the middleware, or nil

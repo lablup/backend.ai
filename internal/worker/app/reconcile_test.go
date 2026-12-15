@@ -16,33 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/app"
 )
 
-// tableTypes maps a table that has state and desired_state to the entity type of its rows.
-// A new table with a lifecycle needs a Machine in registerMachines and a line here.
-func tableTypes() map[string]entity.Type {
-	return map[string]entity.Type{"domains": entity.DomainKind{}.Type()}
-}
-
-// withoutMachineYet maps a table that has state and desired_state and no Machine yet to the
-// entity type of its rows. The test fails when the Machine of a listed table is registered:
-// remove the table from this list then.
-func withoutMachineYet() map[string]entity.Type {
-	return map[string]entity.Type{
-		"artifact_registry_scans":            "artifact_registry_scan",
-		"artifact_revisions":                 "artifact_revision",
-		"container_registries":               entity.ContainerRegistryKind{}.Type(),
-		"container_registry_namespace_scans": "container_registry_namespace_scan",
-		"container_registry_namespaces":      entity.ContainerRegistryNamespaceKind{}.Type(),
-		"credentials":                        entity.CredentialKind{}.Type(),
-		"deployments":                        entity.DeploymentKind{}.Type(),
-		"images":                             entity.ImageKind{}.Type(),
-		"networks":                           entity.NetworkKind{}.Type(),
-		"sessions":                           entity.SessionKind{}.Type(),
-		"vfolders":                           entity.VFolderKind{}.Type(),
-		"projects":                           entity.ProjectKind{}.Type(),
-		"users":                              entity.UserKind{}.Type(),
-	}
-}
-
 func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
 	pool := dbtest.New(t)
 	c, err := app.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder"}.Complete()
@@ -63,6 +36,10 @@ func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
 	}
 	defer rows.Close()
 	registered := slices.Sorted(slices.Values(app.Machines(w)))
+	slots := map[string]app.MachineSlot{}
+	for _, s := range app.MachineSlots() {
+		slots[s.Table] = s
+	}
 	var want []entity.Type
 	seen := map[string]bool{}
 	for rows.Next() {
@@ -71,29 +48,27 @@ func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
 			t.Fatal(err)
 		}
 		seen[table] = true
-		if typ, listed := withoutMachineYet()[table]; listed {
-			if slices.Contains(registered, typ) {
-				t.Fatalf("the table %s has a registered Machine: remove it from withoutMachineYet and add it to tableTypes", table)
-			}
-			continue
-		}
-		typ, ok := tableTypes()[table]
+		s, ok := slots[table]
 		if !ok {
-			t.Fatalf("the table %s has state and desired_state: register its Machine in registerMachines and add it to tableTypes, or list it in withoutMachineYet", table)
+			t.Fatalf("the table %s has state and desired_state: add its slot to machineSlots in machines.go and its file machine_<entity>.go", table)
 		}
-		want = append(want, typ)
+		if s.Built {
+			want = append(want, s.Type)
+		} else if slices.Contains(registered, s.Type) {
+			t.Fatalf("the slot of %s is unbuilt but its Machine is registered", table)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	for table := range withoutMachineYet() {
+	for table := range slots {
 		if !seen[table] {
-			t.Fatalf("withoutMachineYet lists %s, which has no state and desired_state: remove it", table)
+			t.Fatalf("machineSlots lists %s, which has no state and desired_state: remove it", table)
 		}
 	}
 	slices.Sort(want)
 	if !slices.Equal(registered, want) {
-		t.Fatalf("registered Machines = %v, want one for each table with a lifecycle and a Machine: %v", registered, want)
+		t.Fatalf("registered Machines = %v, want one for each built slot: %v", registered, want)
 	}
 }
 

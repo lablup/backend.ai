@@ -28,10 +28,10 @@ const (
 // restMount registers the routes of one REST tag on mux below baseURL.
 type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 
-// restMounts lists the REST tags that moved, each mounted on the store of its entity. A tag
-// adds one line.
+// restMounts lists the REST tags that moved, each mounted on the store of its entity: the
+// domain and the history here, every other entity through its slot.
 func restMounts(st stores) []restMount {
-	return []restMount{
+	mounts := []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, v)
 		},
@@ -39,10 +39,13 @@ func restMounts(st stores) []restMount {
 			historyrest.Mount(mux, baseURL, st.history, v)
 		},
 	}
+	for _, sl := range st.slots {
+		mounts = append(mounts, sl.mount)
+	}
+	return mounts
 }
 
-// executableSchema returns the GraphQL schema with its root resolver. An entity that
-// moved adds its store to the Resolver here.
+// executableSchema returns the GraphQL schema with its root resolver.
 func executableSchema(st stores, opts resolver.Options) (graphql.ExecutableSchema, error) {
 	root, err := rootResolver(st, opts)
 	if err != nil {
@@ -61,6 +64,11 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 		return nil, err
 	}
 	root.Options = opts
+	for _, sl := range st.slots {
+		if err := sl.connect(root); err != nil {
+			return nil, err
+		}
+	}
 	return root, nil
 }
 

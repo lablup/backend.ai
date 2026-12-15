@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 )
 
@@ -103,4 +104,33 @@ func NodeWait(s *Server) time.Duration { return s.nodeWait }
 // ParseOptions is parseOptions for the tests.
 func ParseOptions(args []string) (Options, error) {
 	return parseOptions(args, func(string) string { return "" }, io.Discard)
+}
+
+// SecretPool returns the secret pool of the completed options.
+func SecretPool(c Completed) *secret.Pool { return c.secrets }
+
+// SlotCount is the number of entity slots.
+func SlotCount() int { return len(newSlots()) }
+
+// SlotTypes returns the Go type name of every slot.
+func SlotTypes() []string {
+	var out []string
+	for _, s := range newSlots() {
+		out = append(out, reflect.TypeOf(s).String())
+	}
+	return out
+}
+
+// ConnectEmptySlots builds, mounts and connects every slot on a root resolver.
+func ConnectEmptySlots(r *resolver.Resolver) error {
+	for _, s := range newSlots() {
+		if err := s.build(storeDeps{}); err != nil {
+			return err
+		}
+		s.mount(http.NewServeMux(), apiPrefix, nil)
+		if err := s.connect(r); err != nil {
+			return err
+		}
+	}
+	return nil
 }

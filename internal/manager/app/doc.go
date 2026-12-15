@@ -15,10 +15,12 @@
 //     router with the middleware around them (newHandler).
 //  4. Start listens. Server.Handler returns nil before Start.
 //
-// A new entity adds the field of its store to stores and its constructor call to
-// newStores, one line to restMounts (the Mount of its REST tag, given the store) and its
-// store to the Resolver (a parameter of resolver.New) in executableSchema. A handler takes the finished store as an
-// argument; do not build a handler before Start or hand it a store later.
+// Every other entity has a slot in its own file (<entity>.go, listed once in slots.go): the
+// slot builds the store from storeDeps (the pools, the gate, the secret pool), mounts the REST
+// tag and gives the resolver its Ops. Moving an entity changes its file and no central file.
+// A handler takes the finished store as an argument; do not build a handler before Start or
+// hand it a store later. A store with a secret column takes it through storeDeps.secrets
+// (secretcol.New(d.secrets, col)).
 //
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no
 // registration covers answers 404. The write positions middleware reads the positions of

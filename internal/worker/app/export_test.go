@@ -43,3 +43,19 @@ func (w *Worker) AddRuntime(f func(ctx context.Context) error) {
 
 // Machines returns the entity types whose Machine New registered.
 func Machines(w *Worker) []entity.Type { return w.rec.Types() }
+
+// MachineSlot is what a machine slot says about its table.
+type MachineSlot struct {
+	Table string
+	Type  entity.Type
+	Built bool
+}
+
+// MachineSlots returns the slots of machines.go.
+func MachineSlots() []MachineSlot {
+	var out []MachineSlot
+	for _, s := range machineSlots() {
+		out = append(out, MachineSlot{Table: s.table(), Type: s.entityType(), Built: s.built()})
+	}
+	return out
+}

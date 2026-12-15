@@ -7,11 +7,13 @@ import (
 	"github.com/lablup/backend.ai/internal/api/historyapi"
 )
 
-// Resolver is the root GraphQL resolver. A moved entity adds its Ops fields here and a
-// parameter of New (a struct such as domainapi.Stores when it has relation stores), and its
-// resolver file (<entity>.resolvers.go) reads them. `node` and `nodes` resolve the entities
-// that have a node. Build it with New.
+// Resolver is the root GraphQL resolver. A moved entity adds its Ops fields and node loaders
+// to its part (<entity>.go, embedded through entityResolvers), and its resolver file
+// (<entity>.resolvers.go) reads them; New does not change. `node` and `nodes` resolve the
+// entities that have a node. Build it with New.
 type Resolver struct {
+	entityResolvers
+
 	// Domains runs the operations of the domain.
 	Domains domainapi.Ops
 	// DomainRegistries runs the operations of the relation of domains and container registries.

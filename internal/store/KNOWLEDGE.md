@@ -5,8 +5,25 @@ description: The store layout (api, worker, common), the pipeline steps, the cap
 scope: internal/store
 keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
 sources:
-  - internal/store
-  - internal/domain
+  - internal/store/api/audit
+  - internal/store/api/entityext
+  - internal/store/api/history
+  - internal/store/api/pipeline
+  - internal/store/api/rbac
+  - internal/store/api/search
+  - internal/store/api/standard
+  - internal/store/api/writepos
+  - internal/store/common
+  - internal/store/worker/history
+  - internal/store/worker/lease
+  - internal/store/worker/listen
+  - internal/domain/capability
+  - internal/domain/errcode
+  - internal/domain/lifecycle
+  - internal/domain/query
+  - internal/domain/rbac
+  - internal/domain/requestctx
+  - internal/domain/secret
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
 generated:
