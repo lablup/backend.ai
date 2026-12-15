@@ -3,7 +3,6 @@ package resolver
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -34,62 +33,6 @@ func (*deploymentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Optio
 const deploymentTypeName = "Deployment"
 
 func deploymentID(id uuid.UUID) entity.DeploymentID { return entity.NewID[entity.DeploymentKind](id) }
-
-// UseDeployments sets the deployment Ops of the resolver. New keeps its signature, so the
-// app calls this after New; the Ops is required like the others and nil is an error.
-func (r *Resolver) UseDeployments(ops deploymentapi.Ops) error {
-	if ops == nil {
-		return errors.New(noDeploymentsMsg)
-	}
-	r.Deployments = ops
-	return nil
-}
-
-const noDeploymentsMsg = "resolver: the deployment Ops is required"
-
-// deployments returns the Ops of the deployment. A resolver that was not given one answers
-// every deployment operation with an internal error and does not call a nil interface.
-func (r *Resolver) deployments() deploymentapi.Ops {
-	if r.Deployments == nil {
-		return unwiredDeployments{}
-	}
-	return r.Deployments
-}
-
-// unwiredDeployments is the Ops of a resolver that has none.
-type unwiredDeployments struct{}
-
-func (unwiredDeployments) fail(op errcode.Operation) error {
-	return errcode.NewEntity(deployment.Type(), op, errcode.Internal).WithMsg(noDeploymentsMsg)
-}
-
-func (u unwiredDeployments) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
-	return deployment.Deployment{}, u.fail(errcode.Read)
-}
-
-func (u unwiredDeployments) BulkGet(context.Context, []entity.DeploymentID) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
-	return query.Partial[entity.DeploymentID, deployment.Deployment]{}, u.fail(errcode.Read)
-}
-
-func (u unwiredDeployments) Update(context.Context, entity.DeploymentID, deployment.UpdateInput) (deployment.Deployment, error) {
-	return deployment.Deployment{}, u.fail(errcode.Update)
-}
-
-func (u unwiredDeployments) PartialBulkUpdate(context.Context, []deployment.UpdateItem) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
-	return query.Partial[entity.DeploymentID, deployment.Deployment]{}, u.fail(errcode.Update)
-}
-
-func (u unwiredDeployments) GlobalSearch(context.Context, deployment.SearchInput) (query.Result[deployment.Deployment], error) {
-	return query.Result[deployment.Deployment]{}, u.fail(errcode.Search)
-}
-
-func (u unwiredDeployments) Terminate(context.Context, entity.DeploymentID, deployment.TerminateInput) (deployment.Deployment, error) {
-	return deployment.Deployment{}, u.fail(errcode.SoftDelete)
-}
-
-func (u unwiredDeployments) PartialBulkTerminate(context.Context, deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
-	return query.Partial[entity.DeploymentID, deployment.Deployment]{}, u.fail(errcode.SoftDelete)
-}
 
 func deploymentNode(d deployment.Deployment) *gen.Deployment {
 	out := &gen.Deployment{
@@ -262,16 +205,7 @@ func nestedDeploymentFilters(list []*gen.AdminDeploymentFilter) ([]deployment.Fi
 
 func baseDeploymentFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
 	var out deployment.Filter
-	var err error
-	if out.Name, err = deploymentStringFilter(f.Name); err != nil {
-		return out, err
-	}
-	if out.Strategy, err = deploymentStringFilter(f.Strategy); err != nil {
-		return out, err
-	}
-	if out.URL, err = deploymentStringFilter(f.URL); err != nil {
-		return out, err
-	}
+	out.Name, out.Strategy, out.URL = stringFilter(f.Name), stringFilter(f.Strategy), stringFilter(f.URL)
 	out.EntityID, out.DomainID, out.ProjectID = uuidFilter(f.EntityID), uuidFilter(f.DomainID), uuidFilter(f.ProjectID)
 	out.ResourceGroupID, out.CreatorID, out.OwnerID = uuidFilter(f.ResourceGroupID), uuidFilter(f.CreatorID), uuidFilter(f.OwnerID)
 	if s := f.State; s != nil {
@@ -283,23 +217,6 @@ func baseDeploymentFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
 	out.OpenToPublic = f.OpenToPublic
 	out.CreatedAt, out.UpdatedAt, out.TerminatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt), timeFilter(f.TerminatedAt)
 	return out, nil
-}
-
-// deploymentStringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func deploymentStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, deploymentapi.InvalidFilter(deploymentapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }
 
 // deploymentNodes is the batch function of the Deployment loader: it reads the deployments of
@@ -316,7 +233,7 @@ func (r *Resolver) deploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.N
 	if len(want) == 0 {
 		return out, nil
 	}
-	res, err := r.deployments().BulkGet(ctx, want)
+	res, err := r.Deployments.BulkGet(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}

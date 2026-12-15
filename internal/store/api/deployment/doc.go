@@ -3,10 +3,10 @@
 // decides, the body reads, calls the rule functions of internal/domain/deployment and writes,
 // and the audit record of the operation commits with it (a read has none).
 //
-//   - Get, BulkGet, Update and PartialBulkUpdate are one line each that calls
+//   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with deploymentRows, the row interfaces of the table.
-//   - GlobalSearch is a pipeline.Reader that reads the standby and fills the current revision
-//     of each deployment of the page.
+//   - deploymentRows implements standard.Filler, which sets the current revision of each
+//     deployment of a search page.
 //   - currentRevisionId is the current_revision_id of the primary replica group.
 //   - Get and BulkGet read the primary.
 //   - Terminate and PartialBulkTerminate are pipeline.Writer and pipeline.BulkWriter types that

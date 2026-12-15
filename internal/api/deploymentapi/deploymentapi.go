@@ -28,10 +28,6 @@ type Terminator interface {
 	PartialBulkTerminate(ctx context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error)
 }
 
-// UnsupportedStringOperators is the message of a string filter that sets a list operator
-// (in, not_in and the case-insensitive ones): query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
-
 // UnsupportedFilter is the message of a filter field the search does not support yet.
 func UnsupportedFilter(field string) string {
 	return "the filter field " + field + " is not supported"

@@ -3,7 +3,6 @@ package deploymentsrest
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -12,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -260,7 +260,7 @@ func orders(keys []gen.DeploymentOrderBy) ([]query.Order[deployment.OrderField],
 			if e.dir == nil {
 				continue
 			}
-			d, err := direction(*e.dir)
+			d, err := restfilter.Direction(deploymentapi.InvalidFilter, *e.dir)
 			if err != nil {
 				return nil, err
 			}
@@ -268,17 +268,6 @@ func orders(keys []gen.DeploymentOrderBy) ([]query.Order[deployment.OrderField],
 		}
 	}
 	return out, nil
-}
-
-// direction converts an order direction; a value that is not asc or desc is invalid input.
-func direction(dir gen.OrderDirection) (query.Direction, error) {
-	switch dir {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, deploymentapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }
 
 // adminFilter converts a filter of the global search. A field the search does not support yet
@@ -334,116 +323,24 @@ func nested(list *[]gen.AdminDeploymentFilter) ([]deployment.Filter, error) {
 func baseFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
 	var out deployment.Filter
 	var err error
-	if out.Name, err = stringFilter(f.Name); err != nil {
+	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
+	out.Strategy = restfilter.String((*restfilter.StringInput)(f.Strategy))
+	out.URL = restfilter.String((*restfilter.StringInput)(f.Url))
+	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
+	out.DomainID = restfilter.UUID((*restfilter.UUIDInput)(f.DomainId))
+	out.ProjectID = restfilter.UUID((*restfilter.UUIDInput)(f.ProjectId))
+	out.ResourceGroupID = restfilter.UUID((*restfilter.UUIDInput)(f.ResourceGroupId))
+	out.CreatorID = restfilter.UUID((*restfilter.UUIDInput)(f.CreatorId))
+	out.OwnerID = restfilter.UUID((*restfilter.UUIDInput)(f.OwnerId))
+	if out.State, err = restfilter.EnumFilter[gen.DeploymentState, deployment.State](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentState])(f.State)); err != nil {
 		return out, err
 	}
-	if out.Strategy, err = stringFilter(f.Strategy); err != nil {
+	if out.DesiredState, err = restfilter.EnumFilter[gen.DeploymentDesiredState, deployment.DesiredState](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentDesiredState])(f.DesiredState)); err != nil {
 		return out, err
-	}
-	if out.URL, err = stringFilter(f.Url); err != nil {
-		return out, err
-	}
-	out.EntityID, out.DomainID, out.ProjectID = uuidFilter(f.Id), uuidFilter(f.DomainId), uuidFilter(f.ProjectId)
-	out.ResourceGroupID, out.CreatorID, out.OwnerID = uuidFilter(f.ResourceGroupId), uuidFilter(f.CreatorId), uuidFilter(f.OwnerId)
-	if s := f.State; s != nil {
-		if out.State, err = enumFilter[gen.DeploymentState, deployment.State](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
-	}
-	if s := f.DesiredState; s != nil {
-		if out.DesiredState, err = enumFilter[gen.DeploymentDesiredState, deployment.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
 	}
 	out.OpenToPublic = f.OpenToPublic
-	out.CreatedAt, out.UpdatedAt, out.TerminatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt), timeFilter(f.TerminatedAt)
+	out.CreatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt))
+	out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
+	out.TerminatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.TerminatedAt))
 	return out, nil
-}
-
-// validEnum is a generated enum type: the request validation does not check its values.
-type validEnum interface {
-	~string
-	Valid() bool
-}
-
-// enumFilter converts the operators of a generated enum filter to the filter of the
-// deployment type D. A value that is not a member of the enum is invalid input.
-func enumFilter[G validEnum, D ~string](equals, notEquals *G, in, notIn *[]G) (*query.EnumFilter[D], error) {
-	out := &query.EnumFilter[D]{}
-	one := func(v *G) (*D, error) {
-		if v == nil {
-			return nil, nil
-		}
-		if !(*v).Valid() {
-			return nil, deploymentapi.InvalidFilter(fmt.Sprintf("%q is not a value of the enum", string(*v)))
-		}
-		c := D(*v)
-		return &c, nil
-	}
-	many := func(vs *[]G) ([]D, error) {
-		if vs == nil {
-			return nil, nil
-		}
-		list := make([]D, len(*vs))
-		for i, v := range *vs {
-			c, err := one(&v)
-			if err != nil {
-				return nil, err
-			}
-			list[i] = *c
-		}
-		return list, nil
-	}
-	var err error
-	if out.Equals, err = one(equals); err != nil {
-		return nil, err
-	}
-	if out.NotEquals, err = one(notEquals); err != nil {
-		return nil, err
-	}
-	if out.In, err = many(in); err != nil {
-		return nil, err
-	}
-	if out.NotIn, err = many(notIn); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-// stringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, deploymentapi.InvalidFilter(deploymentapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }

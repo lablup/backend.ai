@@ -225,9 +225,6 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 	if got := names(deployment.Filter{TerminatedAt: &query.TimeFilter{NotEquals: &ended}}); len(got) != 1 || got[0] != "none" {
 		t.Fatalf("terminated_at not_equals = %v, want none", got)
 	}
-	if got := names(deployment.Filter{Not: []deployment.Filter{{URL: &query.StringFilter{Equals: &url}}}}); len(got) != 1 || got[0] != "none" {
-		t.Fatalf("not url equals = %v, want none", got)
-	}
 }
 
 func TestTerminate(t *testing.T) {

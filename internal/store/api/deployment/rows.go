@@ -3,6 +3,7 @@ package deploymentstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -63,4 +64,27 @@ func (r deploymentRows) SearchQuery(in deployment.SearchInput) (search.Query, er
 		return search.Query{}, err
 	}
 	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+}
+
+// Fill sets the current revision of each deployment of a page: the current revision of its
+// primary replica group, read in one statement.
+func (r deploymentRows) Fill(ctx context.Context, tx pgx.Tx, items []deployment.Deployment) error {
+	ids := make([]uuid.UUID, len(items))
+	for i, d := range items {
+		ids[i] = d.ID.UUID()
+	}
+	revs, err := r.s.q.ListCurrentRevisions(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), errcode.Search)
+	}
+	current := make(map[uuid.UUID]uuid.UUID, len(revs))
+	for _, rev := range revs {
+		current[rev.ID.UUID()] = rev.CurrentRevisionID.UUID
+	}
+	for i := range items {
+		if id, ok := current[items[i].ID.UUID()]; ok {
+			items[i].CurrentRevisionID = &id
+		}
+	}
+	return nil
 }

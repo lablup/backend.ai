@@ -6,7 +6,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 )
 
@@ -37,10 +36,9 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []deployment.Update
 }
 
 // GlobalSearch searches the deployments of the whole table (a superadmin or a monitor). It
-// is not a standard.GlobalSearch call because it fills the current revision of each
-// deployment of the page, a column of another table; switch to standard when
-// standard.Filler is available. It reads from the standby when the standby replayed the
-// write positions of the request (BEP-1094). A read records no audit entry.
+// reads from the standby when the standby replayed the write positions of the request
+// (BEP-1094) and fills the current revision of each deployment of the page. A read records no
+// audit entry.
 func (s *Store) GlobalSearch(ctx context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, globalSearch{s: s, in: in})
+	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
