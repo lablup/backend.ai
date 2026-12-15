@@ -10,6 +10,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // Domain is the resolver for the domain field.
@@ -110,8 +113,15 @@ func (r *mutationResolver) CreateDeployment(ctx context.Context, input gen.Creat
 
 // UpdateDeployment is the resolver for the updateDeployment field.
 func (r *mutationResolver) UpdateDeployment(ctx context.Context, id uuid.UUID, input gen.UpdateDeploymentInput) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("Mutation", "updateDeployment", "Deployment")
+	in, err := deploymentUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Deployments.Update(ctx, deploymentID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
 }
 
 // ActivateDeploymentRevision is the resolver for the activateDeploymentRevision field.
@@ -122,20 +132,48 @@ func (r *mutationResolver) ActivateDeploymentRevision(ctx context.Context, id uu
 
 // TerminateDeployment is the resolver for the terminateDeployment field.
 func (r *mutationResolver) TerminateDeployment(ctx context.Context, id uuid.UUID, input *gen.TerminateDeploymentInput) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("Mutation", "terminateDeployment", "Deployment")
+	var terminate deployment.TerminateInput
+	if input != nil && input.Force != nil {
+		terminate.Force = *input.Force
+	}
+	d, err := r.Deployments.Terminate(ctx, deploymentID(id), terminate)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
 }
 
 // PartialBulkUpdateDeployment is the resolver for the partialBulkUpdateDeployment field.
 func (r *mutationResolver) PartialBulkUpdateDeployment(ctx context.Context, input gen.PartialBulkUpdateDeploymentInput) (*gen.PartialBulkDeploymentPayload, error) {
-	var zero *gen.PartialBulkDeploymentPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateDeployment", "PartialBulkDeploymentPayload")
+	items := make([]deployment.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := deploymentUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = deployment.UpdateItem{ID: deploymentID(it.ID), Input: in}
+	}
+	res, err := r.Deployments.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentPayload(res), nil
 }
 
 // PartialBulkTerminateDeployment is the resolver for the partialBulkTerminateDeployment field.
 func (r *mutationResolver) PartialBulkTerminateDeployment(ctx context.Context, input gen.PartialBulkTerminateDeploymentInput) (*gen.PartialBulkDeploymentPayload, error) {
-	var zero *gen.PartialBulkDeploymentPayload
-	return zero, notImplemented("Mutation", "partialBulkTerminateDeployment", "PartialBulkDeploymentPayload")
+	terminate := deployment.BulkTerminateInput{IDs: make([]entity.DeploymentID, len(input.Ids))}
+	for i, id := range input.Ids {
+		terminate.IDs[i] = deploymentID(id)
+	}
+	if input.Force != nil {
+		terminate.Force = *input.Force
+	}
+	res, err := r.Deployments.PartialBulkTerminate(ctx, terminate)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentPayload(res), nil
 }
 
 // LinkDeploymentAgent is the resolver for the linkDeploymentAgent field.
@@ -212,14 +250,37 @@ func (r *mutationResolver) PartialBulkPurgeDeploymentAutoScalingRule(ctx context
 
 // Deployment is the resolver for the deployment field.
 func (r *queryResolver) Deployment(ctx context.Context, id uuid.UUID) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("Query", "deployment", "Deployment")
+	d, err := r.Deployments.Get(ctx, deploymentID(id))
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
 }
 
 // AdminDeployments is the resolver for the adminDeployments field.
 func (r *queryResolver) AdminDeployments(ctx context.Context, filter *gen.AdminDeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
-	var zero *gen.DeploymentPage
-	return zero, notImplemented("Query", "adminDeployments", "DeploymentPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deployment.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = adminDeploymentFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = deploymentOrders(orderBy)
+	}
+	res, err := r.Deployments.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.DeploymentPage{Items: make([]*gen.Deployment, 0, len(res.Items)), TotalCount: res.Total}
+	for _, d := range res.Items {
+		out.Items = append(out.Items, deploymentNode(d))
+	}
+	return out, nil
 }
 
 // ScopedDeployments is the resolver for the scopedDeployments field.

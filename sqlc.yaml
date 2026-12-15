@@ -415,6 +415,12 @@ sql:
         <<: *go
         out: internal/store/api/containerregistrynamespace/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/deployment/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/deployment/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/wakeup/queries.sql
     gen:
       go:
@@ -492,8 +498,6 @@ sql:
   # - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
   # deploymentrevisionpreset
   # - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
-  # deployment
-  # - {<<: *store, queries: internal/store/api/deployment/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deployment/internal/sqlgen}}}
   # domainfairshare
   # - {<<: *store, queries: internal/store/api/domainfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainfairshare/internal/sqlgen}}}
   # domainusagebucket

@@ -1,0 +1,167 @@
+package deploymentsrest_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
+	deploymentsrest "github.com/lablup/backend.ai/internal/api/rest/deployments"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+type fakeOps struct {
+	deploymentapi.Ops
+	row     deployment.Deployment
+	updated []deployment.UpdateItem
+	search  []deployment.SearchInput
+	stopped []deployment.BulkTerminateInput
+}
+
+func (f *fakeOps) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
+	return f.row, nil
+}
+
+func (f *fakeOps) Update(_ context.Context, id entity.DeploymentID, in deployment.UpdateInput) (deployment.Deployment, error) {
+	f.updated = append(f.updated, deployment.UpdateItem{ID: id, Input: in})
+	return f.row, nil
+}
+
+func (f *fakeOps) PartialBulkUpdate(_ context.Context, items []deployment.UpdateItem) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	f.updated = append(f.updated, items...)
+	return query.Partial[entity.DeploymentID, deployment.Deployment]{Successes: []deployment.Deployment{f.row}}, nil
+}
+
+func (f *fakeOps) GlobalSearch(_ context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
+	f.search = append(f.search, in)
+	return query.Result[deployment.Deployment]{Items: []deployment.Deployment{f.row}, Total: 1}, nil
+}
+
+func (f *fakeOps) Terminate(_ context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error) {
+	f.stopped = append(f.stopped, deployment.BulkTerminateInput{IDs: []entity.DeploymentID{id}, Force: in.Force})
+	d := f.row
+	d.DesiredState = deployment.DesiredTerminated
+	return d, nil
+}
+
+func (f *fakeOps) PartialBulkTerminate(_ context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	f.stopped = append(f.stopped, in)
+	return query.Partial[entity.DeploymentID, deployment.Deployment]{Successes: []deployment.Deployment{f.row}}, nil
+}
+
+func newServer(t *testing.T) (*httptest.Server, *fakeOps) {
+	t.Helper()
+	ops := &fakeOps{row: deployment.Deployment{
+		ID:                   entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())),
+		Name:                 "web",
+		Tags:                 []string{},
+		DesiredState:         deployment.DesiredReady,
+		State:                deployment.StatePending,
+		Strategy:             "rolling",
+		StrategySettings:     []byte(`{}`),
+		AgentSelectionPolicy: deployment.AgentSelectionPreferred,
+		CreatedAt:            time.Unix(1, 0).UTC(),
+		UpdatedAt:            time.Unix(2, 0).UTC(),
+	}}
+	mux := http.NewServeMux()
+	deploymentsrest.Mount(mux, "/api", ops, validate.New())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, ops
+}
+
+func do(t *testing.T, method, url string, body any) (int, map[string]any) {
+	t.Helper()
+	var r *bytes.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = bytes.NewReader(b)
+	} else {
+		r = bytes.NewReader(nil)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, url, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestGetUpdateAndSearch(t *testing.T) {
+	srv, ops := newServer(t)
+	base := srv.URL + "/api/v2/deployments"
+	status, got := do(t, http.MethodGet, base+"/"+ops.row.ID.String(), nil)
+	if status != http.StatusOK || got["name"] != "web" || got["state"] != "pending" {
+		t.Fatalf("get = %d %v", status, got)
+	}
+	status, _ = do(t, http.MethodPatch, base+"/"+ops.row.ID.String(), map[string]any{"replica_count": 4, "name": "api"})
+	if status != http.StatusOK {
+		t.Fatalf("patch status = %d", status)
+	}
+	if n, _ := ops.updated[0].Input.ReplicaCount.Get(); n != 4 {
+		t.Fatalf("replica count = %d", n)
+	}
+	status, got = do(t, http.MethodPatch, base+"/"+ops.row.ID.String(), map[string]any{"replica_count": -1})
+	if status != http.StatusBadRequest {
+		t.Fatalf("a negative replica count is 400, got %d %v", status, got)
+	}
+	status, got = do(t, http.MethodPost, base+"/search", map[string]any{"filter": map[string]any{"name": map[string]any{"equals": "web"}}, "limit": 3})
+	if status != http.StatusOK || got["total_count"] != float64(1) {
+		t.Fatalf("search = %d %v", status, got)
+	}
+	if *ops.search[0].Filter.Name.Equals != "web" || *ops.search[0].Page.Limit != 3 {
+		t.Fatalf("search input = %+v", ops.search[0])
+	}
+	status, _ = do(t, http.MethodPost, base+"/search", map[string]any{"filter": map[string]any{"replica_count": map[string]any{"equals": 1}}})
+	if status != http.StatusBadRequest {
+		t.Fatalf("an unsupported filter is 400, got %d", status)
+	}
+}
+
+func TestTerminate(t *testing.T) {
+	srv, ops := newServer(t)
+	base := srv.URL + "/api/v2/deployments"
+	status, got := do(t, http.MethodPost, base+"/"+ops.row.ID.String()+"/terminate", map[string]any{"force": true})
+	if status != http.StatusAccepted || got["desired_state"] != "terminated" || !ops.stopped[0].Force {
+		t.Fatalf("terminate = %d %v %+v", status, got, ops.stopped)
+	}
+	status, _ = do(t, http.MethodPost, base+"/partial-bulk-terminate", map[string]any{"ids": []string{ops.row.ID.String()}})
+	if status != http.StatusAccepted || ops.stopped[1].Force || len(ops.stopped[1].IDs) != 1 {
+		t.Fatalf("bulk terminate = %d %+v", status, ops.stopped)
+	}
+}
+
+func TestUpdateOutOfRangeCountIsInvalid(t *testing.T) {
+	srv, ops := newServer(t)
+	status, got := do(t, http.MethodPatch, srv.URL+"/api/v2/deployments/"+ops.row.ID.String(), map[string]any{"replica_count": 4294967296})
+	if status != http.StatusBadRequest || len(ops.updated) != 0 {
+		t.Fatalf("out of range = %d %v", status, got)
+	}
+}
+
+func TestOperationsNotWrittenYetAnswer501(t *testing.T) {
+	srv, _ := newServer(t)
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+uuid.Must(uuid.NewV7()).String()+"/revisions/search", map[string]any{})
+	if status != http.StatusNotImplemented {
+		t.Fatalf("revisions = %d %v", status, got)
+	}
+}
