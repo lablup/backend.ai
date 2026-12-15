@@ -36,10 +36,6 @@ type NamespaceOps interface {
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
 }
 
-// UnsupportedStringOperators is the message of a string filter that sets a list operator
-// (in, not_in and the case-insensitive ones): query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
-
 // UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty.
 const UnsupportedIncludeEmpty = "includeEmpty of a group is not supported"
 

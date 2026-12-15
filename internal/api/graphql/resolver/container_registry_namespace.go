@@ -71,7 +71,7 @@ func containerRegistryNamespaceOrders(keys []*gen.ContainerRegistryNamespaceOrde
 			{registrynamespace.OrderNamespace, k.Namespace}, {registrynamespace.OrderIsGlobal, k.IsGlobal},
 		} {
 			if e.dir != nil {
-				out = append(out, query.Order[registrynamespace.OrderField]{Field: e.field, Direction: registryDirection(*e.dir)})
+				out = append(out, query.Order[registrynamespace.OrderField]{Field: e.field, Direction: orderDirection(*e.dir)})
 			}
 		}
 	}
@@ -86,18 +86,16 @@ func adminContainerRegistryNamespaceFilter(f gen.AdminContainerRegistryNamespace
 	}
 	var out registrynamespace.Filter
 	var err error
-	if out.Namespace, err = registryStringFilter(registrynamespace.Type(), f.Namespace); err != nil {
-		return out, err
-	}
+	out.Namespace = stringFilter(f.Namespace)
 	out.EntityID, out.RegistryID = uuidFilter(f.EntityID), uuidFilter(f.RegistryID)
 	out.HasWebhookSecret, out.IsGlobal = f.HasWebhookSecret, f.IsGlobal
 	if s := f.State; s != nil {
-		out.State = registryEnumFilter[gen.ContainerRegistryNamespaceState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.State = enumFilter[gen.ContainerRegistryNamespaceState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
 	if s := f.DesiredState; s != nil {
-		out.DesiredState = registryEnumFilter[gen.ContainerRegistryNamespaceDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.DesiredState = enumFilter[gen.ContainerRegistryNamespaceDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
-	out.CreatedAt, out.UpdatedAt = registryTimeFilter(f.CreatedAt), registryTimeFilter(f.UpdatedAt)
+	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
 	if out.And, err = nestedContainerRegistryNamespaceFilters(f.And); err != nil {
 		return out, err
 	}
@@ -160,7 +158,7 @@ func containerRegistryNamespaceAggregateOrders(keys []*gen.ContainerRegistryName
 			{registrynamespace.PartRegistryID, k.RegistryID}, {registrynamespace.PartState, k.State}, {registrynamespace.PartCount, k.Count},
 		} {
 			if e.dir != nil {
-				out = append(out, query.Order[registrynamespace.AggregatePart]{Field: e.part, Direction: registryDirection(*e.dir)})
+				out = append(out, query.Order[registrynamespace.AggregatePart]{Field: e.part, Direction: orderDirection(*e.dir)})
 			}
 		}
 	}

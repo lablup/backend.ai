@@ -93,18 +93,11 @@ func containerRegistryOrders(keys []*gen.ContainerRegistryOrderBy) []query.Order
 			{containerregistry.OrderType, k.Type},
 		} {
 			if e.dir != nil {
-				out = append(out, query.Order[containerregistry.OrderField]{Field: e.field, Direction: registryDirection(*e.dir)})
+				out = append(out, query.Order[containerregistry.OrderField]{Field: e.field, Direction: orderDirection(*e.dir)})
 			}
 		}
 	}
 	return out
-}
-
-func registryDirection(d gen.OrderDirection) query.Direction {
-	if d == gen.OrderDirectionDesc {
-		return query.Desc
-	}
-	return query.Asc
 }
 
 // adminContainerRegistryFilter converts the filter of the search. The settings, namespaces
@@ -115,24 +108,18 @@ func adminContainerRegistryFilter(f gen.AdminContainerRegistryFilter) (container
 	}
 	var out containerregistry.Filter
 	var err error
-	if out.RegistryName, err = registryStringFilter(containerregistry.Type(), f.RegistryName); err != nil {
-		return out, err
-	}
-	if out.URL, err = registryStringFilter(containerregistry.Type(), f.URL); err != nil {
-		return out, err
-	}
-	if out.Type, err = registryStringFilter(containerregistry.Type(), f.Type); err != nil {
-		return out, err
-	}
+	out.RegistryName = stringFilter(f.RegistryName)
+	out.URL = stringFilter(f.URL)
+	out.Type = stringFilter(f.Type)
 	out.EntityID = uuidFilter(f.EntityID)
 	out.SslVerify = f.SslVerify
 	if s := f.State; s != nil {
-		out.State = registryEnumFilter[gen.ContainerRegistryState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.State = enumFilter[gen.ContainerRegistryState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
 	if s := f.DesiredState; s != nil {
-		out.DesiredState = registryEnumFilter[gen.ContainerRegistryDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.DesiredState = enumFilter[gen.ContainerRegistryDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
-	out.CreatedAt, out.UpdatedAt = registryTimeFilter(f.CreatedAt), registryTimeFilter(f.UpdatedAt)
+	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
 	if out.And, err = nestedContainerRegistryFilters(f.And); err != nil {
 		return out, err
 	}
@@ -158,59 +145,6 @@ func nestedContainerRegistryFilters(list []*gen.AdminContainerRegistryFilter) ([
 		out[i] = c
 	}
 	return out, nil
-}
-
-// registryEnumFilter converts the operators of a generated enum filter to the filter of the
-// domain type D, whose values are the lower case of the GraphQL values.
-func registryEnumFilter[G, D ~string](equals, notEquals *G, in, notIn []G) *query.EnumFilter[D] {
-	value := func(v G) D { return D(strings.ToLower(string(v))) }
-	values := func(vs []G) []D {
-		out := make([]D, len(vs))
-		for i, v := range vs {
-			out[i] = value(v)
-		}
-		return out
-	}
-	out := &query.EnumFilter[D]{}
-	if equals != nil {
-		v := value(*equals)
-		out.Equals = &v
-	}
-	if notEquals != nil {
-		v := value(*notEquals)
-		out.NotEquals = &v
-	}
-	if in != nil {
-		out.In = values(in)
-	}
-	if notIn != nil {
-		out.NotIn = values(notIn)
-	}
-	return out
-}
-
-func registryTimeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-// registryStringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func registryStringFilter(t entity.Type, f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, errcode.NewEntity(t, errcode.Search, errcode.InvalidInput).WithMsg(registryapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }
 
 // containerRegistryGroups returns the group fields a request sets, in the fixed order type, state.
@@ -241,7 +175,7 @@ func containerRegistryAggregateOrders(keys []*gen.ContainerRegistryAggregateOrde
 			{containerregistry.PartType, k.Type}, {containerregistry.PartState, k.State}, {containerregistry.PartCount, k.Count},
 		} {
 			if e.dir != nil {
-				out = append(out, query.Order[containerregistry.AggregatePart]{Field: e.part, Direction: registryDirection(*e.dir)})
+				out = append(out, query.Order[containerregistry.AggregatePart]{Field: e.part, Direction: orderDirection(*e.dir)})
 			}
 		}
 	}

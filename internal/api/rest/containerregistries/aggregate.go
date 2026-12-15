@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/registryapi"
 	"github.com/lablup/backend.ai/internal/api/rest/containerregistries/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -73,7 +74,7 @@ func aggregateOrders(keys []gen.ContainerRegistryAggregateOrderBy) ([]query.Orde
 			if e.dir == nil {
 				continue
 			}
-			d, err := direction(*e.dir)
+			d, err := restfilter.Direction(registryapi.InvalidFilter, *e.dir)
 			if err != nil {
 				return nil, err
 			}

@@ -3,7 +3,6 @@ package containerregistriesrest
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -12,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/registryapi"
 	"github.com/lablup/backend.ai/internal/api/rest/containerregistries/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -201,7 +201,7 @@ func orders(keys []gen.ContainerRegistryOrderBy) ([]query.Order[containerregistr
 			if e.dir == nil {
 				continue
 			}
-			d, err := direction(*e.dir)
+			d, err := restfilter.Direction(registryapi.InvalidFilter, *e.dir)
 			if err != nil {
 				return nil, err
 			}
@@ -209,15 +209,4 @@ func orders(keys []gen.ContainerRegistryOrderBy) ([]query.Order[containerregistr
 		}
 	}
 	return out, nil
-}
-
-// direction converts an order direction; a value that is not asc or desc is invalid input.
-func direction(dir gen.OrderDirection) (query.Direction, error) {
-	switch dir {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, registryapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }

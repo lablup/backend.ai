@@ -3,7 +3,6 @@ package containerregistrynamespacesrest
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -12,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/registryapi"
 	"github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespaces/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -229,7 +229,7 @@ func orders(keys []gen.ContainerRegistryNamespaceOrderBy) ([]query.Order[registr
 			if e.dir == nil {
 				continue
 			}
-			d, err := direction(*e.dir)
+			d, err := restfilter.Direction(registryapi.NamespaceInvalidFilter, *e.dir)
 			if err != nil {
 				return nil, err
 			}
@@ -237,15 +237,4 @@ func orders(keys []gen.ContainerRegistryNamespaceOrderBy) ([]query.Order[registr
 		}
 	}
 	return out, nil
-}
-
-// direction converts an order direction; a value that is not asc or desc is invalid input.
-func direction(dir gen.OrderDirection) (query.Direction, error) {
-	switch dir {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, registryapi.NamespaceInvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }
