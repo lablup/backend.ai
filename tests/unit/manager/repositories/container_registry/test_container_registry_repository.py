@@ -1524,14 +1524,13 @@ class TestContainerRegistryPublicMembership:
 
         assert await self._in_public(db_with_cleanup, ContainerRegistryID(registry.id))
 
-    async def test_a_registry_created_without_the_column_is_global(
+    async def test_a_registry_created_without_the_column_is_not_global(
         self, repository: ContainerRegistryRepository, db_with_cleanup: ExtendedAsyncSAEngine
     ) -> None:
-        """The column defaults to true, so the row and its scopes have to agree."""
         registry = await repository.create_registry(self._creator(is_global=None))
 
-        assert registry.is_global is True
-        assert await self._in_public(db_with_cleanup, ContainerRegistryID(registry.id))
+        assert registry.is_global is False
+        assert not await self._in_public(db_with_cleanup, ContainerRegistryID(registry.id))
 
     async def test_a_project_registry_is_not_created_in_public(
         self, repository: ContainerRegistryRepository, db_with_cleanup: ExtendedAsyncSAEngine

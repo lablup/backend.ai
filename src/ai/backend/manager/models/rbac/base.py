@@ -72,6 +72,50 @@ async def get_predefined_roles_in_scope(
         return await _calculate_role(db_session)
 
 
+async def get_predefined_roles_in_project_scopes(
+    ctx: ClientContext,
+    project_ids: Iterable[uuid.UUID],
+    db_session: AsyncSession,
+) -> dict[uuid.UUID, frozenset[PredefinedRole]]:
+    """`get_predefined_roles_in_scope` for many `ProjectScope`s in one query.
+    A project that does not exist is left out of the result."""
+    from ai.backend.manager.models.project.row import ProjectRow
+    from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
+
+    stmt = sa.select(
+        ProjectRow.id,
+        ProjectRow.domain_name,
+        user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id),
+    ).where(ProjectRow.id.in_(list(project_ids)))
+    return {
+        project_id: _roles_in_project(ctx, domain_name, bool(is_member))
+        for project_id, domain_name, is_member in await db_session.execute(stmt)
+    }
+
+
+def _roles_in_project(
+    ctx: ClientContext, project_domain_name: str, is_member: bool
+) -> frozenset[PredefinedRole]:
+    """The `ProjectScope` cases of the `_calculate_role_in_scope_for_*` functions."""
+    from ai.backend.manager.models.user.row import UserRole
+
+    match ctx.user_role:
+        case UserRole.SUPERADMIN:
+            return frozenset([PredefinedRole.OWNER if is_member else PredefinedRole.ADMIN])
+        case UserRole.MONITOR:
+            if project_domain_name != ctx.domain_name:
+                return _EMPTY_FSET
+            if is_member:
+                return frozenset([PredefinedRole.ADMIN, PredefinedRole.PRIVILEGED_MEMBER])
+            return frozenset([PredefinedRole.ADMIN])
+        case UserRole.ADMIN:
+            if project_domain_name != ctx.domain_name:
+                return _EMPTY_FSET
+            return frozenset([PredefinedRole.OWNER if is_member else PredefinedRole.ADMIN])
+        case UserRole.USER:
+            return frozenset([PredefinedRole.PRIVILEGED_MEMBER]) if is_member else _EMPTY_FSET
+
+
 async def _calculate_role_in_scope_for_suadmin(
     ctx: ClientContext, db_session: AsyncSession, scope: ScopeType
 ) -> frozenset[PredefinedRole]:

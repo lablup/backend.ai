@@ -47,7 +47,8 @@ class ContainerRegistryCreator(EntityCreator[ContainerRegistryRow, ContainerRegi
     type: ContainerRegistryType
     registry_name: str
     is_global: bool | None = None
-    """Left out by the caller, the registry is global. The column itself is not nullable."""
+    """Left out by the caller, the registry is not global: its domains and projects are
+    related to it explicitly. The column itself is not nullable."""
     project: str | None = None
     username: str | None = None
     password: str | None = None
@@ -88,7 +89,7 @@ class ContainerRegistryCreator(EntityCreator[ContainerRegistryRow, ContainerRegi
 
     def _resolved_is_global(self) -> bool:
         """What the omitted input means, stated here so the row and `created_in` agree."""
-        return True if self.is_global is None else self.is_global
+        return False if self.is_global is None else self.is_global
 
     @override
     def to_data(self, row: ContainerRegistryRow) -> ContainerRegistryData:

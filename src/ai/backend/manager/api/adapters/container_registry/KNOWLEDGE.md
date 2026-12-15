@@ -58,7 +58,7 @@ Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 ## Create handles the defaults and the allowed project relations together
 
 - A request whose `url` value or name consists only of whitespace is rejected by the request type, so it is not in the adapter scenarios.
-- Omitting the `ssl_verify` and `is_global` values makes both true.
+- Omitting the `ssl_verify` value makes it true; omitting the `is_global` value makes it false.
 - Create with allowed projects is also superadmin only, and the caller does not need to hold a permission on the new registry in advance.
 
 ## Only superadmin runs the search, and it filters by registry-specific fields

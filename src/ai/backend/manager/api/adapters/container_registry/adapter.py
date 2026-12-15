@@ -289,11 +289,11 @@ class ContainerRegistryAdapter(BaseAdapter):
         """Put the registry in the `public` scope or take it out, as its own run: that
         changes who reads it, which a settings update does not.
 
-        ``None`` is the caller naming no value, which means global, as it does on create.
+        ``None`` is the caller naming no value, which means not global, as it does on create.
         """
         result = await self._container_registry.set_container_registry_global.run(
             SetContainerRegistryGlobalAction(
-                registry_id=registry_id, is_global=True if is_global is None else is_global
+                registry_id=registry_id, is_global=False if is_global is None else is_global
             )
         )
         return result.data

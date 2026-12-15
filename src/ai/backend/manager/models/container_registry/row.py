@@ -153,7 +153,7 @@ class ContainerRegistryRow(Base):
         username: str | None = None,
         password: str | None = None,
         ssl_verify: bool | None = None,
-        is_global: bool = True,
+        is_global: bool = False,
         extra: dict[str, Any] | None = None,
     ) -> None:
         self.id = id
