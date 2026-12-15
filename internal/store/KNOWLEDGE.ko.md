@@ -108,7 +108,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - session create 는 사용자, project, domain 마다 자기 `resourcePolicyId` 의 정책(모든 자원 그룹을 합친 대기 세션)과 자원 그룹 연결의 정책(그 그룹의 대기 세션)을 따로 센다. 센 뒤 insert 까지 세 owner 의 advisory lock 을 잡는다. 참조하는 image, vfolder, network, session group, 의존 세션의 READ 는 `Gate.Single` 로 본다.
 - session 응답의 domain, main kernel group, allocation, 의존 세션은 `Details` 가 목록 전체에 대해 한 번에 읽는다. REST 의 `dependencies` 는 읽을 수 있는 의존 세션만 `BulkGet` 으로 한 번 더 읽어 채우고, `designated_agents` 는 agent 엔티티의 읽기가 없어 비어 있다. GraphQL 의 `Session.kernelGroups`, `kernels`, `mainKernelGroup`, `KernelGroup.kernels` 는 요청 안의 부모를 모아 `KernelGroupsOf`, `CurrentKernelsOf` 로 한 번에 읽는다.
 - session 의 kernel group 과 kernel 은 session 의 READ 로 한 번에 읽고, filter, 정렬, page 는 `domain/session` 의 `SelectKernelGroups`, `SelectKernels` 가 메모리에서 한다.
-- session REST 응답의 `domain_id`, `main_kernel_group_id`, `resource_allocation` 은 store 의 `Detail` 한 번으로 읽는다. `dependencies` 와 `designated_agents` 는 읽는 store 가 없어 빈 목록이다.
+- session REST 응답의 `domain_id`, `main_kernel_group_id`, `resource_allocation` 은 store 의 `Detail` 한 번으로 읽는다. `designated_agents` 는 읽는 store 가 없어 빈 목록이다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 

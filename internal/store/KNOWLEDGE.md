@@ -108,7 +108,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - A session create counts the pending sessions of each policy place apart: the own `resourcePolicyId` of the user, the project and the domain counts the owner in every resource group, and the policy of the resource group assignment counts it in that group. Between the count and the insert it holds the advisory locks of the three owners. The READ of the image, vfolders, session group and dependent sessions it refers to is asked with `Gate.Single`.
 - The domain, main kernel group, allocation and dependent sessions of a session response are read by `Details` once for the whole list. The REST `dependencies` is filled by one more `BulkGet` of the readable dependent sessions; `designated_agents` is empty because there is no read of the agent entity. The GraphQL `Session.kernelGroups`, `kernels`, `mainKernelGroup` and `KernelGroup.kernels` gather the parents of a request and read them with `KernelGroupsOf` and `CurrentKernelsOf` in one read.
 - The kernel groups and kernels of a session are read at once under the READ of the session, and `SelectKernelGroups` and `SelectKernels` of `domain/session` filter, sort and page them in memory.
-- The `domain_id`, `main_kernel_group_id` and `resource_allocation` of a session REST response come from one `Detail` read of the store. `dependencies` and `designated_agents` are empty lists: no store reads them.
+- The `domain_id`, `main_kernel_group_id` and `resource_allocation` of a session REST response come from one `Detail` read of the store. `designated_agents` is an empty list: no store reads it.
 
 ## pipeline runs steps before and after the body
 

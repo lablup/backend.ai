@@ -42,3 +42,18 @@ func TestCreateInputConvertsTheSizeAndTheMountPermission(t *testing.T) {
 		t.Error("a mount permission none is refused")
 	}
 }
+
+func TestCreateInputPassesTheTierAndTheUser(t *testing.T) {
+	project, user := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	tier := 3
+	in, err := createInput(gen.CreateSessionInput{ProjectId: project, Tier: &tier, UserId: &user})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Tier == nil || *in.Tier != 3 {
+		t.Errorf("tier = %v, want 3", in.Tier)
+	}
+	if in.UserID == nil || in.UserID.UUID() != user {
+		t.Errorf("user id = %v, want %v", in.UserID, user)
+	}
+}

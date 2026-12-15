@@ -21,11 +21,13 @@ type recordingOps struct {
 	sessionapi.Ops
 	mu    sync.Mutex
 	reads map[string][]entity.SessionID
+	calls int
 }
 
 func (o *recordingOps) KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.calls++
 	who, _ := ctx.Value(callerKey{}).(string)
 	o.reads[who] = append(o.reads[who], ids...)
 	out := query.Partial[entity.SessionID, session.KernelGroupList]{}
@@ -80,6 +82,9 @@ func TestSessionLoadersBatchOneRequest(t *testing.T) {
 	}
 	wg.Wait()
 	if got := len(ops.reads["alice"]); got != 3 {
-		t.Errorf("ids read = %d, want 3 in one read", got)
+		t.Errorf("ids read = %d, want 3", got)
+	}
+	if ops.calls != 1 {
+		t.Errorf("reads = %d, want 1", ops.calls)
 	}
 }

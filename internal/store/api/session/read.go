@@ -180,7 +180,7 @@ func (r nestedRead[T]) Read(ctx context.Context, tx pgx.Tx, parents []entity.Ses
 }
 
 // Details reads the detail of each session of ids in one read: its domain, main kernel group,
-// allocation, dependencies and designated agents. A session the caller may not read is in
+// allocation and dependencies. A session the caller may not read is in
 // Failed. The caller needs the READ of each session.
 func (s *Store) Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
 	return pipeline.ReadNested(ctx, s.std.Pipeline, detailsRead{s: s, ids: ids})
