@@ -45,7 +45,7 @@ from ai.backend.manager.models.scaling_group import ScalingGroupOpts, ScalingGro
 from ai.backend.manager.models.session import SessionRow
 from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.repositories.base.pagination import OffsetPagination
+from ai.backend.manager.repositories.base.pagination import NoPagination, OffsetPagination
 from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.repositories.base.updater import Updater
 from ai.backend.manager.repositories.deployment.updaters import (
@@ -66,6 +66,7 @@ from ai.backend.manager.repositories.scheduling_history.creators import (
     ReplicaGroupHistoryCreatorSpec,
 )
 from ai.backend.manager.types import OptionalState
+from ai.backend.manager.views.replica_group import ReplicaGroupServingView
 from ai.backend.testutils.db import with_tables
 
 
@@ -433,6 +434,154 @@ class TestReplicaGroupRepository:
         # excluded, and so are routes of revisions other than the group's current one.
         assert view.current_live_replica_count == 3
         assert view.current_serving_replica_count == 2
+
+    async def test_search_serving_views_counts_the_serving_routes_of_each_revision(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+    ) -> None:
+        group_id = ReplicaGroupID(uuid.uuid4())
+        current_revision_id = DeploymentRevisionID(uuid.uuid4())
+        target_revision_id = DeploymentRevisionID(uuid.uuid4())
+        created_at = datetime.now(UTC)
+        async with db_with_cleanup.begin_session() as db_sess:
+            endpoint_row = (
+                await db_sess.execute(
+                    sa.select(EndpointRow).where(EndpointRow.id == test_endpoint_id)
+                )
+            ).scalar_one()
+            db_sess.add(
+                ReplicaGroupRow(
+                    id=group_id,
+                    deployment_id=test_endpoint_id,
+                    current_revision_id=current_revision_id,
+                    target_revision_id=target_revision_id,
+                    desired_current_replica_count=1,
+                    desired_target_replica_count=3,
+                    lifecycle=ReplicaGroupLifecycle.ROLLING,
+                    scaling_status=ReplicaGroupScalingStatus.SCALING,
+                )
+            )
+            for revision_id in (current_revision_id, target_revision_id, target_revision_id):
+                db_sess.add(
+                    _running_route(
+                        endpoint_row,
+                        group_id,
+                        revision_id,
+                        route_id=uuid.uuid4(),
+                        health_status=RouteHealthStatus.HEALTHY,
+                        created_at=created_at,
+                    )
+                )
+            db_sess.add(
+                _provisioning_route(
+                    endpoint_row,
+                    group_id,
+                    target_revision_id,
+                    route_id=uuid.uuid4(),
+                    created_at=created_at,
+                )
+            )
+            await db_sess.commit()
+
+        views = await replica_group_repository.search_serving_views(
+            BatchQuerier(
+                pagination=NoPagination(), conditions=[ReplicaGroupConditions.by_ids([group_id])]
+            )
+        )
+
+        assert views == [
+            ReplicaGroupServingView(
+                group_id=group_id,
+                deployment_id=test_endpoint_id,
+                current_revision_id=current_revision_id,
+                target_revision_id=target_revision_id,
+                current_serving_replica_count=1,
+                # The route still provisioning is live, not serving.
+                target_serving_replica_count=2,
+            )
+        ]
+
+    async def test_search_serving_views_counts_zero_for_a_revision_the_group_does_not_hold(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+    ) -> None:
+        # An initial rollout holds only a target revision, a converged group only a current one.
+        rolling_group_id = ReplicaGroupID(uuid.uuid4())
+        converged_group_id = ReplicaGroupID(uuid.uuid4())
+        rolling_revision_id = DeploymentRevisionID(uuid.uuid4())
+        converged_revision_id = DeploymentRevisionID(uuid.uuid4())
+        unheld_revision_id = DeploymentRevisionID(uuid.uuid4())
+        created_at = datetime.now(UTC)
+        async with db_with_cleanup.begin_session() as db_sess:
+            endpoint_row = (
+                await db_sess.execute(
+                    sa.select(EndpointRow).where(EndpointRow.id == test_endpoint_id)
+                )
+            ).scalar_one()
+            for group_id, current_revision_id, target_revision_id, lifecycle in (
+                (rolling_group_id, None, rolling_revision_id, ReplicaGroupLifecycle.ROLLING),
+                (converged_group_id, converged_revision_id, None, ReplicaGroupLifecycle.STABLE),
+            ):
+                db_sess.add(
+                    ReplicaGroupRow(
+                        id=group_id,
+                        deployment_id=test_endpoint_id,
+                        current_revision_id=current_revision_id,
+                        target_revision_id=target_revision_id,
+                        desired_current_replica_count=2,
+                        desired_target_replica_count=0,
+                        lifecycle=lifecycle,
+                        scaling_status=ReplicaGroupScalingStatus.SCALING,
+                    )
+                )
+            for group_id, revision_id in (
+                (rolling_group_id, rolling_revision_id),
+                (converged_group_id, converged_revision_id),
+                (converged_group_id, converged_revision_id),
+                (rolling_group_id, unheld_revision_id),
+                (converged_group_id, unheld_revision_id),
+            ):
+                db_sess.add(
+                    _running_route(
+                        endpoint_row,
+                        group_id,
+                        revision_id,
+                        route_id=uuid.uuid4(),
+                        health_status=RouteHealthStatus.HEALTHY,
+                        created_at=created_at,
+                    )
+                )
+            await db_sess.commit()
+
+        views = await replica_group_repository.search_serving_views(
+            BatchQuerier(
+                pagination=NoPagination(),
+                conditions=[ReplicaGroupConditions.by_ids([rolling_group_id, converged_group_id])],
+            )
+        )
+
+        assert {view.group_id: view for view in views} == {
+            rolling_group_id: ReplicaGroupServingView(
+                group_id=rolling_group_id,
+                deployment_id=test_endpoint_id,
+                current_revision_id=None,
+                target_revision_id=rolling_revision_id,
+                current_serving_replica_count=0,
+                target_serving_replica_count=1,
+            ),
+            converged_group_id: ReplicaGroupServingView(
+                group_id=converged_group_id,
+                deployment_id=test_endpoint_id,
+                current_revision_id=converged_revision_id,
+                target_revision_id=None,
+                current_serving_replica_count=2,
+                target_serving_replica_count=0,
+            ),
+        }
 
     async def test_update_replica_groups_applies_per_id_scaling_values(
         self,
