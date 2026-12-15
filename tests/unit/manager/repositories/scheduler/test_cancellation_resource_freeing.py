@@ -347,12 +347,13 @@ class TestCancelFreesResourceAllocations:
         access_key: AccessKey,
         agent_id: str | None,
         image: str = "python:3.8",
+        session_status: SessionStatus | None = None,
     ) -> tuple[SessionId, KernelId]:
         session_id = SessionId(uuid.uuid4())
         kernel_id = KernelId(uuid.uuid4())
         cpu = Decimal("2")
         mem = Decimal("4096")
-        session_status = (
+        session_status = session_status or (
             SessionStatus.PENDING
             if kernel_status == KernelStatus.PENDING
             else SessionStatus.PREPARING
@@ -469,6 +470,33 @@ class TestCancelFreesResourceAllocations:
         )
 
     @pytest.fixture
+    async def deprioritizing_session(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain: DomainFixtureData,
+        test_domain_id: DomainID,
+        test_scaling_group_name: str,
+        test_scaling_group_id: ResourceGroupID,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+        test_access_key: AccessKey,
+        resource_slot_types: None,
+    ) -> tuple[SessionId, KernelId]:
+        return await self._insert_session(
+            db_with_cleanup,
+            kernel_status=KernelStatus.PENDING,
+            session_status=SessionStatus.DEPRIORITIZING,
+            domain_name=test_domain.domain_name,
+            domain_id=test_domain_id,
+            resource_group_name=test_scaling_group_name,
+            resource_group_id=test_scaling_group_id,
+            group_id=test_group_id,
+            user_uuid=test_user_uuid,
+            access_key=test_access_key,
+            agent_id=None,
+        )
+
+    @pytest.fixture
     async def pulling_session_on_agent(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -529,6 +557,34 @@ class TestCancelFreesResourceAllocations:
         result = await db_source.mark_sessions_terminating([session_id])
 
         assert session_id in result.cancelled_sessions
+        await self._assert_all_freed(db_with_cleanup, kernel_id)
+
+    async def test_cancel_deprioritizing_session_cancels_session_and_kernels(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        deprioritizing_session: tuple[SessionId, KernelId],
+    ) -> None:
+        session_id, kernel_id = deprioritizing_session
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+
+        result = await db_source.mark_sessions_terminating([session_id])
+
+        assert result.cancelled_sessions == [session_id]
+        assert result.terminating_sessions == []
+        assert result.transitions[0].from_status == SessionStatus.DEPRIORITIZING
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            session_status = await db_sess.scalar(
+                sa.select(SessionRow.status).where(SessionRow.id == session_id)
+            )
+            kernel_status = await db_sess.scalar(
+                sa.select(KernelRow.status).where(KernelRow.id == kernel_id)
+            )
+        assert session_status == SessionStatus.CANCELLED
+        assert kernel_status == KernelStatus.CANCELLED
         await self._assert_all_freed(db_with_cleanup, kernel_id)
 
     async def test_cancel_kernels_for_failed_image_sets_free_at(
