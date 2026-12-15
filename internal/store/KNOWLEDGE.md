@@ -106,6 +106,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - `kernels.id` and `kernel_groups.id` of a session are field ids, read as `entity.KernelID` and `entity.KernelGroupID`. A session create fills the values it settles in the order of the request, the session profiles and the resource group defaults.
 - The session API checks a policy value such as `max_tier` or `max_containers_per_session` against the lowest value of the policies that apply. The integer filters (`tier`, `priority`, `clusterSize`, `batchTimeoutSec`), the domain scope of a search and the label and kernel group relation filters answer `NotImplemented` for now.
 - The kernel groups and kernels of a session are read at once under the READ of the session, and `SelectKernelGroups` and `SelectKernels` of `domain/session` filter, sort and page them in memory.
+- The `domain_id`, `main_kernel_group_id` and `resource_allocation` of a session REST response come from one `Detail` read of the store. `dependencies` and `designated_agents` are empty lists: no store reads them.
 
 ## pipeline runs steps before and after the body
 

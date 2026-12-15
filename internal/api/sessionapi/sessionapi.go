@@ -28,6 +28,8 @@ type Ops interface {
 	PartialBulkTerminate(ctx context.Context, items []session.TerminateRequest) (query.Partial[entity.SessionID, session.Session], error)
 	// Allocation reads the requested and used slots of the current kernels, summed by slot.
 	Allocation(ctx context.Context, id entity.SessionID) ([]session.SlotTotal, error)
+	// Detail reads the domain, the main kernel group and the allocation of a session.
+	Detail(ctx context.Context, id entity.SessionID) (session.Detail, error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// CurrentKernels reads the current kernels of a session.

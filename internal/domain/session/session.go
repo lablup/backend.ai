@@ -192,3 +192,11 @@ type SlotTotal struct {
 	// Used is empty for a slot no kernel has started to use.
 	Used string
 }
+
+// Detail is what a session response shows besides the row: the domain of its project, the id of
+// its main kernel group and the requested and used slots of its current kernels.
+type Detail struct {
+	DomainID          entity.DomainID
+	MainKernelGroupID entity.KernelGroupID
+	Allocation        []SlotTotal
+}

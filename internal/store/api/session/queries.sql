@@ -259,3 +259,9 @@ JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
 WHERE k.session_id = @session_id AND k.is_current
 GROUP BY t.slot_name
 ORDER BY t.slot_name;
+
+-- name: GetSessionDomain :one
+SELECT p.domain_id
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.id = @id;

@@ -715,6 +715,20 @@ func (q *Queries) GetSession(ctx context.Context, db DBTX, id entity.SessionID) 
 	return i, err
 }
 
+const getSessionDomain = `-- name: GetSessionDomain :one
+SELECT p.domain_id
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.id = $1
+`
+
+func (q *Queries) GetSessionDomain(ctx context.Context, db DBTX, id entity.SessionID) (entity.DomainID, error) {
+	row := db.QueryRow(ctx, getSessionDomain, id)
+	var domain_id entity.DomainID
+	err := row.Scan(&domain_id)
+	return domain_id, err
+}
+
 const getSessionProfile = `-- name: GetSessionProfile :one
 SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
     kernel_image_id, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds

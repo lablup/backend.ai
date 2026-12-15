@@ -118,3 +118,29 @@ func (s *Store) readAllocation(ctx context.Context, tx pgx.Tx, id entity.Session
 	}
 	return out, nil
 }
+
+// Detail reads the domain, the main kernel group and the allocation of a session in one
+// read. The caller needs the READ of the session.
+func (s *Store) Detail(ctx context.Context, id entity.SessionID) (session.Detail, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, ownedRead[session.Detail]{s: s, id: id, read: s.readDetail})
+}
+
+func (s *Store) readDetail(ctx context.Context, tx pgx.Tx, id entity.SessionID) (session.Detail, error) {
+	domain, err := s.q.GetSessionDomain(ctx, tx, id)
+	if err != nil {
+		return session.Detail{}, db.TranslateError(err, session.Type(), errcode.Read)
+	}
+	groups, err := s.readKernelGroups(ctx, tx, id)
+	if err != nil {
+		return session.Detail{}, err
+	}
+	totals, err := s.readAllocation(ctx, tx, id)
+	if err != nil {
+		return session.Detail{}, err
+	}
+	d := session.Detail{DomainID: domain, Allocation: totals}
+	if g, ok := session.MainGroup(groups); ok {
+		d.MainKernelGroupID = g.ID
+	}
+	return d, nil
+}

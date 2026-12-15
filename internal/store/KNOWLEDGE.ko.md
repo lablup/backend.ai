@@ -106,6 +106,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - session 의 `kernels.id`, `kernel_groups.id` 는 field id 이고 `entity.KernelID`, `entity.KernelGroupID` 로 읽는다. 값 중 session create 가 정하는 것은 요청, 세션 프로필, resource group 기본값 순서로 채운다.
 - session API 는 `max_tier`, `max_containers_per_session` 같은 정책 값을 적용되는 정책 중 가장 낮은 값으로 검사한다. 정수 filter(`tier`, `priority`, `clusterSize`, `batchTimeoutSec`)와 도메인 범위 검색, label 과 kernel group relation filter 는 아직 `NotImplemented` 로 거부한다.
 - session 의 kernel group 과 kernel 은 session 의 READ 로 한 번에 읽고, filter, 정렬, page 는 `domain/session` 의 `SelectKernelGroups`, `SelectKernels` 가 메모리에서 한다.
+- session REST 응답의 `domain_id`, `main_kernel_group_id`, `resource_allocation` 은 store 의 `Detail` 한 번으로 읽는다. `dependencies` 와 `designated_agents` 는 읽는 store 가 없어 빈 목록이다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 
