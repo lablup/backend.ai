@@ -63,15 +63,15 @@ type AddDeploymentRevisionInput struct {
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options, names and values.
-	ResourceOpts map[string]any `json:"resourceOpts,omitempty"`
+	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// Environment variables, names and text values.
-	Environ map[string]any `json:"environ,omitempty"`
+	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The model folder and where it is mounted.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig"`
 	// The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
-	ModelDefinition map[string]any `json:"modelDefinition,omitempty"`
+	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 	// Startup command.
@@ -228,7 +228,7 @@ type AdminArtifactRegistryFilter struct {
 	Type     *StringFilter `json:"type,omitempty"`
 	URL      *StringFilter `json:"url,omitempty"`
 	// Equality on the query keys of the settings, an object such as `{"api_version": "v2"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
-	Settings     map[string]any  `json:"settings,omitempty"`
+	Settings     any             `json:"settings,omitempty"`
 	CredentialID *UUIDFilter     `json:"credentialId,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt    *DateTimeFilter `json:"updatedAt,omitempty"`
@@ -274,7 +274,7 @@ type AdminArtifactStorageFilter struct {
 	StorageProxyName *StringFilter `json:"storageProxyName,omitempty"`
 	CredentialID     *UUIDFilter   `json:"credentialId,omitempty"`
 	// Equality on the query keys of the settings, an object such as `{"region": "us-east-1"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
-	Settings  map[string]any  `json:"settings,omitempty"`
+	Settings  any             `json:"settings,omitempty"`
 	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
 	// The storage namespaces of the storage. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
@@ -354,7 +354,7 @@ type AdminContainerRegistryFilter struct {
 	SslVerify    *bool         `json:"sslVerify,omitempty"`
 	Type         *StringFilter `json:"type,omitempty"`
 	// Equality on the query keys of an entity extension, an object such as `{"region": "ap-northeast-2"}`: each key is declared by an entity extension with the type of its value (string, integer or boolean), and the keys apply together. With a condition on `type` the keys are those of that entity extension; without one the servers of every entity extension that declares all the keys match. An undeclared key, a value of another type and an empty object are rejected.
-	Settings     map[string]any                           `json:"settings,omitempty"`
+	Settings     any                                      `json:"settings,omitempty"`
 	DesiredState *ContainerRegistryDesiredStateEnumFilter `json:"desiredState,omitempty"`
 	// Without a condition on `state`, only the rows with `state` `READY` are returned.
 	State     *ContainerRegistryStateEnumFilter `json:"state,omitempty"`
@@ -405,7 +405,7 @@ type AdminCreateAppConfigFragmentInput struct {
 	// Name of the definition. Give this or `definitionId`.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128,excluded_with=DefinitionID"`
 	// The settings, an object.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 }
 
 // Added in 27.01.0. Input for creating a resource preset that belongs to no resource group and that every user may read.
@@ -1958,7 +1958,7 @@ type AgentSelectorKind struct {
 	// Name of the kind.
 	Name string `json:"name"`
 	// JSON schema of the settings.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// The keys of the settings a search may use.
 	QueryKeys []string `json:"queryKeys"`
 }
@@ -2010,7 +2010,7 @@ type AppConfig struct {
 	// The name asked for.
 	Name string `json:"name"`
 	// The merged settings. `{}` when no fragment applies.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 }
 
 // Added in 27.01.0. The permission to store a fragment of a definition at one kind of scope, with the place of the fragment in the merge.
@@ -2135,7 +2135,7 @@ type AppConfigFragment struct {
 	// UUID of the scope. `null` for `PUBLIC`.
 	ScopeID *uuid.UUID `json:"scopeId,omitempty"`
 	// The settings, an object.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// Time the fragment was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the fragment was last updated.
@@ -2211,7 +2211,7 @@ type Artifact struct {
 	// Whether the artifact is read only.
 	Readonly bool `json:"readonly"`
 	// The values a scan took from the external registry.
-	Extra map[string]any `json:"extra,omitempty"`
+	Extra any `json:"extra,omitempty"`
 	// UUID of the artifact registry the artifact was found in.
 	RegistryID uuid.UUID `json:"registryId"`
 	// Type of the registry an artifact from a `reservoir` registry was found in first.
@@ -2341,7 +2341,7 @@ type ArtifactRegistry struct {
 	// URL of the registry. The endpoint of the remote Backend.AI for `reservoir`.
 	URL string `json:"url"`
 	// The values only the entity extension reads, an object of at most 8192 bytes. `reservoir` has `api_version`.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// UUID of the credential the registry uses. `null` where it has none.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
 	// Time the artifact registry was created.
@@ -2397,7 +2397,7 @@ type ArtifactRegistryFilter struct {
 	Type     *StringFilter `json:"type,omitempty"`
 	URL      *StringFilter `json:"url,omitempty"`
 	// Equality on the query keys of the settings, an object such as `{"api_version": "v2"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
-	Settings     map[string]any  `json:"settings,omitempty"`
+	Settings     any             `json:"settings,omitempty"`
 	CredentialID *UUIDFilter     `json:"credentialId,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt    *DateTimeFilter `json:"updatedAt,omitempty"`
@@ -2505,7 +2505,7 @@ type ArtifactRegistryType struct {
 	// Whether the entity extension is enabled. A disabled one is shown to a superadmin and a monitor only.
 	Enabled bool `json:"enabled"`
 	// The JSON Schema of `settings`.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// The credential types the entity extension takes.
 	CredentialTypes []string `json:"credentialTypes"`
 	// The keys of `settings` that a search filter may use.
@@ -2685,7 +2685,7 @@ type ArtifactStorage struct {
 	// Name of the entity extension: `object_storage` or `vfs_storage`. It does not change after the storage is created.
 	Type string `json:"type"`
 	// The public values of the entity extension. `object_storage` has `endpoint` and `region`, `vfs_storage` has `base_path`.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// Name of the Storage Proxy that reaches the storage.
 	StorageProxyName string `json:"storageProxyName"`
 	// UUID of the credential. Only `object_storage` takes one.
@@ -2744,7 +2744,7 @@ type ArtifactStorageFilter struct {
 	StorageProxyName *StringFilter `json:"storageProxyName,omitempty"`
 	CredentialID     *UUIDFilter   `json:"credentialId,omitempty"`
 	// Equality on the query keys of the settings, an object such as `{"region": "us-east-1"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
-	Settings  map[string]any  `json:"settings,omitempty"`
+	Settings  any             `json:"settings,omitempty"`
 	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
 }
@@ -2786,7 +2786,7 @@ type ArtifactStorageType struct {
 	// Whether the entity extension is enabled. A disabled one is shown to a superadmin and a monitor only.
 	Enabled bool `json:"enabled"`
 	// The JSON Schema of `settings`.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// The credential types the entity extension takes.
 	CredentialTypes []string `json:"credentialTypes"`
 	// The keys of `settings` that a search filter may use.
@@ -3428,7 +3428,7 @@ type ContainerRegistry struct {
 	// Name of the entity extension of the registry: `docker`, `harbor`, `harbor2`, `github`, `gitlab`, `ecr`, `ecr-public`, `local` or `ocp`.
 	Type string `json:"type"`
 	// The values only the entity extension reads for the server (the GitLab `api_endpoint`, the ECR `region`), an object of at most 8192 bytes. The entity extension rejects an unknown field. It holds no secret.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// The purge request the worker handles. `null` while there is none. Read only.
 	DesiredState *ContainerRegistryDesiredState `json:"desiredState,omitempty"`
 	// The state: `READY`, or `PURGING` while the worker cleans up. Read only. Without a condition on `state` in a filter, only the rows with `state` `READY` are returned.
@@ -3496,7 +3496,7 @@ type ContainerRegistryFilter struct {
 	SslVerify    *bool         `json:"sslVerify,omitempty"`
 	Type         *StringFilter `json:"type,omitempty"`
 	// Equality on the query keys of an entity extension, an object such as `{"region": "ap-northeast-2"}`: each key is declared by an entity extension with the type of its value (string, integer or boolean), and the keys apply together. With a condition on `type` the keys are those of that entity extension; without one the servers of every entity extension that declares all the keys match. An undeclared key, a value of another type and an empty object are rejected.
-	Settings     map[string]any                           `json:"settings,omitempty"`
+	Settings     any                                      `json:"settings,omitempty"`
 	DesiredState *ContainerRegistryDesiredStateEnumFilter `json:"desiredState,omitempty"`
 	// Without a condition on `state`, only the rows with `state` `READY` are returned.
 	State     *ContainerRegistryStateEnumFilter `json:"state,omitempty"`
@@ -3527,7 +3527,7 @@ type ContainerRegistryNamespace struct {
 	// The scope in the registry that selects the repositories: a Harbor project, a GitHub owner, a GitLab project path, a repository prefix. The empty string for an entity extension that takes none (`local`). The legacy API calls it `project`. Unique within the server.
 	Namespace string `json:"namespace"`
 	// The values only the entity extension reads for the namespace (the GitHub `owner_kind`), an object of at most 8192 bytes. The entity extension rejects an unknown field. It holds no secret.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// Whether a webhook secret is issued. The namespace accepts a webhook only when it is. The value is never returned.
 	HasWebhookSecret bool `json:"hasWebhookSecret"`
 	// Whether the namespace is public, readable by every account.
@@ -3747,9 +3747,9 @@ type ContainerRegistryType struct {
 	// Name of the entity extension.
 	Name string `json:"name"`
 	// JSON Schema of the server `settings`, the properties in declaration order.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// JSON Schema of the namespace `settings`, the properties in declaration order. An empty object schema where the entity extension has none.
-	NamespaceSettingsSchema map[string]any `json:"namespaceSettingsSchema"`
+	NamespaceSettingsSchema any `json:"namespaceSettingsSchema"`
 	// The credential kinds a credential of the server may have, empty for none. A server may have no credential whatever the list is.
 	CredentialTypes []string `json:"credentialTypes"`
 	// Whether a namespace of the server needs a non-empty value; `false` for the entity extension that takes none.
@@ -3785,7 +3785,7 @@ type CreateAppConfigFragmentInput struct {
 	// Name of the definition. Give this or `definitionId`.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128,excluded_with=DefinitionID"`
 	// The settings, an object.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 }
 
 // Added in 27.01.0. Input for creating an artifact registry.
@@ -3797,7 +3797,7 @@ type CreateArtifactRegistryInput struct {
 	// URL of the registry, 1 to 512 characters.
 	URL string `json:"url" validate:"min=1,max=512"`
 	// The settings of the entity extension, an object. `{}` when left out. The entity extension rejects an unknown field.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// UUID of the credential. The credential type must be one the entity extension takes, and the caller needs the read permission on it.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
 }
@@ -3809,7 +3809,7 @@ type CreateArtifactStorageInput struct {
 	// Name of the entity extension, 1 to 64 characters. A disabled or unknown one is rejected.
 	Type string `json:"type" validate:"min=1,max=64"`
 	// The settings of the entity extension, an object. The entity extension rejects an unknown field.
-	Settings map[string]any `json:"settings" validate:"required"`
+	Settings any `json:"settings" validate:"required"`
 	// Name of the Storage Proxy that reaches the storage, 1 to 256 characters.
 	StorageProxyName string `json:"storageProxyName" validate:"min=1,max=256"`
 	// UUID of the credential. A credential type the entity extension does not take is rejected.
@@ -3857,7 +3857,7 @@ type CreateContainerRegistryInput struct {
 	// Name of the entity extension, 1 to 64 characters. An unknown name is rejected.
 	Type string `json:"type" validate:"min=1,max=64"`
 	// The server settings of the entity extension, an object. `{}` when left out. The entity extension rejects an unknown field.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// Whether to verify the SSL certificate. `true` when left out.
 	SslVerify *bool `json:"sslVerify,omitempty"`
 }
@@ -3869,7 +3869,7 @@ type CreateContainerRegistryNamespaceInput struct {
 	// The namespace, at most 255 characters. The entity extension of the server decides whether it is required and which values it accepts; the empty string for the entity extension that takes none.
 	Namespace string `json:"namespace" validate:"max=255"`
 	// The namespace settings of the entity extension, an object. `{}` when left out. The entity extension rejects an unknown field.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// Whether the namespace is public. `true` when left out.
 	IsGlobal *bool `json:"isGlobal,omitempty"`
 }
@@ -3881,9 +3881,9 @@ type CreateCredentialInput struct {
 	// Name of the credential kind, 1 to 64 characters. An unknown name is rejected.
 	Type string `json:"type" validate:"min=1,max=64"`
 	// The public values of the kind, an object. `{}` when left out. The kind rejects an unknown field.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// The secret object of the kind. Every required secret field of the kind is needed and a field of another kind is rejected. Each secret value is at most 8192 bytes. It is stored encrypted and never returned.
-	Secret map[string]any `json:"secret"`
+	Secret any `json:"secret"`
 	// The owner scope of the credential. Left out, the credential is global and only a superadmin may create it.
 	Scope *CredentialScope `json:"scope,omitempty"`
 }
@@ -3937,7 +3937,7 @@ type CreateDeploymentInput struct {
 	// Deployment strategy, a name `deploymentStrategies` returns.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the strategy, validated against the strategy.
-	StrategySettings map[string]any `json:"strategySettings,omitempty"`
+	StrategySettings any `json:"strategySettings,omitempty"`
 	// Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
 	// UUIDs of the agents to link. They have to be in the resource group.
@@ -3961,7 +3961,7 @@ type CreateDeploymentRevisionPresetInput struct {
 	// Number of nodes, 1 or more. Default 1.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// Resource options, names and values.
-	ResourceOpts map[string]any `json:"resourceOpts,omitempty"`
+	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// The resources.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Startup command.
@@ -3969,9 +3969,9 @@ type CreateDeploymentRevisionPresetInput struct {
 	// Bootstrap script, at most 16384 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=16384"`
 	// Environment variables, names and text values.
-	Environ map[string]any `json:"environ,omitempty"`
+	Environ any `json:"environ,omitempty"`
 	// The model definition. With `models`, each needs `service`.
-	ModelDefinition map[string]any `json:"modelDefinition,omitempty"`
+	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The values of the runtime variant presets.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The defaults of the deployment.
@@ -4011,7 +4011,7 @@ type CreateErrorLogInput struct {
 	// The language of the context.
 	ContextLang string `json:"contextLang" validate:"min=1"`
 	// The environment of the context, an object of at most 8192 bytes.
-	ContextEnv map[string]any `json:"contextEnv"`
+	ContextEnv any `json:"contextEnv"`
 	// The URL of the request that failed.
 	RequestURL *string `json:"requestUrl,omitempty"`
 	// The HTTP status code of the request that failed.
@@ -4029,7 +4029,7 @@ type CreateIdleCheckerInput struct {
 	// Kind of the checker. 1 to 64 characters.
 	Type string `json:"type" validate:"min=1,max=64"`
 	// Settings of the kind.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// UUID of the metric preset of a `utilization` checker.
 	MetricPresetID *uuid.UUID `json:"metricPresetId,omitempty"`
 	// The session types to evaluate. At least one.
@@ -4137,9 +4137,9 @@ type CreateNotificationChannelInput struct {
 	// The extension: `webhook` or `email`.
 	Type string `json:"type" validate:"min=1"`
 	// The settings of the extension.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// The secret values of the extension.
-	Secret map[string]any `json:"secret,omitempty"`
+	Secret any `json:"secret,omitempty"`
 	// Whether the channel sends. Defaults to `true`.
 	Enabled *bool `json:"enabled,omitempty"`
 }
@@ -4349,7 +4349,7 @@ type CreateRuntimeVariantPresetInput struct {
 	// First runtime version that no longer has the preset.
 	DeprecatedVersion *string `json:"deprecatedVersion,omitempty"`
 	// How a screen shows the preset.
-	UIOption map[string]any `json:"uiOption,omitempty"`
+	UIOption any `json:"uiOption,omitempty"`
 }
 
 // Added in 27.01.0. Input for registering a public key of a user.
@@ -4367,11 +4367,11 @@ type CreateSchedulingProfileInput struct {
 	// Name of the scheduler kind. An unregistered name is invalid input.
 	Scheduler *string `json:"scheduler,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the scheduler.
-	SchedulerSettings map[string]any `json:"schedulerSettings,omitempty"`
+	SchedulerSettings any `json:"schedulerSettings,omitempty"`
 	// Name of the agent selector kind. An unregistered name is invalid input.
 	AgentSelector *string `json:"agentSelector,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the agent selector.
-	AgentSelectorSettings map[string]any `json:"agentSelectorSettings,omitempty"`
+	AgentSelectorSettings any `json:"agentSelectorSettings,omitempty"`
 	// Seconds a session may stay pending. 0 is no limit.
 	PendingTimeoutSeconds *float64 `json:"pendingTimeoutSeconds,omitempty" validate:"omitnil,min=0"`
 	// Whether a session may take the fragments of a resource.
@@ -4385,7 +4385,7 @@ type CreateSchedulingProfileInput struct {
 	// The policy of a session that names an agent and gives none.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"defaultAgentSelectionPolicy,omitempty"`
 	// The timeout and the number of retries of each step of a session.
-	HandlerOptions map[string]any `json:"handlerOptions,omitempty"`
+	HandlerOptions any `json:"handlerOptions,omitempty"`
 	// The preemption settings.
 	Preemption *SchedulingPreemptionInput `json:"preemption,omitempty"`
 	// The fair share settings.
@@ -4661,7 +4661,7 @@ type Credential struct {
 	// Name of the credential kind: `basic`, `token` or `aws_key`.
 	Type string `json:"type"`
 	// The public values of the kind (the user name, the AWS access key id), an object of at most 8192 bytes. It holds no secret.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// The names of the secret fields that have a stored value, in the declaration order of the kind. The values are never returned.
 	SecretFields []string `json:"secretFields"`
 	// The purge request the worker handles. `null` while there is none. Read only.
@@ -4771,9 +4771,9 @@ type CredentialType struct {
 	// Name of the credential kind.
 	Name string `json:"name"`
 	// JSON Schema of the `settings`, the properties in declaration order.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// JSON Schema of the `secret` object, the properties in declaration order.
-	SecretSchema map[string]any `json:"secretSchema"`
+	SecretSchema any `json:"secretSchema"`
 	// The names of the secret fields in declaration order.
 	SecretFields []string `json:"secretFields"`
 }
@@ -4855,7 +4855,7 @@ type Deployment struct {
 	// Deployment strategy: `rolling`, `blue_green` or `canary`.
 	Strategy string `json:"strategy"`
 	// Settings of the strategy.
-	StrategySettings map[string]any `json:"strategySettings"`
+	StrategySettings any `json:"strategySettings"`
 	// Number of revisions to keep.
 	RevisionHistoryLimit int `json:"revisionHistoryLimit"`
 	// Seconds a deployment may take before it is rolled back.
@@ -5181,19 +5181,19 @@ type DeploymentRevision struct {
 	// Number of nodes.
 	ClusterSize int `json:"clusterSize"`
 	// Resource options, names and values.
-	ResourceOpts map[string]any `json:"resourceOpts"`
+	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
 	// UUID of the runtime variant.
 	RuntimeVariantID uuid.UUID `json:"runtimeVariantId"`
 	// Environment variables, names and text values.
-	Environ map[string]any `json:"environ"`
+	Environ any `json:"environ"`
 	// The values of the runtime variant presets.
 	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
 	// The model folder.
 	ModelMountConfig *ModelMountConfig `json:"modelMountConfig"`
 	// The merged model definition. `null` until the worker has read the model folder.
-	ModelDefinition map[string]any `json:"modelDefinition,omitempty"`
+	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders.
 	Mounts []*DeploymentRevisionMount `json:"mounts"`
 	// Startup command.
@@ -5300,7 +5300,7 @@ type DeploymentRevisionPreset struct {
 	// Number of nodes of the cluster, 1 or more.
 	ClusterSize int `json:"clusterSize"`
 	// Resource options, names and values.
-	ResourceOpts map[string]any `json:"resourceOpts"`
+	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
 	// Startup command.
@@ -5308,9 +5308,9 @@ type DeploymentRevisionPreset struct {
 	// Bootstrap script.
 	BootstrapScript *string `json:"bootstrapScript,omitempty"`
 	// Environment variables, names and text values.
-	Environ map[string]any `json:"environ"`
+	Environ any `json:"environ"`
 	// The model definition of the revision.
-	ModelDefinition map[string]any `json:"modelDefinition,omitempty"`
+	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The values of the runtime variant presets.
 	PresetValues []*RuntimeVariantPresetValue `json:"presetValues"`
 	// The defaults of the deployment.
@@ -5413,7 +5413,7 @@ type DeploymentStrategy struct {
 	// Name of the strategy, as `strategy` takes it.
 	Name string `json:"name"`
 	// The schema of the settings the strategy takes.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 }
 
 // Added in 27.01.0. A domain, the top-level unit that groups projects and users.
@@ -6181,7 +6181,7 @@ type ErrorLog struct {
 	// The language of the context.
 	ContextLang string `json:"contextLang"`
 	// The environment of the context, an object. The keys are the client's; the stored size is at most 8192 bytes.
-	ContextEnv map[string]any `json:"contextEnv"`
+	ContextEnv any `json:"contextEnv"`
 	// The URL of the request that failed.
 	RequestURL *string `json:"requestUrl,omitempty"`
 	// The HTTP status code of the request that failed.
@@ -6340,7 +6340,7 @@ type IdleChecker struct {
 	// Kind of the checker: `session_lifetime`, `network_timeout` or `utilization`. `idleCheckerTypes` lists them.
 	Type string `json:"type"`
 	// Settings of the kind.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// The session types the checker evaluates.
 	TargetSessionTypes []SessionType `json:"targetSessionTypes"`
 	// Seconds after the start before the checker evaluates a session.
@@ -6411,7 +6411,7 @@ type IdleCheckerKind struct {
 	// Name of the kind.
 	Name string `json:"name"`
 	// JSON schema of the settings.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 }
 
 // Added in 27.01.0. Order of the idle checker search. Set exactly one field. In a list of these, the list order is the priority.
@@ -6768,15 +6768,15 @@ type InitialDeploymentRevisionInput struct {
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options, names and values.
-	ResourceOpts map[string]any `json:"resourceOpts,omitempty"`
+	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// Environment variables, names and text values.
-	Environ map[string]any `json:"environ,omitempty"`
+	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The model folder and where it is mounted.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig"`
 	// The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
-	ModelDefinition map[string]any `json:"modelDefinition,omitempty"`
+	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 	// Startup command.
@@ -7932,7 +7932,7 @@ type NotificationChannel struct {
 	// The extension of the channel: `webhook` or `email`.
 	Type string `json:"type"`
 	// The settings of the extension. It has no secret value.
-	Settings map[string]any `json:"settings"`
+	Settings any `json:"settings"`
 	// The names of the secret fields that have a stored value.
 	SecretFields []string `json:"secretFields"`
 	// Whether the channel sends.
@@ -7998,9 +7998,9 @@ type NotificationChannelType struct {
 	// Whether the extension is on.
 	Enabled bool `json:"enabled"`
 	// JSON Schema of `settings`.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// JSON Schema of the secret.
-	SecretSchema map[string]any `json:"secretSchema"`
+	SecretSchema any `json:"secretSchema"`
 	// The names of the secret fields.
 	SecretFields []string `json:"secretFields"`
 }
@@ -8123,7 +8123,7 @@ type NotificationRuleType struct {
 	// Description.
 	Description *string `json:"description,omitempty"`
 	// JSON Schema of the data the message template can use.
-	DataSchema map[string]any `json:"dataSchema"`
+	DataSchema any `json:"dataSchema"`
 }
 
 // Added in 27.01.0. The kinds of rules.
@@ -10175,7 +10175,7 @@ type PresetDeploymentDefaults struct {
 	// Deployment strategy: `rolling`, `blue_green` or `canary`.
 	Strategy string `json:"strategy"`
 	// Settings of the strategy.
-	StrategySettings map[string]any `json:"strategySettings"`
+	StrategySettings any `json:"strategySettings"`
 }
 
 // Added in 27.01.0. The values a deployment created from the preset starts with.
@@ -10189,7 +10189,7 @@ type PresetDeploymentDefaultsInput struct {
 	// Deployment strategy, a registered name. Default `rolling`. Changing it needs `strategySettings`.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the strategy, validated against the strategy. At most 8192 bytes.
-	StrategySettings map[string]any `json:"strategySettings,omitempty"`
+	StrategySettings any `json:"strategySettings,omitempty"`
 }
 
 // Added in 27.01.0. Filter for `PresetTarget`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
@@ -12345,7 +12345,7 @@ type RuntimeVariant struct {
 	// Whether the worker reads the model definition from the model folder. Read only.
 	ReadsVfolderConfigFiles bool `json:"readsVfolderConfigFiles"`
 	// The model definition the runtime variant starts from. Read only.
-	DefaultModelDefinition map[string]any `json:"defaultModelDefinition"`
+	DefaultModelDefinition any `json:"defaultModelDefinition"`
 	// Time the runtime variant was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the runtime variant was last updated.
@@ -12421,7 +12421,7 @@ type RuntimeVariantPreset struct {
 	// First runtime version that no longer has the preset.
 	DeprecatedVersion *string `json:"deprecatedVersion,omitempty"`
 	// How a screen shows the preset: `ui_type` (`slider`, `number_input`, `select`, `checkbox` or `text_input`) and the settings of that type.
-	UIOption map[string]any `json:"uiOption,omitempty"`
+	UIOption any `json:"uiOption,omitempty"`
 	// Time the preset was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the preset was last updated.
@@ -12578,7 +12578,7 @@ type SchedulerKind struct {
 	// Name of the kind.
 	Name string `json:"name"`
 	// JSON schema of the settings.
-	SettingsSchema map[string]any `json:"settingsSchema"`
+	SettingsSchema any `json:"settingsSchema"`
 	// The keys of the settings a search may use.
 	QueryKeys []string `json:"queryKeys"`
 }
@@ -12664,11 +12664,11 @@ type SchedulingProfile struct {
 	// Name of the scheduler kind.
 	Scheduler string `json:"scheduler"`
 	// Settings of the scheduler.
-	SchedulerSettings map[string]any `json:"schedulerSettings"`
+	SchedulerSettings any `json:"schedulerSettings"`
 	// Name of the agent selector kind.
 	AgentSelector string `json:"agentSelector"`
 	// Settings of the agent selector.
-	AgentSelectorSettings map[string]any `json:"agentSelectorSettings"`
+	AgentSelectorSettings any `json:"agentSelectorSettings"`
 	// Seconds a session may stay pending. 0 is no limit.
 	PendingTimeoutSeconds float64 `json:"pendingTimeoutSeconds"`
 	// Whether a session may take the fragments of a resource.
@@ -12682,7 +12682,7 @@ type SchedulingProfile struct {
 	// The policy of a session that names an agent and gives none: `STRICT` or `PREFERRED`.
 	DefaultAgentSelectionPolicy AgentSelectionPolicy `json:"defaultAgentSelectionPolicy"`
 	// The timeout and the number of retries of each step of a session.
-	HandlerOptions map[string]any `json:"handlerOptions"`
+	HandlerOptions any `json:"handlerOptions"`
 	// The preemption settings.
 	Preemption *SchedulingPreemption `json:"preemption"`
 	// The fair share settings.
@@ -14252,7 +14252,7 @@ type SessionProfileKernel struct {
 	// The amount of each slot.
 	Resources []*ResourceSlotQuantity `json:"resources"`
 	// The environment variables, names and values.
-	Environ map[string]any `json:"environ"`
+	Environ any `json:"environ"`
 	// Startup command.
 	StartupCommand *string `json:"startupCommand,omitempty"`
 	// Bootstrap script.
@@ -14274,7 +14274,7 @@ type SessionProfileKernelInput struct {
 	// The amount of each slot.
 	Resources []*ResourceSlotQuantityInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// The environment variables, names and values.
-	Environ map[string]any `json:"environ,omitempty"`
+	Environ any `json:"environ,omitempty"`
 	// Startup command.
 	StartupCommand *string `json:"startupCommand,omitempty"`
 	// Bootstrap script.
@@ -15261,7 +15261,7 @@ type TestNotificationChannelPayload struct {
 // Added in 27.01.0. Input for sending a test message of a rule.
 type TestNotificationRuleInput struct {
 	// The data the template is filled with.
-	Data map[string]any `json:"data"`
+	Data any `json:"data"`
 }
 
 // Added in 27.01.0. The result of a test message.
@@ -15595,9 +15595,9 @@ type UpdateAppConfigAllowListItemInput struct {
 // Added in 27.01.0. Input for updating a fragment: give one of `settings` (replaces all), or `set` and `unset` (change top-level keys). The stored value is `(settings || set) - unset`, calculated in one statement, so a request that changes another key at the same time is not lost.
 type UpdateAppConfigFragmentInput struct {
 	// The new settings, an object. Replaces all.
-	Settings map[string]any `json:"settings,omitempty" validate:"omitnil,excluded_with=Set Unset"`
+	Settings any `json:"settings,omitempty" validate:"omitnil,excluded_with=Set Unset"`
 	// Top-level keys to set. A `null` value, and a key that is also in `unset`, are refused.
-	Set map[string]any `json:"set,omitempty" validate:"omitnil,excluded_with=Settings"`
+	Set any `json:"set,omitempty" validate:"omitnil,excluded_with=Settings"`
 	// Top-level keys to remove. Not with `settings`.
 	Unset []string `json:"unset,omitempty"`
 }
@@ -15617,7 +15617,7 @@ type UpdateArtifactRegistryInput struct {
 	// New URL, 1 to 512 characters.
 	URL *string `json:"url,omitempty" validate:"omitnil,min=1,max=512"`
 	// The settings of the entity extension. The object replaces the old one whole.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// UUID of the credential. `null` detaches it where the entity extension allows no credential to be absent only by an error.
 	CredentialID graphql.Omittable[*uuid.UUID] `json:"credentialId,omitempty"`
 }
@@ -15627,7 +15627,7 @@ type UpdateArtifactStorageInput struct {
 	// New name, 1 to 256 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 	// The settings of the entity extension. The object replaces the old one whole.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// Name of the Storage Proxy, 1 to 256 characters.
 	StorageProxyName *string `json:"storageProxyName,omitempty" validate:"omitnil,min=1,max=256"`
 	// UUID of the credential. `null` detaches it.
@@ -15651,7 +15651,7 @@ type UpdateContainerRegistryInput struct {
 	// New URL. 1 to 512 characters.
 	URL *string `json:"url,omitempty" validate:"omitnil,min=1,max=512"`
 	// The server settings of the entity extension. The object replaces the old one whole.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// Whether to verify the SSL certificate.
 	SslVerify *bool `json:"sslVerify,omitempty"`
 }
@@ -15661,7 +15661,7 @@ type UpdateContainerRegistryNamespaceInput struct {
 	// New namespace, at most 255 characters.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,max=255"`
 	// The namespace settings of the entity extension. The object replaces the old one whole.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 }
 
 // Added in 27.01.0. Input for making a container registry namespace public or not.
@@ -15681,9 +15681,9 @@ type UpdateCredentialInput struct {
 	// New name, 1 to 255 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=255"`
 	// The public values of the kind. The object replaces the old one whole.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// The secret fields to change, an object. Each secret value is at most 8192 bytes.
-	Secret map[string]any `json:"secret,omitempty"`
+	Secret any `json:"secret,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an auto scaling rule. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The result needs at least one threshold.
@@ -15717,7 +15717,7 @@ type UpdateDeploymentInput struct {
 	// Deployment strategy.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the strategy.
-	StrategySettings map[string]any `json:"strategySettings,omitempty"`
+	StrategySettings any `json:"strategySettings,omitempty"`
 	// Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
 	// Seconds a deployment may take before it is rolled back, 1 or more.
@@ -15741,7 +15741,7 @@ type UpdateDeploymentRevisionPresetInput struct {
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// Resource options, names and values.
-	ResourceOpts map[string]any `json:"resourceOpts,omitempty"`
+	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// The resources.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Startup command.
@@ -15749,9 +15749,9 @@ type UpdateDeploymentRevisionPresetInput struct {
 	// Bootstrap script, at most 16384 characters.
 	BootstrapScript graphql.Omittable[*string] `json:"bootstrapScript,omitempty" validate:"omitnil,max=16384"`
 	// Environment variables, names and text values.
-	Environ map[string]any `json:"environ,omitempty"`
+	Environ any `json:"environ,omitempty"`
 	// The model definition.
-	ModelDefinition graphql.Omittable[map[string]any] `json:"modelDefinition,omitempty"`
+	ModelDefinition graphql.Omittable[any] `json:"modelDefinition,omitempty"`
 	// The values of the runtime variant presets.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The defaults of the deployment. Changing `strategy` needs `strategySettings`.
@@ -15781,7 +15781,7 @@ type UpdateIdleCheckerInput struct {
 	// Kind of the checker. 1 to 64 characters.
 	Type *string `json:"type,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the kind.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// UUID of the metric preset of a `utilization` checker.
 	MetricPresetID graphql.Omittable[*uuid.UUID] `json:"metricPresetId,omitempty"`
 	// The session types to evaluate. At least one.
@@ -15897,9 +15897,9 @@ type UpdateNotificationChannelInput struct {
 	// Description.
 	Description graphql.Omittable[*string] `json:"description,omitempty"`
 	// The new settings. Replaces all.
-	Settings map[string]any `json:"settings,omitempty"`
+	Settings any `json:"settings,omitempty"`
 	// The secret values to change.
-	Secret map[string]any `json:"secret,omitempty"`
+	Secret any `json:"secret,omitempty"`
 	// Whether the channel sends.
 	Enabled *bool `json:"enabled,omitempty"`
 }
@@ -15927,7 +15927,7 @@ type UpdatePresetDeploymentDefaultsInput struct {
 	// Deployment strategy, a registered name. Changing it needs `strategySettings`.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the strategy, validated against the strategy. At most 8192 bytes.
-	StrategySettings map[string]any `json:"strategySettings,omitempty"`
+	StrategySettings any `json:"strategySettings,omitempty"`
 }
 
 // Added in 27.01.0. Input for changing the default container registry namespace of a project.
@@ -16131,7 +16131,7 @@ type UpdateRuntimeVariantPresetInput struct {
 	// First runtime version that no longer has the preset.
 	DeprecatedVersion graphql.Omittable[*string] `json:"deprecatedVersion,omitempty"`
 	// How a screen shows the preset.
-	UIOption graphql.Omittable[map[string]any] `json:"uiOption,omitempty"`
+	UIOption graphql.Omittable[any] `json:"uiOption,omitempty"`
 }
 
 // Added in 27.01.0. Input for making a key the default of its user. The content of a key does not change: register a new key and purge the old one.
@@ -16147,11 +16147,11 @@ type UpdateSchedulingProfileInput struct {
 	// Name of the scheduler kind. An unregistered name is invalid input.
 	Scheduler *string `json:"scheduler,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the scheduler.
-	SchedulerSettings map[string]any `json:"schedulerSettings,omitempty"`
+	SchedulerSettings any `json:"schedulerSettings,omitempty"`
 	// Name of the agent selector kind. An unregistered name is invalid input.
 	AgentSelector *string `json:"agentSelector,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the agent selector.
-	AgentSelectorSettings map[string]any `json:"agentSelectorSettings,omitempty"`
+	AgentSelectorSettings any `json:"agentSelectorSettings,omitempty"`
 	// Seconds a session may stay pending. 0 is no limit.
 	PendingTimeoutSeconds *float64 `json:"pendingTimeoutSeconds,omitempty" validate:"omitnil,min=0"`
 	// Whether a session may take the fragments of a resource.
@@ -16165,7 +16165,7 @@ type UpdateSchedulingProfileInput struct {
 	// The policy of a session that names an agent and gives none.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"defaultAgentSelectionPolicy,omitempty"`
 	// The timeout and the number of retries of each step of a session.
-	HandlerOptions map[string]any `json:"handlerOptions,omitempty"`
+	HandlerOptions any `json:"handlerOptions,omitempty"`
 	// The preemption settings.
 	Preemption *SchedulingPreemptionInput `json:"preemption,omitempty"`
 	// The fair share settings.
@@ -16221,7 +16221,7 @@ type UpdateSessionProfileKernelInput struct {
 	// The amount of each slot. The list replaces the slots.
 	Resources []*ResourceSlotQuantityInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// The environment variables, names and values. The value replaces them.
-	Environ map[string]any `json:"environ,omitempty"`
+	Environ any `json:"environ,omitempty"`
 	// Startup command. `null` clears it.
 	StartupCommand graphql.Omittable[*string] `json:"startupCommand,omitempty"`
 	// Bootstrap script. `null` clears it.

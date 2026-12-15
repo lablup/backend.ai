@@ -834,8 +834,8 @@ func (ec *executionContext) _Deployment_strategySettings(ctx context.Context, fi
 			return obj.StrategySettings, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -2669,8 +2669,8 @@ func (ec *executionContext) _DeploymentStrategy_settingsSchema(ctx context.Conte
 			return obj.SettingsSchema, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -3639,7 +3639,7 @@ func (ec *executionContext) unmarshalInputCreateDeploymentInput(ctx context.Cont
 			it.Strategy = data
 		case "strategySettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("strategySettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -5432,7 +5432,7 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentInput(ctx context.Cont
 			it.Strategy = data
 		case "strategySettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("strategySettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

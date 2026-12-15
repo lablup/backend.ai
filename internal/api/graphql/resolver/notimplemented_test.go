@@ -53,3 +53,16 @@ func TestListArgumentsKeepTheirBounds(t *testing.T) {
 		wantCode(t, a.admin(t, `query { adminRetentionPolicies(orderBy: []) { totalCount } }`, nil), "request_validate_bad-request")
 	})
 }
+
+// The `JSON` scalar is any JSON value, as the REST `JSON` schema: a list or a number is not a
+// variable error, so the request reaches the resolver.
+func TestJSONScalarTakesAnyJSONValue(t *testing.T) {
+	a := newAPI(t)
+	const create = `mutation($i: CreateArtifactStorageInput!) { adminCreateArtifactStorage(input: $i) { id } }`
+	for name, settings := range map[string]any{"an object": map[string]any{"a": 1}, "a list": []any{1, "x"}, "a number": 3, "a string": "s"} {
+		t.Run(name, func(t *testing.T) {
+			in := map[string]any{"name": "n", "type": "t", "settings": settings, "storageProxyName": "p"}
+			wantCode(t, a.admin(t, create, map[string]any{"i": in}), "graphql_create_not-implemented")
+		})
+	}
+}

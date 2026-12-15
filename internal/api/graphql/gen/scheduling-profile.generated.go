@@ -141,8 +141,8 @@ func (ec *executionContext) _AgentSelectorKind_settingsSchema(ctx context.Contex
 			return obj.SettingsSchema, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -256,8 +256,8 @@ func (ec *executionContext) _SchedulerKind_settingsSchema(ctx context.Context, f
 			return obj.SettingsSchema, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -679,8 +679,8 @@ func (ec *executionContext) _SchedulingProfile_schedulerSettings(ctx context.Con
 			return obj.SchedulerSettings, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -725,8 +725,8 @@ func (ec *executionContext) _SchedulingProfile_agentSelectorSettings(ctx context
 			return obj.AgentSelectorSettings, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -886,8 +886,8 @@ func (ec *executionContext) _SchedulingProfile_handlerOptions(ctx context.Contex
 			return obj.HandlerOptions, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -1513,7 +1513,7 @@ func (ec *executionContext) unmarshalInputCreateSchedulingProfileInput(ctx conte
 			it.Scheduler = data
 		case "schedulerSettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("schedulerSettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1527,7 +1527,7 @@ func (ec *executionContext) unmarshalInputCreateSchedulingProfileInput(ctx conte
 			it.AgentSelector = data
 		case "agentSelectorSettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentSelectorSettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1576,7 +1576,7 @@ func (ec *executionContext) unmarshalInputCreateSchedulingProfileInput(ctx conte
 			it.DefaultAgentSelectionPolicy = data
 		case "handlerOptions":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("handlerOptions"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -2157,7 +2157,7 @@ func (ec *executionContext) unmarshalInputUpdateSchedulingProfileInput(ctx conte
 			it.Scheduler = data
 		case "schedulerSettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("schedulerSettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -2171,7 +2171,7 @@ func (ec *executionContext) unmarshalInputUpdateSchedulingProfileInput(ctx conte
 			it.AgentSelector = data
 		case "agentSelectorSettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentSelectorSettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -2220,7 +2220,7 @@ func (ec *executionContext) unmarshalInputUpdateSchedulingProfileInput(ctx conte
 			it.DefaultAgentSelectionPolicy = data
 		case "handlerOptions":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("handlerOptions"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

@@ -838,8 +838,8 @@ func (ec *executionContext) _NotificationRuleType_dataSchema(ctx context.Context
 			return obj.DataSchema, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -1528,7 +1528,7 @@ func (ec *executionContext) unmarshalInputTestNotificationRuleInput(ctx context.
 		switch k {
 		case "data":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("data"))
-			data, err := ec.unmarshalNJSON2map(ctx, v)
+			data, err := ec.unmarshalNJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

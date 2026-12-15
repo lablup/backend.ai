@@ -45,7 +45,7 @@ func (v *Validator) listRules(fc *graphql.FieldContext) error {
 		if tag == "" || arg == nil {
 			continue
 		}
-		err := v.v.Var(arg, tag)
+		err := v.varTag(arg, tag)
 		list, ok := err.(validator.ValidationErrors)
 		if err != nil && !ok {
 			return fmt.Errorf("validate argument %s: %w", def.Name, err)

@@ -287,8 +287,8 @@ func (ec *executionContext) _DeploymentRevisionPreset_resourceOpts(ctx context.C
 			return obj.ResourceOpts, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -388,8 +388,8 @@ func (ec *executionContext) _DeploymentRevisionPreset_environ(ctx context.Contex
 			return obj.Environ, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -411,8 +411,8 @@ func (ec *executionContext) _DeploymentRevisionPreset_modelDefinition(ctx contex
 			return obj.ModelDefinition, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalOJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalOJSON2interface(ctx, selections, v)
 		},
 		true,
 		false,
@@ -863,8 +863,8 @@ func (ec *executionContext) _PresetDeploymentDefaults_strategySettings(ctx conte
 			return obj.StrategySettings, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -1119,7 +1119,7 @@ func (ec *executionContext) unmarshalInputCreateDeploymentRevisionPresetInput(ct
 			it.ClusterSize = data
 		case "resourceOpts":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceOpts"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1147,14 +1147,14 @@ func (ec *executionContext) unmarshalInputCreateDeploymentRevisionPresetInput(ct
 			it.BootstrapScript = data
 		case "environ":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environ"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.Environ = data
 		case "modelDefinition":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1539,7 +1539,7 @@ func (ec *executionContext) unmarshalInputPresetDeploymentDefaultsInput(ctx cont
 			it.Strategy = data
 		case "strategySettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("strategySettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1672,7 +1672,7 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentRevisionPresetInput(ct
 			it.ClusterSize = data
 		case "resourceOpts":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceOpts"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1700,14 +1700,14 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentRevisionPresetInput(ct
 			it.BootstrapScript = graphql.OmittableOf(data)
 		case "environ":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environ"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.Environ = data
 		case "modelDefinition":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1791,7 +1791,7 @@ func (ec *executionContext) unmarshalInputUpdatePresetDeploymentDefaultsInput(ct
 			it.Strategy = data
 		case "strategySettings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("strategySettings"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

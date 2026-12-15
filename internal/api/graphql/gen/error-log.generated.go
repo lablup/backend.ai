@@ -197,8 +197,8 @@ func (ec *executionContext) _ErrorLog_contextEnv(ctx context.Context, field grap
 			return obj.ContextEnv, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -599,7 +599,7 @@ func (ec *executionContext) unmarshalInputCreateErrorLogInput(ctx context.Contex
 			it.ContextLang = data
 		case "contextEnv":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contextEnv"))
-			data, err := ec.unmarshalNJSON2map(ctx, v)
+			data, err := ec.unmarshalNJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

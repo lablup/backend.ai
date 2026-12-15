@@ -555,8 +555,8 @@ func (ec *executionContext) _SessionProfileKernel_environ(ctx context.Context, f
 			return obj.Environ, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -1280,7 +1280,7 @@ func (ec *executionContext) unmarshalInputSessionProfileKernelInput(ctx context.
 			it.Resources = data
 		case "environ":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environ"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1630,7 +1630,7 @@ func (ec *executionContext) unmarshalInputUpdateSessionProfileKernelInput(ctx co
 			it.Resources = data
 		case "environ":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environ"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

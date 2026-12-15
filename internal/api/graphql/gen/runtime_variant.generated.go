@@ -441,8 +441,8 @@ func (ec *executionContext) _RuntimeVariant_defaultModelDefinition(ctx context.C
 			return obj.DefaultModelDefinition, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalNJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalNJSON2interface(ctx, selections, v)
 		},
 		true,
 		true,
@@ -1042,8 +1042,8 @@ func (ec *executionContext) _RuntimeVariantPreset_uiOption(ctx context.Context, 
 			return obj.UIOption, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
-			return ec.marshalOJSON2map(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
+			return ec.marshalOJSON2interface(ctx, selections, v)
 		},
 		true,
 		false,
@@ -1643,7 +1643,7 @@ func (ec *executionContext) unmarshalInputCreateRuntimeVariantPresetInput(ctx co
 			it.DeprecatedVersion = data
 		case "uiOption":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("uiOption"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -2595,7 +2595,7 @@ func (ec *executionContext) unmarshalInputUpdateRuntimeVariantPresetInput(ctx co
 			it.DeprecatedVersion = graphql.OmittableOf(data)
 		case "uiOption":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("uiOption"))
-			data, err := ec.unmarshalOJSON2map(ctx, v)
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
 			if err != nil {
 				return it, err
 			}

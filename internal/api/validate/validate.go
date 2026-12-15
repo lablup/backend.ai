@@ -86,6 +86,14 @@ func (v *Validator) List(list any) error {
 	return result(v.v.Var(list, "dive"))
 }
 
+// varTag checks a value against a tag, with the lock of Struct held, and returns the validator error.
+func (v *Validator) varTag(value any, tag string) error {
+	v.learn(reflect.TypeOf(value))
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.v.Var(value, tag)
+}
+
 // learn registers the custom type function of every update field type reachable from t that the
 // validator has not seen: a `patch.Value[T]` of oapi-codegen and a `graphql.Omittable[T]` of gqlgen.
 // Both are structs, and `min`, `max`, `unique` and `dive` panic on a struct, so the rules

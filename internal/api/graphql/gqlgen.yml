@@ -25,7 +25,7 @@ models:
   Decimal:
     model: github.com/lablup/backend.ai/internal/api/graphql/scalar.Decimal
   JSON:
-    model: github.com/99designs/gqlgen/graphql.Map
+    model: github.com/99designs/gqlgen/graphql.Any
   Agent:
     fields:
       resources:
