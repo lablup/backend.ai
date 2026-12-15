@@ -114,4 +114,5 @@ class GroupLifecycleApplier(
                 ),
             ),
             status_updater=updater,
+            guard_lifecycle=decision.from_lifecycle,
         )
