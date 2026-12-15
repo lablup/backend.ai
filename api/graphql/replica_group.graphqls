@@ -87,7 +87,7 @@ type ReplicaGroup implements Node {
   """
   The replicas of the replica group. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
+  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
 }
 
 """

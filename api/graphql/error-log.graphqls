@@ -271,11 +271,11 @@ extend type Query {
   """
   Added in 27.01.0. Search error logs, the cleared rows and the rows with no user too (a superadmin, a monitor, or a role with the global read of error logs). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminErrorLogs(filter: AdminErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+  adminErrorLogs(filter: AdminErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ErrorLogPage!
   """
   Added in 27.01.0. Search the error logs of a user. With no condition on `isCleared`, only the logs that are not cleared are returned. The caller needs the read permission on the user. With no `limit` the page has 10 rows.
   """
-  scopedErrorLogs(scope: ErrorLogScope!, filter: ScopedErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+  scopedErrorLogs(scope: ErrorLogScope!, filter: ScopedErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ErrorLogPage!
 }
 
 extend type Mutation {

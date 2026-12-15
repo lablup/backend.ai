@@ -390,8 +390,8 @@ type MySearchEntitySharesInput struct {
 	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
 	OrderBy *[]EntityShareOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 
-	// Sides The side of the caller. Left out, both.
-	Sides *[]EntityShareSide `json:"sides,omitempty"`
+	// Sides The side of the caller, at least one. Left out, both.
+	Sides *[]EntityShareSide `json:"sides,omitempty" validate:"omitnil,min=1"`
 }
 
 // OrderDirection Order direction for sorting.

@@ -15,7 +15,7 @@ import (
 // Resources is the resolver for the resources field.
 func (r *agentResolver) Resources(ctx context.Context, obj *gen.Agent) ([]*gen.AgentResource, error) {
 	var zero []*gen.AgentResource
-	return zero, notImplemented("Agent", "resources", "")
+	return zero, notImplemented("Agent", "resources", "AgentResource")
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.

@@ -480,7 +480,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the deployment revisions (a superadmin or a monitor). With no `limit` the page has 10 revisions. The default order is `createdAt` descending.
   """
-  adminDeploymentRevisions(filter: AdminDeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPage!
+  adminDeploymentRevisions(filter: AdminDeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPage!
 }
 
 extend type Mutation {

@@ -193,19 +193,19 @@ type Deployment implements Node {
   """
   The revisions of the deployment. `filter` selects revisions; with no `limit` the page has 10 revisions. `orderBy` lists the order keys; leaving it out is `revisionNumber` descending.
   """
-  revisions(filter: DeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPage!
+  revisions(filter: DeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPage!
   """
   Added in 27.01.0. The sessions of the deployment. `filter` selects sessions; with no `limit` the page has 10 sessions.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The replica groups of the deployment. `filter` selects replica groups; with no `limit` the page has 10 replica groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  replicaGroups(filter: ReplicaGroupFilter = null, orderBy: [ReplicaGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaGroupPage!
+  replicaGroups(filter: ReplicaGroupFilter = null, orderBy: [ReplicaGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaGroupPage!
   """
   The replicas of the deployment. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
+  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
   """
   The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first.
   """
@@ -221,7 +221,7 @@ type Deployment implements Node {
   """
   The labels of the deployment. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -1216,23 +1216,23 @@ extend type Query {
   """
   Added in 27.01.0. Search deployments (a superadmin or a monitor). With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
   """
-  adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
   """
-  scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. Search the deployments of the caller. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
   """
-  myDeployments(filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  myDeployments(filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. Aggregate deployments in total and by group (a superadmin or a monitor, as `adminDeployments`). `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminDeploymentAggregate(filter: AdminDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null, limit: Int = null): DeploymentAggregate!
+  adminDeploymentAggregate(filter: AdminDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DeploymentAggregate!
   """
-  Added in 27.01.0. Aggregate the deployments of each scope named, as `scopedDeployments`. The answers are in the order of `scope`, and a scope the caller may not read has an `error` and no values. The other arguments are those of `adminDeploymentAggregate`. At least one scope.
+  Added in 27.01.0. Aggregate the deployments of each scope named, as `scopedDeployments`. The answers are in the order of `scope`, and a scope the caller may not read has an `error` and no values. The other arguments are those of `adminDeploymentAggregate`. `scope` takes at least one and at most 100 scopes.
   """
-  scopedDeploymentAggregates(scope: [DeploymentAggregateScopeInput!]!, filter: ScopedDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null, limit: Int = null): [ScopedDeploymentAggregate!]!
+  scopedDeploymentAggregates(scope: [DeploymentAggregateScopeInput!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedDeploymentAggregate!]!
   """
   Added in 27.01.0. List the deployment strategies the server offers (any signed-in user).
   """

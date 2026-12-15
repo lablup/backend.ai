@@ -257,7 +257,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the labels of entities. `scope.targets` has at least one and at most 100 entities, and the caller needs the read permission on every one: one that cannot be read refuses the whole request. With no `limit` the page has 10 rows.
   """
-  scopedEntityLabels(scope: EntityLabelScope!, filter: ScopedEntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  scopedEntityLabels(scope: EntityLabelScope!, filter: ScopedEntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 extend type Mutation {

@@ -121,19 +121,19 @@ type Agent implements Node {
   """
   The images on the node of the agent. A Kubernetes agent has none. Without a condition on `state`, only the ready images are returned.
   """
-  installedImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  installedImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   The sessions that have a kernel on the agent.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The kernels on the agent. Without a condition on `state`, only the current kernels are returned.
   """
-  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -436,15 +436,15 @@ extend type Query {
   """
   Added in 27.01.0. Search agents (a superadmin, a monitor or a role with the global read of agents). With no `limit` the page has 10 agents.
   """
-  adminAgents(filter: AdminAgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  adminAgents(filter: AdminAgentFilter = null, orderBy: [AgentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentPage!
   """
   Added in 27.01.0. Search agents in a scope (the caller needs the read permission of the scope). With no `limit` the page has 10 agents.
   """
-  scopedAgents(scope: AgentScope!, filter: ScopedAgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  scopedAgents(scope: AgentScope!, filter: ScopedAgentFilter = null, orderBy: [AgentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentPage!
   """
   Added in 27.01.0. Aggregate agents in total and by group (as `adminAgents`). The filter is that of `adminAgents`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminAgentAggregate(filter: AdminAgentFilter = null, groupBy: AgentGroupBy = null, orderBy: [AgentAggregateOrderBy!] = null, limit: Int = null): AgentAggregate!
+  adminAgentAggregate(filter: AdminAgentFilter = null, groupBy: AgentGroupBy = null, orderBy: [AgentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): AgentAggregate!
 }
 
 extend type Mutation {

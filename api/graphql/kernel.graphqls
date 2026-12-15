@@ -115,7 +115,7 @@ type Kernel implements Node {
   """
   The resource allocations of the kernel.
   """
-  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
 }
 
 """
@@ -220,5 +220,5 @@ extend type Query {
   """
   Added in 27.01.0. Search kernels (a superadmin, a monitor or a role with the global read of kernels). Without a condition on `state`, only the current kernels are returned. With no `limit` the page has 10 kernels.
   """
-  adminKernels(filter: AdminKernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  adminKernels(filter: AdminKernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
 }

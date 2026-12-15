@@ -81,7 +81,7 @@ func (r *queryResolver) AdminArtifactStorages(ctx context.Context, filter *gen.A
 // ArtifactStorageTypes is the resolver for the artifactStorageTypes field.
 func (r *queryResolver) ArtifactStorageTypes(ctx context.Context) ([]*gen.ArtifactStorageType, error) {
 	var zero []*gen.ArtifactStorageType
-	return zero, notImplemented("Query", "artifactStorageTypes", "")
+	return zero, notImplemented("Query", "artifactStorageTypes", "ArtifactStorageType")
 }
 
 // ArtifactStorage returns gen.ArtifactStorageResolver implementation.

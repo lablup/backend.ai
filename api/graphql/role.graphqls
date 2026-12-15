@@ -109,7 +109,7 @@ type Role implements Node {
   """
   Added in 27.01.0. The permissions of the role. `filter` selects permissions; with no `limit` the page has 10 permissions.
   """
-  permissions(filter: PermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  permissions(filter: PermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
   """
   Added in 27.01.0. The users the role is granted to, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the grant time, newest first.
   """
@@ -117,7 +117,7 @@ type Role implements Node {
   """
   Added in 27.01.0. The labels of the role. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -755,7 +755,7 @@ extend type Query {
   """
   Added in 27.01.0. Search roles (a superadmin, a monitor, or a role with the global read of roles). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminRoles(filter: AdminRoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  adminRoles(filter: AdminRoleFilter = null, orderBy: [RoleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePage!
   """
   Added in 27.01.0. Search roles by cursor, with no total count (a superadmin, a monitor, or a role with the global read of roles). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
   """
@@ -763,23 +763,23 @@ extend type Query {
   """
   Added in 27.01.0. Search the roles of domains, projects or users. The caller needs the read permission on the roles of every scope named. With no `limit` the page has 10 rows.
   """
-  scopedRoles(scope: RoleScope!, filter: ScopedRoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  scopedRoles(scope: RoleScope!, filter: ScopedRoleFilter = null, orderBy: [RoleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePage!
   """
   Added in 27.01.0. Search the relations between roles and users (a superadmin, a monitor, or a role with the global read of roles). With no `limit` the page has 10 relations.
   """
-  adminRoleUsers(filter: AdminRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  adminRoleUsers(filter: AdminRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RoleUserPage!
   """
   Added in 27.01.0. Search the relations of roles or users. The caller needs the read permission on the roles or users of every scope named. With no `limit` the page has 10 relations.
   """
-  scopedRoleUsers(scope: RoleUserScope!, filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  scopedRoleUsers(scope: RoleUserScope!, filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RoleUserPage!
   """
   Added in 27.01.0. Search the roles the caller holds. With no `limit` the page has 10 relations.
   """
-  myRoleUsers(filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  myRoleUsers(filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RoleUserPage!
   """
   Added in 27.01.0. Aggregate roles in total and by group (a superadmin, a monitor, or a role with the global read of roles). The filter is that of `adminRoles`, so with no state condition only the ready roles count. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminRoleAggregate(filter: AdminRoleFilter = null, groupBy: RoleGroupBy = null, orderBy: [RoleAggregateOrderBy!] = null, limit: Int = null): RoleAggregate!
+  adminRoleAggregate(filter: AdminRoleFilter = null, groupBy: RoleGroupBy = null, orderBy: [RoleAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): RoleAggregate!
 }
 
 extend type Mutation {

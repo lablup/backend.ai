@@ -32,5 +32,5 @@ func (r *queryResolver) AdminAgentResourceAggregate(ctx context.Context, filter 
 // ScopedAgentResourceAggregates is the resolver for the scopedAgentResourceAggregates field.
 func (r *queryResolver) ScopedAgentResourceAggregates(ctx context.Context, scope []*gen.AgentResourceAggregateScope, filter *gen.ScopedAgentResourceFilter, groupBy *gen.AgentResourceGroupBy, orderBy []*gen.AgentResourceAggregateOrderBy, limit *int) ([]*gen.ScopedAgentResourceAggregate, error) {
 	var zero []*gen.ScopedAgentResourceAggregate
-	return zero, notImplemented("Query", "scopedAgentResourceAggregates", "")
+	return zero, notImplemented("Query", "scopedAgentResourceAggregates", "ScopedAgentResourceAggregate")
 }

@@ -82,11 +82,11 @@ type Network implements Node {
   """
   The sessions that use the network.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -262,11 +262,11 @@ extend type Query {
   """
   Added in 27.01.0. Search networks (a superadmin, a monitor or a role with the global read of networks). Without a condition on `state`, only the `READY` networks are returned. With no `limit` the page has 10 networks.
   """
-  adminNetworks(filter: AdminNetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  adminNetworks(filter: AdminNetworkFilter = null, orderBy: [NetworkOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NetworkPage!
   """
   Added in 27.01.0. Search networks in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` networks are returned. With no `limit` the page has 10 networks.
   """
-  scopedNetworks(scope: NetworkScope!, filter: ScopedNetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  scopedNetworks(scope: NetworkScope!, filter: ScopedNetworkFilter = null, orderBy: [NetworkOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NetworkPage!
 }
 
 extend type Mutation {

@@ -94,7 +94,7 @@ type SystemSessionEnviron implements Node {
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -319,15 +319,15 @@ extend type Query {
   """
   Added in 27.01.0. Search system session environs (a superadmin, a monitor or a role with the global read of system session environs). Without a condition on `state`, only the `READY` rows are returned. With no `limit` the page has 10 system session environs.
   """
-  adminSystemSessionEnvirons(filter: AdminSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  adminSystemSessionEnvirons(filter: AdminSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
   """
   Added in 27.01.0. Search system session environs in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` rows are returned. With no `limit` the page has 10 system session environs.
   """
-  scopedSystemSessionEnvirons(scope: SystemSessionEnvironScope!, filter: ScopedSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  scopedSystemSessionEnvirons(scope: SystemSessionEnvironScope!, filter: ScopedSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
   """
   Added in 27.01.0. Search the public system session environs (the public scope). With no `limit` the page has 10 system session environs. Without a condition on `state`, only the `READY` rows are returned.
   """
-  publicSystemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  publicSystemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
   """
   Added in 27.01.0. List every value source name a system session environ can carry, the values `SystemSessionEnviron.valueSource` holds. Any authenticated caller may read it.
   """

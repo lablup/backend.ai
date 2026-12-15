@@ -32,7 +32,7 @@ func (r *queryResolver) AdminResourceAllocationAggregate(ctx context.Context, fi
 // ScopedResourceAllocationAggregates is the resolver for the scopedResourceAllocationAggregates field.
 func (r *queryResolver) ScopedResourceAllocationAggregates(ctx context.Context, scope []*gen.ResourceAllocationAggregateScope, filter *gen.ScopedResourceAllocationFilter, groupBy *gen.ResourceAllocationGroupBy, orderBy []*gen.ResourceAllocationAggregateOrderBy, limit *int) ([]*gen.ScopedResourceAllocationAggregate, error) {
 	var zero []*gen.ScopedResourceAllocationAggregate
-	return zero, notImplemented("Query", "scopedResourceAllocationAggregates", "")
+	return zero, notImplemented("Query", "scopedResourceAllocationAggregates", "ScopedResourceAllocationAggregate")
 }
 
 // EffectiveResourceLimits is the resolver for the effectiveResourceLimits field.

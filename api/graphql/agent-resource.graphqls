@@ -315,17 +315,17 @@ extend type Query {
   """
   Added in 27.01.0. Search agent resources (a superadmin, a monitor or a role with the global read of agent resources). With no `limit` the page has 10 agent resources.
   """
-  adminAgentResources(filter: AdminAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null, limit: Int = null, offset: Int = null): AgentResourcePage!
+  adminAgentResources(filter: AdminAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentResourcePage!
   """
   Added in 27.01.0. Search agent resources of one agent (the caller needs the read permission of the agent). With no `limit` the page has 10 agent resources.
   """
-  scopedAgentResources(scope: AgentResourceScope!, filter: ScopedAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null, limit: Int = null, offset: Int = null): AgentResourcePage!
+  scopedAgentResources(scope: AgentResourceScope!, filter: ScopedAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentResourcePage!
   """
   Added in 27.01.0. Aggregate agent resources in total and by group (as `adminAgentResources`). The sums are per `slotName` when grouped by it. The filter is that of `adminAgentResources`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminAgentResourceAggregate(filter: AdminAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null, limit: Int = null): AgentResourceAggregate!
+  adminAgentResourceAggregate(filter: AdminAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): AgentResourceAggregate!
   """
   Added in 27.01.0. Aggregate agent resources in total and by group for each scope named, answered per scope in the request order. `scope` takes at least one and at most 100 scopes. A scope the caller may not read is answered with `error` and the other scopes are still answered. The rules of `groupBy`, `orderBy` and `limit` are those of `adminAgentResourceAggregate`.
   """
-  scopedAgentResourceAggregates(scope: [AgentResourceAggregateScope!]!, filter: ScopedAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null, limit: Int = null): [ScopedAgentResourceAggregate!]!
+  scopedAgentResourceAggregates(scope: [AgentResourceAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedAgentResourceAggregate!]!
 }

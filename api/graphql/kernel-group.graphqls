@@ -155,11 +155,11 @@ type KernelGroup implements Node {
   """
   The environment variables.
   """
-  environ(filter: KernelGroupEnvironFilter = null, orderBy: [KernelGroupEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupEnvironPage!
+  environ(filter: KernelGroupEnvironFilter = null, orderBy: [KernelGroupEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelGroupEnvironPage!
   """
   The requested resource slots.
   """
-  resourceSlots(filter: KernelGroupResourceSlotFilter = null, orderBy: [KernelGroupResourceSlotOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupResourceSlotPage!
+  resourceSlots(filter: KernelGroupResourceSlotFilter = null, orderBy: [KernelGroupResourceSlotOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelGroupResourceSlotPage!
   """
   The mounted virtual folders.
   """
@@ -167,7 +167,7 @@ type KernelGroup implements Node {
   """
   The kernels of the group. Without a condition on `state`, only the current kernels are returned.
   """
-  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
 }
 
 """

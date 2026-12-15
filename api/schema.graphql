@@ -31540,7 +31540,7 @@ extend type Query {
   """
   adminDeploymentAggregate(filter: AdminDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null, limit: Int = null): DeploymentAggregate!
   """
-  Added in 27.01.0. Aggregate the deployments of each scope named, as `scopedDeployments`. The answers are in the order of `scope`, and a scope the caller may not read has an `error` and no values. The other arguments are those of `adminDeploymentAggregate`. At least one scope.
+  Added in 27.01.0. Aggregate the deployments of each scope named, as `scopedDeployments`. The answers are in the order of `scope`, and a scope the caller may not read has an `error` and no values. The other arguments are those of `adminDeploymentAggregate`. `scope` takes at least one and at most 100 scopes.
   """
   scopedDeploymentAggregates(scope: [DeploymentAggregateScopeInput!]!, filter: ScopedDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null, limit: Int = null): [ScopedDeploymentAggregate!]!
   """
@@ -31615,7 +31615,7 @@ extend type Query {
   """
   scopedEntityShares(scope: EntityShareScope!, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null, limit: Int = null, offset: Int = null): EntitySharePage!
   """
-  Added in 27.01.0. Search the shares the caller offered or received. `sides` selects the side; left out, both. A share to the caller's email address counts as received. With no `limit` the page has 10 shares.
+  Added in 27.01.0. Search the shares the caller offered or received. `sides` selects the side, at least one; left out, both. A share to the caller's email address counts as received. With no `limit` the page has 10 shares.
   """
   myEntityShares(sides: [EntityShareSide!] = null, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null, limit: Int = null, offset: Int = null): EntitySharePage!
 }

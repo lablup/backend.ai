@@ -692,37 +692,37 @@ extend type Query {
   """
   Added in 27.01.0. Search domain usage buckets (a superadmin or a monitor). With no `limit` the page has 10 domain usage buckets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
   """
-  adminDomainUsageBuckets(filter: AdminDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  adminDomainUsageBuckets(filter: AdminDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
   """
   Added in 27.01.0. Search the domain usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 domain usage buckets.
   """
-  scopedDomainUsageBuckets(scope: DomainUsageBucketScope!, filter: ScopedDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  scopedDomainUsageBuckets(scope: DomainUsageBucketScope!, filter: ScopedDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
   """
   Added in 27.01.0. Aggregate domain usage buckets in total and by group (a superadmin or a monitor, as `adminDomainUsageBuckets`). The filter is that of `adminDomainUsageBuckets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminDomainUsageBucketAggregate(filter: AdminDomainUsageBucketFilter = null, groupBy: DomainUsageBucketGroupBy = null, orderBy: [DomainUsageBucketAggregateOrderBy!] = null, limit: Int = null): DomainUsageBucketAggregate!
+  adminDomainUsageBucketAggregate(filter: AdminDomainUsageBucketFilter = null, groupBy: DomainUsageBucketGroupBy = null, orderBy: [DomainUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DomainUsageBucketAggregate!
   """
   Added in 27.01.0. Search project usage buckets (a superadmin or a monitor). With no `limit` the page has 10 project usage buckets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
   """
-  adminProjectUsageBuckets(filter: AdminProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  adminProjectUsageBuckets(filter: AdminProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
   """
   Added in 27.01.0. Search the project usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 project usage buckets.
   """
-  scopedProjectUsageBuckets(scope: ProjectUsageBucketScope!, filter: ScopedProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  scopedProjectUsageBuckets(scope: ProjectUsageBucketScope!, filter: ScopedProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
   """
   Added in 27.01.0. Aggregate project usage buckets in total and by group (a superadmin or a monitor, as `adminProjectUsageBuckets`). The filter is that of `adminProjectUsageBuckets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminProjectUsageBucketAggregate(filter: AdminProjectUsageBucketFilter = null, groupBy: ProjectUsageBucketGroupBy = null, orderBy: [ProjectUsageBucketAggregateOrderBy!] = null, limit: Int = null): ProjectUsageBucketAggregate!
+  adminProjectUsageBucketAggregate(filter: AdminProjectUsageBucketFilter = null, groupBy: ProjectUsageBucketGroupBy = null, orderBy: [ProjectUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ProjectUsageBucketAggregate!
   """
   Added in 27.01.0. Search user usage buckets (a superadmin or a monitor). With no `limit` the page has 10 user usage buckets. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
   """
-  adminUserUsageBuckets(filter: AdminUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  adminUserUsageBuckets(filter: AdminUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
   """
   Added in 27.01.0. Search the user usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 user usage buckets.
   """
-  scopedUserUsageBuckets(scope: UserUsageBucketScope!, filter: ScopedUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  scopedUserUsageBuckets(scope: UserUsageBucketScope!, filter: ScopedUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
   """
   Added in 27.01.0. Aggregate user usage buckets in total and by group (a superadmin or a monitor, as `adminUserUsageBuckets`). The filter is that of `adminUserUsageBuckets`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminUserUsageBucketAggregate(filter: AdminUserUsageBucketFilter = null, groupBy: UserUsageBucketGroupBy = null, orderBy: [UserUsageBucketAggregateOrderBy!] = null, limit: Int = null): UserUsageBucketAggregate!
+  adminUserUsageBucketAggregate(filter: AdminUserUsageBucketFilter = null, groupBy: UserUsageBucketGroupBy = null, orderBy: [UserUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): UserUsageBucketAggregate!
 }

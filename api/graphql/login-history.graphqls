@@ -264,7 +264,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the login history of all users (a superadmin, a monitor, or a role with the global read of login history). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminLoginHistories(filter: AdminLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, limit: Int = null, offset: Int = null): LoginHistoryPage!
+  adminLoginHistories(filter: AdminLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
   """
   Added in 27.01.0. Search the login history of all users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of login history). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
   """
@@ -272,13 +272,13 @@ extend type Query {
   """
   Added in 27.01.0. Search the login history of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
   """
-  scopedLoginHistories(scope: LoginHistoryScope!, filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, limit: Int = null, offset: Int = null): LoginHistoryPage!
+  scopedLoginHistories(scope: LoginHistoryScope!, filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
   """
   Added in 27.01.0. Search the login history of the caller. With no `limit` the page has 10 rows.
   """
-  myLoginHistories(filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, limit: Int = null, offset: Int = null): LoginHistoryPage!
+  myLoginHistories(filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
   """
   Added in 27.01.0. Aggregate the login history in total and by group (a superadmin, a monitor, or a role with the global read of login history). `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminLoginHistoryAggregate(filter: AdminLoginHistoryFilter = null, groupBy: LoginHistoryGroupBy = null, orderBy: [LoginHistoryAggregateOrderBy!] = null, limit: Int = null): LoginHistoryAggregate!
+  adminLoginHistoryAggregate(filter: AdminLoginHistoryFilter = null, groupBy: LoginHistoryGroupBy = null, orderBy: [LoginHistoryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): LoginHistoryAggregate!
 }

@@ -41,7 +41,7 @@ type AppConfigFragment implements Node {
   """
   Added in 27.01.0. The labels of the fragment. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -269,11 +269,11 @@ extend type Query {
   """
   Added in 27.01.0. Search app config fragments (a superadmin, a monitor, or a role with the global read of fragments). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminAppConfigFragments(filter: AdminAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigFragmentPage!
+  adminAppConfigFragments(filter: AdminAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigFragmentPage!
   """
   Added in 27.01.0. Search the fragments of a domain or a user. The caller needs the read permission on the fragments of the scope. A user reads the own fragments with the own user id. With no `limit` the page has 10 rows.
   """
-  scopedAppConfigFragments(scope: AppConfigFragmentScope!, filter: ScopedAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigFragmentPage!
+  scopedAppConfigFragments(scope: AppConfigFragmentScope!, filter: ScopedAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigFragmentPage!
 }
 
 extend type Mutation {

@@ -93,11 +93,11 @@ type Image implements Node {
   """
   Added in 27.01.0. The sessions that run the image. `filter` selects sessions; with no `limit` the page has 10 sessions.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. The labels of the image. `filter` selects labels; with no `limit` the page has 10 labels. The order is `createdAt` descending, then the id.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
   """
   The purge request the worker handles. `null` while there is none. Read only.
   """
@@ -674,19 +674,19 @@ extend type Query {
   """
   Added in 27.01.0. Search images (a superadmin or a monitor). With no `limit` the page has 10 images. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminImages(filter: AdminImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  adminImages(filter: AdminImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. Aggregate images in total and by group (a superadmin or a monitor, as `adminImages`). The filter is that of `adminImages`, so with no state condition only the ready rows count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminImageAggregate(filter: AdminImageFilter = null, groupBy: ImageGroupBy = null, orderBy: [ImageAggregateOrderBy!] = null, limit: Int = null): ImageAggregate!
+  adminImageAggregate(filter: AdminImageFilter = null, groupBy: ImageGroupBy = null, orderBy: [ImageAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ImageAggregate!
   """
   Added in 27.01.0. Search the images of the container registry namespaces `scope` names. The caller needs the read permission on each namespace. The page, filter and order are those of `adminImages`.
   """
-  scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. Search the images of the public container registry namespaces (`isGlobal`). Every authenticated account may call it. The page and order are those of `adminImages`, and the filter has the fields of an image only.
   """
-  publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
 }
 
 extend type Mutation {

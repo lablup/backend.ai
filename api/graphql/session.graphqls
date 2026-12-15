@@ -352,11 +352,11 @@ type Session implements Node {
   """
   The kernel groups of the session.
   """
-  kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupPage!
+  kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelGroupPage!
   """
   The kernels of the session. Without a condition on `state`, only the current kernels are returned.
   """
-  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
   """
   The idle check results of the session.
   """
@@ -364,11 +364,11 @@ type Session implements Node {
   """
   The resource allocations of the current kernels.
   """
-  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -1113,23 +1113,23 @@ extend type Query {
   """
   Added in 27.01.0. Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is returned. With no `limit` the page has 10 sessions.
   """
-  adminSessions(filter: AdminSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  adminSessions(filter: AdminSessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. Search sessions in a scope (the caller needs the read permission of the scope). Without a condition on `state`, every state is returned. With no `limit` the page has 10 sessions.
   """
-  scopedSessions(scope: SessionScope!, filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  scopedSessions(scope: SessionScope!, filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. Search sessions of the caller. With no `limit` the page has 10 sessions.
   """
-  mySessions(filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  mySessions(filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. Aggregate sessions in total and by group (as `adminSessions`). The filter is that of `adminSessions`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminSessionAggregate(filter: AdminSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null, limit: Int = null): SessionAggregate!
+  adminSessionAggregate(filter: AdminSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): SessionAggregate!
   """
   Added in 27.01.0. Aggregate sessions in total and by group for each scope named, answered per scope in the request order. `scope` takes at least one and at most 100 scopes. A scope the caller may not read is answered with `error` and the other scopes are still answered. The rules of `groupBy`, `orderBy` and `limit` are those of `adminSessionAggregate`.
   """
-  scopedSessionAggregates(scope: [SessionAggregateScope!]!, filter: ScopedSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null, limit: Int = null): [ScopedSessionAggregate!]!
+  scopedSessionAggregates(scope: [SessionAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedSessionAggregate!]!
   """
   Added in 27.01.0. Compute whether a session could be placed on a resource group, without writing a row. Needs the create permission of the session in the project scope.
   """

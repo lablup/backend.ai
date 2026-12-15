@@ -63,7 +63,7 @@ type BootstrapScript implements Node {
   """
   The revisions of the script.
   """
-  revisions(filter: BootstrapScriptRevisionFilter = null, orderBy: [BootstrapScriptRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptRevisionPage!
+  revisions(filter: BootstrapScriptRevisionFilter = null, orderBy: [BootstrapScriptRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptRevisionPage!
 }
 
 """
@@ -189,11 +189,11 @@ extend type Query {
   """
   Added in 27.01.0. Search bootstrap scripts of one user (the caller needs the read permission of the user). With no `limit` the page has 10 bootstrap scripts.
   """
-  scopedBootstrapScripts(scope: BootstrapScriptScope!, filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  scopedBootstrapScripts(scope: BootstrapScriptScope!, filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptPage!
   """
   Added in 27.01.0. Search bootstrap scripts of the caller. With no `limit` the page has 10 bootstrap scripts.
   """
-  myBootstrapScripts(filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  myBootstrapScripts(filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptPage!
 }
 
 extend type Mutation {

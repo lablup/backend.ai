@@ -103,11 +103,11 @@ type ResourceGroup implements Node {
   """
   The agents of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  agents(filter: AgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  agents(filter: AgentFilter = null, orderBy: [AgentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentPage!
   """
   The resource presets of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  resourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  resourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePresetPage!
   """
   The storage volumes the resource group may use. `filter` selects rows; with no `limit` the page has 10 rows.
   """
@@ -115,43 +115,43 @@ type ResourceGroup implements Node {
   """
   The sessions of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The deployments of the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   The idle checkers bound to the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
   """
   The fair shares of the domains in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  domainFairShares(filter: DomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  domainFairShares(filter: DomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
   """
   The fair shares of the projects in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  projectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  projectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
   """
   The fair shares of the users in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  userFairShares(filter: UserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  userFairShares(filter: UserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
   """
   The usage buckets of the domains in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  domainUsageBuckets(filter: DomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  domainUsageBuckets(filter: DomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
   """
   The usage buckets of the projects in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  projectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  projectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
   """
   The usage buckets of the users in the resource group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  userUsageBuckets(filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  userUsageBuckets(filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
   """
   The labels of the resource group. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -1229,15 +1229,15 @@ extend type Query {
   """
   Added in 27.01.0. Search resource groups (a superadmin or a monitor). With no `limit` the page has 10 resource groups. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminResourceGroups(filter: AdminResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  adminResourceGroups(filter: AdminResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. Search the resource groups the named domains, projects or users reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 resource groups.
   """
-  scopedResourceGroups(scope: ResourceGroupScope!, filter: ScopedResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  scopedResourceGroups(scope: ResourceGroupScope!, filter: ScopedResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. Aggregate resource groups in total and by group (a superadmin or a monitor, as `adminResourceGroups`). The filter is that of `adminResourceGroups`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminResourceGroupAggregate(filter: AdminResourceGroupFilter = null, groupBy: ResourceGroupGroupBy = null, orderBy: [ResourceGroupAggregateOrderBy!] = null, limit: Int = null): ResourceGroupAggregate!
+  adminResourceGroupAggregate(filter: AdminResourceGroupFilter = null, groupBy: ResourceGroupGroupBy = null, orderBy: [ResourceGroupAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceGroupAggregate!
   """
   Added in 27.01.0. Search the relations between domains and resource groups (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the domain id, then the resource group id; the relation has no field to order by.
   """

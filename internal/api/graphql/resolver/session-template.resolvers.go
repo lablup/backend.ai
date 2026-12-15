@@ -111,13 +111,13 @@ func (r *sessionTemplateResolver) ResourceGroup(ctx context.Context, obj *gen.Se
 // DesignatedAgents is the resolver for the designatedAgents field.
 func (r *sessionTemplateResolver) DesignatedAgents(ctx context.Context, obj *gen.SessionTemplate) ([]*gen.Agent, error) {
 	var zero []*gen.Agent
-	return zero, notImplemented("SessionTemplate", "designatedAgents", "")
+	return zero, notImplemented("SessionTemplate", "designatedAgents", "Agent")
 }
 
 // KernelGroups is the resolver for the kernelGroups field.
 func (r *sessionTemplateResolver) KernelGroups(ctx context.Context, obj *gen.SessionTemplate) ([]*gen.SessionTemplateKernelGroup, error) {
 	var zero []*gen.SessionTemplateKernelGroup
-	return zero, notImplemented("SessionTemplate", "kernelGroups", "")
+	return zero, notImplemented("SessionTemplate", "kernelGroups", "SessionTemplateKernelGroup")
 }
 
 // EntityLabels is the resolver for the entityLabels field.

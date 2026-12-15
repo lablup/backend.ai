@@ -27,3 +27,29 @@ func TestAnUnimplementedFieldAnswersNotImplemented(t *testing.T) {
 		wantOK(t, a.admin(t, `query { adminDomains { totalCount } }`, nil))
 	})
 }
+
+// The list arguments carry the rule of their `@goTag`: the scopes of an aggregate are 1 to 100, a
+// list of order keys at least 1. The list answers `search`, as the page of the same field does.
+func TestListArgumentsKeepTheirBounds(t *testing.T) {
+	a := newAPI(t)
+	const query = `query($s: [SessionAggregateScope!]!) { scopedSessionAggregates(scope: $s) { error } }`
+	scopes := func(n int) map[string]any {
+		list := make([]any, n)
+		for i := range list {
+			list[i] = map[string]any{"domainId": newID()}
+		}
+		return map[string]any{"s": list}
+	}
+	t.Run("an empty list", func(t *testing.T) {
+		wantCode(t, a.admin(t, query, scopes(0)), "request_validate_bad-request")
+	})
+	t.Run("100 scopes", func(t *testing.T) {
+		wantCode(t, a.admin(t, query, scopes(100)), "graphql_search_not-implemented")
+	})
+	t.Run("101 scopes", func(t *testing.T) {
+		wantCode(t, a.admin(t, query, scopes(101)), "request_validate_bad-request")
+	})
+	t.Run("an empty list of order keys", func(t *testing.T) {
+		wantCode(t, a.admin(t, `query { adminRetentionPolicies(orderBy: []) { totalCount } }`, nil), "request_validate_bad-request")
+	})
+}

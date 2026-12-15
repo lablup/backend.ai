@@ -596,27 +596,27 @@ extend type Query {
   """
   Added in 27.01.0. Search domain fair shares (a superadmin or a monitor). With no `limit` the page has 10 domain fair shares. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
   """
-  adminDomainFairShares(filter: AdminDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  adminDomainFairShares(filter: AdminDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
   """
   Added in 27.01.0. Search the domain fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 domain fair shares.
   """
-  scopedDomainFairShares(scope: DomainFairShareScope!, filter: ScopedDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  scopedDomainFairShares(scope: DomainFairShareScope!, filter: ScopedDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
   """
   Added in 27.01.0. Search project fair shares (a superadmin or a monitor). With no `limit` the page has 10 project fair shares. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
   """
-  adminProjectFairShares(filter: AdminProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  adminProjectFairShares(filter: AdminProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
   """
   Added in 27.01.0. Search the project fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 project fair shares.
   """
-  scopedProjectFairShares(scope: ProjectFairShareScope!, filter: ScopedProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  scopedProjectFairShares(scope: ProjectFairShareScope!, filter: ScopedProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
   """
   Added in 27.01.0. Search user fair shares (a superadmin or a monitor). With no `limit` the page has 10 user fair shares. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
   """
-  adminUserFairShares(filter: AdminUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  adminUserFairShares(filter: AdminUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
   """
   Added in 27.01.0. Search the user fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 user fair shares.
   """
-  scopedUserFairShares(scope: UserFairShareScope!, filter: ScopedUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  scopedUserFairShares(scope: UserFairShareScope!, filter: ScopedUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
 }
 
 extend type Mutation {

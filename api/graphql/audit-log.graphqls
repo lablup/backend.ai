@@ -398,5 +398,5 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate audit logs in total and by group (a superadmin, a monitor, or a role with the global read of audit logs). The filter is required and has to hold a condition on `createdAt`, or the request is a bad request. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminAuditLogAggregate(filter: AdminAuditLogFilter!, groupBy: AuditLogGroupBy = null, orderBy: [AuditLogAggregateOrderBy!] = null, limit: Int = null): AuditLogAggregate!
+  adminAuditLogAggregate(filter: AdminAuditLogFilter!, groupBy: AuditLogGroupBy = null, orderBy: [AuditLogAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): AuditLogAggregate!
 }

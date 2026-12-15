@@ -2076,8 +2076,8 @@ type ScopedAggregateDeploymentsInput struct {
 	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
 	OrderBy *[]DeploymentAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 
-	// Scope The scopes to aggregate. At least one scope, and a scope at most once.
-	Scope []DeploymentAggregateScopeInput `json:"scope" validate:"min=1,unique,dive"`
+	// Scope The scopes to aggregate, at least one and at most 100, and a scope at most once.
+	Scope []DeploymentAggregateScopeInput `json:"scope" validate:"min=1,max=100,unique,dive"`
 }
 
 // ScopedDeploymentAggregate The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.

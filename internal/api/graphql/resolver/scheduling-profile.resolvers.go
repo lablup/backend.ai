@@ -57,13 +57,13 @@ func (r *queryResolver) AdminSchedulingProfileAggregate(ctx context.Context, fil
 // Schedulers is the resolver for the schedulers field.
 func (r *queryResolver) Schedulers(ctx context.Context) ([]*gen.SchedulerKind, error) {
 	var zero []*gen.SchedulerKind
-	return zero, notImplemented("Query", "schedulers", "")
+	return zero, notImplemented("Query", "schedulers", "SchedulerKind")
 }
 
 // AgentSelectors is the resolver for the agentSelectors field.
 func (r *queryResolver) AgentSelectors(ctx context.Context) ([]*gen.AgentSelectorKind, error) {
 	var zero []*gen.AgentSelectorKind
-	return zero, notImplemented("Query", "agentSelectors", "")
+	return zero, notImplemented("Query", "agentSelectors", "AgentSelectorKind")
 }
 
 // ResourceGroups is the resolver for the resourceGroups field.

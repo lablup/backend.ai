@@ -87,7 +87,7 @@ func (r *queryResolver) ScopedCredentials(ctx context.Context, scope gen.Credent
 // CredentialTypes is the resolver for the credentialTypes field.
 func (r *queryResolver) CredentialTypes(ctx context.Context) ([]*gen.CredentialType, error) {
 	var zero []*gen.CredentialType
-	return zero, notImplemented("Query", "credentialTypes", "")
+	return zero, notImplemented("Query", "credentialTypes", "CredentialType")
 }
 
 // Credential returns gen.CredentialResolver implementation.

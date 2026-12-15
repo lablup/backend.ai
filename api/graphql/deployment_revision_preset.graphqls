@@ -195,7 +195,7 @@ type DeploymentRevisionPreset implements Node {
   """
   The labels of the deployment revision preset. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -450,11 +450,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the deployment revision presets (any signed-in user). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
   """
-  publicDeploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  publicDeploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
   """
   Added in 27.01.0. Search the deployment revision presets (a superadmin or a monitor). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
   """
-  adminDeploymentRevisionPresets(filter: AdminDeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  adminDeploymentRevisionPresets(filter: AdminDeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
 }
 
 extend type Mutation {

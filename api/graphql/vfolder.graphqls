@@ -207,19 +207,19 @@ type VFolder implements Node {
   """
   The auto mounts of the vfolder. `filter` selects auto mounts; with no `limit` the page has 10 auto mounts.
   """
-  autoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  autoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
   """
   Added in 27.01.0. The sessions that mount the vfolder. `filter` selects sessions; with no `limit` the page has 10 sessions.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. The model cards of the vfolder. `filter` selects model cards; with no `limit` the page has 10 model cards.
   """
-  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
   """
   The labels of the vfolder. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -673,7 +673,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate vfolders in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready vfolders count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminVFolderAggregate(filter: AdminVFolderFilter = null, groupBy: VFolderGroupBy = null, orderBy: [VFolderAggregateOrderBy!] = null, limit: Int = null): VFolderAggregate!
+  adminVFolderAggregate(filter: AdminVFolderFilter = null, groupBy: VFolderGroupBy = null, orderBy: [VFolderAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): VFolderAggregate!
 
   """
   Added in 27.01.0. Get a vfolder by its UUID. A soft deleted vfolder is returned too.
@@ -683,17 +683,17 @@ extend type Query {
   """
   Added in 27.01.0. Search vfolders (a superadmin or a monitor). With no `limit` the page has 10 vfolders. Without a condition on `state`, only the ready vfolders are returned.
   """
-  adminVFolders(filter: AdminVFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  adminVFolders(filter: AdminVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
 
   """
   Added in 27.01.0. Search the vfolders of the domains, projects and users the scope names. The caller needs the read permission on the vfolders of each scope.
   """
-  scopedVFolders(scope: VFolderScope!, filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  scopedVFolders(scope: VFolderScope!, filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
 
   """
   Added in 27.01.0. Search the vfolders of the personal project of the caller and the vfolders shared with the caller.
   """
-  myVFolders(filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  myVFolders(filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
 
 }
 

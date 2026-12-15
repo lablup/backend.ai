@@ -29190,19 +29190,19 @@ extend type Query {
   """
   Added in 27.01.0. Search agent resources (a superadmin, a monitor or a role with the global read of agent resources). With no ` + "`" + `limit` + "`" + ` the page has 10 agent resources.
   """
-  adminAgentResources(filter: AdminAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null, limit: Int = null, offset: Int = null): AgentResourcePage!
+  adminAgentResources(filter: AdminAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentResourcePage!
   """
   Added in 27.01.0. Search agent resources of one agent (the caller needs the read permission of the agent). With no ` + "`" + `limit` + "`" + ` the page has 10 agent resources.
   """
-  scopedAgentResources(scope: AgentResourceScope!, filter: ScopedAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null, limit: Int = null, offset: Int = null): AgentResourcePage!
+  scopedAgentResources(scope: AgentResourceScope!, filter: ScopedAgentResourceFilter = null, orderBy: [AgentResourceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentResourcePage!
   """
   Added in 27.01.0. Aggregate agent resources in total and by group (as ` + "`" + `adminAgentResources` + "`" + `). The sums are per ` + "`" + `slotName` + "`" + ` when grouped by it. The filter is that of ` + "`" + `adminAgentResources` + "`" + `, so ` + "`" + `total.count` + "`" + ` equals its ` + "`" + `totalCount` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminAgentResourceAggregate(filter: AdminAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null, limit: Int = null): AgentResourceAggregate!
+  adminAgentResourceAggregate(filter: AdminAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): AgentResourceAggregate!
   """
   Added in 27.01.0. Aggregate agent resources in total and by group for each scope named, answered per scope in the request order. ` + "`" + `scope` + "`" + ` takes at least one and at most 100 scopes. A scope the caller may not read is answered with ` + "`" + `error` + "`" + ` and the other scopes are still answered. The rules of ` + "`" + `groupBy` + "`" + `, ` + "`" + `orderBy` + "`" + ` and ` + "`" + `limit` + "`" + ` are those of ` + "`" + `adminAgentResourceAggregate` + "`" + `.
   """
-  scopedAgentResourceAggregates(scope: [AgentResourceAggregateScope!]!, filter: ScopedAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null, limit: Int = null): [ScopedAgentResourceAggregate!]!
+  scopedAgentResourceAggregates(scope: [AgentResourceAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedAgentResourceFilter = null, groupBy: AgentResourceGroupBy = null, orderBy: [AgentResourceAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedAgentResourceAggregate!]!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/agent.graphqls", Input: `"""
@@ -29328,19 +29328,19 @@ type Agent implements Node {
   """
   The images on the node of the agent. A Kubernetes agent has none. Without a condition on ` + "`" + `state` + "`" + `, only the ready images are returned.
   """
-  installedImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  installedImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   The sessions that have a kernel on the agent.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The kernels on the agent. Without a condition on ` + "`" + `state` + "`" + `, only the current kernels are returned.
   """
-  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -29643,15 +29643,15 @@ extend type Query {
   """
   Added in 27.01.0. Search agents (a superadmin, a monitor or a role with the global read of agents). With no ` + "`" + `limit` + "`" + ` the page has 10 agents.
   """
-  adminAgents(filter: AdminAgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  adminAgents(filter: AdminAgentFilter = null, orderBy: [AgentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentPage!
   """
   Added in 27.01.0. Search agents in a scope (the caller needs the read permission of the scope). With no ` + "`" + `limit` + "`" + ` the page has 10 agents.
   """
-  scopedAgents(scope: AgentScope!, filter: ScopedAgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  scopedAgents(scope: AgentScope!, filter: ScopedAgentFilter = null, orderBy: [AgentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentPage!
   """
   Added in 27.01.0. Aggregate agents in total and by group (as ` + "`" + `adminAgents` + "`" + `). The filter is that of ` + "`" + `adminAgents` + "`" + `, so ` + "`" + `total.count` + "`" + ` equals its ` + "`" + `totalCount` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminAgentAggregate(filter: AdminAgentFilter = null, groupBy: AgentGroupBy = null, orderBy: [AgentAggregateOrderBy!] = null, limit: Int = null): AgentAggregate!
+  adminAgentAggregate(filter: AdminAgentFilter = null, groupBy: AgentGroupBy = null, orderBy: [AgentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): AgentAggregate!
 }
 
 extend type Mutation {
@@ -29741,7 +29741,7 @@ type AppConfigAllowListItem implements Node {
   """
   Added in 27.01.0. The labels of the allow list item. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -29889,7 +29889,7 @@ extend type Query {
   """
   Added in 27.01.0. Search allow list items (a superadmin, a monitor, or a role with the global read of items). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminAppConfigAllowListItems(filter: AdminAppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
+  adminAppConfigAllowListItems(filter: AdminAppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
 }
 
 extend type Mutation {
@@ -29942,11 +29942,11 @@ type AppConfigDefinition implements Node {
   """
   Added in 27.01.0. The allow list items of the definition. ` + "`" + `filter` + "`" + ` selects items; with no ` + "`" + `limit` + "`" + ` the page has 10 items.
   """
-  allowListItems(filter: AppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
+  allowListItems(filter: AppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
   """
   Added in 27.01.0. The labels of the definition. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -30071,7 +30071,7 @@ extend type Query {
   """
   Added in 27.01.0. Search app config definitions (a superadmin, a monitor, or a role with the global read of definitions). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminAppConfigDefinitions(filter: AdminAppConfigDefinitionFilter = null, orderBy: [AppConfigDefinitionOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigDefinitionPage!
+  adminAppConfigDefinitions(filter: AdminAppConfigDefinitionFilter = null, orderBy: [AppConfigDefinitionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigDefinitionPage!
 }
 
 extend type Mutation {
@@ -30132,7 +30132,7 @@ type AppConfigFragment implements Node {
   """
   Added in 27.01.0. The labels of the fragment. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -30360,11 +30360,11 @@ extend type Query {
   """
   Added in 27.01.0. Search app config fragments (a superadmin, a monitor, or a role with the global read of fragments). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminAppConfigFragments(filter: AdminAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigFragmentPage!
+  adminAppConfigFragments(filter: AdminAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigFragmentPage!
   """
   Added in 27.01.0. Search the fragments of a domain or a user. The caller needs the read permission on the fragments of the scope. A user reads the own fragments with the own user id. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedAppConfigFragments(scope: AppConfigFragmentScope!, filter: ScopedAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigFragmentPage!
+  scopedAppConfigFragments(scope: AppConfigFragmentScope!, filter: ScopedAppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigFragmentPage!
 }
 
 extend type Mutation {
@@ -30551,11 +30551,11 @@ type Artifact implements Node {
   """
   The revisions of the artifact. ` + "`" + `filter` + "`" + ` selects revisions; with no ` + "`" + `limit` + "`" + ` the page has 10 revisions.
   """
-  revisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRevisionPage!
+  revisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRevisionPage!
   """
   The labels of the artifact. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -31220,7 +31220,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate artifacts in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready artifacts count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminArtifactAggregate(filter: AdminArtifactFilter = null, groupBy: ArtifactGroupBy = null, orderBy: [ArtifactAggregateOrderBy!] = null, limit: Int = null): ArtifactAggregate!
+  adminArtifactAggregate(filter: AdminArtifactFilter = null, groupBy: ArtifactGroupBy = null, orderBy: [ArtifactAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ArtifactAggregate!
 
   """
   Added in 27.01.0. Get an artifact by its UUID. A soft deleted artifact is returned too.
@@ -31230,7 +31230,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifacts (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 artifacts. Without a condition on ` + "`" + `state` + "`" + `, only the ready artifacts are returned.
   """
-  adminArtifacts(filter: AdminArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactPage!
+  adminArtifacts(filter: AdminArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactPage!
 
   """
   Added in 27.01.0. Get an artifact revision by its UUID. The permission is that of the artifact.
@@ -31240,7 +31240,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifact revisions (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 revisions.
   """
-  adminArtifactRevisions(filter: AdminArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRevisionPage!
+  adminArtifactRevisions(filter: AdminArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRevisionPage!
 
 }
 
@@ -31369,7 +31369,7 @@ type ArtifactRegistry implements Node {
   """
   The artifacts of the registry. ` + "`" + `filter` + "`" + ` selects artifacts; with no ` + "`" + `limit` + "`" + ` the page has 10 artifacts. The permission to read an artifact is checked for each parent.
   """
-  artifacts(filter: ArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactPage!
+  artifacts(filter: ArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactPage!
   """
   The scans requested on the registry, newest first. ` + "`" + `filter` + "`" + ` selects scans; with no ` + "`" + `limit` + "`" + ` the page has 10 scans.
   """
@@ -31377,7 +31377,7 @@ type ArtifactRegistry implements Node {
   """
   The labels of the artifact registry. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -31836,7 +31836,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate artifact registries in total and by group (a superadmin or a monitor, as the search). The filter is that of the search. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminArtifactRegistryAggregate(filter: AdminArtifactRegistryFilter = null, groupBy: ArtifactRegistryGroupBy = null, orderBy: [ArtifactRegistryAggregateOrderBy!] = null, limit: Int = null): ArtifactRegistryAggregate!
+  adminArtifactRegistryAggregate(filter: AdminArtifactRegistryFilter = null, groupBy: ArtifactRegistryGroupBy = null, orderBy: [ArtifactRegistryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ArtifactRegistryAggregate!
 
   """
   Added in 27.01.0. Get an artifact registry by its UUID.
@@ -31846,7 +31846,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifact registries (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 registries. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRegistryPage!
+  adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRegistryPage!
 
   """
   Added in 27.01.0. List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.
@@ -31935,11 +31935,11 @@ type ArtifactStorage implements Node {
   """
   The storage namespaces of the storage. ` + "`" + `filter` + "`" + ` selects namespaces; with no ` + "`" + `limit` + "`" + ` the page has 10 namespaces.
   """
-  namespaces(filter: StorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): StorageNamespacePage!
+  namespaces(filter: StorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageNamespacePage!
   """
   The labels of the artifact storage. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -32209,7 +32209,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate artifact storages in total and by group (a superadmin or a monitor, as the search). The filter is that of the search. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminArtifactStorageAggregate(filter: AdminArtifactStorageFilter = null, groupBy: ArtifactStorageGroupBy = null, orderBy: [ArtifactStorageAggregateOrderBy!] = null, limit: Int = null): ArtifactStorageAggregate!
+  adminArtifactStorageAggregate(filter: AdminArtifactStorageFilter = null, groupBy: ArtifactStorageGroupBy = null, orderBy: [ArtifactStorageAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ArtifactStorageAggregate!
 
   """
   Added in 27.01.0. Get an artifact storage by its UUID.
@@ -32219,7 +32219,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifact storages (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 storages. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminArtifactStorages(filter: AdminArtifactStorageFilter = null, orderBy: [ArtifactStorageOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactStoragePage!
+  adminArtifactStorages(filter: AdminArtifactStorageFilter = null, orderBy: [ArtifactStorageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactStoragePage!
 
   """
   Added in 27.01.0. List the entity extensions of the artifact storage. A disabled one is shown to a superadmin only.
@@ -32656,7 +32656,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate audit logs in total and by group (a superadmin, a monitor, or a role with the global read of audit logs). The filter is required and has to hold a condition on ` + "`" + `createdAt` + "`" + `, or the request is a bad request. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminAuditLogAggregate(filter: AdminAuditLogFilter!, groupBy: AuditLogGroupBy = null, orderBy: [AuditLogAggregateOrderBy!] = null, limit: Int = null): AuditLogAggregate!
+  adminAuditLogAggregate(filter: AdminAuditLogFilter!, groupBy: AuditLogGroupBy = null, orderBy: [AuditLogAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): AuditLogAggregate!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/auto-generated-file.graphqls", Input: `"""
@@ -32765,11 +32765,11 @@ type AutoGeneratedFile implements Node {
   """
   The revisions of the file.
   """
-  revisions(filter: AutoGeneratedFileRevisionFilter = null, orderBy: [AutoGeneratedFileRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): AutoGeneratedFileRevisionPage!
+  revisions(filter: AutoGeneratedFileRevisionFilter = null, orderBy: [AutoGeneratedFileRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AutoGeneratedFileRevisionPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -32996,15 +32996,15 @@ extend type Query {
   """
   Added in 27.01.0. Search auto generated files (a superadmin, a monitor or a role with the global read of auto generated files). With no ` + "`" + `limit` + "`" + ` the page has 10 auto generated files.
   """
-  adminAutoGeneratedFiles(filter: AdminAutoGeneratedFileFilter = null, orderBy: [AutoGeneratedFileOrderBy!] = null, limit: Int = null, offset: Int = null): AutoGeneratedFilePage!
+  adminAutoGeneratedFiles(filter: AdminAutoGeneratedFileFilter = null, orderBy: [AutoGeneratedFileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AutoGeneratedFilePage!
   """
   Added in 27.01.0. Search auto generated files in a scope (the caller needs the read permission of the scope). With no ` + "`" + `limit` + "`" + ` the page has 10 auto generated files.
   """
-  scopedAutoGeneratedFiles(scope: AutoGeneratedFileScope!, filter: ScopedAutoGeneratedFileFilter = null, orderBy: [AutoGeneratedFileOrderBy!] = null, limit: Int = null, offset: Int = null): AutoGeneratedFilePage!
+  scopedAutoGeneratedFiles(scope: AutoGeneratedFileScope!, filter: ScopedAutoGeneratedFileFilter = null, orderBy: [AutoGeneratedFileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AutoGeneratedFilePage!
   """
   Added in 27.01.0. Search auto generated files of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 auto generated files.
   """
-  myAutoGeneratedFiles(filter: ScopedAutoGeneratedFileFilter = null, orderBy: [AutoGeneratedFileOrderBy!] = null, limit: Int = null, offset: Int = null): AutoGeneratedFilePage!
+  myAutoGeneratedFiles(filter: ScopedAutoGeneratedFileFilter = null, orderBy: [AutoGeneratedFileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AutoGeneratedFilePage!
 }
 
 extend type Mutation {
@@ -33095,7 +33095,7 @@ type BootstrapScript implements Node {
   """
   The revisions of the script.
   """
-  revisions(filter: BootstrapScriptRevisionFilter = null, orderBy: [BootstrapScriptRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptRevisionPage!
+  revisions(filter: BootstrapScriptRevisionFilter = null, orderBy: [BootstrapScriptRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptRevisionPage!
 }
 
 """
@@ -33221,11 +33221,11 @@ extend type Query {
   """
   Added in 27.01.0. Search bootstrap scripts of one user (the caller needs the read permission of the user). With no ` + "`" + `limit` + "`" + ` the page has 10 bootstrap scripts.
   """
-  scopedBootstrapScripts(scope: BootstrapScriptScope!, filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  scopedBootstrapScripts(scope: BootstrapScriptScope!, filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptPage!
   """
   Added in 27.01.0. Search bootstrap scripts of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 bootstrap scripts.
   """
-  myBootstrapScripts(filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  myBootstrapScripts(filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptPage!
 }
 
 extend type Mutation {
@@ -33340,7 +33340,7 @@ type ClientIPMaskingPolicy implements Node {
   """
   Added in 27.01.0. The labels of the policy. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -33475,7 +33475,7 @@ extend type Query {
   """
   Added in 27.01.0. Search client IP masking policies (a superadmin, a monitor, or a role with the global read of the policies). There are at most three. With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminClientIpMaskingPolicies(filter: AdminClientIPMaskingPolicyFilter = null, orderBy: [ClientIPMaskingPolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ClientIPMaskingPolicyPage!
+  adminClientIpMaskingPolicies(filter: AdminClientIPMaskingPolicyFilter = null, orderBy: [ClientIPMaskingPolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ClientIPMaskingPolicyPage!
 }
 
 extend type Mutation {
@@ -33525,9 +33525,9 @@ The ` + "`" + `JSON` + "`" + ` scalar type represents JSON values as specified b
 scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
 
 """
-Server only. Adds a struct tag to the Go field generated from the input field: ` + "`" + `@goTag(key: "validate", value: "min=1,max=64")` + "`" + `. The ` + "`" + `validate` + "`" + ` tag is the input rule the server checks.
+Server only. Adds a struct tag to the Go field generated from the input field, or states the rule of a list argument (` + "`" + `min` + "`" + `, ` + "`" + `max` + "`" + `): ` + "`" + `@goTag(key: "validate", value: "min=1,max=64")` + "`" + `. The ` + "`" + `validate` + "`" + ` tag is the input rule the server checks.
 """
-directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION | ARGUMENT_DEFINITION
 
 """
 Server only. Makes the Go field of the input field tell an omitted value from ` + "`" + `null` + "`" + `: ` + "`" + `@goField(omittable: true)` + "`" + `.
@@ -33765,7 +33765,7 @@ type Query {
   """
   Relay Global Object Identification: resolve Nodes by their global IDs, in the given order, at most 100 IDs (more is a bad request). Each ID is answered as for ` + "`" + `node` + "`" + `.
   """
-  nodes(ids: [ID!]!): [Node]!
+  nodes(ids: [ID!]! @goTag(key: "validate", value: "min=1,max=100")): [Node]!
 }
 
 """
@@ -33973,15 +33973,15 @@ type ContainerRegistry implements Node {
   """
   Added in 27.01.0. The namespaces of the server. ` + "`" + `filter` + "`" + ` selects namespaces; with no ` + "`" + `limit` + "`" + ` the page has 10 namespaces. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id. With no condition on ` + "`" + `state` + "`" + ` only the ready namespaces are returned.
   """
-  namespaces(filter: ContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  namespaces(filter: ContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
   """
   Added in 27.01.0. The credentials that serve the server, of the ones the caller can read. ` + "`" + `filter` + "`" + ` selects credentials; with no ` + "`" + `limit` + "`" + ` the page has 10 credentials. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id.
   """
-  credentials(filter: CredentialFilter = null, orderBy: [CredentialOrderBy!] = null, limit: Int = null, offset: Int = null): CredentialPage!
+  credentials(filter: CredentialFilter = null, orderBy: [CredentialOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): CredentialPage!
   """
   Added in 27.01.0. The labels of the container registry server. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -34234,11 +34234,11 @@ extend type Query {
   """
   Added in 27.01.0. Search container registry servers (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 servers. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminContainerRegistries(filter: AdminContainerRegistryFilter = null, orderBy: [ContainerRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryPage!
+  adminContainerRegistries(filter: AdminContainerRegistryFilter = null, orderBy: [ContainerRegistryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryPage!
   """
   Added in 27.01.0. Aggregate container registry servers in total and by group (a superadmin or a monitor, as ` + "`" + `adminContainerRegistries` + "`" + `). The filter is that of ` + "`" + `adminContainerRegistries` + "`" + `, so with no state condition only the ready rows count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminContainerRegistryAggregate(filter: AdminContainerRegistryFilter = null, groupBy: ContainerRegistryGroupBy = null, orderBy: [ContainerRegistryAggregateOrderBy!] = null, limit: Int = null): ContainerRegistryAggregate!
+  adminContainerRegistryAggregate(filter: AdminContainerRegistryFilter = null, groupBy: ContainerRegistryGroupBy = null, orderBy: [ContainerRegistryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ContainerRegistryAggregate!
   """
   Added in 27.01.0. The entity extensions of the container registry servers with the schema of their values. Every authenticated account may call it.
   """
@@ -34379,7 +34379,7 @@ type ContainerRegistryNamespace implements Node {
   """
   Added in 27.01.0. The images of the namespace. ` + "`" + `filter` + "`" + ` selects images; with no ` + "`" + `limit` + "`" + ` the page has 10 images. The order is ` + "`" + `createdAt` + "`" + ` descending, then the image id. With no condition on ` + "`" + `state` + "`" + ` only the ready images are returned.
   """
-  images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. The relations of the namespace to projects. ` + "`" + `filter` + "`" + ` selects relations; with no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the project id; the relation has no field to order by.
   """
@@ -34391,7 +34391,7 @@ type ContainerRegistryNamespace implements Node {
   """
   Added in 27.01.0. The labels of the container registry namespace. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -34729,15 +34729,15 @@ extend type Query {
   """
   Added in 27.01.0. Search container registry namespaces (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 namespaces. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminContainerRegistryNamespaces(filter: AdminContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  adminContainerRegistryNamespaces(filter: AdminContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
   """
   Added in 27.01.0. Search the container registry namespaces a scope reaches by its relations. The caller needs the read permission on the scope. The page, filter and order are those of ` + "`" + `adminContainerRegistryNamespaces` + "`" + `.
   """
-  scopedContainerRegistryNamespaces(scope: ContainerRegistryNamespaceScope!, filter: ScopedContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  scopedContainerRegistryNamespaces(scope: ContainerRegistryNamespaceScope!, filter: ScopedContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
   """
   Added in 27.01.0. Aggregate container registry namespaces in total and by group (a superadmin or a monitor, as ` + "`" + `adminContainerRegistryNamespaces` + "`" + `). The filter is that of ` + "`" + `adminContainerRegistryNamespaces` + "`" + `, so with no state condition only the ready rows count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminContainerRegistryNamespaceAggregate(filter: AdminContainerRegistryNamespaceFilter = null, groupBy: ContainerRegistryNamespaceGroupBy = null, orderBy: [ContainerRegistryNamespaceAggregateOrderBy!] = null, limit: Int = null): ContainerRegistryNamespaceAggregate!
+  adminContainerRegistryNamespaceAggregate(filter: AdminContainerRegistryNamespaceFilter = null, groupBy: ContainerRegistryNamespaceGroupBy = null, orderBy: [ContainerRegistryNamespaceAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ContainerRegistryNamespaceAggregate!
   """
   Added in 27.01.0. Get the storage quota of a container registry namespace from the registry (a superadmin or a monitor). An entity extension that has no quota answers a conflict.
   """
@@ -34978,11 +34978,11 @@ type Credential implements Node {
   """
   Added in 27.01.0. The namespaces the account of the credential reaches, as the registry answered at the last check. ` + "`" + `filter` + "`" + ` selects namespaces; with no ` + "`" + `limit` + "`" + ` the page has 10 namespaces. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id.
   """
-  namespaces(filter: ContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  namespaces(filter: ContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
   """
   Added in 27.01.0. The labels of the credential. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -35274,7 +35274,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the credentials an owner scope (a domain, a project or a user) holds. The caller needs the read permission on the credentials of the scope. There is no search over every credential. With no ` + "`" + `limit` + "`" + ` the page has 10 credentials. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  scopedCredentials(scope: CredentialScope!, filter: ScopedCredentialFilter = null, orderBy: [CredentialOrderBy!] = null, limit: Int = null, offset: Int = null): CredentialPage!
+  scopedCredentials(scope: CredentialScope!, filter: ScopedCredentialFilter = null, orderBy: [CredentialOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): CredentialPage!
   """
   Added in 27.01.0. The credential kinds with the schema of their values. Every authenticated account may call it.
   """
@@ -35507,19 +35507,19 @@ type Deployment implements Node {
   """
   The revisions of the deployment. ` + "`" + `filter` + "`" + ` selects revisions; with no ` + "`" + `limit` + "`" + ` the page has 10 revisions. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `revisionNumber` + "`" + ` descending.
   """
-  revisions(filter: DeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPage!
+  revisions(filter: DeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPage!
   """
   Added in 27.01.0. The sessions of the deployment. ` + "`" + `filter` + "`" + ` selects sessions; with no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The replica groups of the deployment. ` + "`" + `filter` + "`" + ` selects replica groups; with no ` + "`" + `limit` + "`" + ` the page has 10 replica groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  replicaGroups(filter: ReplicaGroupFilter = null, orderBy: [ReplicaGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaGroupPage!
+  replicaGroups(filter: ReplicaGroupFilter = null, orderBy: [ReplicaGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaGroupPage!
   """
   The replicas of the deployment. ` + "`" + `filter` + "`" + ` selects replicas; with no ` + "`" + `limit` + "`" + ` the page has 10 replicas. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
+  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
   """
   The access tokens of the deployment, without the token text. With no ` + "`" + `limit` + "`" + ` the page has 10 tokens. The order is the creation time, newest first.
   """
@@ -35535,7 +35535,7 @@ type Deployment implements Node {
   """
   The labels of the deployment. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -36530,23 +36530,23 @@ extend type Query {
   """
   Added in 27.01.0. Search deployments (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. Search the deployments of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  myDeployments(filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  myDeployments(filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. Aggregate deployments in total and by group (a superadmin or a monitor, as ` + "`" + `adminDeployments` + "`" + `). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminDeploymentAggregate(filter: AdminDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null, limit: Int = null): DeploymentAggregate!
+  adminDeploymentAggregate(filter: AdminDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DeploymentAggregate!
   """
-  Added in 27.01.0. Aggregate the deployments of each scope named, as ` + "`" + `scopedDeployments` + "`" + `. The answers are in the order of ` + "`" + `scope` + "`" + `, and a scope the caller may not read has an ` + "`" + `error` + "`" + ` and no values. The other arguments are those of ` + "`" + `adminDeploymentAggregate` + "`" + `. At least one scope.
+  Added in 27.01.0. Aggregate the deployments of each scope named, as ` + "`" + `scopedDeployments` + "`" + `. The answers are in the order of ` + "`" + `scope` + "`" + `, and a scope the caller may not read has an ` + "`" + `error` + "`" + ` and no values. The other arguments are those of ` + "`" + `adminDeploymentAggregate` + "`" + `. ` + "`" + `scope` + "`" + ` takes at least one and at most 100 scopes.
   """
-  scopedDeploymentAggregates(scope: [DeploymentAggregateScopeInput!]!, filter: ScopedDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null, limit: Int = null): [ScopedDeploymentAggregate!]!
+  scopedDeploymentAggregates(scope: [DeploymentAggregateScopeInput!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedDeploymentFilter = null, groupBy: DeploymentGroupBy = null, orderBy: [DeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedDeploymentAggregate!]!
   """
   Added in 27.01.0. List the deployment strategies the server offers (any signed-in user).
   """
@@ -37110,7 +37110,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the deployment revisions (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 revisions. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminDeploymentRevisions(filter: AdminDeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPage!
+  adminDeploymentRevisions(filter: AdminDeploymentRevisionFilter = null, orderBy: [DeploymentRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPage!
 }
 
 extend type Mutation {
@@ -37317,7 +37317,7 @@ type DeploymentRevisionPreset implements Node {
   """
   The labels of the deployment revision preset. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -37572,11 +37572,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the deployment revision presets (any signed-in user). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  publicDeploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  publicDeploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
   """
   Added in 27.01.0. Search the deployment revision presets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminDeploymentRevisionPresets(filter: AdminDeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  adminDeploymentRevisionPresets(filter: AdminDeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
 }
 
 extend type Mutation {
@@ -38051,11 +38051,11 @@ extend type Query {
   """
   Added in 27.01.0. Search domains (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 domains. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+  adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainPage!
   """
   Added in 27.01.0. Aggregate domains in total and by group (a superadmin or a monitor, as ` + "`" + `adminDomains` + "`" + `). The filter is that of ` + "`" + `adminDomains` + "`" + `, so with no state condition only the ready domains count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminDomainAggregate(filter: AdminDomainFilter = null, groupBy: DomainGroupBy = null, orderBy: [DomainAggregateOrderBy!] = null, limit: Int = null): DomainAggregate!
+  adminDomainAggregate(filter: AdminDomainFilter = null, groupBy: DomainGroupBy = null, orderBy: [DomainAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DomainAggregate!
   """
   Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as ` + "`" + `adminDomains` + "`" + `). With no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
   """
@@ -38455,7 +38455,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the labels of entities. ` + "`" + `scope.targets` + "`" + ` has at least one and at most 100 entities, and the caller needs the read permission on every one: one that cannot be read refuses the whole request. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedEntityLabels(scope: EntityLabelScope!, filter: ScopedEntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  scopedEntityLabels(scope: EntityLabelScope!, filter: ScopedEntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 extend type Mutation {
@@ -38583,7 +38583,7 @@ type EntityShare implements Node {
   """
   Added in 27.01.0. The labels of the share. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -38746,11 +38746,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the shares of recipients, sharers or shared entities. The caller needs the read permission on the shares of every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedEntityShares(scope: EntityShareScope!, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null, limit: Int = null, offset: Int = null): EntitySharePage!
+  scopedEntityShares(scope: EntityShareScope!, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntitySharePage!
   """
-  Added in 27.01.0. Search the shares the caller offered or received. ` + "`" + `sides` + "`" + ` selects the side; left out, both. A share to the caller's email address counts as received. With no ` + "`" + `limit` + "`" + ` the page has 10 shares.
+  Added in 27.01.0. Search the shares the caller offered or received. ` + "`" + `sides` + "`" + ` selects the side, at least one; left out, both. A share to the caller's email address counts as received. With no ` + "`" + `limit` + "`" + ` the page has 10 shares.
   """
-  myEntityShares(sides: [EntityShareSide!] = null, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null, limit: Int = null, offset: Int = null): EntitySharePage!
+  myEntityShares(sides: [EntityShareSide!] = null @goTag(key: "validate", value: "omitnil,min=1"), filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntitySharePage!
 }
 
 extend type Mutation {
@@ -39053,11 +39053,11 @@ extend type Query {
   """
   Added in 27.01.0. Search error logs, the cleared rows and the rows with no user too (a superadmin, a monitor, or a role with the global read of error logs). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminErrorLogs(filter: AdminErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+  adminErrorLogs(filter: AdminErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ErrorLogPage!
   """
   Added in 27.01.0. Search the error logs of a user. With no condition on ` + "`" + `isCleared` + "`" + `, only the logs that are not cleared are returned. The caller needs the read permission on the user. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedErrorLogs(scope: ErrorLogScope!, filter: ScopedErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+  scopedErrorLogs(scope: ErrorLogScope!, filter: ScopedErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ErrorLogPage!
 }
 
 extend type Mutation {
@@ -39673,27 +39673,27 @@ extend type Query {
   """
   Added in 27.01.0. Search domain fair shares (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 domain fair shares. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
   """
-  adminDomainFairShares(filter: AdminDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  adminDomainFairShares(filter: AdminDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
   """
   Added in 27.01.0. Search the domain fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 domain fair shares.
   """
-  scopedDomainFairShares(scope: DomainFairShareScope!, filter: ScopedDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  scopedDomainFairShares(scope: DomainFairShareScope!, filter: ScopedDomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
   """
   Added in 27.01.0. Search project fair shares (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 project fair shares. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
   """
-  adminProjectFairShares(filter: AdminProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  adminProjectFairShares(filter: AdminProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
   """
   Added in 27.01.0. Search the project fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 project fair shares.
   """
-  scopedProjectFairShares(scope: ProjectFairShareScope!, filter: ScopedProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  scopedProjectFairShares(scope: ProjectFairShareScope!, filter: ScopedProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
   """
   Added in 27.01.0. Search user fair shares (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 user fair shares. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. Only the rows that exist.
   """
-  adminUserFairShares(filter: AdminUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  adminUserFairShares(filter: AdminUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
   """
   Added in 27.01.0. Search the user fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 user fair shares.
   """
-  scopedUserFairShares(scope: UserFairShareScope!, filter: ScopedUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  scopedUserFairShares(scope: UserFairShareScope!, filter: ScopedUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
 }
 
 extend type Mutation {
@@ -40122,7 +40122,7 @@ type IdleChecker implements Node {
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -41002,7 +41002,7 @@ extend type Query {
   """
   Added in 27.01.0. Search idle checkers (a superadmin, a monitor or a role with the global read of idle checkers). With no ` + "`" + `limit` + "`" + ` the page has 10 idle checkers.
   """
-  adminIdleCheckers(filter: AdminIdleCheckerFilter = null, orderBy: [IdleCheckerOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerPage!
+  adminIdleCheckers(filter: AdminIdleCheckerFilter = null, orderBy: [IdleCheckerOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerPage!
   """
   Added in 27.01.0. List the kinds of idle checker with the JSON schema of their settings. Any authenticated caller may read it.
   """
@@ -41243,11 +41243,11 @@ type Image implements Node {
   """
   Added in 27.01.0. The sessions that run the image. ` + "`" + `filter` + "`" + ` selects sessions; with no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. The labels of the image. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels. The order is ` + "`" + `createdAt` + "`" + ` descending, then the id.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
   """
   The purge request the worker handles. ` + "`" + `null` + "`" + ` while there is none. Read only.
   """
@@ -41824,19 +41824,19 @@ extend type Query {
   """
   Added in 27.01.0. Search images (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 images. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminImages(filter: AdminImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  adminImages(filter: AdminImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. Aggregate images in total and by group (a superadmin or a monitor, as ` + "`" + `adminImages` + "`" + `). The filter is that of ` + "`" + `adminImages` + "`" + `, so with no state condition only the ready rows count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminImageAggregate(filter: AdminImageFilter = null, groupBy: ImageGroupBy = null, orderBy: [ImageAggregateOrderBy!] = null, limit: Int = null): ImageAggregate!
+  adminImageAggregate(filter: AdminImageFilter = null, groupBy: ImageGroupBy = null, orderBy: [ImageAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ImageAggregate!
   """
   Added in 27.01.0. Search the images of the container registry namespaces ` + "`" + `scope` + "`" + ` names. The caller needs the read permission on each namespace. The page, filter and order are those of ` + "`" + `adminImages` + "`" + `.
   """
-  scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. Search the images of the public container registry namespaces (` + "`" + `isGlobal` + "`" + `). Every authenticated account may call it. The page and order are those of ` + "`" + `adminImages` + "`" + `, and the filter has the fields of an image only.
   """
-  publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
 }
 
 extend type Mutation {
@@ -42113,11 +42113,11 @@ type KernelGroup implements Node {
   """
   The environment variables.
   """
-  environ(filter: KernelGroupEnvironFilter = null, orderBy: [KernelGroupEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupEnvironPage!
+  environ(filter: KernelGroupEnvironFilter = null, orderBy: [KernelGroupEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelGroupEnvironPage!
   """
   The requested resource slots.
   """
-  resourceSlots(filter: KernelGroupResourceSlotFilter = null, orderBy: [KernelGroupResourceSlotOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupResourceSlotPage!
+  resourceSlots(filter: KernelGroupResourceSlotFilter = null, orderBy: [KernelGroupResourceSlotOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelGroupResourceSlotPage!
   """
   The mounted virtual folders.
   """
@@ -42125,7 +42125,7 @@ type KernelGroup implements Node {
   """
   The kernels of the group. Without a condition on ` + "`" + `state` + "`" + `, only the current kernels are returned.
   """
-  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
 }
 
 """
@@ -42403,7 +42403,7 @@ type Kernel implements Node {
   """
   The resource allocations of the kernel.
   """
-  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
 }
 
 """
@@ -42508,7 +42508,7 @@ extend type Query {
   """
   Added in 27.01.0. Search kernels (a superadmin, a monitor or a role with the global read of kernels). Without a condition on ` + "`" + `state` + "`" + `, only the current kernels are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 kernels.
   """
-  adminKernels(filter: AdminKernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  adminKernels(filter: AdminKernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/login-client-type.graphqls", Input: `"""
@@ -42542,7 +42542,7 @@ type LoginClientType implements Node {
   """
   Added in 27.01.0. The labels of the login client type. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -42690,11 +42690,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the login client types. Every authenticated account may call it. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  publicLoginClientTypes(filter: LoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null, limit: Int = null, offset: Int = null): LoginClientTypePage!
+  publicLoginClientTypes(filter: LoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginClientTypePage!
   """
   Added in 27.01.0. Search login client types (a superadmin, a monitor, or a role with the global read of login client types). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminLoginClientTypes(filter: AdminLoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null, limit: Int = null, offset: Int = null): LoginClientTypePage!
+  adminLoginClientTypes(filter: AdminLoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginClientTypePage!
 }
 
 extend type Mutation {
@@ -42986,7 +42986,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the login history of all users (a superadmin, a monitor, or a role with the global read of login history). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminLoginHistories(filter: AdminLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, limit: Int = null, offset: Int = null): LoginHistoryPage!
+  adminLoginHistories(filter: AdminLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
   """
   Added in 27.01.0. Search the login history of all users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of login history). The order is fixed to the creation time, then the id, newest first. ` + "`" + `first` + "`" + ` is at most 100 and with none the page has 10 rows.
   """
@@ -42994,15 +42994,15 @@ extend type Query {
   """
   Added in 27.01.0. Search the login history of users. The caller needs the read permission on every user named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedLoginHistories(scope: LoginHistoryScope!, filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, limit: Int = null, offset: Int = null): LoginHistoryPage!
+  scopedLoginHistories(scope: LoginHistoryScope!, filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
   """
   Added in 27.01.0. Search the login history of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  myLoginHistories(filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, limit: Int = null, offset: Int = null): LoginHistoryPage!
+  myLoginHistories(filter: ScopedLoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginHistoryPage!
   """
   Added in 27.01.0. Aggregate the login history in total and by group (a superadmin, a monitor, or a role with the global read of login history). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminLoginHistoryAggregate(filter: AdminLoginHistoryFilter = null, groupBy: LoginHistoryGroupBy = null, orderBy: [LoginHistoryAggregateOrderBy!] = null, limit: Int = null): LoginHistoryAggregate!
+  adminLoginHistoryAggregate(filter: AdminLoginHistoryFilter = null, groupBy: LoginHistoryGroupBy = null, orderBy: [LoginHistoryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): LoginHistoryAggregate!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/login-session.graphqls", Input: `"""
@@ -43208,15 +43208,15 @@ extend type Query {
   """
   Added in 27.01.0. Search the login sessions of all users (a superadmin, a monitor, or a role with the global read of login sessions). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminLoginSessions(filter: AdminLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, limit: Int = null, offset: Int = null): LoginSessionPage!
+  adminLoginSessions(filter: AdminLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
   """
   Added in 27.01.0. Search the login sessions of users. The caller needs the read permission on every user named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedLoginSessions(scope: LoginSessionScope!, filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, limit: Int = null, offset: Int = null): LoginSessionPage!
+  scopedLoginSessions(scope: LoginSessionScope!, filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
   """
   Added in 27.01.0. Search the login sessions of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 rows. It is refused with 403 while the caller acts as another user.
   """
-  myLoginSessions(filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, limit: Int = null, offset: Int = null): LoginSessionPage!
+  myLoginSessions(filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
 }
 
 extend type Mutation {
@@ -43313,7 +43313,7 @@ type MetricPreset implements Node {
   """
   The labels of the metric preset. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -43361,11 +43361,11 @@ type MetricPresetCategory implements Node {
   """
   The presets of the category. ` + "`" + `filter` + "`" + ` selects presets; with no ` + "`" + `limit` + "`" + ` the page has 10 presets. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `rank` + "`" + ` ascending.
   """
-  presets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetPage!
+  presets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
   The labels of the metric preset category. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -43902,11 +43902,11 @@ extend type Query {
   """
   Added in 27.01.0. Search metric presets (the global read of metric presets). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminMetricPresets(filter: AdminMetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetPage!
+  adminMetricPresets(filter: AdminMetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
   Added in 27.01.0. Search metric presets (any signed-in user). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  publicMetricPresets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetPage!
+  publicMetricPresets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
   Added in 27.01.0. Get a metric preset category by its UUID (any signed-in user).
   """
@@ -43914,11 +43914,11 @@ extend type Query {
   """
   Added in 27.01.0. Search metric preset categories (the global read of metric presets). With no ` + "`" + `limit` + "`" + ` the page has 10 categories. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminMetricPresetCategories(filter: AdminMetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
+  adminMetricPresetCategories(filter: AdminMetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
   """
   Added in 27.01.0. Search metric preset categories (any signed-in user). With no ` + "`" + `limit` + "`" + ` the page has 10 categories. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  publicMetricPresetCategories(filter: MetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
+  publicMetricPresetCategories(filter: MetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
   """
   Added in 27.01.0. Run a metric preset for one scope. The server checks the permission, adds the ` + "`" + `backendai_` + "`" + ` label of the scope to every series condition of the PromQL, and runs it. A ` + "`" + `SESSION` + "`" + ` preset needs the read permission of the session or the deployment, the read of session metrics in the user, project or domain scope, or the global read of session metrics for an agent or a resource group. An ` + "`" + `AGENT` + "`" + ` preset needs the read of node metrics in the agent or the resource group scope. Any other combination, and a preset with no ` + "`" + `targetType` + "`" + `, is a bad request. A metric the store does not have is an empty result, and a store that is not set answers an error.
   """
@@ -44127,11 +44127,11 @@ type ModelCard implements Node {
   """
   The deployment revision presets whose resources meet every least quantity of the model card. ` + "`" + `filter` + "`" + ` selects presets; with no ` + "`" + `limit` + "`" + ` the page has 10 presets. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `rank` + "`" + ` ascending.
   """
-  availablePresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  availablePresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
   """
   The labels of the model card. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -44486,11 +44486,11 @@ extend type Query {
   """
   Added in 27.01.0. Search model cards (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 model cards. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminModelCards(filter: AdminModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  adminModelCards(filter: AdminModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
   """
   Added in 27.01.0. Search the model cards of the scopes named. The caller needs the read permission of model cards in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model cards. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  scopedModelCards(scope: ModelCardScope!, filter: ScopedModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  scopedModelCards(scope: ModelCardScope!, filter: ScopedModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
 }
 
 extend type Mutation {
@@ -44600,11 +44600,11 @@ type Network implements Node {
   """
   The sessions that use the network.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -44780,11 +44780,11 @@ extend type Query {
   """
   Added in 27.01.0. Search networks (a superadmin, a monitor or a role with the global read of networks). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` networks are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 networks.
   """
-  adminNetworks(filter: AdminNetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  adminNetworks(filter: AdminNetworkFilter = null, orderBy: [NetworkOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NetworkPage!
   """
   Added in 27.01.0. Search networks in a scope (the caller needs the read permission of the scope). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` networks are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 networks.
   """
-  scopedNetworks(scope: NetworkScope!, filter: ScopedNetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  scopedNetworks(scope: NetworkScope!, filter: ScopedNetworkFilter = null, orderBy: [NetworkOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NetworkPage!
 }
 
 extend type Mutation {
@@ -44857,11 +44857,11 @@ type NotificationChannel implements Node {
   """
   Added in 27.01.0. The rules that send to the channel. ` + "`" + `filter` + "`" + ` selects rules; with no ` + "`" + `limit` + "`" + ` the page has 10 rules.
   """
-  rules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationRulePage!
+  rules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationRulePage!
   """
   Added in 27.01.0. The labels of the channel. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -45121,7 +45121,7 @@ extend type Query {
   """
   Added in 27.01.0. Search notification channels (a superadmin, a monitor, or a role with the global read of channels). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminNotificationChannels(filter: AdminNotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationChannelPage!
+  adminNotificationChannels(filter: AdminNotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationChannelPage!
   """
   Added in 27.01.0. List the kinds of channels, the ones that are off too, with their ` + "`" + `enabled` + "`" + `. Every logged in caller may read it.
   """
@@ -45231,7 +45231,7 @@ type NotificationRule implements Node {
   """
   Added in 27.01.0. The labels of the rule. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -45537,7 +45537,7 @@ extend type Query {
   """
   Added in 27.01.0. Search notification rules (a superadmin, a monitor, or a role with the global read of rules). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminNotificationRules(filter: AdminNotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationRulePage!
+  adminNotificationRules(filter: AdminNotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationRulePage!
   """
   Added in 27.01.0. List the kinds of rules with the JSON Schema of their data. Every logged in caller may read it.
   """
@@ -45968,11 +45968,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the permissions of all roles (a superadmin, a monitor, or a role with the global read of permissions). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminPermissions(filter: AdminPermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  adminPermissions(filter: AdminPermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
   """
   Added in 27.01.0. Search the permissions of roles. The caller needs the read permission on every role named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedPermissions(scope: PermissionScope!, filter: ScopedPermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  scopedPermissions(scope: PermissionScope!, filter: ScopedPermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
   """
   Added in 27.01.0. Get the permission matrix: the entity types and operations of every scope type, computed from the registered operations. Every authenticated user may call it.
   """
@@ -46186,7 +46186,7 @@ type Project implements Node {
   """
   Added in 27.01.0. The users that belong to the project. ` + "`" + `filter` + "`" + ` selects users; with no ` + "`" + `limit` + "`" + ` the page has 10 users.
   """
-  users(filter: UserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  users(filter: UserFilter = null, orderBy: [UserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserPage!
   """
   Added in 27.01.0. The container registry namespaces related to the project, as the relations. ` + "`" + `filter` + "`" + ` selects relations; with no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the namespace id; the relation has no field to order by.
   """
@@ -46194,39 +46194,39 @@ type Project implements Node {
   """
   Added in 27.01.0. The resource groups the project may use. ` + "`" + `filter` + "`" + ` selects resource groups; with no ` + "`" + `limit` + "`" + ` the page has 10 resource groups.
   """
-  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. The deployments of the project. ` + "`" + `filter` + "`" + ` selects deployments; with no ` + "`" + `limit` + "`" + ` the page has 10 deployments.
   """
-  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. The idle checkers bound to the project. ` + "`" + `filter` + "`" + ` selects bindings; with no ` + "`" + `limit` + "`" + ` the page has 10 bindings.
   """
-  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
   """
   Added in 27.01.0. The model cards of the project. ` + "`" + `filter` + "`" + ` selects model cards; with no ` + "`" + `limit` + "`" + ` the page has 10 model cards.
   """
-  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
   """
   Added in 27.01.0. The networks of the project. ` + "`" + `filter` + "`" + ` selects networks; with no ` + "`" + `limit` + "`" + ` the page has 10 networks.
   """
-  networks(filter: NetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  networks(filter: NetworkFilter = null, orderBy: [NetworkOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NetworkPage!
   """
   Added in 27.01.0. The session groups of the project. ` + "`" + `filter` + "`" + ` selects session groups; with no ` + "`" + `limit` + "`" + ` the page has 10 session groups.
   """
-  sessionGroups(filter: SessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  sessionGroups(filter: SessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionGroupPage!
   """
   Added in 27.01.0. The auto mounts of the project. ` + "`" + `filter` + "`" + ` selects auto mounts; with no ` + "`" + `limit` + "`" + ` the page has 10 auto mounts.
   """
-  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
   """
   Added in 27.01.0. The folders of the project. ` + "`" + `filter` + "`" + ` selects folders; with no ` + "`" + `limit` + "`" + ` the page has 10 folders.
   """
-  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
   """
   Added in 27.01.0. The labels of the project. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -46724,7 +46724,7 @@ extend type Query {
   """
   Added in 27.01.0. Search projects (a superadmin, a monitor, or a role with the global read of projects). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminProjects(filter: AdminProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  adminProjects(filter: AdminProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. Search projects by cursor, with no total count (a superadmin, a monitor, or a role with the global read of projects). The order is fixed to the creation time, then the id, newest first. ` + "`" + `first` + "`" + ` is at most 100 and with none the page has 10 rows.
   """
@@ -46732,15 +46732,15 @@ extend type Query {
   """
   Added in 27.01.0. Search the projects of domains, users or container registry namespaces. The caller needs the read permission on the projects of every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedProjects(scope: ProjectScope!, filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  scopedProjects(scope: ProjectScope!, filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. Search the projects the caller belongs to. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  myProjects(filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  myProjects(filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. Aggregate projects in total and by group (a superadmin, a monitor, or a role with the global read of projects). The filter is that of ` + "`" + `adminProjects` + "`" + `, so with no state condition only the ready projects count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminProjectAggregate(filter: AdminProjectFilter = null, groupBy: ProjectGroupBy = null, orderBy: [ProjectAggregateOrderBy!] = null, limit: Int = null): ProjectAggregate!
+  adminProjectAggregate(filter: AdminProjectFilter = null, groupBy: ProjectGroupBy = null, orderBy: [ProjectAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ProjectAggregate!
 }
 
 extend type Mutation {
@@ -47240,7 +47240,7 @@ extend type Query {
   """
   Added in 27.01.0. Search the replicas (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 replicas. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminReplicas(filter: AdminReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
+  adminReplicas(filter: AdminReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica_group.graphqls", Input: `"""
@@ -47332,7 +47332,7 @@ type ReplicaGroup implements Node {
   """
   The replicas of the replica group. ` + "`" + `filter` + "`" + ` selects replicas; with no ` + "`" + `limit` + "`" + ` the page has 10 replicas. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
+  replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
 }
 
 """
@@ -47845,19 +47845,19 @@ extend type Query {
   """
   Added in 27.01.0. Search resource allocations (a superadmin, a monitor or a role with the global read of resource allocations). With no ` + "`" + `limit` + "`" + ` the page has 10 resource allocations.
   """
-  adminResourceAllocations(filter: AdminResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  adminResourceAllocations(filter: AdminResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
   Added in 27.01.0. Search resource allocations of one session (the caller needs the read permission of the session). With no ` + "`" + `limit` + "`" + ` the page has 10 resource allocations.
   """
-  scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
   Added in 27.01.0. Aggregate resource allocations in total and by group (as ` + "`" + `adminResourceAllocations` + "`" + `). A resource group is read by a condition of the filter. The filter is that of ` + "`" + `adminResourceAllocations` + "`" + `, so ` + "`" + `total.count` + "`" + ` equals its ` + "`" + `totalCount` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null, limit: Int = null): ResourceAllocationAggregate!
+  adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceAllocationAggregate!
   """
   Added in 27.01.0. Aggregate resource allocations in total and by group for each scope named, answered per scope in the request order. ` + "`" + `scope` + "`" + ` takes at least one and at most 100 scopes. A scope the caller may not read is answered with ` + "`" + `error` + "`" + ` and the other scopes are still answered. The rules of ` + "`" + `groupBy` + "`" + `, ` + "`" + `orderBy` + "`" + ` and ` + "`" + `limit` + "`" + ` are those of ` + "`" + `adminResourceAllocationAggregate` + "`" + `.
   """
-  scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]!, filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null, limit: Int = null): [ScopedResourceAllocationAggregate!]!
+  scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedResourceAllocationAggregate!]!
   """
   Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied.
   """
@@ -47977,11 +47977,11 @@ type ResourceGroup implements Node {
   """
   The agents of the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  agents(filter: AgentFilter = null, orderBy: [AgentOrderBy!] = null, limit: Int = null, offset: Int = null): AgentPage!
+  agents(filter: AgentFilter = null, orderBy: [AgentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AgentPage!
   """
   The resource presets of the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  resourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  resourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePresetPage!
   """
   The storage volumes the resource group may use. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
@@ -47989,43 +47989,43 @@ type ResourceGroup implements Node {
   """
   The sessions of the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The deployments of the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   The idle checkers bound to the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
   """
   The fair shares of the domains in the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  domainFairShares(filter: DomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): DomainFairSharePage!
+  domainFairShares(filter: DomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainFairSharePage!
   """
   The fair shares of the projects in the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  projectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectFairSharePage!
+  projectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectFairSharePage!
   """
   The fair shares of the users in the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  userFairShares(filter: UserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+  userFairShares(filter: UserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserFairSharePage!
   """
   The usage buckets of the domains in the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  domainUsageBuckets(filter: DomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  domainUsageBuckets(filter: DomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
   """
   The usage buckets of the projects in the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  projectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  projectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
   """
   The usage buckets of the users in the resource group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  userUsageBuckets(filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  userUsageBuckets(filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
   """
   The labels of the resource group. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -49103,15 +49103,15 @@ extend type Query {
   """
   Added in 27.01.0. Search resource groups (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 resource groups. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminResourceGroups(filter: AdminResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  adminResourceGroups(filter: AdminResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. Search the resource groups the named domains, projects or users reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 resource groups.
   """
-  scopedResourceGroups(scope: ResourceGroupScope!, filter: ScopedResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  scopedResourceGroups(scope: ResourceGroupScope!, filter: ScopedResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. Aggregate resource groups in total and by group (a superadmin or a monitor, as ` + "`" + `adminResourceGroups` + "`" + `). The filter is that of ` + "`" + `adminResourceGroups` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminResourceGroupAggregate(filter: AdminResourceGroupFilter = null, groupBy: ResourceGroupGroupBy = null, orderBy: [ResourceGroupAggregateOrderBy!] = null, limit: Int = null): ResourceGroupAggregate!
+  adminResourceGroupAggregate(filter: AdminResourceGroupFilter = null, groupBy: ResourceGroupGroupBy = null, orderBy: [ResourceGroupAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceGroupAggregate!
   """
   Added in 27.01.0. Search the relations between domains and resource groups (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the domain id, then the resource group id; the relation has no field to order by.
   """
@@ -49316,7 +49316,7 @@ type ResourcePolicy implements Node {
   """
   The labels of the resource policy. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -49853,11 +49853,11 @@ extend type Query {
   """
   Added in 27.01.0. Search resource policies (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 resource policies. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminResourcePolicies(filter: AdminResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePolicyPage!
+  adminResourcePolicies(filter: AdminResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePolicyPage!
   """
   Added in 27.01.0. Search the resource policies the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 resource policies.
   """
-  scopedResourcePolicies(scope: ResourcePolicyScope!, filter: ScopedResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePolicyPage!
+  scopedResourcePolicies(scope: ResourcePolicyScope!, filter: ScopedResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePolicyPage!
   """
   Added in 27.01.0. Aggregate resource policies in total (a superadmin or a monitor, as ` + "`" + `adminResourcePolicies` + "`" + `). The filter is that of ` + "`" + `adminResourcePolicies` + "`" + `. There is no group.
   """
@@ -49942,7 +49942,7 @@ type ResourcePreset implements Node {
   """
   The labels of the resource preset. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -50220,19 +50220,19 @@ extend type Query {
   """
   Added in 27.01.0. Search resource presets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 resource presets. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminResourcePresets(filter: AdminResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  adminResourcePresets(filter: AdminResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePresetPage!
   """
   Added in 27.01.0. Search the resource presets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 resource presets.
   """
-  scopedResourcePresets(scope: ResourcePresetScope!, filter: ScopedResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  scopedResourcePresets(scope: ResourcePresetScope!, filter: ScopedResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePresetPage!
   """
   Added in 27.01.0. Search the resource presets every authenticated user may read. These are the presets that belong to no resource group. With no ` + "`" + `limit` + "`" + ` the page has 10 resource presets.
   """
-  publicResourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePresetPage!
+  publicResourcePresets(filter: ResourcePresetFilter = null, orderBy: [ResourcePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePresetPage!
   """
   Added in 27.01.0. Aggregate resource presets in total and by group (a superadmin or a monitor, as ` + "`" + `adminResourcePresets` + "`" + `). The filter is that of ` + "`" + `adminResourcePresets` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminResourcePresetAggregate(filter: AdminResourcePresetFilter = null, groupBy: ResourcePresetGroupBy = null, orderBy: [ResourcePresetAggregateOrderBy!] = null, limit: Int = null): ResourcePresetAggregate!
+  adminResourcePresetAggregate(filter: AdminResourcePresetFilter = null, groupBy: ResourcePresetGroupBy = null, orderBy: [ResourcePresetAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourcePresetAggregate!
 }
 
 extend type Mutation {
@@ -50399,7 +50399,7 @@ type ResourceSlotType implements Node {
   """
   The labels of the resource slot type. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -50701,15 +50701,15 @@ extend type Query {
   """
   Added in 27.01.0. Search the resource slot types every authenticated user may read. With no ` + "`" + `limit` + "`" + ` the page has 10 resource slot types.
   """
-  publicResourceSlotTypes(filter: ResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceSlotTypePage!
+  publicResourceSlotTypes(filter: ResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceSlotTypePage!
   """
   Added in 27.01.0. Search resource slot types (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 resource slot types. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminResourceSlotTypes(filter: AdminResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceSlotTypePage!
+  adminResourceSlotTypes(filter: AdminResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceSlotTypePage!
   """
   Added in 27.01.0. Aggregate resource slot types in total and by group (a superadmin or a monitor, as ` + "`" + `adminResourceSlotTypes` + "`" + `). The filter is that of ` + "`" + `adminResourceSlotTypes` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminResourceSlotTypeAggregate(filter: AdminResourceSlotTypeFilter = null, groupBy: ResourceSlotTypeGroupBy = null, orderBy: [ResourceSlotTypeAggregateOrderBy!] = null, limit: Int = null): ResourceSlotTypeAggregate!
+  adminResourceSlotTypeAggregate(filter: AdminResourceSlotTypeFilter = null, groupBy: ResourceSlotTypeGroupBy = null, orderBy: [ResourceSlotTypeAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceSlotTypeAggregate!
 }
 
 extend type Mutation {
@@ -50806,7 +50806,7 @@ type RetentionPolicy implements Node {
   """
   Added in 27.01.0. The labels of the policy. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -50959,7 +50959,7 @@ extend type Query {
   """
   Added in 27.01.0. Search retention policies (a superadmin, a monitor, or a role with the global read of the policies). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminRetentionPolicies(filter: AdminRetentionPolicyFilter = null, orderBy: [RetentionPolicyOrderBy!] = null, limit: Int = null, offset: Int = null): RetentionPolicyPage!
+  adminRetentionPolicies(filter: AdminRetentionPolicyFilter = null, orderBy: [RetentionPolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RetentionPolicyPage!
 }
 
 extend type Mutation {
@@ -51091,11 +51091,11 @@ type RolePreset implements Node {
   """
   Added in 27.01.0. The roles made from the preset. ` + "`" + `filter` + "`" + ` selects roles; with no ` + "`" + `limit` + "`" + ` the page has 10 roles.
   """
-  roles(filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  roles(filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePage!
   """
   Added in 27.01.0. The labels of the role preset. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -51470,7 +51470,7 @@ extend type Query {
   """
   Added in 27.01.0. Search role presets (a superadmin, a monitor, or a role with the global read of role presets). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminRolePresets(filter: AdminRolePresetFilter = null, orderBy: [RolePresetOrderBy!] = null, limit: Int = null, offset: Int = null): RolePresetPage!
+  adminRolePresets(filter: AdminRolePresetFilter = null, orderBy: [RolePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePresetPage!
 }
 
 extend type Mutation {
@@ -51635,7 +51635,7 @@ type Role implements Node {
   """
   Added in 27.01.0. The permissions of the role. ` + "`" + `filter` + "`" + ` selects permissions; with no ` + "`" + `limit` + "`" + ` the page has 10 permissions.
   """
-  permissions(filter: PermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  permissions(filter: PermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
   """
   Added in 27.01.0. The users the role is granted to, as the relations. ` + "`" + `filter` + "`" + ` selects relations; with no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the grant time, newest first.
   """
@@ -51643,7 +51643,7 @@ type Role implements Node {
   """
   Added in 27.01.0. The labels of the role. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -52281,7 +52281,7 @@ extend type Query {
   """
   Added in 27.01.0. Search roles (a superadmin, a monitor, or a role with the global read of roles). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminRoles(filter: AdminRoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  adminRoles(filter: AdminRoleFilter = null, orderBy: [RoleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePage!
   """
   Added in 27.01.0. Search roles by cursor, with no total count (a superadmin, a monitor, or a role with the global read of roles). The order is fixed to the creation time, then the id, newest first. ` + "`" + `first` + "`" + ` is at most 100 and with none the page has 10 rows.
   """
@@ -52289,23 +52289,23 @@ extend type Query {
   """
   Added in 27.01.0. Search the roles of domains, projects or users. The caller needs the read permission on the roles of every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedRoles(scope: RoleScope!, filter: ScopedRoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  scopedRoles(scope: RoleScope!, filter: ScopedRoleFilter = null, orderBy: [RoleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePage!
   """
   Added in 27.01.0. Search the relations between roles and users (a superadmin, a monitor, or a role with the global read of roles). With no ` + "`" + `limit` + "`" + ` the page has 10 relations.
   """
-  adminRoleUsers(filter: AdminRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  adminRoleUsers(filter: AdminRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RoleUserPage!
   """
   Added in 27.01.0. Search the relations of roles or users. The caller needs the read permission on the roles or users of every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 relations.
   """
-  scopedRoleUsers(scope: RoleUserScope!, filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  scopedRoleUsers(scope: RoleUserScope!, filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RoleUserPage!
   """
   Added in 27.01.0. Search the roles the caller holds. With no ` + "`" + `limit` + "`" + ` the page has 10 relations.
   """
-  myRoleUsers(filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null, limit: Int = null, offset: Int = null): RoleUserPage!
+  myRoleUsers(filter: ScopedRoleUserFilter = null, orderBy: [RoleUserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RoleUserPage!
   """
   Added in 27.01.0. Aggregate roles in total and by group (a superadmin, a monitor, or a role with the global read of roles). The filter is that of ` + "`" + `adminRoles` + "`" + `, so with no state condition only the ready roles count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminRoleAggregate(filter: AdminRoleFilter = null, groupBy: RoleGroupBy = null, orderBy: [RoleAggregateOrderBy!] = null, limit: Int = null): RoleAggregate!
+  adminRoleAggregate(filter: AdminRoleFilter = null, groupBy: RoleGroupBy = null, orderBy: [RoleAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): RoleAggregate!
 }
 
 extend type Mutation {
@@ -52453,15 +52453,15 @@ type RuntimeVariant implements Node {
   """
   The presets of the runtime variant. ` + "`" + `filter` + "`" + ` selects presets; with no ` + "`" + `limit` + "`" + ` the page has 10 presets. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `rank` + "`" + ` ascending.
   """
-  presets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  presets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
   """
   The deployment revision presets of the runtime variant. ` + "`" + `filter` + "`" + ` selects presets; with no ` + "`" + `limit` + "`" + ` the page has 10 presets. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `rank` + "`" + ` ascending.
   """
-  deploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  deploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
   """
   The labels of the runtime variant. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -52712,7 +52712,7 @@ type RuntimeVariantPreset implements Node {
   """
   The labels of the runtime variant preset. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -52969,11 +52969,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the runtime variants (any signed-in user). With no ` + "`" + `limit` + "`" + ` the page has 10 runtime variants. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  publicRuntimeVariants(filter: RuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPage!
+  publicRuntimeVariants(filter: RuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPage!
   """
   Added in 27.01.0. Search the runtime variants (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 runtime variants. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminRuntimeVariants(filter: AdminRuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPage!
+  adminRuntimeVariants(filter: AdminRuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPage!
   """
   Added in 27.01.0. Get a runtime variant preset by its UUID (any signed-in user).
   """
@@ -52981,11 +52981,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the runtime variant presets (any signed-in user). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  publicRuntimeVariantPresets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  publicRuntimeVariantPresets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
   """
   Added in 27.01.0. Search the runtime variant presets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
-  adminRuntimeVariantPresets(filter: AdminRuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  adminRuntimeVariantPresets(filter: AdminRuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
 }
 
 extend type Mutation {
@@ -53246,11 +53246,11 @@ type SchedulingProfile implements Node {
   """
   The resource groups that use the profile. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   The labels of the scheduling profile. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -53629,11 +53629,11 @@ extend type Query {
   """
   Added in 27.01.0. Search scheduling profiles (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 scheduling profiles. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminSchedulingProfiles(filter: AdminSchedulingProfileFilter = null, orderBy: [SchedulingProfileOrderBy!] = null, limit: Int = null, offset: Int = null): SchedulingProfilePage!
+  adminSchedulingProfiles(filter: AdminSchedulingProfileFilter = null, orderBy: [SchedulingProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SchedulingProfilePage!
   """
   Added in 27.01.0. Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as ` + "`" + `adminSchedulingProfiles` + "`" + `). The filter is that of ` + "`" + `adminSchedulingProfiles` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminSchedulingProfileAggregate(filter: AdminSchedulingProfileFilter = null, groupBy: SchedulingProfileGroupBy = null, orderBy: [SchedulingProfileAggregateOrderBy!] = null, limit: Int = null): SchedulingProfileAggregate!
+  adminSchedulingProfileAggregate(filter: AdminSchedulingProfileFilter = null, groupBy: SchedulingProfileGroupBy = null, orderBy: [SchedulingProfileAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): SchedulingProfileAggregate!
   """
   Added in 27.01.0. The scheduler kinds a profile may name. A kind that is turned off is shown to a superadmin only. Every authenticated user may read it.
   """
@@ -53767,11 +53767,11 @@ type SessionGroup implements Node {
   """
   The sessions of the group.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -53960,11 +53960,11 @@ extend type Query {
   """
   Added in 27.01.0. Search session groups (a superadmin, a monitor or a role with the global read of session groups). A group a replica group owns is included. With no ` + "`" + `limit` + "`" + ` the page has 10 session groups.
   """
-  adminSessionGroups(filter: AdminSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  adminSessionGroups(filter: AdminSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionGroupPage!
   """
   Added in 27.01.0. Search session groups in a scope (the caller needs the read permission of the scope). A group a replica group owns is left out. With no ` + "`" + `limit` + "`" + ` the page has 10 session groups.
   """
-  scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionGroupPage!
 }
 
 extend type Mutation {
@@ -54109,7 +54109,7 @@ type SessionProfile implements Node {
   """
   The labels of the session profile. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -54428,11 +54428,11 @@ extend type Query {
   """
   Added in 27.01.0. Search session profiles (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 session profiles. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminSessionProfiles(filter: AdminSessionProfileFilter = null, orderBy: [SessionProfileOrderBy!] = null, limit: Int = null, offset: Int = null): SessionProfilePage!
+  adminSessionProfiles(filter: AdminSessionProfileFilter = null, orderBy: [SessionProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionProfilePage!
   """
   Added in 27.01.0. Search the session profiles the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 session profiles.
   """
-  scopedSessionProfiles(scope: SessionProfileScope!, filter: ScopedSessionProfileFilter = null, orderBy: [SessionProfileOrderBy!] = null, limit: Int = null, offset: Int = null): SessionProfilePage!
+  scopedSessionProfiles(scope: SessionProfileScope!, filter: ScopedSessionProfileFilter = null, orderBy: [SessionProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionProfilePage!
   """
   Added in 27.01.0. Aggregate session profiles in total (a superadmin or a monitor, as ` + "`" + `adminSessionProfiles` + "`" + `). The filter is that of ` + "`" + `adminSessionProfiles` + "`" + `. There is no group.
   """
@@ -54649,7 +54649,7 @@ type SessionTemplate implements Node {
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -55034,15 +55034,15 @@ extend type Query {
   """
   Added in 27.01.0. Search session templates (a superadmin, a monitor or a role with the global read of session templates). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` templates are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 session templates.
   """
-  adminSessionTemplates(filter: AdminSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null, limit: Int = null, offset: Int = null): SessionTemplatePage!
+  adminSessionTemplates(filter: AdminSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
   """
   Added in 27.01.0. Search session templates in a scope (the caller needs the read permission of the scope). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` templates are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 session templates.
   """
-  scopedSessionTemplates(scope: SessionTemplateScope!, filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null, limit: Int = null, offset: Int = null): SessionTemplatePage!
+  scopedSessionTemplates(scope: SessionTemplateScope!, filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
   """
   Added in 27.01.0. Search session templates of the caller. Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` templates are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 session templates.
   """
-  mySessionTemplates(filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null, limit: Int = null, offset: Int = null): SessionTemplatePage!
+  mySessionTemplates(filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
 }
 
 extend type Mutation {
@@ -55434,11 +55434,11 @@ type Session implements Node {
   """
   The kernel groups of the session.
   """
-  kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupPage!
+  kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelGroupPage!
   """
   The kernels of the session. Without a condition on ` + "`" + `state` + "`" + `, only the current kernels are returned.
   """
-  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null, limit: Int = null, offset: Int = null): KernelPage!
+  kernels(filter: KernelFilter = null, orderBy: [KernelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): KernelPage!
   """
   The idle check results of the session.
   """
@@ -55446,11 +55446,11 @@ type Session implements Node {
   """
   The resource allocations of the current kernels.
   """
-  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -56195,23 +56195,23 @@ extend type Query {
   """
   Added in 27.01.0. Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on ` + "`" + `state` + "`" + `, every state is returned. With no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
-  adminSessions(filter: AdminSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  adminSessions(filter: AdminSessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. Search sessions in a scope (the caller needs the read permission of the scope). Without a condition on ` + "`" + `state` + "`" + `, every state is returned. With no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
-  scopedSessions(scope: SessionScope!, filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  scopedSessions(scope: SessionScope!, filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. Search sessions of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
-  mySessions(filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  mySessions(filter: ScopedSessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. Aggregate sessions in total and by group (as ` + "`" + `adminSessions` + "`" + `). The filter is that of ` + "`" + `adminSessions` + "`" + `, so ` + "`" + `total.count` + "`" + ` equals its ` + "`" + `totalCount` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminSessionAggregate(filter: AdminSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null, limit: Int = null): SessionAggregate!
+  adminSessionAggregate(filter: AdminSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): SessionAggregate!
   """
   Added in 27.01.0. Aggregate sessions in total and by group for each scope named, answered per scope in the request order. ` + "`" + `scope` + "`" + ` takes at least one and at most 100 scopes. A scope the caller may not read is answered with ` + "`" + `error` + "`" + ` and the other scopes are still answered. The rules of ` + "`" + `groupBy` + "`" + `, ` + "`" + `orderBy` + "`" + ` and ` + "`" + `limit` + "`" + ` are those of ` + "`" + `adminSessionAggregate` + "`" + `.
   """
-  scopedSessionAggregates(scope: [SessionAggregateScope!]!, filter: ScopedSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null, limit: Int = null): [ScopedSessionAggregate!]!
+  scopedSessionAggregates(scope: [SessionAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedSessionFilter = null, groupBy: SessionGroupBy = null, orderBy: [SessionAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedSessionAggregate!]!
   """
   Added in 27.01.0. Compute whether a session could be placed on a resource group, without writing a row. Needs the create permission of the session in the project scope.
   """
@@ -56419,11 +56419,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the SSH keys of users. The caller needs the read permission on every user named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedSshKeys(scope: SSHKeyScope!, filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  scopedSshKeys(scope: SSHKeyScope!, filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SSHKeyPage!
   """
   Added in 27.01.0. Search the SSH keys of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  mySshKeys(filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  mySshKeys(filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SSHKeyPage!
 }
 
 extend type Mutation {
@@ -56476,11 +56476,11 @@ type StorageGroup implements Node {
   """
   The storage volumes of the group. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first.
   """
-  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageVolumePage!
   """
   The labels of the storage group. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -56789,7 +56789,7 @@ extend type Query {
   """
   Added in 27.01.0. Search storage groups (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 storage groups. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminStorageGroups(filter: AdminStorageGroupFilter = null, orderBy: [StorageGroupOrderBy!] = null, limit: Int = null, offset: Int = null): StorageGroupPage!
+  adminStorageGroups(filter: AdminStorageGroupFilter = null, orderBy: [StorageGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageGroupPage!
   """
   Added in 27.01.0. Aggregate storage groups in total (a superadmin or a monitor, as ` + "`" + `adminStorageGroups` + "`" + `). The filter is that of ` + "`" + `adminStorageGroups` + "`" + `. There is no group.
   """
@@ -56870,7 +56870,7 @@ type StoragePolicy implements Node {
   """
   The labels of the storage policy. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -57088,11 +57088,11 @@ extend type Query {
   """
   Added in 27.01.0. Search storage policies (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 storage policies. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminStoragePolicies(filter: AdminStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): StoragePolicyPage!
+  adminStoragePolicies(filter: AdminStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StoragePolicyPage!
   """
   Added in 27.01.0. Search the storage policies the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 storage policies.
   """
-  scopedStoragePolicies(scope: StoragePolicyScope!, filter: ScopedStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): StoragePolicyPage!
+  scopedStoragePolicies(scope: StoragePolicyScope!, filter: ScopedStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StoragePolicyPage!
   """
   Added in 27.01.0. Aggregate storage policies in total (a superadmin or a monitor, as ` + "`" + `adminStoragePolicies` + "`" + `). The filter is that of ` + "`" + `adminStoragePolicies` + "`" + `. There is no group.
   """
@@ -57161,7 +57161,7 @@ type StorageProfile implements Node {
   """
   The labels of the storage profile. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -57375,11 +57375,11 @@ extend type Query {
   """
   Added in 27.01.0. Search storage profiles (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 storage profiles. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminStorageProfiles(filter: AdminStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null, limit: Int = null, offset: Int = null): StorageProfilePage!
+  adminStorageProfiles(filter: AdminStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageProfilePage!
   """
   Added in 27.01.0. Search the storage profiles the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 storage profiles.
   """
-  scopedStorageProfiles(scope: StorageProfileScope!, filter: ScopedStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null, limit: Int = null, offset: Int = null): StorageProfilePage!
+  scopedStorageProfiles(scope: StorageProfileScope!, filter: ScopedStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageProfilePage!
   """
   Added in 27.01.0. Aggregate storage profiles in total (a superadmin or a monitor, as ` + "`" + `adminStorageProfiles` + "`" + `). The filter is that of ` + "`" + `adminStorageProfiles` + "`" + `. There is no group.
   """
@@ -57474,11 +57474,11 @@ type StorageBackend implements Node {
   """
   The storage volumes on the backend. ` + "`" + `filter` + "`" + ` selects volumes; with no ` + "`" + `limit` + "`" + ` the page has 10 volumes.
   """
-  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageVolumePage!
   """
   The labels of the storage backend. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -57606,12 +57606,12 @@ extend type Query {
   """
   Added in 27.01.0. Search storage backends (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 backends.
   """
-  adminStorageBackends(filter: AdminStorageBackendFilter = null, orderBy: [StorageBackendOrderBy!] = null, limit: Int = null, offset: Int = null): StorageBackendPage!
+  adminStorageBackends(filter: AdminStorageBackendFilter = null, orderBy: [StorageBackendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageBackendPage!
 
   """
   Added in 27.01.0. Search storage backend types (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 types.
   """
-  adminStorageBackendTypes(filter: AdminStorageBackendTypeFilter = null, orderBy: [StorageBackendTypeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageBackendTypePage!
+  adminStorageBackendTypes(filter: AdminStorageBackendTypeFilter = null, orderBy: [StorageBackendTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageBackendTypePage!
 
 }
 `, BuiltIn: false},
@@ -57650,7 +57650,7 @@ type StorageNamespace implements Node {
   """
   The labels of the storage namespace. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -57783,7 +57783,7 @@ extend type Query {
   """
   Added in 27.01.0. Search storage namespaces (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 namespaces.
   """
-  adminStorageNamespaces(filter: AdminStorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): StorageNamespacePage!
+  adminStorageNamespaces(filter: AdminStorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageNamespacePage!
 
 }
 
@@ -57911,7 +57911,7 @@ type StorageVolume implements Node {
   """
   The labels of the storage volume. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -58146,7 +58146,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate storage volumes in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready volumes count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminStorageVolumeAggregate(filter: AdminStorageVolumeFilter = null, groupBy: StorageVolumeGroupBy = null, orderBy: [StorageVolumeAggregateOrderBy!] = null, limit: Int = null): StorageVolumeAggregate!
+  adminStorageVolumeAggregate(filter: AdminStorageVolumeFilter = null, groupBy: StorageVolumeGroupBy = null, orderBy: [StorageVolumeAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): StorageVolumeAggregate!
 
   """
   Added in 27.01.0. Get a storage volume by its UUID. A soft deleted volume is returned too.
@@ -58156,7 +58156,7 @@ extend type Query {
   """
   Added in 27.01.0. Search storage volumes (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 volumes. Without a condition on ` + "`" + `state` + "`" + `, only the ready volumes are returned.
   """
-  adminStorageVolumes(filter: AdminStorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+  adminStorageVolumes(filter: AdminStorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageVolumePage!
 
   """
   Added in 27.01.0. List the ready storage volumes the caller may use, with the permissions on each.
@@ -58294,7 +58294,7 @@ type SystemSessionEnviron implements Node {
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -58519,15 +58519,15 @@ extend type Query {
   """
   Added in 27.01.0. Search system session environs (a superadmin, a monitor or a role with the global read of system session environs). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` rows are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 system session environs.
   """
-  adminSystemSessionEnvirons(filter: AdminSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  adminSystemSessionEnvirons(filter: AdminSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
   """
   Added in 27.01.0. Search system session environs in a scope (the caller needs the read permission of the scope). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` rows are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 system session environs.
   """
-  scopedSystemSessionEnvirons(scope: SystemSessionEnvironScope!, filter: ScopedSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  scopedSystemSessionEnvirons(scope: SystemSessionEnvironScope!, filter: ScopedSystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
   """
   Added in 27.01.0. Search the public system session environs (the public scope). With no ` + "`" + `limit` + "`" + ` the page has 10 system session environs. Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` rows are returned.
   """
-  publicSystemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
+  publicSystemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SystemSessionEnvironPage!
   """
   Added in 27.01.0. List every value source name a system session environ can carry, the values ` + "`" + `SystemSessionEnviron.valueSource` + "`" + ` holds. Any authenticated caller may read it.
   """
@@ -59267,39 +59267,39 @@ extend type Query {
   """
   Added in 27.01.0. Search domain usage buckets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 domain usage buckets. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
   """
-  adminDomainUsageBuckets(filter: AdminDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  adminDomainUsageBuckets(filter: AdminDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
   """
   Added in 27.01.0. Search the domain usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 domain usage buckets.
   """
-  scopedDomainUsageBuckets(scope: DomainUsageBucketScope!, filter: ScopedDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): DomainUsageBucketPage!
+  scopedDomainUsageBuckets(scope: DomainUsageBucketScope!, filter: ScopedDomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DomainUsageBucketPage!
   """
   Added in 27.01.0. Aggregate domain usage buckets in total and by group (a superadmin or a monitor, as ` + "`" + `adminDomainUsageBuckets` + "`" + `). The filter is that of ` + "`" + `adminDomainUsageBuckets` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminDomainUsageBucketAggregate(filter: AdminDomainUsageBucketFilter = null, groupBy: DomainUsageBucketGroupBy = null, orderBy: [DomainUsageBucketAggregateOrderBy!] = null, limit: Int = null): DomainUsageBucketAggregate!
+  adminDomainUsageBucketAggregate(filter: AdminDomainUsageBucketFilter = null, groupBy: DomainUsageBucketGroupBy = null, orderBy: [DomainUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): DomainUsageBucketAggregate!
   """
   Added in 27.01.0. Search project usage buckets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 project usage buckets. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
   """
-  adminProjectUsageBuckets(filter: AdminProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  adminProjectUsageBuckets(filter: AdminProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
   """
   Added in 27.01.0. Search the project usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 project usage buckets.
   """
-  scopedProjectUsageBuckets(scope: ProjectUsageBucketScope!, filter: ScopedProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
+  scopedProjectUsageBuckets(scope: ProjectUsageBucketScope!, filter: ScopedProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectUsageBucketPage!
   """
   Added in 27.01.0. Aggregate project usage buckets in total and by group (a superadmin or a monitor, as ` + "`" + `adminProjectUsageBuckets` + "`" + `). The filter is that of ` + "`" + `adminProjectUsageBuckets` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminProjectUsageBucketAggregate(filter: AdminProjectUsageBucketFilter = null, groupBy: ProjectUsageBucketGroupBy = null, orderBy: [ProjectUsageBucketAggregateOrderBy!] = null, limit: Int = null): ProjectUsageBucketAggregate!
+  adminProjectUsageBucketAggregate(filter: AdminProjectUsageBucketFilter = null, groupBy: ProjectUsageBucketGroupBy = null, orderBy: [ProjectUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ProjectUsageBucketAggregate!
   """
   Added in 27.01.0. Search user usage buckets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 user usage buckets. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order. The rows of a deleted resource group, project or user are included.
   """
-  adminUserUsageBuckets(filter: AdminUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  adminUserUsageBuckets(filter: AdminUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
   """
   Added in 27.01.0. Search the user usage buckets the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no ` + "`" + `limit` + "`" + ` the page has 10 user usage buckets.
   """
-  scopedUserUsageBuckets(scope: UserUsageBucketScope!, filter: ScopedUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, limit: Int = null, offset: Int = null): UserUsageBucketPage!
+  scopedUserUsageBuckets(scope: UserUsageBucketScope!, filter: ScopedUserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserUsageBucketPage!
   """
   Added in 27.01.0. Aggregate user usage buckets in total and by group (a superadmin or a monitor, as ` + "`" + `adminUserUsageBuckets` + "`" + `). The filter is that of ` + "`" + `adminUserUsageBuckets` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminUserUsageBucketAggregate(filter: AdminUserUsageBucketFilter = null, groupBy: UserUsageBucketGroupBy = null, orderBy: [UserUsageBucketAggregateOrderBy!] = null, limit: Int = null): UserUsageBucketAggregate!
+  adminUserUsageBucketAggregate(filter: AdminUserUsageBucketFilter = null, groupBy: UserUsageBucketGroupBy = null, orderBy: [UserUsageBucketAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): UserUsageBucketAggregate!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/user.graphqls", Input: `"""
@@ -59545,7 +59545,7 @@ type User implements Node {
   """
   Added in 27.01.0. The projects the user belongs to. ` + "`" + `filter` + "`" + ` selects projects; with no ` + "`" + `limit` + "`" + ` the page has 10 projects.
   """
-  projects(filter: ProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  projects(filter: ProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. The roles granted to the user, as the relations. ` + "`" + `filter` + "`" + ` selects relations; with no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the grant time, newest first.
   """
@@ -59553,31 +59553,31 @@ type User implements Node {
   """
   Added in 27.01.0. The public SSH keys of the user. ` + "`" + `filter` + "`" + ` selects keys; with no ` + "`" + `limit` + "`" + ` the page has 10 keys.
   """
-  sshKeys(filter: SSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  sshKeys(filter: SSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SSHKeyPage!
   """
   Added in 27.01.0. The resource groups the user may use. ` + "`" + `filter` + "`" + ` selects resource groups; with no ` + "`" + `limit` + "`" + ` the page has 10 resource groups.
   """
-  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. The bootstrap scripts of the user. ` + "`" + `filter` + "`" + ` selects scripts; with no ` + "`" + `limit` + "`" + ` the page has 10 scripts.
   """
-  bootstrapScripts(filter: BootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  bootstrapScripts(filter: BootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptPage!
   """
   Added in 27.01.0. The idle checkers bound to the user. ` + "`" + `filter` + "`" + ` selects bindings; with no ` + "`" + `limit` + "`" + ` the page has 10 bindings.
   """
-  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
   """
   Added in 27.01.0. The auto mounts of the user. ` + "`" + `filter` + "`" + ` selects auto mounts; with no ` + "`" + `limit` + "`" + ` the page has 10 auto mounts.
   """
-  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
   """
   Added in 27.01.0. The folders of the user. ` + "`" + `filter` + "`" + ` selects folders; with no ` + "`" + `limit` + "`" + ` the page has 10 folders.
   """
-  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
   """
   Added in 27.01.0. The labels of the user. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -60189,7 +60189,7 @@ extend type Query {
   """
   Added in 27.01.0. Search users (a superadmin, a monitor, or a role with the global read of users). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminUsers(filter: AdminUserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  adminUsers(filter: AdminUserFilter = null, orderBy: [UserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserPage!
   """
   Added in 27.01.0. Search users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of users). The order is fixed to the creation time, then the id, newest first. ` + "`" + `first` + "`" + ` is at most 100 and with none the page has 10 rows.
   """
@@ -60197,11 +60197,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the users of domains, projects or roles. The caller needs the read permission on the users of every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
-  scopedUsers(scope: UserScope!, filter: ScopedUserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  scopedUsers(scope: UserScope!, filter: ScopedUserFilter = null, orderBy: [UserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserPage!
   """
   Added in 27.01.0. Aggregate users in total and by group (a superadmin, a monitor, or a role with the global read of users). The filter is that of ` + "`" + `adminUsers` + "`" + `, so with no state condition only the ready users count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminUserAggregate(filter: AdminUserFilter = null, groupBy: UserGroupBy = null, orderBy: [UserAggregateOrderBy!] = null, limit: Int = null): UserAggregate!
+  adminUserAggregate(filter: AdminUserFilter = null, groupBy: UserGroupBy = null, orderBy: [UserAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): UserAggregate!
 }
 
 extend type Mutation {
@@ -60460,19 +60460,19 @@ type VFolder implements Node {
   """
   The auto mounts of the vfolder. ` + "`" + `filter` + "`" + ` selects auto mounts; with no ` + "`" + `limit` + "`" + ` the page has 10 auto mounts.
   """
-  autoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  autoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
   """
   Added in 27.01.0. The sessions that mount the vfolder. ` + "`" + `filter` + "`" + ` selects sessions; with no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   Added in 27.01.0. The model cards of the vfolder. ` + "`" + `filter` + "`" + ` selects model cards; with no ` + "`" + `limit` + "`" + ` the page has 10 model cards.
   """
-  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
   """
   The labels of the vfolder. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -60926,7 +60926,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate vfolders in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready vfolders count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
-  adminVFolderAggregate(filter: AdminVFolderFilter = null, groupBy: VFolderGroupBy = null, orderBy: [VFolderAggregateOrderBy!] = null, limit: Int = null): VFolderAggregate!
+  adminVFolderAggregate(filter: AdminVFolderFilter = null, groupBy: VFolderGroupBy = null, orderBy: [VFolderAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): VFolderAggregate!
 
   """
   Added in 27.01.0. Get a vfolder by its UUID. A soft deleted vfolder is returned too.
@@ -60936,17 +60936,17 @@ extend type Query {
   """
   Added in 27.01.0. Search vfolders (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 vfolders. Without a condition on ` + "`" + `state` + "`" + `, only the ready vfolders are returned.
   """
-  adminVFolders(filter: AdminVFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  adminVFolders(filter: AdminVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
 
   """
   Added in 27.01.0. Search the vfolders of the domains, projects and users the scope names. The caller needs the read permission on the vfolders of each scope.
   """
-  scopedVFolders(scope: VFolderScope!, filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  scopedVFolders(scope: VFolderScope!, filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
 
   """
   Added in 27.01.0. Search the vfolders of the personal project of the caller and the vfolders shared with the caller.
   """
-  myVFolders(filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  myVFolders(filter: ScopedVFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
 
 }
 
@@ -61130,7 +61130,7 @@ type VFolderAutoMount implements Node {
   """
   The labels of the auto mount. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -61435,12 +61435,12 @@ extend type Query {
   """
   Added in 27.01.0. Search auto mounts (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 auto mounts. Without a condition on ` + "`" + `state` + "`" + `, only the ready auto mounts are returned.
   """
-  adminVFolderAutoMounts(filter: AdminVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  adminVFolderAutoMounts(filter: AdminVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
 
   """
   Added in 27.01.0. Search the auto mounts of the projects, users and vfolders the scope names. The caller needs the read permission on the auto mounts of each scope.
   """
-  scopedVFolderAutoMounts(scope: VFolderAutoMountScope!, filter: ScopedVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  scopedVFolderAutoMounts(scope: VFolderAutoMountScope!, filter: ScopedVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
 
 }
 

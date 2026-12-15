@@ -63,11 +63,11 @@ type StorageBackend implements Node {
   """
   The storage volumes on the backend. `filter` selects volumes; with no `limit` the page has 10 volumes.
   """
-  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageVolumePage!
   """
   The labels of the storage backend. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -195,11 +195,11 @@ extend type Query {
   """
   Added in 27.01.0. Search storage backends (a superadmin or a monitor). With no `limit` the page has 10 backends.
   """
-  adminStorageBackends(filter: AdminStorageBackendFilter = null, orderBy: [StorageBackendOrderBy!] = null, limit: Int = null, offset: Int = null): StorageBackendPage!
+  adminStorageBackends(filter: AdminStorageBackendFilter = null, orderBy: [StorageBackendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageBackendPage!
 
   """
   Added in 27.01.0. Search storage backend types (a superadmin or a monitor). With no `limit` the page has 10 types.
   """
-  adminStorageBackendTypes(filter: AdminStorageBackendTypeFilter = null, orderBy: [StorageBackendTypeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageBackendTypePage!
+  adminStorageBackendTypes(filter: AdminStorageBackendTypeFilter = null, orderBy: [StorageBackendTypeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageBackendTypePage!
 
 }

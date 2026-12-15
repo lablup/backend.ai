@@ -53,7 +53,7 @@ type ContainerRegistryNamespace implements Node {
   """
   Added in 27.01.0. The images of the namespace. `filter` selects images; with no `limit` the page has 10 images. The order is `createdAt` descending, then the image id. With no condition on `state` only the ready images are returned.
   """
-  images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+  images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. The relations of the namespace to projects. `filter` selects relations; with no `limit` the page has 10 relations. The order is the project id; the relation has no field to order by.
   """
@@ -65,7 +65,7 @@ type ContainerRegistryNamespace implements Node {
   """
   Added in 27.01.0. The labels of the container registry namespace. `filter` selects labels; with no `limit` the page has 10 labels. The order is `createdAt` descending, then the id.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -403,15 +403,15 @@ extend type Query {
   """
   Added in 27.01.0. Search container registry namespaces (a superadmin or a monitor). With no `limit` the page has 10 namespaces. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminContainerRegistryNamespaces(filter: AdminContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  adminContainerRegistryNamespaces(filter: AdminContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
   """
   Added in 27.01.0. Search the container registry namespaces a scope reaches by its relations. The caller needs the read permission on the scope. The page, filter and order are those of `adminContainerRegistryNamespaces`.
   """
-  scopedContainerRegistryNamespaces(scope: ContainerRegistryNamespaceScope!, filter: ScopedContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
+  scopedContainerRegistryNamespaces(scope: ContainerRegistryNamespaceScope!, filter: ScopedContainerRegistryNamespaceFilter = null, orderBy: [ContainerRegistryNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ContainerRegistryNamespacePage!
   """
   Added in 27.01.0. Aggregate container registry namespaces in total and by group (a superadmin or a monitor, as `adminContainerRegistryNamespaces`). The filter is that of `adminContainerRegistryNamespaces`, so with no state condition only the ready rows count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminContainerRegistryNamespaceAggregate(filter: AdminContainerRegistryNamespaceFilter = null, groupBy: ContainerRegistryNamespaceGroupBy = null, orderBy: [ContainerRegistryNamespaceAggregateOrderBy!] = null, limit: Int = null): ContainerRegistryNamespaceAggregate!
+  adminContainerRegistryNamespaceAggregate(filter: AdminContainerRegistryNamespaceFilter = null, groupBy: ContainerRegistryNamespaceGroupBy = null, orderBy: [ContainerRegistryNamespaceAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ContainerRegistryNamespaceAggregate!
   """
   Added in 27.01.0. Get the storage quota of a container registry namespace from the registry (a superadmin or a monitor). An entity extension that has no quota answers a conflict.
   """

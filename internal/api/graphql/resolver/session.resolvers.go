@@ -87,7 +87,7 @@ func (r *queryResolver) AdminSessionAggregate(ctx context.Context, filter *gen.A
 // ScopedSessionAggregates is the resolver for the scopedSessionAggregates field.
 func (r *queryResolver) ScopedSessionAggregates(ctx context.Context, scope []*gen.SessionAggregateScope, filter *gen.ScopedSessionFilter, groupBy *gen.SessionGroupBy, orderBy []*gen.SessionAggregateOrderBy, limit *int) ([]*gen.ScopedSessionAggregate, error) {
 	var zero []*gen.ScopedSessionAggregate
-	return zero, notImplemented("Query", "scopedSessionAggregates", "")
+	return zero, notImplemented("Query", "scopedSessionAggregates", "ScopedSessionAggregate")
 }
 
 // ComputeSchedule is the resolver for the computeSchedule field.
@@ -141,13 +141,13 @@ func (r *sessionResolver) Replica(ctx context.Context, obj *gen.Session) (*gen.R
 // DesignatedAgents is the resolver for the designatedAgents field.
 func (r *sessionResolver) DesignatedAgents(ctx context.Context, obj *gen.Session) ([]*gen.Agent, error) {
 	var zero []*gen.Agent
-	return zero, notImplemented("Session", "designatedAgents", "")
+	return zero, notImplemented("Session", "designatedAgents", "Agent")
 }
 
 // Dependencies is the resolver for the dependencies field.
 func (r *sessionResolver) Dependencies(ctx context.Context, obj *gen.Session) ([]*gen.Session, error) {
 	var zero []*gen.Session
-	return zero, notImplemented("Session", "dependencies", "")
+	return zero, notImplemented("Session", "dependencies", "Session")
 }
 
 // MainKernelGroup is the resolver for the mainKernelGroup field.

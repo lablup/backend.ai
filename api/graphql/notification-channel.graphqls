@@ -49,11 +49,11 @@ type NotificationChannel implements Node {
   """
   Added in 27.01.0. The rules that send to the channel. `filter` selects rules; with no `limit` the page has 10 rules.
   """
-  rules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationRulePage!
+  rules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationRulePage!
   """
   Added in 27.01.0. The labels of the channel. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -313,7 +313,7 @@ extend type Query {
   """
   Added in 27.01.0. Search notification channels (a superadmin, a monitor, or a role with the global read of channels). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminNotificationChannels(filter: AdminNotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationChannelPage!
+  adminNotificationChannels(filter: AdminNotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationChannelPage!
   """
   Added in 27.01.0. List the kinds of channels, the ones that are off too, with their `enabled`. Every logged in caller may read it.
   """

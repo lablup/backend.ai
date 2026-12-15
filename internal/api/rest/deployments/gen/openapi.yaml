@@ -2402,13 +2402,14 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,dive
         scope:
-          description: The scopes to aggregate. At least one scope, and a scope at most once.
+          description: The scopes to aggregate, at least one and at most 100, and a scope at most once.
           items:
             $ref: '#/components/schemas/DeploymentAggregateScopeInput'
+          maxItems: 100
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
-            validate: min=1,unique,dive
+            validate: min=1,max=100,unique,dive
       required:
         - scope
       type: object

@@ -25,11 +25,11 @@ type AppConfigDefinition implements Node {
   """
   Added in 27.01.0. The allow list items of the definition. `filter` selects items; with no `limit` the page has 10 items.
   """
-  allowListItems(filter: AppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
+  allowListItems(filter: AppConfigAllowListItemFilter = null, orderBy: [AppConfigAllowListItemOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigAllowListItemPage!
   """
   Added in 27.01.0. The labels of the definition. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -154,7 +154,7 @@ extend type Query {
   """
   Added in 27.01.0. Search app config definitions (a superadmin, a monitor, or a role with the global read of definitions). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminAppConfigDefinitions(filter: AdminAppConfigDefinitionFilter = null, orderBy: [AppConfigDefinitionOrderBy!] = null, limit: Int = null, offset: Int = null): AppConfigDefinitionPage!
+  adminAppConfigDefinitions(filter: AdminAppConfigDefinitionFilter = null, orderBy: [AppConfigDefinitionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): AppConfigDefinitionPage!
 }
 
 extend type Mutation {

@@ -184,5 +184,5 @@ extend type Query {
   """
   Added in 27.01.0. Search the replicas (a superadmin or a monitor). With no `limit` the page has 10 replicas. The default order is `createdAt` descending.
   """
-  adminReplicas(filter: AdminReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
+  adminReplicas(filter: AdminReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
 }

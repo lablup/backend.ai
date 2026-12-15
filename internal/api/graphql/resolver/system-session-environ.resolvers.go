@@ -93,7 +93,7 @@ func (r *queryResolver) PublicSystemSessionEnvirons(ctx context.Context, filter 
 // SystemSessionEnvironValueSources is the resolver for the systemSessionEnvironValueSources field.
 func (r *queryResolver) SystemSessionEnvironValueSources(ctx context.Context) ([]string, error) {
 	var zero []string
-	return zero, notImplemented("Query", "systemSessionEnvironValueSources", "")
+	return zero, notImplemented("Query", "systemSessionEnvironValueSources", "String")
 }
 
 // EntityLabels is the resolver for the entityLabels field.

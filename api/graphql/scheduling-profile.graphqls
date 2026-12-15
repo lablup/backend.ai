@@ -213,11 +213,11 @@ type SchedulingProfile implements Node {
   """
   The resource groups that use the profile. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   The labels of the scheduling profile. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -596,11 +596,11 @@ extend type Query {
   """
   Added in 27.01.0. Search scheduling profiles (a superadmin or a monitor). With no `limit` the page has 10 scheduling profiles. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminSchedulingProfiles(filter: AdminSchedulingProfileFilter = null, orderBy: [SchedulingProfileOrderBy!] = null, limit: Int = null, offset: Int = null): SchedulingProfilePage!
+  adminSchedulingProfiles(filter: AdminSchedulingProfileFilter = null, orderBy: [SchedulingProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SchedulingProfilePage!
   """
   Added in 27.01.0. Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as `adminSchedulingProfiles`). The filter is that of `adminSchedulingProfiles`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminSchedulingProfileAggregate(filter: AdminSchedulingProfileFilter = null, groupBy: SchedulingProfileGroupBy = null, orderBy: [SchedulingProfileAggregateOrderBy!] = null, limit: Int = null): SchedulingProfileAggregate!
+  adminSchedulingProfileAggregate(filter: AdminSchedulingProfileFilter = null, groupBy: SchedulingProfileGroupBy = null, orderBy: [SchedulingProfileAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): SchedulingProfileAggregate!
   """
   Added in 27.01.0. The scheduler kinds a profile may name. A kind that is turned off is shown to a superadmin only. Every authenticated user may read it.
   """

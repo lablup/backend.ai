@@ -37,7 +37,7 @@
 				{{ $resolver.ImplementationStr }}
 			{{- else -}}
 				var zero {{ $resolver.Field.TypeReference.GO | ref }}
-				return zero, notImplemented("{{ $resolver.Object.Name }}", "{{ $resolver.Field.Name }}", "{{ $resolver.Field.Type.NamedType }}")
+				return zero, notImplemented("{{ $resolver.Object.Name }}", "{{ $resolver.Field.Name }}", "{{ $resolver.Field.Type.Name }}")
 			{{- end }}
 		}
 	{{- end }}

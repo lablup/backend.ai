@@ -37,7 +37,7 @@ type StorageProfile implements Node {
   """
   The labels of the storage profile. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -251,11 +251,11 @@ extend type Query {
   """
   Added in 27.01.0. Search storage profiles (a superadmin or a monitor). With no `limit` the page has 10 storage profiles. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminStorageProfiles(filter: AdminStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null, limit: Int = null, offset: Int = null): StorageProfilePage!
+  adminStorageProfiles(filter: AdminStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageProfilePage!
   """
   Added in 27.01.0. Search the storage profiles the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 storage profiles.
   """
-  scopedStorageProfiles(scope: StorageProfileScope!, filter: ScopedStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null, limit: Int = null, offset: Int = null): StorageProfilePage!
+  scopedStorageProfiles(scope: StorageProfileScope!, filter: ScopedStorageProfileFilter = null, orderBy: [StorageProfileOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageProfilePage!
   """
   Added in 27.01.0. Aggregate storage profiles in total (a superadmin or a monitor, as `adminStorageProfiles`). The filter is that of `adminStorageProfiles`. There is no group.
   """

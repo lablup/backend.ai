@@ -32,7 +32,7 @@ func (r *mutationResolver) UpsertDomainFairShareWeight(ctx context.Context, inpu
 // AtomicBulkUpsertDomainFairShareWeights is the resolver for the atomicBulkUpsertDomainFairShareWeights field.
 func (r *mutationResolver) AtomicBulkUpsertDomainFairShareWeights(ctx context.Context, input gen.AtomicBulkUpsertDomainFairShareWeightsInput) ([]*gen.DomainFairShare, error) {
 	var zero []*gen.DomainFairShare
-	return zero, notImplemented("Mutation", "atomicBulkUpsertDomainFairShareWeights", "")
+	return zero, notImplemented("Mutation", "atomicBulkUpsertDomainFairShareWeights", "DomainFairShare")
 }
 
 // UpsertProjectFairShareWeight is the resolver for the upsertProjectFairShareWeight field.
@@ -44,7 +44,7 @@ func (r *mutationResolver) UpsertProjectFairShareWeight(ctx context.Context, inp
 // AtomicBulkUpsertProjectFairShareWeights is the resolver for the atomicBulkUpsertProjectFairShareWeights field.
 func (r *mutationResolver) AtomicBulkUpsertProjectFairShareWeights(ctx context.Context, input gen.AtomicBulkUpsertProjectFairShareWeightsInput) ([]*gen.ProjectFairShare, error) {
 	var zero []*gen.ProjectFairShare
-	return zero, notImplemented("Mutation", "atomicBulkUpsertProjectFairShareWeights", "")
+	return zero, notImplemented("Mutation", "atomicBulkUpsertProjectFairShareWeights", "ProjectFairShare")
 }
 
 // UpsertUserFairShareWeight is the resolver for the upsertUserFairShareWeight field.
@@ -56,7 +56,7 @@ func (r *mutationResolver) UpsertUserFairShareWeight(ctx context.Context, input 
 // AtomicBulkUpsertUserFairShareWeights is the resolver for the atomicBulkUpsertUserFairShareWeights field.
 func (r *mutationResolver) AtomicBulkUpsertUserFairShareWeights(ctx context.Context, input gen.AtomicBulkUpsertUserFairShareWeightsInput) ([]*gen.UserFairShare, error) {
 	var zero []*gen.UserFairShare
-	return zero, notImplemented("Mutation", "atomicBulkUpsertUserFairShareWeights", "")
+	return zero, notImplemented("Mutation", "atomicBulkUpsertUserFairShareWeights", "UserFairShare")
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.

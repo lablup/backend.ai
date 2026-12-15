@@ -426,7 +426,12 @@ func skipsRequired(tag string) bool {
 
 // gqlValidateTag returns the value of the @goTag(key: "validate") of an input field.
 func gqlValidateTag(f *ast.FieldDefinition) (string, bool) {
-	for _, dir := range f.Directives {
+	return directiveValidateTag(f.Directives)
+}
+
+// directiveValidateTag returns the value of the @goTag(key: "validate") among the directives.
+func directiveValidateTag(dirs ast.DirectiveList) (string, bool) {
+	for _, dir := range dirs {
 		if dir.Name != "goTag" {
 			continue
 		}

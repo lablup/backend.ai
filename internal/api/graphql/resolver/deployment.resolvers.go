@@ -243,13 +243,13 @@ func (r *queryResolver) AdminDeploymentAggregate(ctx context.Context, filter *ge
 // ScopedDeploymentAggregates is the resolver for the scopedDeploymentAggregates field.
 func (r *queryResolver) ScopedDeploymentAggregates(ctx context.Context, scope []*gen.DeploymentAggregateScopeInput, filter *gen.ScopedDeploymentFilter, groupBy *gen.DeploymentGroupBy, orderBy []*gen.DeploymentAggregateOrderBy, limit *int) ([]*gen.ScopedDeploymentAggregate, error) {
 	var zero []*gen.ScopedDeploymentAggregate
-	return zero, notImplemented("Query", "scopedDeploymentAggregates", "")
+	return zero, notImplemented("Query", "scopedDeploymentAggregates", "ScopedDeploymentAggregate")
 }
 
 // DeploymentStrategies is the resolver for the deploymentStrategies field.
 func (r *queryResolver) DeploymentStrategies(ctx context.Context) ([]*gen.DeploymentStrategy, error) {
 	var zero []*gen.DeploymentStrategy
-	return zero, notImplemented("Query", "deploymentStrategies", "")
+	return zero, notImplemented("Query", "deploymentStrategies", "DeploymentStrategy")
 }
 
 // Deployment returns gen.DeploymentResolver implementation.

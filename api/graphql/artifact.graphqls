@@ -114,11 +114,11 @@ type Artifact implements Node {
   """
   The revisions of the artifact. `filter` selects revisions; with no `limit` the page has 10 revisions.
   """
-  revisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRevisionPage!
+  revisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRevisionPage!
   """
   The labels of the artifact. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -783,7 +783,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate artifacts in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready artifacts count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminArtifactAggregate(filter: AdminArtifactFilter = null, groupBy: ArtifactGroupBy = null, orderBy: [ArtifactAggregateOrderBy!] = null, limit: Int = null): ArtifactAggregate!
+  adminArtifactAggregate(filter: AdminArtifactFilter = null, groupBy: ArtifactGroupBy = null, orderBy: [ArtifactAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ArtifactAggregate!
 
   """
   Added in 27.01.0. Get an artifact by its UUID. A soft deleted artifact is returned too.
@@ -793,7 +793,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifacts (a superadmin or a monitor). With no `limit` the page has 10 artifacts. Without a condition on `state`, only the ready artifacts are returned.
   """
-  adminArtifacts(filter: AdminArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactPage!
+  adminArtifacts(filter: AdminArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactPage!
 
   """
   Added in 27.01.0. Get an artifact revision by its UUID. The permission is that of the artifact.
@@ -803,7 +803,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifact revisions (a superadmin or a monitor). With no `limit` the page has 10 revisions.
   """
-  adminArtifactRevisions(filter: AdminArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRevisionPage!
+  adminArtifactRevisions(filter: AdminArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRevisionPage!
 
 }
 

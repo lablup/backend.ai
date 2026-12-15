@@ -73,7 +73,7 @@ type MetricPreset implements Node {
   """
   The labels of the metric preset. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -121,11 +121,11 @@ type MetricPresetCategory implements Node {
   """
   The presets of the category. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
   """
-  presets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetPage!
+  presets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
   The labels of the metric preset category. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -662,11 +662,11 @@ extend type Query {
   """
   Added in 27.01.0. Search metric presets (the global read of metric presets). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
   """
-  adminMetricPresets(filter: AdminMetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetPage!
+  adminMetricPresets(filter: AdminMetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
   Added in 27.01.0. Search metric presets (any signed-in user). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
   """
-  publicMetricPresets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetPage!
+  publicMetricPresets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
   Added in 27.01.0. Get a metric preset category by its UUID (any signed-in user).
   """
@@ -674,11 +674,11 @@ extend type Query {
   """
   Added in 27.01.0. Search metric preset categories (the global read of metric presets). With no `limit` the page has 10 categories. The default order is `createdAt` descending.
   """
-  adminMetricPresetCategories(filter: AdminMetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
+  adminMetricPresetCategories(filter: AdminMetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
   """
   Added in 27.01.0. Search metric preset categories (any signed-in user). With no `limit` the page has 10 categories. The default order is `createdAt` descending.
   """
-  publicMetricPresetCategories(filter: MetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null, limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
+  publicMetricPresetCategories(filter: MetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
   """
   Added in 27.01.0. Run a metric preset for one scope. The server checks the permission, adds the `backendai_` label of the scope to every series condition of the PromQL, and runs it. A `SESSION` preset needs the read permission of the session or the deployment, the read of session metrics in the user, project or domain scope, or the global read of session metrics for an agent or a resource group. An `AGENT` preset needs the read of node metrics in the agent or the resource group scope. Any other combination, and a preset with no `targetType`, is a bad request. A metric the store does not have is an empty result, and a store that is not set answers an error.
   """

@@ -93,7 +93,7 @@ type ResourcePolicy implements Node {
   """
   The labels of the resource policy. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -630,11 +630,11 @@ extend type Query {
   """
   Added in 27.01.0. Search resource policies (a superadmin or a monitor). With no `limit` the page has 10 resource policies. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminResourcePolicies(filter: AdminResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePolicyPage!
+  adminResourcePolicies(filter: AdminResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePolicyPage!
   """
   Added in 27.01.0. Search the resource policies the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 resource policies.
   """
-  scopedResourcePolicies(scope: ResourcePolicyScope!, filter: ScopedResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): ResourcePolicyPage!
+  scopedResourcePolicies(scope: ResourcePolicyScope!, filter: ScopedResourcePolicyFilter = null, orderBy: [ResourcePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourcePolicyPage!
   """
   Added in 27.01.0. Aggregate resource policies in total (a superadmin or a monitor, as `adminResourcePolicies`). The filter is that of `adminResourcePolicies`. There is no group.
   """

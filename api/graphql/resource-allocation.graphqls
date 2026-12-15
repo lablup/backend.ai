@@ -449,19 +449,19 @@ extend type Query {
   """
   Added in 27.01.0. Search resource allocations (a superadmin, a monitor or a role with the global read of resource allocations). With no `limit` the page has 10 resource allocations.
   """
-  adminResourceAllocations(filter: AdminResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  adminResourceAllocations(filter: AdminResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
   Added in 27.01.0. Search resource allocations of one session (the caller needs the read permission of the session). With no `limit` the page has 10 resource allocations.
   """
-  scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+  scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
   Added in 27.01.0. Aggregate resource allocations in total and by group (as `adminResourceAllocations`). A resource group is read by a condition of the filter. The filter is that of `adminResourceAllocations`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null, limit: Int = null): ResourceAllocationAggregate!
+  adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceAllocationAggregate!
   """
   Added in 27.01.0. Aggregate resource allocations in total and by group for each scope named, answered per scope in the request order. `scope` takes at least one and at most 100 scopes. A scope the caller may not read is answered with `error` and the other scopes are still answered. The rules of `groupBy`, `orderBy` and `limit` are those of `adminResourceAllocationAggregate`.
   """
-  scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]!, filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null, limit: Int = null): [ScopedResourceAllocationAggregate!]!
+  scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedResourceAllocationAggregate!]!
   """
   Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied.
   """

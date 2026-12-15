@@ -201,15 +201,15 @@ extend type Query {
   """
   Added in 27.01.0. Search the login sessions of all users (a superadmin, a monitor, or a role with the global read of login sessions). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminLoginSessions(filter: AdminLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, limit: Int = null, offset: Int = null): LoginSessionPage!
+  adminLoginSessions(filter: AdminLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
   """
   Added in 27.01.0. Search the login sessions of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
   """
-  scopedLoginSessions(scope: LoginSessionScope!, filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, limit: Int = null, offset: Int = null): LoginSessionPage!
+  scopedLoginSessions(scope: LoginSessionScope!, filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
   """
   Added in 27.01.0. Search the login sessions of the caller. With no `limit` the page has 10 rows. It is refused with 403 while the caller acts as another user.
   """
-  myLoginSessions(filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, limit: Int = null, offset: Int = null): LoginSessionPage!
+  myLoginSessions(filter: ScopedLoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): LoginSessionPage!
 }
 
 extend type Mutation {

@@ -153,11 +153,11 @@ type ModelCard implements Node {
   """
   The deployment revision presets whose resources meet every least quantity of the model card. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
   """
-  availablePresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  availablePresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
   """
   The labels of the model card. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -512,11 +512,11 @@ extend type Query {
   """
   Added in 27.01.0. Search model cards (a superadmin or a monitor). With no `limit` the page has 10 model cards. The default order is `createdAt` descending.
   """
-  adminModelCards(filter: AdminModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  adminModelCards(filter: AdminModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
   """
   Added in 27.01.0. Search the model cards of the scopes named. The caller needs the read permission of model cards in every scope named. With no `limit` the page has 10 model cards. The default order is `createdAt` descending.
   """
-  scopedModelCards(scope: ModelCardScope!, filter: ScopedModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  scopedModelCards(scope: ModelCardScope!, filter: ScopedModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
 }
 
 extend type Mutation {

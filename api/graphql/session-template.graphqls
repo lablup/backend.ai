@@ -193,7 +193,7 @@ type SessionTemplate implements Node {
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -578,15 +578,15 @@ extend type Query {
   """
   Added in 27.01.0. Search session templates (a superadmin, a monitor or a role with the global read of session templates). Without a condition on `state`, only the `READY` templates are returned. With no `limit` the page has 10 session templates.
   """
-  adminSessionTemplates(filter: AdminSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null, limit: Int = null, offset: Int = null): SessionTemplatePage!
+  adminSessionTemplates(filter: AdminSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
   """
   Added in 27.01.0. Search session templates in a scope (the caller needs the read permission of the scope). Without a condition on `state`, only the `READY` templates are returned. With no `limit` the page has 10 session templates.
   """
-  scopedSessionTemplates(scope: SessionTemplateScope!, filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null, limit: Int = null, offset: Int = null): SessionTemplatePage!
+  scopedSessionTemplates(scope: SessionTemplateScope!, filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
   """
   Added in 27.01.0. Search session templates of the caller. Without a condition on `state`, only the `READY` templates are returned. With no `limit` the page has 10 session templates.
   """
-  mySessionTemplates(filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null, limit: Int = null, offset: Int = null): SessionTemplatePage!
+  mySessionTemplates(filter: ScopedSessionTemplateFilter = null, orderBy: [SessionTemplateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionTemplatePage!
 }
 
 extend type Mutation {

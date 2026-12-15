@@ -75,7 +75,7 @@ func (r *queryResolver) AdminContainerRegistryAggregate(ctx context.Context, fil
 // ContainerRegistryTypes is the resolver for the containerRegistryTypes field.
 func (r *queryResolver) ContainerRegistryTypes(ctx context.Context) ([]*gen.ContainerRegistryType, error) {
 	var zero []*gen.ContainerRegistryType
-	return zero, notImplemented("Query", "containerRegistryTypes", "")
+	return zero, notImplemented("Query", "containerRegistryTypes", "ContainerRegistryType")
 }
 
 // ContainerRegistry returns gen.ContainerRegistryResolver implementation.

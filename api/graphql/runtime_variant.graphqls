@@ -88,15 +88,15 @@ type RuntimeVariant implements Node {
   """
   The presets of the runtime variant. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
   """
-  presets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  presets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
   """
   The deployment revision presets of the runtime variant. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
   """
-  deploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
+  deploymentRevisionPresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentRevisionPresetPage!
   """
   The labels of the runtime variant. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -347,7 +347,7 @@ type RuntimeVariantPreset implements Node {
   """
   The labels of the runtime variant preset. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -604,11 +604,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the runtime variants (any signed-in user). With no `limit` the page has 10 runtime variants. The default order is `createdAt` descending.
   """
-  publicRuntimeVariants(filter: RuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPage!
+  publicRuntimeVariants(filter: RuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPage!
   """
   Added in 27.01.0. Search the runtime variants (a superadmin or a monitor). With no `limit` the page has 10 runtime variants. The default order is `createdAt` descending.
   """
-  adminRuntimeVariants(filter: AdminRuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPage!
+  adminRuntimeVariants(filter: AdminRuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPage!
   """
   Added in 27.01.0. Get a runtime variant preset by its UUID (any signed-in user).
   """
@@ -616,11 +616,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the runtime variant presets (any signed-in user). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
   """
-  publicRuntimeVariantPresets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  publicRuntimeVariantPresets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
   """
   Added in 27.01.0. Search the runtime variant presets (a superadmin or a monitor). With no `limit` the page has 10 presets. The default order is `createdAt` descending.
   """
-  adminRuntimeVariantPresets(filter: AdminRuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
+  adminRuntimeVariantPresets(filter: AdminRuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RuntimeVariantPresetPage!
 }
 
 extend type Mutation {

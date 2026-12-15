@@ -14912,9 +14912,10 @@ components:
               minItems: 1
               type: array
             sides:
-              description: The side of the caller. Left out, both.
+              description: The side of the caller, at least one. Left out, both.
               items:
                 $ref: '#/components/schemas/EntityShareSide'
+              minItems: 1
               type: array
           type: object
       description: The sides, the filter, the order and the page of the search of the caller's shares. The page arguments are those of PageInput.
@@ -24581,9 +24582,10 @@ components:
           minItems: 1
           type: array
         scope:
-          description: The scopes to aggregate. At least one scope, and a scope at most once.
+          description: The scopes to aggregate, at least one and at most 100, and a scope at most once.
           items:
             $ref: '#/components/schemas/DeploymentAggregateScopeInput'
+          maxItems: 100
           minItems: 1
           type: array
       required:

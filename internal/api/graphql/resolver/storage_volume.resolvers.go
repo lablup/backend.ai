@@ -69,7 +69,7 @@ func (r *queryResolver) AdminStorageVolumes(ctx context.Context, filter *gen.Adm
 // MyStorageVolumePermissions is the resolver for the myStorageVolumePermissions field.
 func (r *queryResolver) MyStorageVolumePermissions(ctx context.Context) ([]*gen.MyStorageVolumePermission, error) {
 	var zero []*gen.MyStorageVolumePermission
-	return zero, notImplemented("Query", "myStorageVolumePermissions", "")
+	return zero, notImplemented("Query", "myStorageVolumePermissions", "MyStorageVolumePermission")
 }
 
 // StorageBackend is the resolver for the storageBackend field.

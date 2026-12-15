@@ -33,7 +33,7 @@ type StorageNamespace implements Node {
   """
   The labels of the storage namespace. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -166,7 +166,7 @@ extend type Query {
   """
   Added in 27.01.0. Search storage namespaces (a superadmin or a monitor). With no `limit` the page has 10 namespaces.
   """
-  adminStorageNamespaces(filter: AdminStorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null, limit: Int = null, offset: Int = null): StorageNamespacePage!
+  adminStorageNamespaces(filter: AdminStorageNamespaceFilter = null, orderBy: [StorageNamespaceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageNamespacePage!
 
 }
 

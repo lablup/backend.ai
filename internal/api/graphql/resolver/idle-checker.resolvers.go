@@ -249,7 +249,7 @@ func (r *queryResolver) AdminIdleCheckers(ctx context.Context, filter *gen.Admin
 // IdleCheckerTypes is the resolver for the idleCheckerTypes field.
 func (r *queryResolver) IdleCheckerTypes(ctx context.Context) ([]*gen.IdleCheckerKind, error) {
 	var zero []*gen.IdleCheckerKind
-	return zero, notImplemented("Query", "idleCheckerTypes", "")
+	return zero, notImplemented("Query", "idleCheckerTypes", "IdleCheckerKind")
 }
 
 // IdleChecker is the resolver for the idleChecker field.

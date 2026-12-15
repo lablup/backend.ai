@@ -395,11 +395,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the permissions of all roles (a superadmin, a monitor, or a role with the global read of permissions). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminPermissions(filter: AdminPermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  adminPermissions(filter: AdminPermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
   """
   Added in 27.01.0. Search the permissions of roles. The caller needs the read permission on every role named. With no `limit` the page has 10 rows.
   """
-  scopedPermissions(scope: PermissionScope!, filter: ScopedPermissionFilter = null, orderBy: [PermissionOrderBy!] = null, limit: Int = null, offset: Int = null): PermissionPage!
+  scopedPermissions(scope: PermissionScope!, filter: ScopedPermissionFilter = null, orderBy: [PermissionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): PermissionPage!
   """
   Added in 27.01.0. Get the permission matrix: the entity types and operations of every scope type, computed from the registered operations. Every authenticated user may call it.
   """

@@ -25,11 +25,11 @@ type StorageGroup implements Node {
   """
   The storage volumes of the group. `filter` selects rows; with no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first.
   """
-  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null, limit: Int = null, offset: Int = null): StorageVolumePage!
+  storageVolumes(filter: StorageVolumeFilter = null, orderBy: [StorageVolumeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageVolumePage!
   """
   The labels of the storage group. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -338,7 +338,7 @@ extend type Query {
   """
   Added in 27.01.0. Search storage groups (a superadmin or a monitor). With no `limit` the page has 10 storage groups. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminStorageGroups(filter: AdminStorageGroupFilter = null, orderBy: [StorageGroupOrderBy!] = null, limit: Int = null, offset: Int = null): StorageGroupPage!
+  adminStorageGroups(filter: AdminStorageGroupFilter = null, orderBy: [StorageGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StorageGroupPage!
   """
   Added in 27.01.0. Aggregate storage groups in total (a superadmin or a monitor, as `adminStorageGroups`). The filter is that of `adminStorageGroups`. There is no group.
   """

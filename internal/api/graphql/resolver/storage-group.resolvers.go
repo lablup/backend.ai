@@ -63,19 +63,19 @@ func (r *mutationResolver) PartialBulkPurgeStorageGroup(ctx context.Context, inp
 // ReplaceUserStorageGroupAssignments is the resolver for the replaceUserStorageGroupAssignments field.
 func (r *mutationResolver) ReplaceUserStorageGroupAssignments(ctx context.Context, userID uuid.UUID, input gen.ReplaceStorageGroupAssignmentsInput) ([]*gen.UserStorageGroupAssignment, error) {
 	var zero []*gen.UserStorageGroupAssignment
-	return zero, notImplemented("Mutation", "replaceUserStorageGroupAssignments", "")
+	return zero, notImplemented("Mutation", "replaceUserStorageGroupAssignments", "UserStorageGroupAssignment")
 }
 
 // ReplaceProjectStorageGroupAssignments is the resolver for the replaceProjectStorageGroupAssignments field.
 func (r *mutationResolver) ReplaceProjectStorageGroupAssignments(ctx context.Context, projectID uuid.UUID, input gen.ReplaceStorageGroupAssignmentsInput) ([]*gen.ProjectStorageGroupAssignment, error) {
 	var zero []*gen.ProjectStorageGroupAssignment
-	return zero, notImplemented("Mutation", "replaceProjectStorageGroupAssignments", "")
+	return zero, notImplemented("Mutation", "replaceProjectStorageGroupAssignments", "ProjectStorageGroupAssignment")
 }
 
 // ReplaceDomainStorageGroupAssignments is the resolver for the replaceDomainStorageGroupAssignments field.
 func (r *mutationResolver) ReplaceDomainStorageGroupAssignments(ctx context.Context, domainID uuid.UUID, input gen.ReplaceStorageGroupAssignmentsInput) ([]*gen.DomainStorageGroupAssignment, error) {
 	var zero []*gen.DomainStorageGroupAssignment
-	return zero, notImplemented("Mutation", "replaceDomainStorageGroupAssignments", "")
+	return zero, notImplemented("Mutation", "replaceDomainStorageGroupAssignments", "DomainStorageGroupAssignment")
 }
 
 // StorageGroup is the resolver for the storageGroup field.

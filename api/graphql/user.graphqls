@@ -241,7 +241,7 @@ type User implements Node {
   """
   Added in 27.01.0. The projects the user belongs to. `filter` selects projects; with no `limit` the page has 10 projects.
   """
-  projects(filter: ProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  projects(filter: ProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. The roles granted to the user, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the grant time, newest first.
   """
@@ -249,31 +249,31 @@ type User implements Node {
   """
   Added in 27.01.0. The public SSH keys of the user. `filter` selects keys; with no `limit` the page has 10 keys.
   """
-  sshKeys(filter: SSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  sshKeys(filter: SSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SSHKeyPage!
   """
   Added in 27.01.0. The resource groups the user may use. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
   """
-  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. The bootstrap scripts of the user. `filter` selects scripts; with no `limit` the page has 10 scripts.
   """
-  bootstrapScripts(filter: BootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+  bootstrapScripts(filter: BootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): BootstrapScriptPage!
   """
   Added in 27.01.0. The idle checkers bound to the user. `filter` selects bindings; with no `limit` the page has 10 bindings.
   """
-  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
   """
   Added in 27.01.0. The auto mounts of the user. `filter` selects auto mounts; with no `limit` the page has 10 auto mounts.
   """
-  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
   """
   Added in 27.01.0. The folders of the user. `filter` selects folders; with no `limit` the page has 10 folders.
   """
-  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
   """
   Added in 27.01.0. The labels of the user. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -885,7 +885,7 @@ extend type Query {
   """
   Added in 27.01.0. Search users (a superadmin, a monitor, or a role with the global read of users). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminUsers(filter: AdminUserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  adminUsers(filter: AdminUserFilter = null, orderBy: [UserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserPage!
   """
   Added in 27.01.0. Search users by cursor, with no total count (a superadmin, a monitor, or a role with the global read of users). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
   """
@@ -893,11 +893,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the users of domains, projects or roles. The caller needs the read permission on the users of every scope named. With no `limit` the page has 10 rows.
   """
-  scopedUsers(scope: UserScope!, filter: ScopedUserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  scopedUsers(scope: UserScope!, filter: ScopedUserFilter = null, orderBy: [UserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserPage!
   """
   Added in 27.01.0. Aggregate users in total and by group (a superadmin, a monitor, or a role with the global read of users). The filter is that of `adminUsers`, so with no state condition only the ready users count. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminUserAggregate(filter: AdminUserFilter = null, groupBy: UserGroupBy = null, orderBy: [UserAggregateOrderBy!] = null, limit: Int = null): UserAggregate!
+  adminUserAggregate(filter: AdminUserFilter = null, groupBy: UserGroupBy = null, orderBy: [UserAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): UserAggregate!
 }
 
 extend type Mutation {

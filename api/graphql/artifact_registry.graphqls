@@ -45,7 +45,7 @@ type ArtifactRegistry implements Node {
   """
   The artifacts of the registry. `filter` selects artifacts; with no `limit` the page has 10 artifacts. The permission to read an artifact is checked for each parent.
   """
-  artifacts(filter: ArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactPage!
+  artifacts(filter: ArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactPage!
   """
   The scans requested on the registry, newest first. `filter` selects scans; with no `limit` the page has 10 scans.
   """
@@ -53,7 +53,7 @@ type ArtifactRegistry implements Node {
   """
   The labels of the artifact registry. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -512,7 +512,7 @@ extend type Query {
   """
   Added in 27.01.0. Aggregate artifact registries in total and by group (a superadmin or a monitor, as the search). The filter is that of the search. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminArtifactRegistryAggregate(filter: AdminArtifactRegistryFilter = null, groupBy: ArtifactRegistryGroupBy = null, orderBy: [ArtifactRegistryAggregateOrderBy!] = null, limit: Int = null): ArtifactRegistryAggregate!
+  adminArtifactRegistryAggregate(filter: AdminArtifactRegistryFilter = null, groupBy: ArtifactRegistryGroupBy = null, orderBy: [ArtifactRegistryAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ArtifactRegistryAggregate!
 
   """
   Added in 27.01.0. Get an artifact registry by its UUID.
@@ -522,7 +522,7 @@ extend type Query {
   """
   Added in 27.01.0. Search artifact registries (a superadmin or a monitor). With no `limit` the page has 10 registries. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRegistryPage!
+  adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRegistryPage!
 
   """
   Added in 27.01.0. List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.

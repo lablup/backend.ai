@@ -102,11 +102,11 @@ type SessionGroup implements Node {
   """
   The sessions of the group.
   """
-  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -295,11 +295,11 @@ extend type Query {
   """
   Added in 27.01.0. Search session groups (a superadmin, a monitor or a role with the global read of session groups). A group a replica group owns is included. With no `limit` the page has 10 session groups.
   """
-  adminSessionGroups(filter: AdminSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  adminSessionGroups(filter: AdminSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionGroupPage!
   """
   Added in 27.01.0. Search session groups in a scope (the caller needs the read permission of the scope). A group a replica group owns is left out. With no `limit` the page has 10 session groups.
   """
-  scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionGroupPage!
 }
 
 extend type Mutation {

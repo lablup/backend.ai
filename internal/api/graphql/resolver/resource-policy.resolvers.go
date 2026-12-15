@@ -63,19 +63,19 @@ func (r *mutationResolver) PartialBulkPurgeResourcePolicy(ctx context.Context, i
 // ReplaceUserResourceGroupAssignments is the resolver for the replaceUserResourceGroupAssignments field.
 func (r *mutationResolver) ReplaceUserResourceGroupAssignments(ctx context.Context, userID uuid.UUID, input gen.ReplaceResourceGroupAssignmentsInput) ([]*gen.UserResourceGroupAssignment, error) {
 	var zero []*gen.UserResourceGroupAssignment
-	return zero, notImplemented("Mutation", "replaceUserResourceGroupAssignments", "")
+	return zero, notImplemented("Mutation", "replaceUserResourceGroupAssignments", "UserResourceGroupAssignment")
 }
 
 // ReplaceProjectResourceGroupAssignments is the resolver for the replaceProjectResourceGroupAssignments field.
 func (r *mutationResolver) ReplaceProjectResourceGroupAssignments(ctx context.Context, projectID uuid.UUID, input gen.ReplaceResourceGroupAssignmentsInput) ([]*gen.ProjectResourceGroupAssignment, error) {
 	var zero []*gen.ProjectResourceGroupAssignment
-	return zero, notImplemented("Mutation", "replaceProjectResourceGroupAssignments", "")
+	return zero, notImplemented("Mutation", "replaceProjectResourceGroupAssignments", "ProjectResourceGroupAssignment")
 }
 
 // ReplaceDomainResourceGroupAssignments is the resolver for the replaceDomainResourceGroupAssignments field.
 func (r *mutationResolver) ReplaceDomainResourceGroupAssignments(ctx context.Context, domainID uuid.UUID, input gen.ReplaceResourceGroupAssignmentsInput) ([]*gen.DomainResourceGroupAssignment, error) {
 	var zero []*gen.DomainResourceGroupAssignment
-	return zero, notImplemented("Mutation", "replaceDomainResourceGroupAssignments", "")
+	return zero, notImplemented("Mutation", "replaceDomainResourceGroupAssignments", "DomainResourceGroupAssignment")
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.

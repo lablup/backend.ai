@@ -104,11 +104,11 @@ type RolePreset implements Node {
   """
   Added in 27.01.0. The roles made from the preset. `filter` selects roles; with no `limit` the page has 10 roles.
   """
-  roles(filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null, limit: Int = null, offset: Int = null): RolePage!
+  roles(filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePage!
   """
   Added in 27.01.0. The labels of the role preset. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -483,7 +483,7 @@ extend type Query {
   """
   Added in 27.01.0. Search role presets (a superadmin, a monitor, or a role with the global read of role presets). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminRolePresets(filter: AdminRolePresetFilter = null, orderBy: [RolePresetOrderBy!] = null, limit: Int = null, offset: Int = null): RolePresetPage!
+  adminRolePresets(filter: AdminRolePresetFilter = null, orderBy: [RolePresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RolePresetPage!
 }
 
 extend type Mutation {

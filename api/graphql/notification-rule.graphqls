@@ -66,7 +66,7 @@ type NotificationRule implements Node {
   """
   Added in 27.01.0. The labels of the rule. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -372,7 +372,7 @@ extend type Query {
   """
   Added in 27.01.0. Search notification rules (a superadmin, a monitor, or a role with the global read of rules). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminNotificationRules(filter: AdminNotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, limit: Int = null, offset: Int = null): NotificationRulePage!
+  adminNotificationRules(filter: AdminNotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NotificationRulePage!
   """
   Added in 27.01.0. List the kinds of rules with the JSON Schema of their data. Every logged in caller may read it.
   """

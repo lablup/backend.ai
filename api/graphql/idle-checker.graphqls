@@ -71,7 +71,7 @@ type IdleChecker implements Node {
   """
   The labels on the entity.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -951,7 +951,7 @@ extend type Query {
   """
   Added in 27.01.0. Search idle checkers (a superadmin, a monitor or a role with the global read of idle checkers). With no `limit` the page has 10 idle checkers.
   """
-  adminIdleCheckers(filter: AdminIdleCheckerFilter = null, orderBy: [IdleCheckerOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerPage!
+  adminIdleCheckers(filter: AdminIdleCheckerFilter = null, orderBy: [IdleCheckerOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerPage!
   """
   Added in 27.01.0. List the kinds of idle checker with the JSON schema of their settings. Any authenticated caller may read it.
   """

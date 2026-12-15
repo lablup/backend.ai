@@ -168,11 +168,11 @@ extend type Query {
   """
   Added in 27.01.0. Search the SSH keys of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
   """
-  scopedSshKeys(scope: SSHKeyScope!, filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  scopedSshKeys(scope: SSHKeyScope!, filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SSHKeyPage!
   """
   Added in 27.01.0. Search the SSH keys of the caller. With no `limit` the page has 10 rows.
   """
-  mySshKeys(filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null, limit: Int = null, offset: Int = null): SSHKeyPage!
+  mySshKeys(filter: ScopedSSHKeyFilter = null, orderBy: [SSHKeyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SSHKeyPage!
 }
 
 extend type Mutation {

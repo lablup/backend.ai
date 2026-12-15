@@ -174,7 +174,7 @@ type Project implements Node {
   """
   Added in 27.01.0. The users that belong to the project. `filter` selects users; with no `limit` the page has 10 users.
   """
-  users(filter: UserFilter = null, orderBy: [UserOrderBy!] = null, limit: Int = null, offset: Int = null): UserPage!
+  users(filter: UserFilter = null, orderBy: [UserOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): UserPage!
   """
   Added in 27.01.0. The container registry namespaces related to the project, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the namespace id; the relation has no field to order by.
   """
@@ -182,39 +182,39 @@ type Project implements Node {
   """
   Added in 27.01.0. The resource groups the project may use. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
   """
-  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
   Added in 27.01.0. The deployments of the project. `filter` selects deployments; with no `limit` the page has 10 deployments.
   """
-  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
+  deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
   Added in 27.01.0. The idle checkers bound to the project. `filter` selects bindings; with no `limit` the page has 10 bindings.
   """
-  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
   """
   Added in 27.01.0. The model cards of the project. `filter` selects model cards; with no `limit` the page has 10 model cards.
   """
-  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+  modelCards(filter: ModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelCardPage!
   """
   Added in 27.01.0. The networks of the project. `filter` selects networks; with no `limit` the page has 10 networks.
   """
-  networks(filter: NetworkFilter = null, orderBy: [NetworkOrderBy!] = null, limit: Int = null, offset: Int = null): NetworkPage!
+  networks(filter: NetworkFilter = null, orderBy: [NetworkOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): NetworkPage!
   """
   Added in 27.01.0. The session groups of the project. `filter` selects session groups; with no `limit` the page has 10 session groups.
   """
-  sessionGroups(filter: SessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+  sessionGroups(filter: SessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionGroupPage!
   """
   Added in 27.01.0. The auto mounts of the project. `filter` selects auto mounts; with no `limit` the page has 10 auto mounts.
   """
-  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderAutoMountPage!
   """
   Added in 27.01.0. The folders of the project. `filter` selects folders; with no `limit` the page has 10 folders.
   """
-  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderPage!
+  vfolders(filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): VFolderPage!
   """
   Added in 27.01.0. The labels of the project. `filter` selects labels; with no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -712,7 +712,7 @@ extend type Query {
   """
   Added in 27.01.0. Search projects (a superadmin, a monitor, or a role with the global read of projects). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """
-  adminProjects(filter: AdminProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  adminProjects(filter: AdminProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. Search projects by cursor, with no total count (a superadmin, a monitor, or a role with the global read of projects). The order is fixed to the creation time, then the id, newest first. `first` is at most 100 and with none the page has 10 rows.
   """
@@ -720,15 +720,15 @@ extend type Query {
   """
   Added in 27.01.0. Search the projects of domains, users or container registry namespaces. The caller needs the read permission on the projects of every scope named. With no `limit` the page has 10 rows.
   """
-  scopedProjects(scope: ProjectScope!, filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  scopedProjects(scope: ProjectScope!, filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. Search the projects the caller belongs to. With no `limit` the page has 10 rows.
   """
-  myProjects(filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null, limit: Int = null, offset: Int = null): ProjectPage!
+  myProjects(filter: ScopedProjectFilter = null, orderBy: [ProjectOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ProjectPage!
   """
   Added in 27.01.0. Aggregate projects in total and by group (a superadmin, a monitor, or a role with the global read of projects). The filter is that of `adminProjects`, so with no state condition only the ready projects count. `groupBy` sets the group fields (at most two); with none the answer has the total only. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
-  adminProjectAggregate(filter: AdminProjectFilter = null, groupBy: ProjectGroupBy = null, orderBy: [ProjectAggregateOrderBy!] = null, limit: Int = null): ProjectAggregate!
+  adminProjectAggregate(filter: AdminProjectFilter = null, groupBy: ProjectGroupBy = null, orderBy: [ProjectAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ProjectAggregate!
 }
 
 extend type Mutation {

@@ -82,7 +82,11 @@ func check(root string) error {
 	if err != nil {
 		return fmt.Errorf("schema shapes: %w", err)
 	}
-	diffs := append(append(gql, rest...), shapes...)
+	lists, err := listArgCheck(root)
+	if err != nil {
+		return fmt.Errorf("list arguments: %w", err)
+	}
+	diffs := append(append(append(gql, rest...), shapes...), lists...)
 	if len(diffs) == 0 {
 		fmt.Println("apischema: the merged schemas are valid")
 		return nil

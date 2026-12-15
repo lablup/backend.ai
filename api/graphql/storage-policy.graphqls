@@ -37,7 +37,7 @@ type StoragePolicy implements Node {
   """
   The labels of the storage policy. With no `limit` the page has 10 labels.
   """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -255,11 +255,11 @@ extend type Query {
   """
   Added in 27.01.0. Search storage policies (a superadmin or a monitor). With no `limit` the page has 10 storage policies. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
-  adminStoragePolicies(filter: AdminStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): StoragePolicyPage!
+  adminStoragePolicies(filter: AdminStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StoragePolicyPage!
   """
   Added in 27.01.0. Search the storage policies the named users, projects or domains reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 storage policies.
   """
-  scopedStoragePolicies(scope: StoragePolicyScope!, filter: ScopedStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null, limit: Int = null, offset: Int = null): StoragePolicyPage!
+  scopedStoragePolicies(scope: StoragePolicyScope!, filter: ScopedStoragePolicyFilter = null, orderBy: [StoragePolicyOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): StoragePolicyPage!
   """
   Added in 27.01.0. Aggregate storage policies in total (a superadmin or a monitor, as `adminStoragePolicies`). The filter is that of `adminStoragePolicies`. There is no group.
   """

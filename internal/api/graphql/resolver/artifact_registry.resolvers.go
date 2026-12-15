@@ -93,7 +93,7 @@ func (r *queryResolver) AdminArtifactRegistries(ctx context.Context, filter *gen
 // ArtifactRegistryTypes is the resolver for the artifactRegistryTypes field.
 func (r *queryResolver) ArtifactRegistryTypes(ctx context.Context) ([]*gen.ArtifactRegistryType, error) {
 	var zero []*gen.ArtifactRegistryType
-	return zero, notImplemented("Query", "artifactRegistryTypes", "")
+	return zero, notImplemented("Query", "artifactRegistryTypes", "ArtifactRegistryType")
 }
 
 // ArtifactRegistry returns gen.ArtifactRegistryResolver implementation.
