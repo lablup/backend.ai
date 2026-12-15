@@ -53,7 +53,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
 | `schema` | 생성된 테이블, 열 타입 | 모두 | 모두 |
-| `migrate` | migration 적용(`Up`, 파일 묶음은 테스트와 `dbtest` 가 쓰는 `UpFS`)과 상태. 지금 호출하는 곳은 `dbtest` 뿐. migration 테스트는 번호가 아니라 파일 이름으로 파일을 고른다. graph 의 row 수를 세는 테스트는 migration 이 넣은 `global`, `scheduling_profile`, `retention_policy` node 를 먼저 삭제한다 | 없음 | 없음 |
+| `migrate` | migration 적용(`Up`, 파일 묶음은 테스트와 `dbtest` 가 쓰는 `UpFS`)과 상태. 지금 호출하는 곳은 `dbtest` 뿐. migration 테스트는 번호가 아니라 파일 이름으로 파일을 고른다. graph 의 row 수를 세는 테스트는 migration 이 넣은 `global`, `scheduling_profile`, `retention_policy`, `metric_preset` node 를 먼저 삭제한다 | 없음 | 없음 |
 | `sql` | 모든 store 의 `queries.sql` 생성 줄과 sqlc 검사 테스트 | 없음 | 없음 |
 | `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
@@ -68,10 +68,12 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - column 값을 변경하는 migration 은 그 column 을 조건으로 사용하는 부분 unique index 를 먼저 삭제한다. UPDATE 중에도 index 가 row 를 검사한다.
 - `object_storage` 와 `vfs_storage` 는 `artifact_storage` 하나의 entity 타입이다. vfolder 는 project 가 소유하고 storage volume 의 id 로 위치를 가진다(`migrations/AGENTS.md`).
 - main 의 container registry row 는 v2 의 namespace row 이고 id 를 유지한다. 서버와 credential 은 새 id 의 새 row 이고 권한 graph node 는 migration(`container_registry_split.sql`)이 만든다. object storage 의 키와 Hugging Face, Reservoir registry 의 token 과 키도 `credentials` row 이다(`artifact_credentials.sql`). credential settings 의 8192 byte 를 넘는 로그인이나 키는 값 없이 registry 나 storage 이름만 적고 migration 을 멈춘다. password 와 AWS 키가 모두 있는 ecr row 는 basic 과 aws_key credential 을 받고, main 에 없는 `type` 은 migration 을 멈춘다. PURGING, PURGE_ERROR 인 image 는 state purging, desired state purged 가 된다.
-- 빈 DB 에도 기본 `scheduling_profile` 의 node 가 하나 있다. 그래프 node 와 edge 개수를 세는 테스트(`row`, `graph`, store)는 `global` 과 이 type 을 제외한다. 마이그레이션 테스트는 `graph` 로 edge 를 읽는다.
+- 빈 DB 에는 기본 `scheduling_profile` 의 node 가 하나 있다. 그래프 node 와 edge 개수를 세는 테스트(`row`, `graph`, store)는 `global`, 이 type, `metric_preset`(기본 preset 3개)을 제외한다. 마이그레이션 테스트는 `graph` 로 edge 를 읽는다.
 - entity id 를 담은 column 은 `schema/tables.go` 에서 `sqlc.yaml` 의 override 에 따라 Go 타입 `entity.<Name>ID` 를 가진다.
 - `sqlc.yaml` 은 storage, vfolder, artifact table 의 FK column 을 참조하는 table 의 entity 타입으로 정한다. `tools/dbschema` 가 검사한다.
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 나머지를 적용해 결과를 읽는다. 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 main 모양의 row 를 세션 영역의 첫 migration 앞(`migrationsBefore`)에 넣고 그 뒤 migration 을 모두 적용한다. 세션 테스트는 마지막 세션 migration 에서 멈추므로 뒤 영역이 그 seed 를 읽지 않는다.
+- 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).
+- row 를 변환하는 migration 은 변환할 수 없는 row 를 먼저 찾아 그 개수와 최대 20개의 이름과 함께 멈추고, 명세가 버리라고 한 row 는 개수를 `NOTICE` 로 남기고 버리며, 그 node 와 label, 공유, 그 row 가 scope 인 role 도 함께 삭제한다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 

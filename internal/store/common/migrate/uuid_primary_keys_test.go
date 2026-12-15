@@ -56,7 +56,7 @@ INSERT INTO public.kernels (id, session_id, cluster_size, cluster_role, cluster_
 INSERT INTO public.endpoints (id, name, created_user, session_owner, domain, project, resource_group, lifecycle_stage, options)
 	VALUES ('` + idEndpoint + `', 'e1', '` + idUser + `', '` + idUser + `', 'd1', '` + idProject + `', 'rg1', 'created', '{}');
 INSERT INTO public.routings (id, endpoint, session, session_owner, domain, project, status, traffic_ratio, revision)
-	VALUES ('` + idRouting + `', '` + idEndpoint + `', '` + idSession + `', '` + idUser + `', 'd1', '` + idProject + `', 'healthy', 1, '` + idRevisions + `');
+	VALUES ('` + idRouting + `', '` + idEndpoint + `', '` + idSession + `', '` + idUser + `', 'd1', '` + idProject + `', 'terminated', 1, '` + idRevisions + `');
 INSERT INTO public.deployment_designated_agents (endpoint_id, agent_uuid) VALUES ('` + idEndpoint + `', '` + idAgent + `');
 `
 

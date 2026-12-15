@@ -275,7 +275,7 @@ func TestMainBadInput(t *testing.T) {
 
 func TestStartFailsWithoutTheGlobalEntity(t *testing.T) {
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy')`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy', 'metric_preset')`); err != nil {
 		t.Fatal(err)
 	}
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))

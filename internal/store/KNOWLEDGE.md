@@ -53,7 +53,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
-| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. Only `dbtest` calls it now. A test of a migration picks the files by name, not by number. A test that counts graph rows deletes the `global`, `scheduling_profile` and `retention_policy` nodes the migrations insert | None | None |
+| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. Only `dbtest` calls it now. A test of a migration picks the files by name, not by number. A test that counts graph rows deletes the `global`, `scheduling_profile`, `retention_policy` and `metric_preset` nodes the migrations insert | None | None |
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
@@ -68,10 +68,12 @@ The store is split by the server that uses it. A package only the Manager api us
 - A migration that changes a column drops the partial unique index whose predicate reads it first: the index checks the rows while the UPDATE runs.
 - `object_storage` and `vfs_storage` are one entity type, `artifact_storage`. A vfolder is owned by a project and has its location by the id of a storage volume (`migrations/AGENTS.md`).
 - A container registry row of main is a namespace row of v2 and keeps its id. The server and the credential are new rows with new ids, and their permission graph nodes are made by the migration (`container_registry_split.sql`). The keys of the object storages and the tokens and keys of the Hugging Face and Reservoir registries are `credentials` rows too (`artifact_credentials.sql`). A login or key over the 8192 bytes of the credential settings stops the migration with the name of the registry or storage and without the value. An ecr row with both a password and AWS keys gets a basic and an aws_key credential; a `type` that main does not have stops the migration. An image in PURGING or PURGE_ERROR becomes state purging with desired state purged.
-- An empty database has the node of the default `scheduling_profile`. A test that counts graph nodes or edges (`row`, `graph`, the stores) leaves out `global` and this type, and a test of the migrations reads the edges through `graph`.
+- An empty database has one node, of the default `scheduling_profile`. A test that counts graph nodes or edges (`row`, `graph`, the stores) leaves out `global`, this type and `metric_preset` (three default presets), and a test of the migrations reads the edges through `graph`.
 - A column that holds an entity id takes the Go type `entity.<Name>ID` in `schema/tables.go`, from the overrides of `sqlc.yaml`.
 - `sqlc.yaml` types the foreign key columns of the storage, vfolder and artifact tables by the entity of the table they refer to; `tools/dbschema` checks it.
 - A migration test seeds the rows in the shape of the schema before the migration, applies the rest, and reads the result; a row a migration cannot convert stops it with the rows listed (`internal/store/common/migrate`). A test seeds the rows in the shape of main, before the first migration of the session area (`migrationsBefore`), and applies every migration after it; the session tests stop at the last session migration, so a later area does not read their seed.
+- A table that only links two entities has both ids as its primary key and no `id` column (`image_resource_limits`, `agent_deployment_relations`).
+- A migration that converts rows checks the rows it cannot convert first and stops with their count and the names of at most 20; a row the spec says to drop is dropped with a `NOTICE` of the count, and its node, labels, shares and the roles scoped to it go with it.
 
 ## pipeline runs steps before and after the body
 
