@@ -228,6 +228,6 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 `standard` has no operation that deletes a row at once, because the entities that moved first have a `state` and are purged by the worker. An entity with no `state` (the resource group) implements the purge in its own store as a `pipeline.Writer` and a `pipeline.BulkWriter`: lock the row, check the conflicts (`row.Purge`, `row.Conflict`), delete it and return the old row. The gate is `HardDelete` of the entity.
 
-- A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
+- A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
 - A gate that depends on the fields of the request (a change of `scheduling_profile_id` needs the superadmin) has no form in the single requirement of `standard.Update`, so the update does not check it.
 - The response of a purge is the deleted row alone. The API does not read derived values (`resourceInfo`) for it, because the row is gone and the acting user may not read it.

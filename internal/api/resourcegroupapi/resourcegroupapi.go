@@ -34,6 +34,10 @@ type Stores struct {
 // (in, not_in and the case-insensitive ones): query.StringFilter has none.
 const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
 
+// UnsupportedRelationFilter is the message of a filter on the relations of a resource group
+// (domains, projects, users, sessions, deployments), which are not supported yet.
+const UnsupportedRelationFilter = "the filters on domains, projects, users, sessions and deployments are not supported"
+
 // UnsupportedGroup is the message of a group by a boolean field: the aggregate groups by the
 // scheduling profile only.
 const UnsupportedGroup = "the resource group aggregate groups by schedulingProfileId only"

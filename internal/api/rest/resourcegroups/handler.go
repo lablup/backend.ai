@@ -420,6 +420,9 @@ func groupKey(groups []query.Group[resourcegroup.GroupField], keys []query.Group
 }
 
 func filter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, error) {
+	if f.Domains != nil || f.Projects != nil || f.Users != nil || f.Sessions != nil || f.Deployments != nil {
+		return resourcegroup.Filter{}, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedRelationFilter)
+	}
 	out := resourcegroup.Filter{
 		EntityID: uuidFilter(f.Id), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
 		SchedulingProfileID: uuidFilter(f.SchedulingProfileId), SessionProfileID: uuidFilter(f.SessionProfileId),

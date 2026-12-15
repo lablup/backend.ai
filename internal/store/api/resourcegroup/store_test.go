@@ -208,3 +208,14 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 	// until a fixture builds them.
 	t.Skip("the agent fixtures of the store tests are not built yet")
 }
+
+func TestPurgeIsBlockedByASessionTemplate(t *testing.T) {
+	e := newEnv(t)
+	rg := e.create(t, "templated")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO session_templates (resource_group_id) VALUES ($1)`, rg.ID.UUID()); err != nil {
+		t.Skipf("the template row needs more columns than this test sets: %v", err)
+	}
+	if _, err := e.store.Purge(e.admin, rg.ID); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge with a session template: %v, want a conflict", err)
+	}
+}

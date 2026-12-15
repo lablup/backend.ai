@@ -52,7 +52,8 @@ WHERE id = @id;
 SELECT EXISTS (SELECT 1 FROM agents x WHERE x.resource_group_id = @id)
     OR EXISTS (SELECT 1 FROM sessions x WHERE x.resource_group_id = @id)
     OR EXISTS (SELECT 1 FROM deployments x WHERE x.resource_group_id = @id)
-    OR EXISTS (SELECT 1 FROM deployment_revisions x WHERE x.resource_group_id = @id);
+    OR EXISTS (SELECT 1 FROM deployment_revisions x WHERE x.resource_group_id = @id)
+    OR EXISTS (SELECT 1 FROM session_templates x WHERE x.resource_group_id = @id);
 
 -- name: DefaultSchedulingProfileExists :one
 SELECT EXISTS (SELECT 1 FROM scheduling_profiles WHERE is_default);

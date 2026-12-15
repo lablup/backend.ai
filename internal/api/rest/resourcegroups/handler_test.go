@@ -187,3 +187,22 @@ func TestPurgeAnswersWithoutReadingTheResources(t *testing.T) {
 		t.Errorf("Info was called %d times by a purge, want 0", f.infoCalls)
 	}
 }
+
+func TestRelationFiltersAreRejected(t *testing.T) {
+	mux, f := newAPI(t)
+	for _, rel := range []string{"domains", "projects", "users", "sessions", "deployments"} {
+		filter := `{"` + rel + `":{"exists":true}}`
+		for path, body := range map[string]string{
+			"/search":    `{"filter":` + filter + `}`,
+			"/aggregate": `{"filter":` + filter + `}`,
+			"/search#or": `{"filter":{"OR":[` + filter + `]}}`,
+		} {
+			if status, _ := do(mux, http.MethodPost, strings.TrimSuffix(path, "#or"), body); status != http.StatusBadRequest {
+				t.Errorf("%s on %s: status = %d, want 400", rel, path, status)
+			}
+		}
+	}
+	if f.searched.Filter.EntityID != nil {
+		t.Errorf("a rejected filter reached the store: %+v", f.searched)
+	}
+}

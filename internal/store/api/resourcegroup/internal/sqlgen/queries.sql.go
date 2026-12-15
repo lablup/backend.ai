@@ -253,6 +253,7 @@ SELECT EXISTS (SELECT 1 FROM agents x WHERE x.resource_group_id = $1)
     OR EXISTS (SELECT 1 FROM sessions x WHERE x.resource_group_id = $1)
     OR EXISTS (SELECT 1 FROM deployments x WHERE x.resource_group_id = $1)
     OR EXISTS (SELECT 1 FROM deployment_revisions x WHERE x.resource_group_id = $1)
+    OR EXISTS (SELECT 1 FROM session_templates x WHERE x.resource_group_id = $1)
 `
 
 func (q *Queries) ResourceGroupInUse(ctx context.Context, db DBTX, id *entity.ResourceGroupID) (pgtype.Bool, error) {
