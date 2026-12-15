@@ -98,6 +98,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - `retention_policies.retention_period` is an interval written in whole days by `make_interval(days => ...)`; the store reads it back as days from the months, days and microseconds of the interval.
 - A write on a label names its owner, so the store reads the owner of the label from the primary before the gate decides, and the body checks the row again.
 - The audit log read declares `ReadStandbyPermissionOnly`, and the scopes of a page are read in one statement after the page.
+- The list of the presets under categories is a `pipeline.ReadNested`: the parent gate is the READ of each category and the end gate the READ of each preset, and a page is cut after the presets the acting user may not read are left out.
 - `sqlc.yaml` types the foreign key columns of the storage, vfolder and artifact tables by the entity of the table they refer to; `tools/dbschema` checks it.
 - A migration test seeds the rows in the shape of the schema before the migration, applies the rest, and reads the result; a row a migration cannot convert stops it with the rows listed (`internal/store/common/migrate`). A test seeds the rows in the shape of main, before the first migration of the session area (`migrationsBefore`), and applies every migration after it; the session tests stop at the last session migration, so a later area does not read their seed.
 - A table that only links two entities has both ids as its primary key and no `id` column (`image_resource_limits`, `agent_deployment_relations`).

@@ -1,10 +1,30 @@
 package resolver
 
-import "github.com/vikstrous/dataloadgen"
+import (
+	"github.com/vikstrous/dataloadgen"
 
-// metricPresetResolvers is the part of the Resolver the MetricPreset resolvers read: its Ops fields
-// and, in addNodeLoaders, its node loaders. It is empty until the entity moves.
-type metricPresetResolvers struct{}
+	"github.com/lablup/backend.ai/internal/api/metricpresetapi"
+	"github.com/lablup/backend.ai/internal/api/metricpresetcategoryapi"
+)
 
-func (*metricPresetResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[string]*nodeLoader) {
+// metricPresetResolvers is the part of the Resolver the MetricPreset and MetricPresetCategory
+// resolvers read: their Ops fields and, in addNodeLoaders, their node loaders.
+type metricPresetResolvers struct {
+	// MetricPresets runs the operations of the MetricPreset.
+	MetricPresets metricpresetapi.Ops
+	// MetricPresetCategories runs the operations of the MetricPresetCategory.
+	MetricPresetCategories metricpresetcategoryapi.Ops
+}
+
+func (*metricPresetResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[metricPresetTypeName] = dataloadgen.NewLoader(r.metricPresetNodes, opts...)
+	nodes[metricPresetCategoryTypeName] = dataloadgen.NewLoader(r.metricPresetCategoryNodes, opts...)
+}
+
+// UseMetricPresets gives the resolver the Ops of the MetricPresets.
+func (r *Resolver) UseMetricPresets(ops metricpresetapi.Ops) { r.MetricPresets = ops }
+
+// UseMetricPresetCategories gives the resolver the Ops of the MetricPresetCategories.
+func (r *Resolver) UseMetricPresetCategories(ops metricpresetcategoryapi.Ops) {
+	r.MetricPresetCategories = ops
 }
