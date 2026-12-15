@@ -139,6 +139,30 @@ class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGr
     # When set, the write is refused if the group is no longer in this lifecycle.
     from_lifecycle: ReplicaGroupLifecycle | None = None
 
+    @classmethod
+    def for_ended_rollout(
+        cls,
+        replica_group_id: ReplicaGroupID,
+        desired_replica_count: int,
+        current_revision_id: DeploymentRevisionID | None = None,
+    ) -> ReplicaGroupLifecycleUpdater:
+        """A rollout ended by the deployment, not by the rolling reconcile: every desired
+        replica on the current revision, no target revision, scaling re-armed. Naming
+        ``current_revision_id`` moves the group onto that revision."""
+        return cls(
+            replica_group_id=replica_group_id,
+            lifecycle=OptionalState.update(ReplicaGroupLifecycle.STABLE),
+            desired_current_replica_count=OptionalState.update(desired_replica_count),
+            desired_target_replica_count=OptionalState.update(0),
+            scaling_status=OptionalState.update(ReplicaGroupScalingStatus.SCALING),
+            current_revision_id=(
+                TriState.update(current_revision_id)
+                if current_revision_id is not None
+                else TriState.nop()
+            ),
+            target_revision_id=TriState.nullify(),
+        )
+
     @property
     @override
     def row_class(self) -> type[ReplicaGroupRow]:
