@@ -1,0 +1,11 @@
+# The keys of the storage are a credential: create it apart and set `credential_id` of the storage.
+kind: artifact_storage
+version: 1
+items:
+- id: fe878f09-06cc-4b91-9242-4c71015cce07
+  name: minio-storage
+  type: object_storage
+  storage_proxy_name: local
+  settings:
+    endpoint: http://127.0.0.1:9000
+    region: us-east-1

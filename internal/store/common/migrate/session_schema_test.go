@@ -11,6 +11,10 @@ import (
 	"github.com/lablup/backend.ai/migrations"
 )
 
+// lastSessionMigration is the last migration of the session area: its tests stop there, so the migrations
+// of the areas after it do not read rows seeded in the shape main had before the session area.
+const lastSessionMigration = "transition_history_imports"
+
 // migrationFiles returns the embedded migrations up to the file that ends with _<name>.sql: before it
 // or through it.
 func migrationFiles(t *testing.T, name string, through bool) fs.FS {
@@ -197,7 +201,7 @@ func scalar(t *testing.T, db *sql.DB, query string) string {
 func upgradedSessions(t *testing.T) *sql.DB {
 	t.Helper()
 	db := migratedMainSessions(t, seedMainSessions)
-	if err := migrate.Up(t.Context(), db); err != nil {
+	if err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true)); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -332,7 +336,7 @@ INSERT INTO public.entity_labels (entity_type, entity_id, key, value) SELECT 'ro
 func upgradedOthers(t *testing.T) *sql.DB {
 	t.Helper()
 	db := migratedMainSessions(t, seedMainOthers)
-	if err := migrate.Up(t.Context(), db); err != nil {
+	if err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true)); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -485,7 +489,7 @@ func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			db := migratedMainSessions(t, seedMainBase+c.seed)
-			err := migrate.Up(t.Context(), db)
+			err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true))
 			if err == nil {
 				t.Fatal("the migration succeeded")
 			}
@@ -505,7 +509,7 @@ INSERT INTO public.keypair_resource_policies (name, default_for_unspecified, tot
 INSERT INTO public.system_session_environ (value_source, key, scope_type, scope_id)
 	VALUES ('session_id', 'BACKENDAI_SESSION_ID', 'public', (SELECT id FROM public.global_entities WHERE name = 'public')),
 		('user_email', 'BACKENDAI_USER_EMAIL', 'public', (SELECT id FROM public.global_entities WHERE name = 'public'));`)
-	if err := migrate.Up(t.Context(), db); err != nil {
+	if err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true)); err != nil {
 		t.Fatal(err)
 	}
 	for query, want := range map[string]string{

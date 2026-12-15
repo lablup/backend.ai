@@ -1,0 +1,132 @@
+package migrate_test
+
+import (
+	"database/sql"
+	"strings"
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/store/common/migrate"
+)
+
+// The tests seed the tables in the shape of main, which is the schema before the first migration of the
+// session area (`firstSessionMigration`), apply every migration after it, the storage ones among them,
+// and read the result.
+const firstSessionMigration = "0015"
+
+// The ids of the fixture rows.
+const (
+	stDomain   = "0192a1b2-0100-7000-8000-000000000001"
+	stUser1    = "0192a1b2-0100-7000-8000-000000000011"
+	stUser2    = "0192a1b2-0100-7000-8000-000000000012"
+	stPersonal = "0192a1b2-0100-7000-8000-000000000021"
+	stOther    = "0192a1b2-0100-7000-8000-000000000022"
+	stTeam     = "0192a1b2-0100-7000-8000-000000000023"
+)
+
+const storageFixture = `
+INSERT INTO public.domains (id, name, state) VALUES ('` + stDomain + `', 'd1', 'ready');
+INSERT INTO public.user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+	VALUES ('up', 0, 0, 0, 0);
+INSERT INTO public.project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('pp', 0, 0, 0);
+INSERT INTO public.users (id, username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled) VALUES
+	('` + stUser1 + `', 'u1', 'u1@example.com', 'active', 'd1', '` + stDomain + `', 'user', 'up', false),
+	('` + stUser2 + `', 'u2', 'u2@example.com', 'active', 'd1', '` + stDomain + `', 'user', 'up', false);
+INSERT INTO public.projects (id, name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles, creator_id) VALUES
+	('` + stPersonal + `', 'u1', 'd1', 'personal', 'pp', '{}', '{}', ''::bytea, '` + stUser1 + `'),
+	('` + stOther + `', 'u2', 'd1', 'personal', 'pp', '{}', '{}', ''::bytea, '` + stUser2 + `'),
+	('` + stTeam + `', 'team', 'd1', 'general', 'pp', '{}', '{}', ''::bytea, NULL);
+INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES
+	('user', '` + stUser1 + `'), ('user', '` + stUser2 + `'),
+	('project', '` + stPersonal + `'), ('project', '` + stOther + `'), ('project', '` + stTeam + `');
+`
+
+// storageDB is a database in the shape of main with the fixture rows.
+func storageDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db := openEmpty(t)
+	ctx := t.Context()
+	if err := migrate.UpFS(ctx, db, migrationsBefore(t, firstSessionMigration)); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, storageFixture)
+	return db
+}
+
+// exec runs statements and fails the test on an error.
+func exec(t *testing.T, db *sql.DB, query string, args ...any) {
+	t.Helper()
+	if _, err := db.ExecContext(t.Context(), query, args...); err != nil {
+		t.Fatalf("%v\n%s", err, query)
+	}
+}
+
+// upOK applies the rest of the migrations.
+func upOK(t *testing.T, db *sql.DB) {
+	t.Helper()
+	if err := migrate.Up(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// upFails applies the rest of the migrations and wants an error that holds every text.
+func upFails(t *testing.T, db *sql.DB, want ...string) {
+	t.Helper()
+	err := migrate.Up(t.Context(), db)
+	if err == nil {
+		t.Fatalf("the migration passed, want an error with %q", want)
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error = %v, want it to hold %q", err, w)
+		}
+	}
+}
+
+// text reads one column of one row.
+func text(t *testing.T, db *sql.DB, query string, args ...any) string {
+	t.Helper()
+	var v sql.NullString
+	if err := db.QueryRowContext(t.Context(), query, args...).Scan(&v); err != nil {
+		t.Fatalf("%v\n%s", err, query)
+	}
+	if !v.Valid {
+		return "<null>"
+	}
+	return v.String
+}
+
+// column reads the first column of every row.
+func column(t *testing.T, db *sql.DB, query string, args ...any) []string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), query, args...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, query)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var v sql.NullString
+		if err := rows.Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		if v.Valid {
+			out = append(out, v.String)
+		} else {
+			out = append(out, "<null>")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// refuses runs a statement that a constraint of the new schema must refuse and wants the constraint in the error.
+func refuses(t *testing.T, db *sql.DB, constraint string, statement ...any) {
+	t.Helper()
+	query, _ := statement[0].(string)
+	_, err := db.ExecContext(t.Context(), query, statement[1:]...)
+	if err == nil || !strings.Contains(err.Error(), constraint) {
+		t.Errorf("err = %v, want a violation of %s\n%s", err, constraint, query)
+	}
+}

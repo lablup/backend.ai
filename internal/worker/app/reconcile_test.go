@@ -27,8 +27,11 @@ func tableTypes() map[string]entity.Type {
 // remove the table from this list then.
 func withoutMachineYet() map[string]entity.Type {
 	return map[string]entity.Type{
-		"networks": entity.NetworkKind{}.Type(),
-		"sessions": entity.SessionKind{}.Type(),
+		"artifact_registry_scans": "artifact_registry_scan",
+		"artifact_revisions":      "artifact_revision",
+		"networks":                entity.NetworkKind{}.Type(),
+		"sessions":                entity.SessionKind{}.Type(),
+		"vfolders":                entity.VFolderKind{}.Type(),
 	}
 }
 

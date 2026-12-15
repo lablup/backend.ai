@@ -124,7 +124,7 @@ For each Step, the scan finds the candidates of the Step and splits them into ba
 
 | Entity | Machine | Store | Transition table |
 |---|---|---|---|
-| domain | `worker/machines/domain` (Steps: `begin_purge`, `purge`) | `store/worker/domain` (`BeginPurge`, `Purge`) | `lifecycle.Transitions`. `PurgeCandidates` leaves out a domain that a project, a user or a vfolder still names; when a child appears after the lookup and `Purge` returns that children remain, the `purge` Step returns `Wait` |
+| domain | `worker/machines/domain` (Steps: `begin_purge`, `purge`) | `store/worker/domain` (`BeginPurge`, `Purge`) | `lifecycle.Transitions`. `PurgeCandidates` leaves out a domain that a project or a user still names; when a child appears after the lookup and `Purge` returns that children remain, the `purge` Step returns `Wait` |
 
 ## The common observation store keeps the latest value and the history of an external object
 

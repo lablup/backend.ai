@@ -106,8 +106,10 @@ func (e env) child(t *testing.T, kind string, d domain.Domain) {
 		e.exec(t, `INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
 			VALUES ($1::text, $1::text||'@example.com', 'active', $1::text, $2, 'user', 'u', false)`, string(d.Name), d.ID.UUID())
 	case "vfolder":
-		e.exec(t, `INSERT INTO vfolders (name, host, domain_name, quota_scope_id, ownership_type, usage_mode, cloneable, default_mount_permission)
-			VALUES ('folder', 'local', $1::text, 'user:x', 'user', 'general', false, 'rw')`, string(d.Name))
+		// A vfolder belongs to a project: the project is the child that holds the domain back.
+		p := e.project(t, d)
+		e.exec(t, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
+			VALUES ('folder', $1, '/mnt/folder', 'user:x', 'general', false, 'rw', 'ready')`, p)
 	default:
 		t.Fatalf("unknown child %s", kind)
 	}
