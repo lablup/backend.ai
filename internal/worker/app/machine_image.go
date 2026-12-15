@@ -8,15 +8,17 @@ import (
 )
 
 // imageMachine is the slot of the Machine of `images`.
-type imageMachine struct{}
+func imageMachine() machineSlot { return imageMachineSlot{} }
 
-func (imageMachine) table() string { return "images" }
+type imageMachineSlot struct{}
 
-func (imageMachine) entityType() entity.Type { return entity.ImageKind{}.Type() }
+func (imageMachineSlot) table() string { return "images" }
 
-func (imageMachine) built() bool { return true }
+func (imageMachineSlot) entityType() entity.Type { return entity.ImageKind{}.Type() }
 
-func (imageMachine) register(w *reconcile.Worker, d machineDeps) error {
+func (imageMachineSlot) built() bool { return true }
+
+func (imageMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	images, err := workerimage.New(d.pool)
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/imageapi"
 	"github.com/lablup/backend.ai/internal/api/rest/images/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -96,7 +97,7 @@ func aggregateOrders(keys []gen.ImageAggregateOrderBy) ([]query.Order[image.Aggr
 			if e.dir == nil {
 				continue
 			}
-			d, err := direction(*e.dir)
+			d, err := restfilter.Direction(imageapi.InvalidFilter, *e.dir)
 			if err != nil {
 				return nil, err
 			}

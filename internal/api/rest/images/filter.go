@@ -1,10 +1,9 @@
 package imagesrest
 
 import (
-	"fmt"
-
 	"github.com/lablup/backend.ai/internal/api/imageapi"
 	"github.com/lablup/backend.ai/internal/api/rest/images/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -13,28 +12,22 @@ import (
 // baseFilter converts the fields of the entity.
 func baseFilter(f gen.ImageFilter) (image.Filter, error) {
 	out := image.Filter{
-		EntityID: uuidFilter(f.Id), NamespaceID: uuidFilter(f.NamespaceId), CreatorID: uuidFilter(f.CreatorId),
+		EntityID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), NamespaceID: restfilter.UUID((*restfilter.UUIDInput)(f.NamespaceId)), CreatorID: restfilter.UUID((*restfilter.UUIDInput)(f.CreatorId)),
 		IsLocal: f.IsLocal, Customized: f.Customized,
-		LastUsedAt: timeFilter(f.LastUsedAt), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		LastUsedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.LastUsedAt)), CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt)),
 	}
-	out.Name, out.RegistryHost, out.Project, out.Image = stringFilter(f.Name), stringFilter(f.RegistryHost), stringFilter(f.Project), stringFilter(f.Image)
-	out.Tag, out.Architecture, out.ConfigDigest = stringFilter(f.Tag), stringFilter(f.Architecture), stringFilter(f.ConfigDigest)
-	out.Accelerators = stringFilter(f.Accelerators)
+	out.Name, out.RegistryHost, out.Project, out.Image = restfilter.String((*restfilter.StringInput)(f.Name)), restfilter.String((*restfilter.StringInput)(f.RegistryHost)), restfilter.String((*restfilter.StringInput)(f.Project)), restfilter.String((*restfilter.StringInput)(f.Image))
+	out.Tag, out.Architecture, out.ConfigDigest = restfilter.String((*restfilter.StringInput)(f.Tag)), restfilter.String((*restfilter.StringInput)(f.Architecture)), restfilter.String((*restfilter.StringInput)(f.ConfigDigest))
+	out.Accelerators = restfilter.String((*restfilter.StringInput)(f.Accelerators))
 	var err error
-	if s := f.Type; s != nil {
-		if out.Type, err = enumFilter[gen.ImageType, image.Type](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
+	if out.Type, err = restfilter.EnumFilter[gen.ImageType, image.Type](imageapi.InvalidFilter, (*restfilter.EnumInput[gen.ImageType])(f.Type)); err != nil {
+		return out, err
 	}
-	if s := f.State; s != nil {
-		if out.State, err = enumFilter[gen.ImageState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
+	if out.State, err = restfilter.EnumFilter[gen.ImageState, lifecycle.State](imageapi.InvalidFilter, (*restfilter.EnumInput[gen.ImageState])(f.State)); err != nil {
+		return out, err
 	}
-	if s := f.DesiredState; s != nil {
-		if out.DesiredState, err = enumFilter[gen.ImageDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
+	if out.DesiredState, err = restfilter.EnumFilter[gen.ImageDesiredState, lifecycle.DesiredState](imageapi.InvalidFilter, (*restfilter.EnumInput[gen.ImageDesiredState])(f.DesiredState)); err != nil {
+		return out, err
 	}
 	return out, nil
 }
@@ -110,7 +103,7 @@ func scopedFilter(f gen.ScopedImageFilter) (image.Filter, error) {
 func publicFilter(f gen.ImageFilter) (image.Filter, error) { return baseFilter(f) }
 
 func aliasFilter(f *gen.ImageAliasFilter) image.AliasFilter {
-	return image.AliasFilter{FieldID: uuidFilter(f.Id), Alias: stringFilter(f.Alias)}
+	return image.AliasFilter{FieldID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), Alias: restfilter.String((*restfilter.StringInput)(f.Alias))}
 }
 
 func aliasRelation(f *gen.ImageAliasRelationFilter) *image.AliasRelationFilter {
@@ -131,112 +124,27 @@ func aliasRelation(f *gen.ImageAliasRelationFilter) *image.AliasRelationFilter {
 	return out
 }
 
-func labelFilter(f *gen.EntityLabelFilter) *query.EntityLabelFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.EntityLabelFilter{
-		EntityID: uuidFilter(f.EntityId), FieldID: uuidFilter(f.Id),
-		Key: stringFilter(f.Key), Value: stringFilter(f.Value), EntityType: stringFilter(f.EntityType),
-		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
-	}
-}
-
 func labelRelation(f *gen.EntityLabelRelationFilter) *query.EntityLabelRelationFilter {
 	if f == nil {
 		return nil
 	}
-	return &query.EntityLabelRelationFilter{
-		Some: labelFilter(f.Some), Every: labelFilter(f.Every), None: labelFilter(f.None), Exists: f.Exists,
-	}
+	return restfilter.Labels(&restfilter.LabelRelationInput{
+		Every: labelInput(f.Every), Exists: f.Exists, None: labelInput(f.None), Some: labelInput(f.Some),
+	})
 }
 
-// validEnum is a generated enum type: the request validation does not check its values.
-type validEnum interface {
-	~string
-	Valid() bool
-}
-
-// enumFilter converts the operators of a generated enum filter to the filter of the domain
-// type D. A value that is not a member of the enum is invalid input.
-func enumFilter[G validEnum, D ~string](equals, notEquals *G, in, notIn *[]G) (*query.EnumFilter[D], error) {
-	out := &query.EnumFilter[D]{}
-	one := func(v *G) (*D, error) {
-		if v == nil {
-			return nil, nil
-		}
-		if !(*v).Valid() {
-			return nil, imageapi.InvalidFilter(fmt.Sprintf("%q is not a value of the enum", string(*v)))
-		}
-		c := D(*v)
-		return &c, nil
-	}
-	many := func(vs *[]G) ([]D, error) {
-		if vs == nil {
-			return nil, nil
-		}
-		list := make([]D, len(*vs))
-		for i, v := range *vs {
-			c, err := one(&v)
-			if err != nil {
-				return nil, err
-			}
-			list[i] = *c
-		}
-		return list, nil
-	}
-	var err error
-	if out.Equals, err = one(equals); err != nil {
-		return nil, err
-	}
-	if out.NotEquals, err = one(notEquals); err != nil {
-		return nil, err
-	}
-	if out.In, err = many(in); err != nil {
-		return nil, err
-	}
-	if out.NotIn, err = many(notIn); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
+// labelInput converts the generated label filter to the input of restfilter.
+func labelInput(f *gen.EntityLabelFilter) *restfilter.LabelInput {
 	if f == nil {
 		return nil
 	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-func stringFilter(f *gen.StringFilter) *query.StringFilter {
-	if f == nil {
-		return nil
-	}
-	list := func(v *[]string) []string {
-		if v == nil {
-			return nil
-		}
-		return *v
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-		In: list(f.In), NotIn: list(f.NotIn), IIn: list(f.IIn), INotIn: list(f.INotIn),
+	return &restfilter.LabelInput{
+		CreatedAt:  (*restfilter.DateTimeInput)(f.CreatedAt),
+		EntityID:   (*restfilter.UUIDInput)(f.EntityId),
+		EntityType: (*restfilter.StringInput)(f.EntityType),
+		ID:         (*restfilter.UUIDInput)(f.Id),
+		Key:        (*restfilter.StringInput)(f.Key),
+		UpdatedAt:  (*restfilter.DateTimeInput)(f.UpdatedAt),
+		Value:      (*restfilter.StringInput)(f.Value),
 	}
 }

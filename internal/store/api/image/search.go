@@ -318,21 +318,31 @@ func (s *Store) withDefaultState(f image.Filter) search.Cond {
 func (s *Store) filterCond(f image.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ImagesID, *f.EntityID))
+		cs = append(cs, uuidCond(schema.ImagesID, *f.EntityID, false))
 	}
 	if f.NamespaceID != nil {
-		cs = append(cs, uuidCond(schema.ImagesNamespaceID, *f.NamespaceID))
+		cs = append(cs, uuidCond(schema.ImagesNamespaceID, *f.NamespaceID, false))
 	}
 	for _, m := range []struct {
 		col schema.Col[string]
 		f   *query.StringFilter
 	}{
-		{schema.ImagesName, f.Name}, {schema.ImagesRegistry, f.RegistryHost}, {schema.ImagesProject, f.Project},
-		{schema.ImagesImage, f.Image}, {schema.ImagesTag, f.Tag}, {schema.ImagesArchitecture, f.Architecture},
-		{schema.ImagesConfigDigest, f.ConfigDigest}, {schema.ImagesAccelerators, f.Accelerators},
+		{schema.ImagesName, f.Name}, {schema.ImagesRegistry, f.RegistryHost},
+		{schema.ImagesImage, f.Image}, {schema.ImagesArchitecture, f.Architecture}, {schema.ImagesConfigDigest, f.ConfigDigest},
 	} {
 		if m.f != nil {
 			cs = append(cs, search.Match(m.col, *m.f))
+		}
+	}
+	// project, tag and accelerators may be NULL: a not operator matches those rows too.
+	for _, m := range []struct {
+		col schema.Col[string]
+		f   *query.StringFilter
+	}{
+		{schema.ImagesProject, f.Project}, {schema.ImagesTag, f.Tag}, {schema.ImagesAccelerators, f.Accelerators},
+	} {
+		if m.f != nil {
+			cs = append(cs, search.MatchNullable(m.col, *m.f))
 		}
 	}
 	if f.IsLocal != nil {
@@ -342,7 +352,7 @@ func (s *Store) filterCond(f image.Filter) search.Cond {
 		cs = append(cs, search.Eq(schema.ImagesCustomized, *f.Customized))
 	}
 	if f.CreatorID != nil {
-		cs = append(cs, uuidCond(schema.ImagesCreatorID, *f.CreatorID))
+		cs = append(cs, uuidCond(schema.ImagesCreatorID, *f.CreatorID, true))
 	}
 	if f.Type != nil {
 		cs = append(cs, typeCond(f.Type))
@@ -500,13 +510,13 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullabl
 		cs = append(cs, search.Eq(col, string(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, notEnum(col, search.Eq(col, string(*f.NotEquals)), nullable))
+		cs = append(cs, notCond(col, search.Eq(col, string(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, enumAnyOf(col, f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, notEnum(col, enumAnyOf(col, f.NotIn), nullable))
+		cs = append(cs, notCond(col, enumAnyOf(col, f.NotIn), nullable))
 	}
 	if len(cs) == 0 {
 		return search.Or()
@@ -522,28 +532,29 @@ func enumAnyOf[T ~string](col schema.Col[string], vs []T) search.Cond {
 	return search.Or(cs...)
 }
 
-func notEnum(col schema.Col[string], c search.Cond, nullable bool) search.Cond {
+// notCond is the not of c: a column that may be NULL (nullable) matches it on its NULL rows too.
+func notCond[T any](col schema.Col[T], c search.Cond, nullable bool) search.Cond {
 	if nullable {
-		return search.Or(search.IsNull(col), search.Not(c))
+		return search.NotOrNull(col, c)
 	}
 	return search.Not(c)
 }
 
 // uuidCond turns a UUID filter on the id column col into a condition.
-func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
+func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter, nullable bool) search.Cond {
 	id := entity.NewID[K]
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, id(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
+		cs = append(cs, notCond(col, search.Eq(col, id(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, search.Or(uuidConds(col, f.In)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
+		cs = append(cs, notCond(col, search.Or(uuidConds(col, f.NotIn)...), nullable))
 	}
 	return search.And(cs...)
 }

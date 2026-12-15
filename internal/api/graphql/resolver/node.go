@@ -56,7 +56,7 @@ type requestLoaders struct {
 	// imageAliases and namespaceImages are the loaders of `Image.aliases` and
 	// `ContainerRegistryNamespace.images`.
 	imageAliases    *aliasLists
-	namespaceImages *namespaceImagesL
+	namespaceImages *namespaceImageLists
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as

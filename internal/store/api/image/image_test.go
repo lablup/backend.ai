@@ -333,12 +333,46 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.Pool, spec, orders)
 }
 
-func TestGlobalSearchReturnsTheImage(t *testing.T) {
+func TestGlobalSearchFillsTheResourceLimits(t *testing.T) {
 	e := newEnv(t)
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
 	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	_, err := e.Store.Update(e.Admin, id, image.UpdateInput{ResourceLimits: patch.Set([]image.ResourceLimit{{SlotName: "cpu", Min: new("1"), Max: new("4.5")}})})
+	if err != nil {
+		t.Fatal(err)
+	}
 	res, err := e.Store.GlobalSearch(e.Admin, image.SearchInput{})
 	if err != nil || len(res.Items) != 1 || res.Items[0].ID != id {
 		t.Fatalf("search = %+v, %v", res, err)
 	}
-	_ = imagestore.RowsFiller(e.Store)
+	if got := res.Items[0].ResourceLimits; len(got) != 1 || got[0].SlotName != "cpu" || *got[0].Max != "4.5" {
+		t.Errorf("resource limits = %+v, want the cpu limit", got)
+	}
+}
+
+func TestNotConditionsMatchTheNullColumns(t *testing.T) {
+	e := newEnv(t)
+	ns := e.Namespace(t, "reg")
+	e.Image(t, ns, "tagged", scanned)
+	untagged := e.Image(t, ns, "untagged", scanned)
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE images SET tag = NULL, creator_id = NULL WHERE id = $1`, untagged.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	other := "other"
+	res, err := e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{Tag: &query.StringFilter{NotEquals: &other}}})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("tag notEquals = %+v, %v, want both images, the NULL tag included", res, err)
+	}
+	latest := "latest"
+	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{Tag: &query.StringFilter{NotEquals: &latest}}})
+	if err != nil || res.Total != 1 || res.Items[0].ID != untagged {
+		t.Fatalf("tag notEquals latest = %+v, %v, want the untagged image", res, err)
+	}
+	someone := uuid.Must(uuid.NewV7())
+	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{CreatorID: &query.UUIDFilter{NotEquals: &someone}}})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("creator notEquals = %+v, %v, want both images, the NULL creator included", res, err)
+	}
 }

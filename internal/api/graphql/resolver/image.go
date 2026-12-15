@@ -495,8 +495,8 @@ type aliasListArgs struct {
 type namespaceImagesArgs struct{ Input image.SearchInput }
 
 type (
-	aliasLists       = listLoader[uuid.UUID, aliasListArgs, *gen.ImageAliasPage]
-	namespaceImagesL = listLoader[uuid.UUID, namespaceImagesArgs, *gen.ImagePage]
+	aliasLists          = listLoader[uuid.UUID, aliasListArgs, *gen.ImageAliasPage]
+	namespaceImageLists = listLoader[uuid.UUID, namespaceImagesArgs, *gen.ImagePage]
 )
 
 // aliasListRead reads the aliases of the images of parents with one list, one page for each
