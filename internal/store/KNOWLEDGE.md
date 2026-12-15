@@ -103,6 +103,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - A migration test seeds the rows in the shape of the schema before the migration, applies the rest, and reads the result; a row a migration cannot convert stops it with the rows listed (`internal/store/common/migrate`). A test seeds the rows in the shape of main, before the first migration of the session area (`migrationsBefore`), and applies every migration after it; the session tests stop at the last session migration, so a later area does not read their seed.
 - A table that only links two entities has both ids as its primary key and no `id` column (`image_resource_limits`, `agent_deployment_relations`).
 - A migration that converts rows checks the rows it cannot convert first and stops with their count and the names of at most 20; a row the spec says to drop is dropped with a `NOTICE` of the count, and its node, labels, shares and the roles scoped to it go with it.
+- `kernels.id` and `kernel_groups.id` of a session are field ids, read as `entity.KernelID` and `entity.KernelGroupID`. A session create fills the values it settles in the order of the request, the session profiles and the resource group defaults.
 
 ## pipeline runs steps before and after the body
 

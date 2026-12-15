@@ -103,6 +103,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 나머지를 적용해 결과를 읽는다. 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 main 모양의 row 를 세션 영역의 첫 migration 앞(`migrationsBefore`)에 넣고 그 뒤 migration 을 모두 적용한다. 세션 테스트는 마지막 세션 migration 에서 멈추므로 뒤 영역이 그 seed 를 읽지 않는다.
 - 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).
 - row 를 변환하는 migration 은 변환할 수 없는 row 를 먼저 찾아 그 개수와 최대 20개의 이름과 함께 멈추고, 명세가 버리라고 한 row 는 개수를 `NOTICE` 로 남기고 버리며, 그 node 와 label, 공유, 그 row 가 scope 인 role 도 함께 삭제한다.
+- session 의 `kernels.id`, `kernel_groups.id` 는 field id 이고 `entity.KernelID`, `entity.KernelGroupID` 로 읽는다. 값 중 session create 가 정하는 것은 요청, 세션 프로필, resource group 기본값 순서로 채운다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 

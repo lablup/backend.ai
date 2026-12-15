@@ -1,0 +1,498 @@
+package sessionstore
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// scheduling defaults of a resource group that has no scheduling profile: the column defaults
+// of scheduling_profiles.
+const (
+	defaultTier     int32 = 10
+	defaultPriority int32 = 0
+)
+
+// created is what a create settled from the request and the rows it reads: the plan and the
+// values the rows of the plan refer to.
+type created struct {
+	plan          session.Plan
+	userID        entity.UserID
+	domainID      entity.DomainID
+	hostNetwork   bool
+	projectID     entity.ProjectID
+	resourceGroup entity.ResourceGroupID
+	handler       []byte
+	network       *entity.NetworkID
+	networkType   session.NetworkType
+	slotTypes     map[string]entity.ResourceSlotTypeID
+	images        map[entity.ImageID]sqlgen.GetCreateImageRow
+}
+
+// settle reads what the request refers to and settles the plan: the project, the user, the
+// resource group, the profiles and policies, the images, the slots and the other references.
+func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, user entity.UserID) (created, error) {
+	op := errcode.Create
+	bad := func(msg string) error {
+		return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg(msg)
+	}
+	c := created{userID: user, projectID: in.ProjectID}
+	project, err := s.q.GetCreateProject(ctx, tx, in.ProjectID)
+	if err != nil {
+		return c, db.TranslateError(err, entity.ProjectKind{}.Type(), op)
+	}
+	if project.State != "ready" {
+		return c, bad("the project is not ready")
+	}
+	owner, err := s.q.GetCreateUser(ctx, tx, user)
+	if err != nil {
+		return c, db.TranslateError(err, entity.UserKind{}.Type(), op)
+	}
+	if owner.State != "ready" || owner.DomainID != project.DomainID {
+		return c, bad("the user is not a ready user of the domain of the project")
+	}
+	domain, err := s.q.GetCreateDomain(ctx, tx, project.DomainID)
+	if err != nil {
+		return c, db.TranslateError(err, entity.DomainKind{}.Type(), op)
+	}
+
+	c.domainID = project.DomainID
+	rgID, err := s.resourceGroup(ctx, tx, in, c)
+	if err != nil {
+		return c, err
+	}
+	c.resourceGroup = rgID
+	rg, err := s.q.GetCreateResourceGroup(ctx, tx, rgID)
+	if err != nil {
+		return c, db.TranslateError(err, entity.ResourceGroupKind{}.Type(), op)
+	}
+	kind := session.KindInteractive
+	if in.Kind != nil {
+		kind = *in.Kind
+	}
+	if len(rg.AllowedSessionTypes) > 0 && !slices.ContainsFunc(rg.AllowedSessionTypes, func(t string) bool { return strings.EqualFold(t, string(kind)) }) {
+		return c, bad("the resource group does not allow " + string(kind) + " sessions")
+	}
+
+	assigns, err := s.assignments(ctx, tx, c)
+	if err != nil {
+		return c, err
+	}
+	order := profileOrder(assigns.profiles.project, project.SessionProfileID, assigns.profiles.user, owner.SessionProfileID,
+		assigns.profiles.domain, domain.SessionProfileID, rg.SessionProfileID)
+	profiles, err := s.profiles(ctx, tx, order)
+	if err != nil {
+		return c, err
+	}
+	defaults := session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentPreferred}
+	if rg.DefaultTier.Valid {
+		defaults = session.Defaults{
+			Tier: rg.DefaultTier.Int32, Priority: rg.DefaultPriority.Int32, IsPreemptible: rg.DefaultIsPreemptible.Bool,
+			AgentSelectionPolicy: session.AgentSelectionPolicy(rg.DefaultAgentSelectionPolicy.String),
+		}
+	}
+	c.hostNetwork = rg.UseHostNetwork
+	c.handler = rg.HandlerOptions
+	if len(c.handler) == 0 {
+		c.handler = []byte("{}")
+	}
+	generated, err := uuid.NewV7()
+	if err != nil {
+		return c, err
+	}
+	c.plan, err = in.Resolve(defaults, profiles, generated.String())
+	if err != nil {
+		return c, err
+	}
+	if _, found, err := db.Optional(s.q.LookupUnfinishedSessionName(ctx, tx, sqlgen.LookupUnfinishedSessionNameParams{UserID: &user, Name: c.plan.Name})); err != nil {
+		return c, db.TranslateError(err, session.Type(), op)
+	} else if found {
+		return c, session.NameConflict(op)
+	}
+	if err := s.settleSlots(ctx, tx, &c); err != nil {
+		return c, err
+	}
+	if err := s.settleImages(ctx, tx, &c); err != nil {
+		return c, err
+	}
+	if err := s.checkPolicies(ctx, tx, c, assigns.policies.list(owner.ResourcePolicyID, project.ResourcePolicyID, domain.ResourcePolicyID)); err != nil {
+		return c, err
+	}
+	if err := s.settleReferences(ctx, tx, in, &c); err != nil {
+		return c, err
+	}
+	return c, nil
+}
+
+// resourceGroup is the resource group of the session: the one the request names, which the
+// project, the domain and the user may all use, or the first they may all use.
+func (s *Store) resourceGroup(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) (entity.ResourceGroupID, error) {
+	op := errcode.Create
+	if in.ResourceGroupID != nil {
+		ok, err := s.q.IsResourceGroupUsable(ctx, tx, sqlgen.IsResourceGroupUsableParams{
+			ProjectID: in.ProjectID, ResourceGroupID: *in.ResourceGroupID, DomainID: c.domainID, UserID: c.userID,
+		})
+		if err != nil {
+			return entity.ResourceGroupID{}, db.TranslateError(err, session.Type(), op)
+		}
+		if !ok.Valid || !ok.Bool {
+			return entity.ResourceGroupID{}, errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("the resource group is not usable")
+		}
+		return *in.ResourceGroupID, nil
+	}
+	ids, err := s.q.ListUsableResourceGroups(ctx, tx, sqlgen.ListUsableResourceGroupsParams{ProjectID: in.ProjectID, DomainID: c.domainID, UserID: c.userID})
+	if err != nil {
+		return entity.ResourceGroupID{}, db.TranslateError(err, session.Type(), op)
+	}
+	if len(ids) == 0 {
+		return entity.ResourceGroupID{}, errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("no resource group is usable")
+	}
+	return ids[0], nil
+}
+
+// assigned are the profile (or policy) of the resource group assignment of each owner.
+type assigned[T any] struct{ project, user, domain *T }
+
+// groupAssignments are the profiles and policies the resource group assigns to the project,
+// the user and the domain.
+type groupAssignments struct {
+	profiles assigned[entity.SessionProfileID]
+	policies policySet
+}
+
+type policySet struct{ project, user, domain *entity.ResourcePolicyID }
+
+// list returns the policy of each owner: the assignment of the resource group, else the own
+// policy of the owner, without repeats.
+func (p policySet) list(user entity.ResourcePolicyID, project, domain *entity.ResourcePolicyID) []entity.ResourcePolicyID {
+	var out []entity.ResourcePolicyID
+	add := func(v *entity.ResourcePolicyID) {
+		if v != nil && !slices.Contains(out, *v) {
+			out = append(out, *v)
+		}
+	}
+	pick := func(assignment, own *entity.ResourcePolicyID) {
+		if assignment != nil {
+			add(assignment)
+			return
+		}
+		add(own)
+	}
+	pick(p.project, project)
+	pick(p.user, &user)
+	pick(p.domain, domain)
+	return out
+}
+
+func (s *Store) assignments(ctx context.Context, tx pgx.Tx, c created) (groupAssignments, error) {
+	var out groupAssignments
+	profiles, policies := &out.profiles, &out.policies
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
+	p, found, err := db.Optional(s.q.GetProjectGroupProfile(ctx, tx, sqlgen.GetProjectGroupProfileParams{ProjectID: c.projectID, ResourceGroupID: c.resourceGroup}))
+	if err != nil {
+		return out, wrap(err)
+	}
+	if found {
+		profiles.project, policies.project = p.SessionProfileID, p.ResourcePolicyID
+	}
+	u, found, err := db.Optional(s.q.GetUserGroupProfile(ctx, tx, sqlgen.GetUserGroupProfileParams{UserID: c.userID, ResourceGroupID: c.resourceGroup}))
+	if err != nil {
+		return out, wrap(err)
+	}
+	if found {
+		profiles.user, policies.user = u.SessionProfileID, u.ResourcePolicyID
+	}
+	d, found, err := db.Optional(s.q.GetDomainGroupProfile(ctx, tx, sqlgen.GetDomainGroupProfileParams{DomainID: c.domainID, ResourceGroupID: c.resourceGroup}))
+	if err != nil {
+		return out, wrap(err)
+	}
+	if found {
+		profiles.domain, policies.domain = d.SessionProfileID, d.ResourcePolicyID
+	}
+	return out, nil
+}
+
+// profileOrder lists the session profile ids that are set, without repeats, in the order the
+// values are taken: the project, the user, the domain, then the resource group, each with the
+// profile of its assignment of the resource group before its own.
+func profileOrder(ids ...*entity.SessionProfileID) []entity.SessionProfileID {
+	var out []entity.SessionProfileID
+	for _, id := range ids {
+		if id != nil && !slices.Contains(out, *id) {
+			out = append(out, *id)
+		}
+	}
+	return out
+}
+
+func (s *Store) profiles(ctx context.Context, tx pgx.Tx, ids []entity.SessionProfileID) ([]session.Profile, error) {
+	out := make([]session.Profile, 0, len(ids))
+	for _, id := range ids {
+		r, err := s.q.GetSessionProfile(ctx, tx, id)
+		if err != nil {
+			return nil, db.TranslateError(err, session.Type(), errcode.Create)
+		}
+		p := session.Profile{ImageID: r.KernelImageID}
+		if r.ContainerUid.Valid {
+			p.UID = &r.ContainerUid.Int32
+		}
+		if r.ContainerMainGid.Valid {
+			p.MainGID = &r.ContainerMainGid.Int32
+		}
+		if r.UseSudo.Valid {
+			p.UseSudo = &r.UseSudo.Bool
+		}
+		if r.ClusterMode.Valid {
+			m := session.ClusterMode(r.ClusterMode.String)
+			p.ClusterMode = &m
+		}
+		if r.InterpolationDelimiters != nil {
+			var delims []session.Delimiter
+			if err := json.Unmarshal(r.InterpolationDelimiters, &delims); err != nil {
+				return nil, err
+			}
+			p.Interpolation = &session.Interpolation{Delimiters: delims}
+		}
+		if r.KernelSharedMemory.Valid {
+			p.Shmem = &r.KernelSharedMemory.Int64
+		}
+		if r.KernelStartupCommand.Valid {
+			p.StartupCommand = &r.KernelStartupCommand.String
+		}
+		if r.KernelBootstrapScript.Valid {
+			p.BootstrapScript = &r.KernelBootstrapScript.String
+		}
+		if r.KernelBatchTimeoutSeconds.Valid {
+			p.BatchTimeoutSec = &r.KernelBatchTimeoutSeconds.Int32
+		}
+		slots, err := s.q.ListSessionProfileSlots(ctx, tx, id)
+		if err != nil {
+			return nil, db.TranslateError(err, session.Type(), errcode.Create)
+		}
+		for _, sl := range slots {
+			p.Slots = append(p.Slots, session.SlotInput{SlotName: sl.SlotName, Quantity: sl.Quantity})
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// settleSlots resolves the names of the slots of the plan, and checks that every group asks
+// every required slot.
+func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *created) error {
+	op := errcode.Create
+	var names []string
+	for _, g := range c.plan.Groups {
+		for _, r := range g.Resources {
+			if !slices.Contains(names, r.SlotName) {
+				names = append(names, r.SlotName)
+			}
+		}
+	}
+	rows, err := s.q.ListResourceSlotTypes(ctx, tx, names)
+	if err != nil {
+		return db.TranslateError(err, session.Type(), op)
+	}
+	c.slotTypes = make(map[string]entity.ResourceSlotTypeID, len(rows))
+	for _, r := range rows {
+		c.slotTypes[r.SlotName] = r.ID
+	}
+	for _, n := range names {
+		if _, ok := c.slotTypes[n]; !ok {
+			return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("resource slot " + n + " is not known")
+		}
+	}
+	required, err := s.q.ListRequiredResourceSlotTypes(ctx, tx)
+	if err != nil {
+		return db.TranslateError(err, session.Type(), op)
+	}
+	for _, g := range c.plan.Groups {
+		for _, r := range required {
+			if !slices.ContainsFunc(g.Resources, func(x session.SlotInput) bool { return x.SlotName == r.SlotName }) {
+				return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).
+					WithMsg("kernel group " + g.Role + " does not request the required slot " + r.SlotName)
+			}
+		}
+	}
+	return nil
+}
+
+// settleImages reads the image of each group; an image must be ready.
+func (s *Store) settleImages(ctx context.Context, tx pgx.Tx, c *created) error {
+	c.images = make(map[entity.ImageID]sqlgen.GetCreateImageRow, len(c.plan.Groups))
+	for _, g := range c.plan.Groups {
+		if _, ok := c.images[g.ImageID]; ok {
+			continue
+		}
+		img, err := s.q.GetCreateImage(ctx, tx, g.ImageID)
+		if err != nil {
+			return db.TranslateError(err, entity.ImageKind{}.Type(), errcode.Create)
+		}
+		if img.State != "ready" {
+			return errcode.NewEntity(session.Type(), errcode.Create, errcode.InvalidInput).WithMsg("the image is not ready")
+		}
+		c.images[g.ImageID] = img
+	}
+	return nil
+}
+
+// checkPolicies reads the resource policies that apply and the pending sessions of the user,
+// and calls the rule of the domain.
+func (s *Store) checkPolicies(ctx context.Context, tx pgx.Tx, c created, ids []entity.ResourcePolicyID) error {
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
+	policies := make([]session.Policy, 0, len(ids))
+	for _, id := range ids {
+		r, err := s.q.GetResourcePolicy(ctx, tx, id)
+		if err != nil {
+			return wrap(err)
+		}
+		p := session.Policy{
+			MaxContainersPerSession: int4(r.MaxContainersPerSession),
+			MaxPendingSessionCount:  int4(r.MaxPendingSessionCount),
+			MaxTier:                 int4(r.MaxTier),
+			UIDMin:                  int4(r.ContainerUidMin),
+			UIDMax:                  int4(r.ContainerUidMax),
+		}
+		if r.AllowSudo.Valid {
+			p.AllowSudo = &r.AllowSudo.Bool
+		}
+		if r.HasPendingResourceLimit {
+			limits, err := s.q.ListPendingResourceLimits(ctx, tx, id)
+			if err != nil {
+				return wrap(err)
+			}
+			p.PendingLimits = make(map[string]*big.Rat, len(limits))
+			for _, l := range limits {
+				q, ok := new(big.Rat).SetString(l.Quantity)
+				if !ok {
+					return fmt.Errorf("pending limit of %s: %q is not a number", l.SlotName, l.Quantity)
+				}
+				p.PendingLimits[l.SlotName] = q
+			}
+		}
+		policies = append(policies, p)
+	}
+	count, err := s.q.CountPendingSessions(ctx, tx, &c.userID)
+	if err != nil {
+		return wrap(err)
+	}
+	held, err := s.q.ListPendingRequestedSlots(ctx, tx, &c.userID)
+	if err != nil {
+		return wrap(err)
+	}
+	usage := session.PendingUsage{Count: count, Slots: make(map[string]*big.Rat, len(held))}
+	for _, h := range held {
+		q, ok := new(big.Rat).SetString(h.Requested)
+		if !ok {
+			return fmt.Errorf("pending slots of %s: %q is not a number", h.SlotName, h.Requested)
+		}
+		usage.Slots[h.SlotName] = q
+	}
+	return session.CheckPolicies(c.plan, policies, usage)
+}
+
+func int4(v pgtype.Int4) *int32 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int32
+}
+
+// settleReferences checks the network, the session group, the dependencies, the designated
+// agents and the folders the request names, and settles the network type.
+func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.CreateInput, c *created) error {
+	op := errcode.Create
+	bad := func(msg string) error {
+		return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg(msg)
+	}
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), op) }
+	switch {
+	case in.NetworkID != nil:
+		n, err := s.q.GetCreateNetwork(ctx, tx, *in.NetworkID)
+		if err != nil {
+			return db.TranslateError(err, entity.NetworkKind{}.Type(), op)
+		}
+		if n.State != "ready" || n.ProjectID != in.ProjectID {
+			return bad("the network is not a ready network of the project")
+		}
+		c.network, c.networkType = in.NetworkID, session.NetworkPersistent
+	case c.hostNetwork:
+		c.networkType = session.NetworkHost
+	default:
+		c.networkType = session.NetworkVolatile
+	}
+	if in.SessionGroupID != nil {
+		g, err := s.q.GetCreateSessionGroup(ctx, tx, *in.SessionGroupID)
+		if err != nil {
+			return db.TranslateError(err, entity.SessionGroupKind{}.Type(), op)
+		}
+		if g.DeletedAt.Valid || g.ProjectID != in.ProjectID || g.OwnerUserID != c.userID {
+			return bad("the session group is not a session group of the owner in the project")
+		}
+	}
+	if len(in.Dependencies) > 0 {
+		ids := make([]uuid.UUID, len(in.Dependencies))
+		for i, d := range in.Dependencies {
+			ids[i] = d.UUID()
+		}
+		n, err := s.q.CountExistingSessions(ctx, tx, uniqueUUIDs(ids))
+		if err != nil {
+			return wrap(err)
+		}
+		if int(n) != len(uniqueUUIDs(ids)) {
+			return bad("a session this session depends on does not exist")
+		}
+	}
+	if len(in.AgentIDs) > 0 {
+		ids := make([]uuid.UUID, len(in.AgentIDs))
+		for i, a := range in.AgentIDs {
+			ids[i] = a.UUID()
+		}
+		n, err := s.q.CountAgentsOfResourceGroup(ctx, tx, sqlgen.CountAgentsOfResourceGroupParams{Ids: uniqueUUIDs(ids), ResourceGroupID: c.resourceGroup})
+		if err != nil {
+			return wrap(err)
+		}
+		if int(n) != len(uniqueUUIDs(ids)) {
+			return bad("an agent is not an agent of the resource group")
+		}
+	}
+	var folders []uuid.UUID
+	for _, g := range c.plan.Groups {
+		for _, m := range g.Mounts {
+			folders = append(folders, m.VFolderID.UUID())
+		}
+	}
+	if len(folders) > 0 {
+		n, err := s.q.CountExistingVFolders(ctx, tx, uniqueUUIDs(folders))
+		if err != nil {
+			return wrap(err)
+		}
+		if int(n) != len(uniqueUUIDs(folders)) {
+			return bad("a virtual folder does not exist")
+		}
+	}
+	return nil
+}
+
+func uniqueUUIDs(ids []uuid.UUID) []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}

@@ -1,0 +1,290 @@
+package session
+
+import (
+	"fmt"
+	"math/big"
+	"regexp"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+)
+
+// Limits of a create.
+const (
+	MaxBootstrapScriptLength = 65536
+	MaxEnvironKeyLength      = 256
+	MaxSlotNameLength        = 64
+	MaxRoleLength            = 16
+	MainRole                 = "main"
+	SubRole                  = "sub"
+	// MaxPort is the highest port a kernel opens.
+	MaxPort = 65535
+)
+
+// DefaultMountPermission is the permission of a mount that names none.
+const DefaultMountPermission = "ro"
+
+// reservedPort reports whether the kernel runner uses the port.
+func reservedPort(p int32) bool {
+	switch p {
+	case 2000, 2001, 2200, 7681:
+		return true
+	}
+	return false
+}
+
+// SlotInput is a requested quantity of a resource slot.
+type SlotInput struct {
+	SlotName string
+	// Quantity is a decimal number.
+	Quantity string
+}
+
+// EnvironInput is an environment variable of a kernel group.
+type EnvironInput struct {
+	Key   string
+	Value string
+}
+
+// MountInput is a virtual folder a kernel group mounts.
+type MountInput struct {
+	VFolderID        entity.VFolderID
+	Subpath          *string
+	MountDestination *string
+	Permission       *string
+}
+
+// KernelGroupInput is the execution setting of one role.
+type KernelGroupInput struct {
+	Role            string
+	ReplicaCount    *int32
+	ImageID         *entity.ImageID
+	Resources       []SlotInput
+	Shmem           *int64
+	Environ         []EnvironInput
+	Mounts          []MountInput
+	PreopenPorts    []int32
+	BootstrapScript *string
+}
+
+// BatchInput is the batch setting of a batch session.
+type BatchInput struct {
+	StartupCommand string
+	StartsAt       *time.Time
+	TimeoutSec     *int32
+}
+
+// CreateInput is the input of a create. KernelGroup holds the values of the single group the
+// top level of the request gives; KernelGroups replaces it.
+type CreateInput struct {
+	ProjectID            entity.ProjectID
+	UserID               *entity.UserID
+	Name                 *string
+	Kind                 *Kind
+	KernelGroup          KernelGroupInput
+	ClusterSize          *int32
+	KernelGroups         []KernelGroupInput
+	ClusterMode          *ClusterMode
+	Tier                 *int32
+	Priority             *int32
+	IsPreemptible        *bool
+	AgentSelectionPolicy *AgentSelectionPolicy
+	Interpolation        *Interpolation
+	ResourceGroupID      *entity.ResourceGroupID
+	AgentIDs             []entity.AgentID
+	Dependencies         []entity.SessionID
+	NetworkID            *entity.NetworkID
+	SessionGroupID       *entity.SessionGroupID
+	Tag                  *string
+	CallbackURL          *string
+	Batch                *BatchInput
+	SessionTemplateID    *uuid.UUID
+}
+
+func isEnvironKey(s string) bool {
+	return regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(s)
+}
+
+func isRole(s string) bool { return regexp.MustCompile(`^[a-z][a-z0-9_-]*$`).MatchString(s) }
+
+// Validate checks what the input alone shows: the lengths, the ranges and the shape of the
+// kernel groups. What needs the database (the references, the policies) is checked by the store.
+func (in CreateInput) Validate() error {
+	op := errcode.Create
+	if in.SessionTemplateID != nil {
+		return errcode.NewEntity(Type(), op, errcode.NotImplemented).WithMsg("a session template is not supported yet")
+	}
+	if in.Name != nil {
+		if err := checkName(op, *in.Name); err != nil {
+			return err
+		}
+	}
+	if in.Tag != nil {
+		if err := checkTag(op, *in.Tag); err != nil {
+			return err
+		}
+	}
+	if in.Kind != nil && *in.Kind != KindInteractive && *in.Kind != KindBatch {
+		return invalid(op, "a request creates an interactive or a batch session")
+	}
+	if in.Tier != nil && (*in.Tier < MinTier || *in.Tier > MaxTier) {
+		return invalid(op, fmt.Sprintf("tier %d is out of 0 to 100", *in.Tier))
+	}
+	if in.Interpolation != nil && len(in.Interpolation.Delimiters) == 0 {
+		return invalid(op, "interpolation needs at least one delimiter")
+	}
+	if in.Kind != nil && *in.Kind == KindBatch && in.Batch == nil {
+		return invalid(op, "a batch session needs the batch setting")
+	}
+	if in.Batch != nil && (in.Kind == nil || *in.Kind != KindBatch) {
+		return invalid(op, "the batch setting is for a batch session")
+	}
+	if in.Batch != nil && in.Batch.TimeoutSec != nil && *in.Batch.TimeoutSec < 1 {
+		return invalid(op, "the batch timeout is at least 1 second")
+	}
+	if len(in.Dependencies) > MaxBulkItems || len(in.AgentIDs) > MaxBulkItems {
+		return invalid(op, "too many dependencies or agents")
+	}
+	groups, err := in.Groups()
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if err := g.validate(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Groups returns the kernel groups of the request: KernelGroups, or the groups the top level
+// gives. Cluster size 1 is the main group, and a larger one the main group of one kernel and
+// the sub group of the others.
+func (in CreateInput) Groups() ([]KernelGroupInput, error) {
+	op := errcode.Create
+	if len(in.KernelGroups) > 0 {
+		if in.ClusterSize != nil || len(in.KernelGroup.Resources) > 0 || in.KernelGroup.ImageID != nil {
+			return nil, invalid(op, "kernelGroups replaces clusterSize, imageId and resources")
+		}
+		var main int
+		roles := make(map[string]struct{}, len(in.KernelGroups))
+		total := int32(0)
+		for _, g := range in.KernelGroups {
+			if !isRole(g.Role) || len(g.Role) > MaxRoleLength {
+				return nil, invalid(op, fmt.Sprintf("role %q is not a name of 1 to %d lower case characters", g.Role, MaxRoleLength))
+			}
+			if _, dup := roles[g.Role]; dup {
+				return nil, invalid(op, fmt.Sprintf("role %q is given twice", g.Role))
+			}
+			roles[g.Role] = struct{}{}
+			if g.Role == MainRole {
+				main++
+			}
+			total += g.replicas()
+		}
+		if main != 1 {
+			return nil, invalid(op, "exactly one kernel group has the role main")
+		}
+		if total > MaxClusterSize {
+			return nil, invalid(op, fmt.Sprintf("%d kernels, over the limit %d", total, MaxClusterSize))
+		}
+		return in.KernelGroups, nil
+	}
+	size := int32(1)
+	if in.ClusterSize != nil {
+		size = *in.ClusterSize
+	}
+	if size < 1 || size > MaxClusterSize {
+		return nil, invalid(op, fmt.Sprintf("clusterSize %d is out of 1 to %d", size, MaxClusterSize))
+	}
+	main := in.KernelGroup
+	main.Role, main.ReplicaCount = MainRole, ptr(int32(1))
+	if size == 1 {
+		return []KernelGroupInput{main}, nil
+	}
+	sub := in.KernelGroup
+	sub.Role, sub.ReplicaCount = SubRole, ptr(size-1)
+	return []KernelGroupInput{main, sub}, nil
+}
+
+// MaxClusterSize is the number of kernels of a session at most.
+const MaxClusterSize = 100
+
+func ptr[T any](v T) *T { return &v }
+
+func (g KernelGroupInput) replicas() int32 {
+	if g.ReplicaCount == nil {
+		return 1
+	}
+	return *g.ReplicaCount
+}
+
+func (g KernelGroupInput) validate() error {
+	op := errcode.Create
+	if g.replicas() < 1 {
+		return invalid(op, "replicaCount is at least 1")
+	}
+	if g.BootstrapScript != nil && utf8.RuneCountInString(*g.BootstrapScript) > MaxBootstrapScriptLength {
+		return invalid(op, fmt.Sprintf("the bootstrap script is over %d characters", MaxBootstrapScriptLength))
+	}
+	slots := make(map[string]*big.Rat, len(g.Resources))
+	for _, s := range g.Resources {
+		if n := utf8.RuneCountInString(s.SlotName); n < 1 || n > MaxSlotNameLength {
+			return invalid(op, "a slot name has 1 to 64 characters")
+		}
+		q, ok := new(big.Rat).SetString(s.Quantity)
+		if !ok || q.Sign() < 0 {
+			return invalid(op, fmt.Sprintf("the quantity of %s is not a non-negative number", s.SlotName))
+		}
+		if _, dup := slots[s.SlotName]; dup {
+			return invalid(op, fmt.Sprintf("slot %s is given twice", s.SlotName))
+		}
+		slots[s.SlotName] = q
+	}
+	if mem, ok := slots["mem"]; ok && g.Shmem != nil && new(big.Rat).SetInt64(*g.Shmem).Cmp(mem) >= 0 {
+		return invalid(op, "shmem must be smaller than the memory")
+	}
+	if g.Shmem != nil && *g.Shmem < 0 {
+		return invalid(op, "shmem is not negative")
+	}
+	keys := make(map[string]struct{}, len(g.Environ))
+	for _, e := range g.Environ {
+		if len(e.Key) < 1 || len(e.Key) > MaxEnvironKeyLength || !isEnvironKey(e.Key) {
+			return invalid(op, fmt.Sprintf("%q is not an environment variable name", e.Key))
+		}
+		if _, dup := keys[e.Key]; dup {
+			return invalid(op, fmt.Sprintf("environment variable %s is given twice", e.Key))
+		}
+		keys[e.Key] = struct{}{}
+	}
+	for _, p := range g.PreopenPorts {
+		if p < 1 || p > MaxPort {
+			return invalid(op, fmt.Sprintf("port %d is out of 1 to %d", p, MaxPort))
+		}
+		if reservedPort(p) {
+			return invalid(op, fmt.Sprintf("port %d is reserved", p))
+		}
+	}
+	dests := make(map[string]struct{}, len(g.Mounts))
+	for _, m := range g.Mounts {
+		d := m.Destination()
+		if _, dup := dests[d]; dup {
+			return invalid(op, fmt.Sprintf("mount destination %s is given twice", d))
+		}
+		dests[d] = struct{}{}
+	}
+	return nil
+}
+
+// Destination is the mount path inside the container: the given one, or the folder id under
+// /home/work.
+func (m MountInput) Destination() string {
+	if m.MountDestination != nil && *m.MountDestination != "" {
+		return *m.MountDestination
+	}
+	return "/home/work/" + m.VFolderID.String()
+}
