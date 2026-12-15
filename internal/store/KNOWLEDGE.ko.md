@@ -94,6 +94,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 종류 column 에 unique key 가 있는 table(`client_ip_masking_policies.target_type`)의 두 번째 create 는 `db.TranslateError` 로 Conflict 가 된다.
 - 다른 row 의 변경과 경쟁하면 안 되는 쓰기는 그 row 를 `FOR KEY SHARE`(label 대상의 `virtual_entities` node) 나 `FOR UPDATE`(target type 과 label 을 검사하기 전의 metric preset row) 로 읽는다.
 - 모든 id 의 owner 가 없는 bulk get 은 `ReadBulk` 를 호출하지 않고 id 마다 Forbidden 실패로 답한다(`ReadBulk` 는 빈 item 목록을 거부한다). 정렬을 제공하는 entity 의 store 테스트는 `searchtest.CheckOrderIndexes` 를 호출한다. 이 검사는 Seq Scan 만 보므로 `(column, id)` index 가 없는 정렬(`metric_presets` 의 name 과 `updated_at`, `metric_preset_categories` 의 `updated_at`, `client_ip_masking_policies` 의 `created_at` 과 `updated_at`)은 후속 migration 대상이고, 그때까지 테스트는 order map 의 복제본에서 그 정렬을 뺀다.
+- `retention_policies.retention_period` 는 `make_interval(days => ...)` 로 일 단위로 쓰는 interval 이다. store 는 interval 의 month, day, microsecond 로 일 수를 읽는다.
 - label 에 쓰는 동작은 owner 를 이름으로 가리키므로 store 가 gate 가 판정하기 전에 primary 에서 label 의 owner 를 읽고, 본문이 그 row 를 다시 확인한다.
 - `sqlc.yaml` 은 storage, vfolder, artifact table 의 FK column 을 참조하는 table 의 entity 타입으로 정한다. `tools/dbschema` 가 검사한다.
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 나머지를 적용해 결과를 읽는다. 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 main 모양의 row 를 세션 영역의 첫 migration 앞(`migrationsBefore`)에 넣고 그 뒤 migration 을 모두 적용한다. 세션 테스트는 마지막 세션 migration 에서 멈추므로 뒤 영역이 그 seed 를 읽지 않는다.

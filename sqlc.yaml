@@ -373,6 +373,12 @@ sql:
         <<: *go
         out: internal/store/api/clientipmasking/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/retentionpolicy/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/retentionpolicy/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/entitylabel/queries.sql
     gen:
       go:

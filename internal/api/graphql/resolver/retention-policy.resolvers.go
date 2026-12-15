@@ -10,54 +10,93 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/retentionpolicy"
 )
 
 // AdminCreateRetentionPolicy is the resolver for the adminCreateRetentionPolicy field.
 func (r *mutationResolver) AdminCreateRetentionPolicy(ctx context.Context, input gen.CreateRetentionPolicyInput) (*gen.RetentionPolicy, error) {
-	var zero *gen.RetentionPolicy
-	return zero, notImplemented("Mutation", "adminCreateRetentionPolicy", "RetentionPolicy")
+	v, err := r.RetentionPolicies.Create(ctx, retentionPolicyCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyNode(v), nil
 }
 
 // UpdateRetentionPolicy is the resolver for the updateRetentionPolicy field.
 func (r *mutationResolver) UpdateRetentionPolicy(ctx context.Context, id uuid.UUID, input gen.UpdateRetentionPolicyInput) (*gen.RetentionPolicy, error) {
-	var zero *gen.RetentionPolicy
-	return zero, notImplemented("Mutation", "updateRetentionPolicy", "RetentionPolicy")
+	v, err := r.RetentionPolicies.Update(ctx, retentionPolicyID(id), retentionPolicyUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyNode(v), nil
 }
 
 // PartialBulkUpdateRetentionPolicy is the resolver for the partialBulkUpdateRetentionPolicy field.
 func (r *mutationResolver) PartialBulkUpdateRetentionPolicy(ctx context.Context, input gen.PartialBulkUpdateRetentionPolicyInput) (*gen.PartialBulkRetentionPolicyPayload, error) {
-	var zero *gen.PartialBulkRetentionPolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateRetentionPolicy", "PartialBulkRetentionPolicyPayload")
+	items := make([]retentionpolicy.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = retentionpolicy.UpdateItem{ID: retentionPolicyID(it.ID), Input: retentionPolicyUpdateInput(*it.Input)}
+	}
+	res, err := r.RetentionPolicies.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyPayload(res), nil
 }
 
 // PurgeRetentionPolicy is the resolver for the purgeRetentionPolicy field.
 func (r *mutationResolver) PurgeRetentionPolicy(ctx context.Context, id uuid.UUID) (*gen.RetentionPolicy, error) {
-	var zero *gen.RetentionPolicy
-	return zero, notImplemented("Mutation", "purgeRetentionPolicy", "RetentionPolicy")
+	v, err := r.RetentionPolicies.Purge(ctx, retentionPolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyNode(v), nil
 }
 
 // PartialBulkPurgeRetentionPolicy is the resolver for the partialBulkPurgeRetentionPolicy field.
 func (r *mutationResolver) PartialBulkPurgeRetentionPolicy(ctx context.Context, input gen.PartialBulkPurgeRetentionPolicyInput) (*gen.PartialBulkRetentionPolicyPayload, error) {
-	var zero *gen.PartialBulkRetentionPolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeRetentionPolicy", "PartialBulkRetentionPolicyPayload")
+	res, err := r.RetentionPolicies.PartialBulkPurge(ctx, retentionPolicyIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyPayload(res), nil
 }
 
 // RetentionPolicy is the resolver for the retentionPolicy field.
 func (r *queryResolver) RetentionPolicy(ctx context.Context, id uuid.UUID) (*gen.RetentionPolicy, error) {
-	var zero *gen.RetentionPolicy
-	return zero, notImplemented("Query", "retentionPolicy", "RetentionPolicy")
+	v, err := r.RetentionPolicies.Get(ctx, retentionPolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyNode(v), nil
 }
 
 // AdminRetentionPolicies is the resolver for the adminRetentionPolicies field.
 func (r *queryResolver) AdminRetentionPolicies(ctx context.Context, filter *gen.AdminRetentionPolicyFilter, orderBy []*gen.RetentionPolicyOrderBy, limit *int, offset *int) (*gen.RetentionPolicyPage, error) {
-	var zero *gen.RetentionPolicyPage
-	return zero, notImplemented("Query", "adminRetentionPolicies", "RetentionPolicyPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := retentionpolicy.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = retentionPolicyAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = retentionPolicyOrders(orderBy)
+	}
+	res, err := r.RetentionPolicies.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return retentionPolicyPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *retentionPolicyResolver) EntityLabels(ctx context.Context, obj *gen.RetentionPolicy, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("RetentionPolicy", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, retentionpolicy.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // RetentionPolicy returns gen.RetentionPolicyResolver implementation.
