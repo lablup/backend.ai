@@ -39,7 +39,7 @@ from ai.backend.manager.models.image.row import (
     ImageRow,
 )
 from ai.backend.manager.models.project.row import ProjectRow
-from ai.backend.manager.models.rbac.base import ProjectScope, UserScope
+from ai.backend.manager.models.rbac.base import ProjectScope, SystemScope, UserScope
 from ai.backend.manager.models.rbac.context import ClientContext
 from ai.backend.manager.models.rbac.exceptions import InvalidScope
 from ai.backend.manager.models.resource_group.row import ResourceGroupForDomainRow
@@ -429,3 +429,17 @@ class TestImagePermissionContextNonGlobalRegistry:
                     ProjectScope(project_id=uuid4()),
                     ImagePermission.READ_ATTRIBUTE,
                 )
+
+    async def test_system_scope_shows_nothing_to_a_user_without_projects(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        client_ctx: ClientContext,
+        global_image_id: UUID,
+    ) -> None:
+        async with db_with_cleanup.begin_readonly_session() as db_session:
+            builder = ImagePermissionContextBuilder(db_session)
+            perm_ctx = await builder.build(
+                client_ctx, SystemScope(), ImagePermission.READ_ATTRIBUTE
+            )
+
+        assert perm_ctx.object_id_to_additional_permission_map == {}

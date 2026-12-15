@@ -3,6 +3,8 @@ from __future__ import annotations
 import enum
 import functools
 import logging
+from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -22,11 +24,9 @@ from sqlalchemy.orm import (
     Mapped,
     foreign,
     joinedload,
-    load_only,
     mapped_column,
     relationship,
 )
-from sqlalchemy.sql.expression import true
 
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.data.entity.image_alias import ImageAliasID
@@ -499,27 +499,6 @@ class ImagePermissionContext(AbstractPermissionContext[ImagePermission, ImageRow
         return frozenset(permissions)
 
 
-@dataclass
-class ImageAccessCriteria:
-    """What one user may reach: the registries allowed to them, and a customized image
-    only where it was committed for them.
-
-    A customized image whose creator is gone is reachable by nobody — the kind outlives
-    the person, so the image does not fall open when the account does.
-    """
-
-    user_id: UUID
-    allowed_registries: set[ContainerRegistryID]
-    """The registries the user's domain is related to."""
-
-    def is_accessible_image(self, image: ImageRow) -> bool:
-        if image.registry_id not in self.allowed_registries:
-            return False
-        if not image.customized:
-            return True
-        return image.creator_id == self.user_id
-
-
 class ImagePermissionContextBuilder(
     AbstractPermissionContextBuilder[ImagePermission, ImagePermissionContext]
 ):
@@ -554,24 +533,9 @@ class ImagePermissionContextBuilder(
         ctx: ClientContext,
     ) -> ImagePermissionContext:
         perm_ctx = ImagePermissionContext()
-        user_accessible_project_scopes = await self._get_user_accessible_project_scopes(
-            ctx, UserScope(ctx.user_id)
-        )
-        global_project_scopes_perm_ctx = await self._in_project_scopes_global(
-            ctx, user_accessible_project_scopes
-        )
-        perm_ctx.merge(global_project_scopes_perm_ctx)
-        non_global_project_scopes_perm_ctx = await self._in_project_scopes_non_global(
-            ctx, user_accessible_project_scopes
-        )
-        perm_ctx.merge(non_global_project_scopes_perm_ctx)
-
-        user_scope_perm_ctx = await self._in_user_scope(
-            ctx,
-            UserScope(ctx.user_id),
-        )
-
-        perm_ctx.merge(user_scope_perm_ctx)
+        project_scopes = await self._get_user_accessible_project_scopes(ctx, UserScope(ctx.user_id))
+        perm_ctx.merge(await self._in_project_scopes(ctx, project_scopes, include_global=True))
+        perm_ctx.merge(await self._in_user_scope(ctx, UserScope(ctx.user_id)))
         return perm_ctx
 
     @override
@@ -587,10 +551,7 @@ class ImagePermissionContextBuilder(
         perm_ctx.merge(user_scope_perm_ctx)
 
         project_scopes = await self._get_domain_accessible_project_scopes(ctx, scope)
-        non_global_container_registries_perm_ctx = await self._in_project_scopes_non_global(
-            ctx, project_scopes
-        )
-        perm_ctx.merge(non_global_container_registries_perm_ctx)
+        perm_ctx.merge(await self._in_project_scopes(ctx, project_scopes, include_global=False))
         return perm_ctx
 
     @override
@@ -599,14 +560,7 @@ class ImagePermissionContextBuilder(
         ctx: ClientContext,
         scope: ProjectScope,
     ) -> ImagePermissionContext:
-        perm_ctx = ImagePermissionContext()
-        global_container_registries_perm_ctx = await self._in_project_scopes_global(ctx, [scope])
-        perm_ctx.merge(global_container_registries_perm_ctx)
-        non_global_container_registries_perm_ctx = await self._in_project_scopes_non_global(
-            ctx, [scope]
-        )
-        perm_ctx.merge(non_global_container_registries_perm_ctx)
-        return perm_ctx
+        return await self._in_project_scopes(ctx, [scope], include_global=True)
 
     @override
     async def build_ctx_in_user_scope(
@@ -620,11 +574,7 @@ class ImagePermissionContextBuilder(
 
         project_scopes = await self._get_user_accessible_project_scopes(ctx, scope)
 
-        # We should fetch only customized images
-        non_global_container_registries_perm_ctx = await self._in_project_scopes_non_global(
-            ctx, project_scopes
-        )
-        perm_ctx.merge(non_global_container_registries_perm_ctx)
+        perm_ctx.merge(await self._in_project_scopes(ctx, project_scopes, include_global=False))
         return perm_ctx
 
     async def _get_allowed_registries_for_user(
@@ -655,44 +605,42 @@ class ImagePermissionContextBuilder(
             return scope.user_id
         return ctx.user_id
 
+    async def _accessible_images(
+        self,
+        user_id: UUID,
+        allowed_registries: set[ContainerRegistryID],
+        condition: sa.sql.ColumnElement[bool],
+    ) -> Sequence[sa.Row[tuple[ImageID, UUID]]]:
+        """The (id, registry_id) of the images matching the condition that the user may reach.
+
+        A customized image is reachable only by the user it was committed for. Once that
+        user is gone it is reachable by nobody.
+        """
+        stmt = (
+            sa.select(ImageRow.id, ImageRow.registry_id)
+            .join(ImageRow.registry_row)
+            .where(
+                ImageRow.registry_id.in_(allowed_registries),
+                sa.or_(ImageRow.customized.is_(False), ImageRow.creator_id == user_id),
+                condition,
+            )
+        )
+        return (await self.db_session.execute(stmt)).all()
+
     async def _in_user_scope(
         self,
         ctx: ClientContext,
         scope: UserScope,
     ) -> ImagePermissionContext:
         allowed_registries = await self._get_allowed_registries_for_user(ctx, scope.user_id)
-
         permissions = await self.calculate_permission(ctx, scope)
-        image_id_permission_map: dict[UUID, frozenset[ImagePermission]] = {}
-
-        img_query_stmt = (
-            sa.select(ImageRow)
-            .join(ImageRow.registry_row)
-            .options(
-                load_only(
-                    ImageRow.id,
-                    ImageRow.registry_id,
-                    ImageRow.customized,
-                    ImageRow.creator_id,
-                )
-            )
-            .where(ContainerRegistryRow.is_global == true())
+        images = await self._accessible_images(
+            self._get_effective_user_id_in_user_scope(ctx, scope),
+            allowed_registries,
+            sa.and_(ContainerRegistryRow.is_global.is_(True), ImageRow.customized.is_(True)),
         )
-
-        access_criteria = ImageAccessCriteria(
-            user_id=self._get_effective_user_id_in_user_scope(ctx, scope),
-            allowed_registries=allowed_registries,
-        )
-
-        for row in await self.db_session.scalars(img_query_stmt):
-            image_row = row
-            if not image_row.customized or not access_criteria.is_accessible_image(image_row):
-                continue
-
-            image_id_permission_map[image_row.id] = permissions
-
         return ImagePermissionContext(
-            object_id_to_additional_permission_map=image_id_permission_map
+            object_id_to_additional_permission_map={image.id: permissions for image in images}
         )
 
     async def _in_domain_scope(
@@ -700,11 +648,9 @@ class ImagePermissionContextBuilder(
         ctx: ClientContext,
         scope: DomainScope,
     ) -> ImagePermissionContext:
-        from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
         from ai.backend.manager.models.domain.row import DomainRow
 
         permissions = await self.calculate_permission(ctx, scope)
-        image_id_permission_map: dict[UUID, frozenset[ImagePermission]] = {}
 
         domain_query_stmt = sa.select(DomainRow).where(DomainRow.name == scope.domain_name)
         domain_row = cast(DomainRow | None, await self.db_session.scalar(domain_query_stmt))
@@ -716,34 +662,11 @@ class ImagePermissionContextBuilder(
         ).where(DomainContainerRegistryRelationRow.domain_id == domain_row.id)
         allowed_registries = set(await self.db_session.scalars(allowed_registries_stmt))
 
-        img_query_stmt = (
-            sa.select(ImageRow)
-            .join(ImageRow.registry_row)
-            .options(
-                load_only(
-                    ImageRow.id,
-                    ImageRow.registry_id,
-                    ImageRow.customized,
-                    ImageRow.creator_id,
-                )
-            )
-            .where(ContainerRegistryRow.is_global == true())
+        images = await self._accessible_images(
+            ctx.user_id, allowed_registries, ContainerRegistryRow.is_global.is_(True)
         )
-
-        access_criteria = ImageAccessCriteria(
-            user_id=ctx.user_id,
-            allowed_registries=allowed_registries,
-        )
-
-        for row in await self.db_session.scalars(img_query_stmt):
-            image_row = row
-            if not access_criteria.is_accessible_image(image_row):
-                continue
-
-            image_id_permission_map[image_row.id] = permissions
-
         return ImagePermissionContext(
-            object_id_to_additional_permission_map=image_id_permission_map
+            object_id_to_additional_permission_map={image.id: permissions for image in images}
         )
 
     async def _get_user_accessible_project_scopes(
@@ -769,95 +692,56 @@ class ImagePermissionContextBuilder(
         project_ids = await self.db_session.scalars(stmt)
         return [ProjectScope(project_id=proj_id) for proj_id in project_ids]
 
-    async def _permissions_in_projects(
-        self, ctx: ClientContext, scopes: list[ProjectScope]
-    ) -> dict[UUID, frozenset[ImagePermission]]:
-        """The permission in each project, from one query for all of them."""
-        project_ids = [scope.project_id for scope in scopes]
-        roles_by_project = await get_predefined_roles_in_project_scopes(
-            ctx, project_ids, self.db_session
-        )
-        customized = await self.apply_customized_role(ctx, scopes[0])
-        result: dict[UUID, frozenset[ImagePermission]] = {}
-        for project_id in project_ids:
-            roles = roles_by_project.get(project_id)
-            if roles is None:
-                raise InvalidScope(f"Project not found (project_id: {project_id})")
-            result[project_id] = (
-                await self._calculate_permission_by_predefined_roles(roles) | customized
-            )
-        return result
-
-    async def _accessible_images(
-        self, ctx: ClientContext, condition: sa.sql.ColumnElement[bool]
-    ) -> list[ImageRow]:
-        access_criteria = ImageAccessCriteria(
-            user_id=ctx.user_id,
-            allowed_registries=await self._get_allowed_registries_for_user(ctx, ctx.user_id),
-        )
-        stmt = (
-            sa.select(ImageRow)
-            .join(ImageRow.registry_row)
-            .options(
-                load_only(
-                    ImageRow.id,
-                    ImageRow.registry_id,
-                    ImageRow.customized,
-                    ImageRow.creator_id,
-                )
-            )
-            .where(condition)
-        )
-        return [
-            row
-            for row in await self.db_session.scalars(stmt)
-            if access_criteria.is_accessible_image(row)
-        ]
-
-    async def _in_project_scopes_global(
+    async def _in_project_scopes(
         self,
         ctx: ClientContext,
         scopes: list[ProjectScope],
-    ) -> ImagePermissionContext:
-        # A user without projects has no permission to inherit.
-        if not scopes:
-            return ImagePermissionContext()
-        # Assumption: permissions for global registry images is same across all projects.
-        permissions = next(iter((await self._permissions_in_projects(ctx, scopes)).values()))
-        images = await self._accessible_images(ctx, ContainerRegistryRow.is_global == true())
-        return ImagePermissionContext(
-            object_id_to_additional_permission_map={image.id: permissions for image in images}
-        )
-
-    async def _in_project_scopes_non_global(
-        self,
-        ctx: ClientContext,
-        scopes: list[ProjectScope],
+        *,
+        include_global: bool,
     ) -> ImagePermissionContext:
         from ai.backend.manager.models.association_container_registries_groups.row import (
             AssociationContainerRegistriesGroupsRow,
         )
 
+        # A user without projects has no permission to inherit.
         if not scopes:
             return ImagePermissionContext()
-        permissions_by_project = await self._permissions_in_projects(ctx, scopes)
+
+        project_ids = [scope.project_id for scope in scopes]
+        roles_by_project = await get_predefined_roles_in_project_scopes(
+            ctx, project_ids, self.db_session
+        )
+        customized = await self.apply_customized_role(ctx, scopes[0])
+        permissions_by_project: dict[UUID, frozenset[ImagePermission]] = {}
+        for project_id in project_ids:
+            if project_id not in roles_by_project:
+                raise InvalidScope(f"Project not found (project_id: {project_id})")
+            permissions_by_project[project_id] = customized | (
+                await self._calculate_permission_by_predefined_roles(roles_by_project[project_id])
+            )
+
+        # A registry related to several of the projects gets the permissions of all of them.
+        permissions_by_registry: defaultdict[UUID, frozenset[ImagePermission]] = defaultdict(
+            frozenset
+        )
         relation_stmt = sa.select(
             AssociationContainerRegistriesGroupsRow.registry_id,
             AssociationContainerRegistriesGroupsRow.project_id,
-        ).where(
-            AssociationContainerRegistriesGroupsRow.project_id.in_(list(permissions_by_project))
-        )
-        # A registry related to several of the projects gets the permissions of all of them.
-        permissions_by_registry: dict[UUID, frozenset[ImagePermission]] = {}
+        ).where(AssociationContainerRegistriesGroupsRow.project_id.in_(project_ids))
         for registry_id, project_id in await self.db_session.execute(relation_stmt):
-            permissions_by_registry[registry_id] = (
-                permissions_by_registry.get(registry_id, frozenset())
-                | permissions_by_project[project_id]
+            permissions_by_registry[registry_id] |= permissions_by_project[project_id]
+        if include_global:
+            # Assumption: permissions for global registry images is same across all projects.
+            global_stmt = sa.select(ContainerRegistryRow.id).where(
+                ContainerRegistryRow.is_global.is_(True)
             )
-        if not permissions_by_registry:
-            return ImagePermissionContext()
+            for registry_id in await self.db_session.scalars(global_stmt):
+                permissions_by_registry[registry_id] |= permissions_by_project[project_ids[0]]
+
         images = await self._accessible_images(
-            ctx, ImageRow.registry_id.in_(list(permissions_by_registry))
+            ctx.user_id,
+            await self._get_allowed_registries_for_user(ctx, ctx.user_id),
+            ImageRow.registry_id.in_(list(permissions_by_registry)),
         )
         return ImagePermissionContext(
             object_id_to_additional_permission_map={
