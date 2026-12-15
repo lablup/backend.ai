@@ -93,7 +93,7 @@ class ResourceGroupCreator(
             driver=self.driver,
             driver_opts=dict(self.driver_opts),
             scheduler=self.scheduler,
-            scheduler_opts=self.scheduler_opts if self.scheduler_opts else ResourceGroupOpts(),
+            scheduler_opts=self.scheduler_opts or ResourceGroupOpts(),
             use_host_network=self.use_host_network,
             fair_share_spec=self.fair_share_spec,
         )

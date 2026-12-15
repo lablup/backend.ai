@@ -41,7 +41,7 @@ from .volumes.pool import VolumePool
 from .volumes.stats import VolumeState, VolumeStatsObserver
 from .watcher import WatcherClient
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 EVENT_DISPATCHER_CONSUMER_GROUP: Final = "storage-proxy"
 

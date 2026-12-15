@@ -205,7 +205,7 @@ from .types import UserScope
 type MSetType = Mapping[str | bytes, bytes | float | int | str]
 __all__ = ["AgentRegistry"]
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 SESSION_NAME_LEN_LIMIT = 10
 DEFAULT_WAIT_TIMEOUT_SECONDS = 60
@@ -227,8 +227,8 @@ class AgentRegistry:
 
     session_creation_tracker: dict[str, asyncio.Event]
     pending_waits: set[asyncio.Task[None]]
-    database_ptask_group: aiotools.PersistentTaskGroup
-    webhook_ptask_group: aiotools.PersistentTaskGroup
+    database_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
+    webhook_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     _client_pool: ClientPool
     _agent_client_pool: AgentClientPool
 
@@ -396,8 +396,8 @@ class AgentRegistry:
         self.heartbeat_lock = asyncio.Lock()
         self.session_creation_tracker = {}
         self.pending_waits = set()
-        self.database_ptask_group = aiotools.PersistentTaskGroup()
-        self.webhook_ptask_group = aiotools.PersistentTaskGroup()
+        self.database_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
+        self.webhook_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
 
     async def shutdown(self) -> None:
         await cancel_tasks(self.pending_waits)
@@ -859,7 +859,7 @@ class AgentRegistry:
         kernel_configs: list[KernelEnqueueingConfig] = []
         for node in template["spec"]["nodes"]:
             # Resolve session template.
-            kernel_config = {
+            kernel_config: dict[str, Any] = {
                 "image": template["spec"]["kernel"]["image"],
                 "architecture": template["spec"]["kernel"].get("architecture", DEFAULT_IMAGE_ARCH),
                 "cluster_role": node["cluster_role"],
@@ -1010,7 +1010,8 @@ class AgentRegistry:
                     await asyncio.sleep(0.5)
                     async with self.db.begin_readonly() as conn:
                         query = (
-                            sa.select(
+                            sa
+                            .select(
                                 kernels.c.status,
                                 kernels.c.service_ports,
                             )
@@ -1356,7 +1357,8 @@ class AgentRegistry:
                 k = KernelRow.__table__
                 effective = sa.func.coalesce(ra.c.used, ra.c.requested)
                 query = (
-                    sa.select(ra.c.slot_name, sa.func.sum(effective).label("total"))
+                    sa
+                    .select(ra.c.slot_name, sa.func.sum(effective).label("total"))
                     .select_from(ra.join(k, ra.c.kernel_id == k.c.id))
                     .where(
                         k.c.user_uuid == user_id,
@@ -1384,7 +1386,8 @@ class AgentRegistry:
                 k = KernelRow.__table__
                 effective = sa.func.coalesce(ra.c.used, ra.c.requested)
                 query = (
-                    sa.select(ra.c.slot_name, sa.func.sum(effective).label("total"))
+                    sa
+                    .select(ra.c.slot_name, sa.func.sum(effective).label("total"))
                     .select_from(ra.join(k, ra.c.kernel_id == k.c.id))
                     .where(
                         k.c.access_key == access_key,
@@ -1412,7 +1415,8 @@ class AgentRegistry:
                 k = KernelRow.__table__
                 effective = sa.func.coalesce(ra.c.used, ra.c.requested)
                 query = (
-                    sa.select(ra.c.slot_name, sa.func.sum(effective).label("total"))
+                    sa
+                    .select(ra.c.slot_name, sa.func.sum(effective).label("total"))
                     .select_from(ra.join(k, ra.c.kernel_id == k.c.id))
                     .where(
                         k.c.domain_name == domain_name,
@@ -1440,7 +1444,8 @@ class AgentRegistry:
                 k = KernelRow.__table__
                 effective = sa.func.coalesce(ra.c.used, ra.c.requested)
                 query = (
-                    sa.select(ra.c.slot_name, sa.func.sum(effective).label("total"))
+                    sa
+                    .select(ra.c.slot_name, sa.func.sum(effective).label("total"))
                     .select_from(ra.join(k, ra.c.kernel_id == k.c.id))
                     .where(
                         k.c.group_id == group_id,
@@ -1741,7 +1746,8 @@ class AgentRegistry:
 
         async with self.db.begin_readonly() as db_conn:
             query = (
-                sa.select(kernels.c.id, kernels.c.session_id, kernels.c.agent_addr)
+                sa
+                .select(kernels.c.id, kernels.c.session_id, kernels.c.agent_addr)
                 .select_from(kernels)
                 .where(
                     (kernels.c.agent == agent_id)
@@ -1927,7 +1933,8 @@ class AgentRegistry:
         endpoint: EndpointData,
     ) -> str:
         query = (
-            sa.select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
+            sa
+            .select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
             .select_from(resource_groups)
             .where(resource_groups.c.name == endpoint.resource_group)
         )

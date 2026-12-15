@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
@@ -53,7 +53,7 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.types import (
 from ai.backend.common.types import RuntimeVariant
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(slots=True)
@@ -129,7 +129,7 @@ class EndpointRepository:
     # ---- Transaction boundary (READ COMMITTED) ----
 
     @asynccontextmanager
-    async def _begin_readonly_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_readonly_session_read_committed(self) -> AsyncGenerator[SASession]:
         """Read-only session at READ COMMITTED isolation."""
         async with self._db.connect() as conn:
             conn_with_isolation = await conn.execution_options(
@@ -145,7 +145,7 @@ class EndpointRepository:
                 yield session
 
     @asynccontextmanager
-    async def _begin_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_session_read_committed(self) -> AsyncGenerator[SASession]:
         """Read-write session at READ COMMITTED isolation, auto-commit on exit."""
         async with self._db.connect() as conn:
             conn_with_isolation = await conn.execution_options(isolation_level="READ COMMITTED")
@@ -192,7 +192,8 @@ class EndpointRepository:
             # the idempotent "already wired" path is a dict lookup.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -243,7 +244,8 @@ class EndpointRepository:
             # raise DetachedInstanceError.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -338,7 +340,8 @@ class EndpointRepository:
             # raise DetachedInstanceError.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -449,7 +452,8 @@ class EndpointRepository:
             # raise DetachedInstanceError.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -485,7 +489,7 @@ class EndpointRepository:
                 kept_routes: list[RouteInfo] = []
                 dropped_ids: list[UUID] = []
                 for route in existing_routes:
-                    if route.route_id in target_ids:
+                    if route.route_id is not None and route.route_id in target_ids:
                         dropped_ids.append(route.route_id)
                     else:
                         kept_routes.append(route)
@@ -528,7 +532,8 @@ class EndpointRepository:
         async with self._begin_session_read_committed() as sess:
             endpoint_rows = (
                 await sess.scalars(
-                    sa.select(Endpoint)
+                    sa
+                    .select(Endpoint)
                     .where(Endpoint.id.in_(deployment_ids))
                     .options(selectinload(Endpoint.circuit_row))
                 )
@@ -548,7 +553,8 @@ class EndpointRepository:
                 circuit_rows = list(
                     (
                         await sess.scalars(
-                            sa.select(Circuit)
+                            sa
+                            .select(Circuit)
                             .where(Circuit.id.in_(circuit_ids))
                             .options(selectinload(Circuit.worker_row))
                         )
@@ -563,7 +569,8 @@ class EndpointRepository:
 
             for worker_id, count in decrement_by_worker.items():
                 await sess.execute(
-                    sa.update(Worker)
+                    sa
+                    .update(Worker)
                     .where(Worker.id == worker_id)
                     .values(occupied_slots=Worker.occupied_slots - count)
                 )

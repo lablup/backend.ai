@@ -12,7 +12,7 @@ from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.gql_legacy.acl import get_all_vfolder_host_permissions
 from ai.backend.manager.dto.context import UserContext
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AclHandler:

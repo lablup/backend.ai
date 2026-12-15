@@ -9,7 +9,7 @@ from ai.backend.common.data.image.types import InstalledImageInfo
 from ai.backend.common.types import AgentId
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AgentStatefulSource:

@@ -17,7 +17,7 @@ from prometheus_client.multiprocess import mark_process_dead as _mark_dead
 
 from ai.backend.common.metrics.multiprocess_setup import get_multiprocess_dir
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 
 def generate_latest_multiprocess() -> bytes:
@@ -32,7 +32,7 @@ def generate_latest_multiprocess() -> bytes:
     multiprocess_dir = get_multiprocess_dir()
     try:
         registry = CollectorRegistry()
-        MultiProcessCollector(registry)  # type: ignore[no-untyped-call]
+        MultiProcessCollector(registry)
         return generate_latest(registry)
     except ValueError:
         # Directory may have been deleted (e.g., by systemd-tmpfiles-clean).
@@ -42,7 +42,7 @@ def generate_latest_multiprocess() -> bytes:
                 multiprocess_dir.mkdir(parents=True, exist_ok=True)
                 os.environ["PROMETHEUS_MULTIPROC_DIR"] = str(multiprocess_dir)
                 registry = CollectorRegistry()
-                MultiProcessCollector(registry)  # type: ignore[no-untyped-call]
+                MultiProcessCollector(registry)
                 log.warning(
                     "Prometheus multiprocess dir was missing and has been recreated: %s",
                     multiprocess_dir,
@@ -76,6 +76,6 @@ def mark_process_dead(pid: int) -> None:
         pid: Process ID of the dead worker
     """
     try:
-        _mark_dead(pid)  # type: ignore[no-untyped-call]
+        _mark_dead(pid)
     except Exception:
         log.debug("Failed to mark process %d as dead for prometheus", pid, exc_info=True)

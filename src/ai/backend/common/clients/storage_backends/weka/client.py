@@ -4,7 +4,7 @@ import functools
 import ssl
 import time
 import urllib.parse
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -147,7 +147,7 @@ class WekaAPIClient:
         method: str,
         path: str,
         body: dict[str, Any] | None = None,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         if method not in _SUPPORTED_METHODS:
             raise WekaAPIError(f"Unsupported request method {method}")
         try:

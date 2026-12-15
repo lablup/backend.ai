@@ -61,7 +61,7 @@ from ai.backend.manager.services.deployment.processors import DeploymentProcesso
 
 from .adapter import AutoScalingRuleAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AutoScalingRuleHandler:

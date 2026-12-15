@@ -277,7 +277,7 @@ class TestScopeAndEntityDiscovery:
     ) -> None:
         result = await admin_registry.rbac.get_scope_types()
         assert len(result.items) > 0
-        scope_names = [s.value if hasattr(s, "value") else str(s) for s in result.items]
+        scope_names = [str(s) for s in result.items]
         assert any("domain" in name.lower() for name in scope_names)
 
     async def test_entity_types_available(

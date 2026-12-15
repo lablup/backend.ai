@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -30,7 +30,7 @@ class WatcherProvider(NonMonitorableDependencyProvider[WatcherInput, WatcherClie
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: WatcherInput) -> AsyncIterator[WatcherClient | None]:
+    async def provide(self, setup_input: WatcherInput) -> AsyncGenerator[WatcherClient | None]:
         local_config = setup_input.local_config
         if not local_config.storage_proxy.use_watcher:
             yield None

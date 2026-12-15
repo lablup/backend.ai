@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Self
 
@@ -50,7 +50,7 @@ class ReconcilerMetricObserver:
         return cls._instance
 
     @contextmanager
-    def measure(self, kind: str, handler: str, step: str) -> Iterator[None]:
+    def measure(self, kind: str, handler: str, step: str) -> Generator[None]:
         """Measure one lifecycle step, emitting step count and duration."""
         start = time.perf_counter()
         status = "success"

@@ -124,7 +124,8 @@ class TestServiceCatalogRepositoryRegister:
                 )
             ).all()
             nodes = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VirtualEntityRow)
                 .where(VirtualEntityRow.entity_type == ServiceCatalogEntityType())
             )

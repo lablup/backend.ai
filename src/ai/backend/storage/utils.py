@@ -5,7 +5,7 @@ import errno
 import logging
 import os
 import urllib.parse
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager as actxmgr
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -28,7 +28,7 @@ from .volumes.types import LoggingInternalMeta
 if TYPE_CHECKING:
     from ai.backend.common.types import VFolderID
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # The errnos of an O_NOFOLLOW open whose path is a symlink or not a directory.
 NOFOLLOW_REFUSED_ERRNOS: Final = frozenset({errno.ELOOP, errno.ENOTDIR})
@@ -44,7 +44,7 @@ def fstime2datetime(t: float | int) -> datetime:
 
 
 @contextmanager
-def open_dir_nofollow(path: Path) -> Iterator[int]:
+def open_dir_nofollow(path: Path) -> Generator[int]:
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         yield fd
@@ -73,7 +73,7 @@ async def check_params(
     *,
     read_from: CheckParamSource = CheckParamSource.BODY,
     _auth_required: bool = True,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     raw_params: Any = None
     if checker is None:
         if request.can_read_body:

@@ -119,12 +119,14 @@ def upgrade() -> None:
         )
         session_ids = cast(list[uuid.UUID], connection.scalars(_sid_query).all())
         _session_query = (
-            sa.update(sessions)
+            sa
+            .update(sessions)
             .values({"session_type": "SYSTEM"})
             .where(sessions.c.id.in_(session_ids))
         )
         _kernel_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values({"session_type": "SYSTEM", "role": "COMPUTE"})
             .where(kernels.c.session_id.in_(session_ids))
         )
@@ -193,18 +195,21 @@ def downgrade() -> None:
     # replace session_type.system role
     while True:
         _sid_query = (
-            sa.select(kernels.c.session_id)
+            sa
+            .select(kernels.c.session_id)
             .where(kernels.c.session_type == "SYSTEM")
             .limit(PAGE_SIZE)
         )
         session_ids = cast(list[uuid.UUID], connection.scalars(_sid_query).all())
         _session_query = (
-            sa.update(sessions)
+            sa
+            .update(sessions)
             .values({"session_type": "INTERACTIVE"})
             .where(sessions.c.id.in_(session_ids))
         )
         _kernel_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values({"session_type": "INTERACTIVE", "role": "SYSTEM"})
             .where(kernels.c.session_id.in_(session_ids))
         )

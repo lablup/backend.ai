@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -35,7 +35,7 @@ class MessageQueueProvider(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: MessageQueueInput) -> AsyncIterator[AbstractMessageQueue]:
+    async def provide(self, setup_input: MessageQueueInput) -> AsyncGenerator[AbstractMessageQueue]:
         redis_profile_target = setup_input.redis_config.to_redis_profile_target()
         stream_target = redis_profile_target.profile_target(RedisRole.STREAM)
         queue = await RedisQueue.create(

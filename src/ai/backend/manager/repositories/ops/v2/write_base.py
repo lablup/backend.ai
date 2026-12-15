@@ -13,6 +13,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, ClassVar, NoReturn, cast
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 from asyncpg.exceptions import PostgresError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute
@@ -103,11 +104,11 @@ class V2WriteOpsBase(V2OpsBase):
             pg_error = orig.__cause__
 
         if pg_error is not None:
-            pgcode = pg_error.sqlstate
-            constraint_name = pg_error.constraint_name
-            table_name = pg_error.table_name
-            column_name = pg_error.column_name
-            detail = pg_error.detail
+            pgcode = pg_error.sqlstate  # ty: ignore[missing-attribute]
+            constraint_name = pg_error.constraint_name  # ty: ignore[missing-attribute]
+            table_name = pg_error.table_name  # ty: ignore[missing-attribute]
+            column_name = pg_error.column_name  # ty: ignore[missing-attribute]
+            detail = pg_error.detail  # ty: ignore[missing-attribute]
 
         error_msg = str(e.orig) if e.orig is not None else str(e)
         kwargs = {
@@ -234,7 +235,8 @@ class V2WriteOpsBase(V2OpsBase):
         if not guards:
             return
         stmt = (
-            sa.select(*[guard.condition().label(f"guard_{i}") for i, guard in enumerate(guards)])
+            sa
+            .select(*[guard.condition().label(f"guard_{i}") for i, guard in enumerate(guards)])
             .select_from(row_class.__table__)
             .where(id_column == id_value)
         )
@@ -324,7 +326,8 @@ class V2WriteOpsBase(V2OpsBase):
         """The row holding the ``index_elements`` values an insert named."""
         table = row_class.__table__
         stmt = (
-            sa.select(row_class)
+            sa
+            .select(row_class)
             .where(*(table.c[column] == insert_values[column] for column in index_elements))
             .execution_options(populate_existing=True)
         )
@@ -380,7 +383,8 @@ class V2WriteOpsBase(V2OpsBase):
             sub = selecting.subquery()
             pk_subquery = sa.select(*[sub.c[pk.key] for pk in pk_columns]).limit(batch_size)
             stmt = (
-                sa.delete(table)
+                sa
+                .delete(table)
                 .where(sa.tuple_(*pk_columns).in_(pk_subquery))
                 .returning(*table.columns)
             )

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import override
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.runtime_variant_preset import RuntimeVariantPresetID
@@ -97,7 +98,8 @@ class RuntimeVariantPresetCreator(
 
     def _next_rank(self) -> sa.sql.elements.ColumnElement[int]:
         return (
-            sa.select(sa.func.coalesce(sa.func.max(RuntimeVariantPresetRow.rank), 0) + RANK_GAP)
+            sa
+            .select(sa.func.coalesce(sa.func.max(RuntimeVariantPresetRow.rank), 0) + RANK_GAP)
             .where(RuntimeVariantPresetRow.runtime_variant == self.runtime_variant_id)
             .scalar_subquery()
         )

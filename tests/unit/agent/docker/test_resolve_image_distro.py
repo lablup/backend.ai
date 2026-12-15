@@ -6,7 +6,7 @@ resolve the C library of images that have no ``ldd`` by executing the library it
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -21,12 +21,16 @@ from ai.backend.common.types import AutoPullBehavior, ImageConfig
 
 LDD_OUTPUT = ["ldd (Ubuntu GLIBC 2.35-0ubuntu3.4) 2.35\n"]
 GLIBC_BANNER = [
-    "GNU C Library (Debian GLIBC 2.41-12+deb13u3) stable release version 2.41.\n"
-    "Copyright (C) 2025 Free Software Foundation, Inc.\n"
+    (
+        "GNU C Library (Debian GLIBC 2.41-12+deb13u3) stable release version 2.41.\n"
+        "Copyright (C) 2025 Free Software Foundation, Inc.\n"
+    )
 ]
 MUSL_LOADER_OUTPUT = [
-    "musl libc (aarch64)\nVersion 1.2.6\nDynamic Program Loader\n"
-    "Usage: /lib/ld-musl-aarch64.so.1 [options] [--] pathname [args]\n"
+    (
+        "musl libc (aarch64)\nVersion 1.2.6\nDynamic Program Loader\n"
+        "Usage: /lib/ld-musl-aarch64.so.1 [options] [--] pathname [args]\n"
+    )
 ]
 
 LDD = ("ldd", "--version")
@@ -36,7 +40,7 @@ MUSL_LOADER_ARM64 = ("/lib/ld-musl-aarch64.so.1",)
 # Answers keyed by probe command: output chunks, None when the binary is absent from the image
 # (Docker then fails the container start with an OCI "executable file not found" error), or an
 # exception instance to raise from the given lifecycle call.
-ProbeAnswers = dict[tuple[str, ...], "list[str] | None | ProbeFailure"]
+ProbeAnswers = dict[tuple[str, ...], "list[str] | ProbeFailure | None"]
 
 
 class ProbeFailure:
@@ -126,7 +130,7 @@ def probe_docker(mocker: MockerFixture) -> Callable[[ProbeAnswers], FakeProbeDoc
         fake = FakeProbeDocker(answers)
 
         @asynccontextmanager
-        async def _docker() -> AsyncIterator[FakeProbeDocker]:
+        async def _docker() -> AsyncGenerator[FakeProbeDocker]:
             yield fake
 
         mocker.patch("ai.backend.agent.docker.agent.Docker", _docker)

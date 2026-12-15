@@ -23,7 +23,7 @@ from __future__ import annotations
 import enum
 import random
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import override
 
@@ -71,7 +71,7 @@ class RoundRobinStrategy(EndpointSelectionStrategy):
     async def acquire(
         self,
         healthy_entries: Sequence[EndpointEntry],
-    ) -> AsyncIterator[EndpointEntry]:
+    ) -> AsyncGenerator[EndpointEntry]:
         chosen = healthy_entries[self._cursor % len(healthy_entries)]
         self._cursor = (self._cursor + 1) % len(healthy_entries)
         yield chosen
@@ -85,7 +85,7 @@ class RandomStrategy(EndpointSelectionStrategy):
     async def acquire(
         self,
         healthy_entries: Sequence[EndpointEntry],
-    ) -> AsyncIterator[EndpointEntry]:
+    ) -> AsyncGenerator[EndpointEntry]:
         yield random.choice(healthy_entries)
 
 
@@ -112,7 +112,7 @@ class LeastConnectionsStrategy(EndpointSelectionStrategy):
     async def acquire(
         self,
         healthy_entries: Sequence[EndpointEntry],
-    ) -> AsyncIterator[EndpointEntry]:
+    ) -> AsyncGenerator[EndpointEntry]:
         chosen = min(
             healthy_entries,
             key=lambda candidate: self._in_flight.get(candidate.endpoint, 0),

@@ -39,7 +39,7 @@ from .errors import (
 if TYPE_CHECKING:
     from .resources import AbstractComputeDevice
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 log_alloc_map: bool = False
 T = TypeVar("T")
 

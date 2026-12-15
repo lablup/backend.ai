@@ -51,7 +51,7 @@ from ai.backend.manager.services.session.resource_allocation.actions.resolve_key
     ResolveKeypairContextActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourceAllocationService:

@@ -120,7 +120,8 @@ class RolePresetWriteOps(PermissionWriteOps):
             return
         presets = RolePresetRow.__table__
         await self._sess.execute(
-            sa.update(presets)
+            sa
+            .update(presets)
             .where(
                 presets.c.id == sa.bindparam("b_preset_id"),
                 presets.c.scope_type == sa.bindparam("b_scope_type"),
@@ -140,7 +141,8 @@ class RolePresetWriteOps(PermissionWriteOps):
         """Refuse an active preset whose scope has no virtual entity."""
         missing = (
             await self._sess.execute(
-                sa.select(RolePresetRow.name, RolePresetRow.scope_type, RolePresetRow.scope_id)
+                sa
+                .select(RolePresetRow.name, RolePresetRow.scope_type, RolePresetRow.scope_id)
                 .outerjoin(
                     VirtualEntityRow,
                     sa.and_(
@@ -212,7 +214,8 @@ class RolePresetWriteOps(PermissionWriteOps):
             return
         on_roster = {(str(user_id), str(project_id)) for user_id, project_id in roster}
         rows = await self._sess.execute(
-            sa.select(ProjectRow.creator_id, ProjectRow.id, RoleRow.id)
+            sa
+            .select(ProjectRow.creator_id, ProjectRow.id, RoleRow.id)
             .join(
                 RoleRow,
                 sa.and_(
@@ -249,7 +252,8 @@ class RolePresetWriteOps(PermissionWriteOps):
             ]
             await self.set_permissions(role_id, entries)
         await self._sess.execute(
-            sa.update(RoleRow)
+            sa
+            .update(RoleRow)
             .where(RoleRow.id.in_(list(entities)))
             .values(auto_assign=preset.auto_assign)
         )
@@ -257,7 +261,8 @@ class RolePresetWriteOps(PermissionWriteOps):
         if names:
             roles = RoleRow.__table__
             await self._sess.execute(
-                sa.update(roles)
+                sa
+                .update(roles)
                 .where(roles.c.id == sa.bindparam("b_role_id"))
                 .values(name=sa.bindparam("b_name")),
                 [{"b_role_id": role_id, "b_name": name} for role_id, name in names.items()],
@@ -285,7 +290,8 @@ class RolePresetWriteOps(PermissionWriteOps):
         """Each role the preset instantiated with the scope of ``scope_type`` it sits in."""
         rows = (
             await self._sess.execute(
-                sa.select(RoleRow.id, RoleRow.scope_id)
+                sa
+                .select(RoleRow.id, RoleRow.scope_id)
                 .where(
                     RoleRow.role_preset_id == preset_id,
                     RoleRow.scope_type == scope_type,

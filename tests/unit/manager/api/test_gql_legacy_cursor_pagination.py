@@ -49,7 +49,7 @@ class ExpectedStatements:
 def compile_to_sql(stmt: sa.sql.Select[Any]) -> str:
     """Compile SQLAlchemy statement to PostgreSQL SQL string."""
     compiled = stmt.compile(
-        dialect=postgresql.dialect(),  # type: ignore[no-untyped-call]
+        dialect=postgresql.dialect(),
         compile_kwargs={"literal_binds": True},
     )
     return str(compiled)
@@ -123,7 +123,7 @@ class TestCursorPaginationBugFixes:
         """Create a real declarative ORM class for testing."""
         Base = declarative_base()
 
-        class TestTable(Base):  # type: ignore[misc,valid-type]
+        class TestTable(Base):
             __tablename__ = "test_table"
             id = sa.Column(postgresql.UUID(as_uuid=True), primary_key=True)
             created_at = sa.Column(sa.DateTime(timezone=True))

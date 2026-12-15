@@ -153,12 +153,14 @@ class TestProjectPurgeRBACCleanup:
 
         async with db_engine.connect() as conn:
             group_row = await conn.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ProjectRow)
                 .where(ProjectRow.id == project_id)
             )
             permissions_after = await conn.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(PermissionRow)
                 .join(RoleRow, RoleRow.id == PermissionRow.role_id)
                 .where(

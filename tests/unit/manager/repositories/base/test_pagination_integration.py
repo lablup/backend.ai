@@ -138,7 +138,7 @@ class TestOffsetPagination:
         querier = BatchQuerier(pagination=OffsetPagination(limit=limit, offset=offset))
 
         # Use connection as session-like object
-        result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
         actual_ids = [row.id for row in result.rows]
         assert actual_ids == expected_ids
@@ -192,7 +192,7 @@ class TestCursorForwardPagination:
         )
         querier = BatchQuerier(pagination=pagination)
 
-        result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
         actual_ids = [row.id for row in result.rows]
         assert actual_ids == expected_ids
@@ -239,7 +239,7 @@ class TestCursorBackwardPagination:
         )
         querier = BatchQuerier(pagination=pagination)
 
-        result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
         actual_ids = [row.id for row in result.rows]
         assert actual_ids == expected_ids
@@ -268,7 +268,7 @@ class TestPaginationWithFilter:
             conditions=[filter_condition],
         )
 
-        result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
         actual_ids = [row.id for row in result.rows]
         assert actual_ids == list(range(51, 61))
@@ -302,7 +302,7 @@ class TestPaginationWithFilter:
             conditions=[filter_condition],
         )
 
-        result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
         actual_ids = [row.id for row in result.rows]
         assert actual_ids == list(range(51, 61))
@@ -339,7 +339,7 @@ class TestEdgeCases:
 
                 # Test offset pagination
                 querier = BatchQuerier(pagination=OffsetPagination(limit=10, offset=0))
-                result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+                result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
                 assert result.rows == []
                 assert result.total_count == 0
@@ -354,7 +354,7 @@ class TestEdgeCases:
                         cursor_condition=None,
                     )
                 )
-                result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+                result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
                 assert result.rows == []
                 assert result.total_count == 0
@@ -389,7 +389,7 @@ class TestEdgeCases:
 
                 # Test offset pagination
                 querier = BatchQuerier(pagination=OffsetPagination(limit=10, offset=0))
-                result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+                result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
                 assert len(result.rows) == 1
                 assert result.rows[0].id == 1
@@ -405,7 +405,7 @@ class TestEdgeCases:
                         cursor_condition=None,
                     )
                 )
-                result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+                result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
                 assert len(result.rows) == 1
                 assert result.total_count == 1
@@ -425,7 +425,7 @@ class TestEdgeCases:
         query = _make_base_query(test_items).order_by(test_items.c.id.asc())
         querier = BatchQuerier(pagination=OffsetPagination(limit=100, offset=0))
 
-        result = await execute_batch_querier(conn, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(conn, query, querier)  # ty: ignore[invalid-argument-type]
 
         assert len(result.rows) == 100
         assert result.total_count == 100
@@ -447,7 +447,7 @@ class TestNoPagination:
         querier = BatchQuerier(pagination=NoPagination())
         spy = _ExecuteCountingSession(conn)
 
-        result = await execute_batch_querier(spy, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(spy, query, querier)  # ty: ignore[invalid-argument-type]
 
         assert len(result.rows) == 100
         assert result.total_count == 100  # == len(rows)
@@ -469,7 +469,7 @@ class TestNoPagination:
         querier = BatchQuerier(pagination=NoPagination(), conditions=[filter_condition])
         spy = _ExecuteCountingSession(conn)
 
-        result = await execute_batch_querier(spy, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(spy, query, querier)  # ty: ignore[invalid-argument-type]
 
         assert len(result.rows) == 50
         assert result.total_count == 50
@@ -490,7 +490,7 @@ class TestCountQueryExecution:
         querier = BatchQuerier(pagination=OffsetPagination(limit=10, offset=0))
         spy = _ExecuteCountingSession(conn)
 
-        result = await execute_batch_querier(spy, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(spy, query, querier)  # ty: ignore[invalid-argument-type]
 
         assert result.total_count == 100
         assert spy.execute_count == 1  # window function, no separate count query
@@ -506,7 +506,7 @@ class TestCountQueryExecution:
         querier = BatchQuerier(pagination=OffsetPagination(limit=10, offset=200))
         spy = _ExecuteCountingSession(conn)
 
-        result = await execute_batch_querier(spy, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(spy, query, querier)  # ty: ignore[invalid-argument-type]
 
         assert result.rows == []
         assert result.total_count == 100  # resolved via the fallback count query
@@ -529,7 +529,7 @@ class TestCountQueryExecution:
         )
         spy = _ExecuteCountingSession(conn)
 
-        result = await execute_batch_querier(spy, query, querier)  # type: ignore[arg-type]
+        result = await execute_batch_querier(spy, query, querier)  # ty: ignore[invalid-argument-type]
 
         assert result.total_count == 100
         assert spy.execute_count == 2  # data query + separate count query

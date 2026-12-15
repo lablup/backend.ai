@@ -23,7 +23,7 @@ from ai.backend.manager.api.rest.v2.path_params import SlotNamePathParam, SlotTy
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.resource_slot.adapter import ResourceSlotAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2ResourceSlotHandler:

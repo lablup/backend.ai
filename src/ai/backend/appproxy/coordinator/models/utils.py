@@ -4,7 +4,7 @@ import asyncio
 import functools
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager as AbstractAsyncCtxMgr
 from contextlib import asynccontextmanager as actxmgr
 from typing import (
@@ -18,6 +18,7 @@ from typing import (
 
 import asyncpg
 import sqlalchemy as sa
+import sqlalchemy.exc
 import sqlalchemy.sql.functions
 from sqlalchemy.dialects import postgresql as psql
 from sqlalchemy.engine import create_engine as _create_engine
@@ -45,7 +46,7 @@ from ai.backend.common.json import ExtendedJSONEncoder
 from ai.backend.common.types import Sentinel
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 column_constraints = ["nullable", "index", "unique", "primary_key"]
 
 # TODO: Implement begin(), begin_readonly() for AsyncSession also
@@ -90,7 +91,7 @@ class ExtendedAsyncSAEngine(SAEngine):
             )
 
     @actxmgr
-    async def _begin(self, connection: SAConnection) -> AsyncIterator[SAConnection]:
+    async def _begin(self, connection: SAConnection) -> AsyncGenerator[SAConnection]:
         """
         Begin generic transaction within the given connection.
         """
@@ -108,7 +109,7 @@ class ExtendedAsyncSAEngine(SAEngine):
     @actxmgr
     async def _begin_readonly(
         self, connection: SAConnection, deferrable: bool = False
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         """
         Begin read-only transaction within the given connection.
         """
@@ -126,7 +127,7 @@ class ExtendedAsyncSAEngine(SAEngine):
 
     @actxmgr
     @override
-    async def begin(self, bind: SAConnection | None = None) -> AsyncIterator[SAConnection]:
+    async def begin(self, bind: SAConnection | None = None) -> AsyncGenerator[SAConnection]:
         if bind is None:
             async with self.connect() as _bind, self._begin(_bind) as conn:
                 yield conn
@@ -137,7 +138,7 @@ class ExtendedAsyncSAEngine(SAEngine):
     @actxmgr
     async def begin_readonly(
         self, bind: SAConnection | None = None, deferrable: bool = False
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         if bind is None:
             async with self.connect() as _bind:
                 async with self._begin_readonly(_bind, deferrable) as conn:
@@ -165,9 +166,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         bind: SAConnection | None = None,
         expire_on_commit: bool = False,
         commit_on_end: bool = True,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin(connection) as conn:
                 self._sess_factory.configure(bind=conn, expire_on_commit=expire_on_commit)
                 session = self._sess_factory()
@@ -187,9 +188,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         self,
         bind: SAConnection | None = None,
         deferrable: bool = False,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin_readonly(connection, deferrable) as conn:
                 self._readonly_sess_factory.configure(bind=conn)
                 session = self._readonly_sess_factory()
@@ -203,7 +204,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield sess
 
     @actxmgr
-    async def advisory_lock(self, lock_id: LockID) -> AsyncIterator[None]:
+    async def advisory_lock(self, lock_id: LockID) -> AsyncGenerator[None]:
         lock_acquired = False
         # Here we use the session-level advisory lock,
         # which follows the lifetime of underlying DB connection.
@@ -245,7 +246,7 @@ TQueryResult = TypeVar("TQueryResult")
 
 
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]],
     connection: SAConnection,
@@ -257,7 +258,7 @@ async def execute_with_txn_retry(
 # Setting "type ignore" here becuase Mypy deduces all fields and attributes in `sqlalchemy` module to `Any` type
 # including `SASession` and `SAConnection`.
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SAConnection]],
     connection: SAConnection,
@@ -267,7 +268,7 @@ async def execute_with_txn_retry(
 
 
 # TODO: Allow `SASession` parameter only, remove type overloading and remove `begin_trx` after migrating Core APIs to ORM APIs.
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]]
     | Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]]
@@ -294,7 +295,7 @@ async def execute_with_txn_retry(
             with attempt:
                 try:
                     async with begin_trx(bind=connection) as session_or_conn:
-                        result = await txn_func(session_or_conn, *args, **kwargs)  # type: ignore[arg-type]
+                        result = await txn_func(session_or_conn, *args, **kwargs)  # ty: ignore[invalid-argument-type]
                 except DBAPIError as e:
                     if is_db_retry_error(e):
                         raise TryAgain from e
@@ -332,7 +333,7 @@ def create_async_engine(
 async def connect_database(
     db_config: DBConfig,
     isolation_level: str = "SERIALIZABLE",
-) -> AsyncIterator[ExtendedAsyncSAEngine]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     from .base import pgsql_connect_opts
 
     db_url = sa.engine.URL.create(

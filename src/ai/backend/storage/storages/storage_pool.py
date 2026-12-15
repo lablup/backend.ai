@@ -11,7 +11,7 @@ from ai.backend.storage.config.unified import (
 from ai.backend.storage.storages.object_storage import ObjectStorage
 from ai.backend.storage.storages.vfs_storage import VFSStorage
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class StoragePool(AbstractStoragePool):

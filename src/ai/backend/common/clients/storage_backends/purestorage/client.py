@@ -40,7 +40,7 @@ from ai.backend.common.json import load_json
 from ai.backend.common.types import BinarySize
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 FLASHBLADE_TOOLKIT_V2_VERSION_RE: Final = re.compile(r"version p[a-zA-Z\d]+ \(RapidFile\) (2\..+)")
 FLASHBLADE_TOOLKIT_V1_VERSION_RE: Final = re.compile(r"p[a-zA-Z\d]+ \(RapidFile Toolkit\) (1\..+)")
@@ -81,7 +81,7 @@ class PurityClient:
         await self._session.close()
 
     @asynccontextmanager
-    async def lock(self) -> AsyncIterator[None]:
+    async def lock(self) -> AsyncGenerator[None]:
         async with self._lock:
             yield
 

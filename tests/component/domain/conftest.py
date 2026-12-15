@@ -101,7 +101,8 @@ async def project_resource_policy_fixture(
         # Personal projects hold this policy too and outlive this fixture, so the row
         # is left in place while anything still names it.
         still_referenced = await conn.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(ProjectRow.__table__)
             .where(ProjectRow.__table__.c.resource_policy == "default")
         )

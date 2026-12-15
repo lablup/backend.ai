@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -19,5 +19,5 @@ class GQLAdapterDependency(SystemDependency[BaseGQLAdapter]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: object) -> AsyncIterator[BaseGQLAdapter]:
+    async def provide(self, setup_input: object) -> AsyncGenerator[BaseGQLAdapter]:
         yield BaseGQLAdapter()

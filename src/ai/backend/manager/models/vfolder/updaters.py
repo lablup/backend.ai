@@ -179,7 +179,8 @@ class VFolderTrashUpdater(GuardedDataUpdater[VFolderRow, VFolderData]):
         def not_mounted() -> sa.sql.expression.ColumnElement[bool]:
             return sa.not_(
                 sa.exists(
-                    sa.select(sa.literal(1))
+                    sa
+                    .select(sa.literal(1))
                     .select_from(SessionRow)
                     .where(
                         SessionRow.status.not_in(SessionStatus.terminal_statuses()),

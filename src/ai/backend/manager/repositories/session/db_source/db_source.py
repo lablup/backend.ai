@@ -162,7 +162,8 @@ class SessionDBSource:
     async def get_session_owner(self, session_id: str | SessionId) -> UserData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(UserRow)
+                sa
+                .select(UserRow)
                 .join(SessionRow, SessionRow.user_uuid == UserRow.uuid)
                 .where(SessionRow.id == session_id)
             )
@@ -210,7 +211,8 @@ class SessionDBSource:
         if not allow_stale:
             cond = cond & ~SessionRow.status.in_(SessionStatus.terminal_statuses())
         query = (
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .where(cond)
             .options(*options)
             .execution_options(populate_existing=True)
@@ -274,7 +276,8 @@ class SessionDBSource:
     ) -> dict[str, Any] | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(SessionTemplateRow.template)
+                sa
+                .select(SessionTemplateRow.template)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id) & SessionTemplateRow.is_active,
@@ -288,7 +291,8 @@ class SessionDBSource:
     ) -> dict[str, Any] | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(SessionTemplateRow.__table__)
+                sa
+                .select(SessionTemplateRow.__table__)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id) & SessionTemplateRow.is_active,
@@ -314,7 +318,8 @@ class SessionDBSource:
                 raise InvalidAPIParameters("Can't change name of not running session")
             # The name is unique among the live sessions of the target session's owner.
             duplicate = await db_sess.scalar(
-                sa.select(SessionRow.id)
+                sa
+                .select(SessionRow.id)
                 .where(
                     (SessionRow.name == new_name)
                     & (SessionRow.user_uuid == session_row.user_uuid)
@@ -355,7 +360,8 @@ class SessionDBSource:
         """How many live customized images were committed for the user."""
         async with self._db.begin_readonly_session_read_committed() as sess:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ImageRow)
                 .where(
                     self._committed_for(user_id),
@@ -380,7 +386,7 @@ class SessionDBSource:
                     ImageRow.status == ImageStatus.ALIVE,
                 )
             )
-            return cast(ImageRow | None, await sess.scalar(query))
+            return await sess.scalar(query)
 
     def _committed_for(self, user_id: uuid.UUID) -> sa.ColumnElement[bool]:
         """The image is customized and was committed for this user."""
@@ -393,7 +399,8 @@ class SessionDBSource:
     ) -> str | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(groups.c.name)
+                sa
+                .select(groups.c.name)
                 .select_from(groups)
                 .where(
                     (groups.c.domain_name == domain_name) & (groups.c.id == group_id),
@@ -407,7 +414,8 @@ class SessionDBSource:
     ) -> ResourceGroupProxyConnectionInfo | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
+                sa
+                .select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
                 .select_from(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
             )
@@ -428,13 +436,14 @@ class SessionDBSource:
     ) -> SessionRow | None:
         async with self._db.begin_readonly_session_read_committed() as db_session:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id == session_id)
                 .options(
                     selectinload(SessionRow.kernels),
                 )
             )
-            return cast(SessionRow | None, await db_session.scalar(stmt))
+            return await db_session.scalar(stmt)
 
     async def update_session(
         self,
@@ -748,7 +757,8 @@ class SessionDBSource:
         ra = ResourceAllocationRow.__table__
         requested_expr = sa.func.sum(ra.c.requested).label("requested")
         used_expr = (
-            sa.func.sum(sa.func.coalesce(ra.c.used, ra.c.requested))
+            sa.func
+            .sum(sa.func.coalesce(ra.c.used, ra.c.requested))
             .filter(ra.c.free_at.is_(None))
             .label("used")
         )
@@ -788,7 +798,8 @@ class SessionDBSource:
         if not session_ids:
             return {}
         stmt = (
-            sa.select(SessionDesignatedAgentRow.session_id, AgentRow.id)
+            sa
+            .select(SessionDesignatedAgentRow.session_id, AgentRow.id)
             .join(AgentRow, AgentRow.uuid == SessionDesignatedAgentRow.agent_uuid)
             .where(SessionDesignatedAgentRow.session_id.in_(session_ids))
             .order_by(AgentRow.id)
@@ -814,7 +825,8 @@ class SessionDBSource:
         kernels = KernelRow.__table__
         requested_expr, used_expr, allocated_expr = self._resource_allocation_aggregates()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 kernels.c.session_id.label("session_id"),
                 ra.c.slot_name,
                 requested_expr,
@@ -840,7 +852,8 @@ class SessionDBSource:
         ra = ResourceAllocationRow.__table__
         requested_expr, used_expr, allocated_expr = self._resource_allocation_aggregates()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 ra.c.kernel_id.label("kernel_id"),
                 ra.c.slot_name,
                 requested_expr,
@@ -862,7 +875,8 @@ class SessionDBSource:
         """Resolve an image by its UUID. Raises ImageNotFound if not found or not alive."""
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(ImageRow)
+                sa
+                .select(ImageRow)
                 .where(ImageRow.id == image_id)
                 .where(ImageRow.status == ImageStatus.ALIVE)
             )
@@ -878,7 +892,8 @@ class SessionDBSource:
         """Get session data by session ID."""
         async with self._db.begin_readonly_session() as db_sess:
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .options(selectinload(SessionRow.kernels))
                 .where(SessionRow.id == session_id)
             )

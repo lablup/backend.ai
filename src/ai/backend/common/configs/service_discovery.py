@@ -54,7 +54,7 @@ class ServiceEndpointConfig(BaseConfigSchema):
         BackendAIConfigMeta(
             description="Port number of the endpoint.",
             added_version="26.3.0",
-            example=ConfigExample(local=8080, prod=443),
+            example=ConfigExample(local="8080", prod="443"),
         ),
     ]
     protocol: Annotated[

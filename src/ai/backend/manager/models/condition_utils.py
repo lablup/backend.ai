@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.orm
 
 from ai.backend.common.data.filter_specs import StringInMatchSpec, StringMatchSpec
 from ai.backend.manager.models.clauses import QueryCondition
@@ -23,7 +24,8 @@ def make_correlated_exists(
     def factory(child_conditions: list[QueryCondition]) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subquery = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(child_row)
                 .where(join_predicate)
                 .correlate(correlate_row)
@@ -89,7 +91,7 @@ class StringConditions:
     _column: StringColumn
 
     def __init__(self, column: StringColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def _like(self, pattern: str, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from unittest.mock import MagicMock, patch
 
@@ -106,7 +106,7 @@ class TestOrchestrationComposer:
 
         def make_provide(name: str, result: MagicMock) -> object:
             @asynccontextmanager
-            async def _provide(setup_input: object) -> AsyncIterator[MagicMock]:
+            async def _provide(setup_input: object) -> AsyncGenerator[MagicMock]:
                 call_order.append(name)
                 yield result
 

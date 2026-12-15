@@ -108,7 +108,7 @@ class _GroupResponse(BaseModel):
 
     count: int
     status: str | Unset = UNSET
-    created_at_max: datetime | None | Unset = UNSET
+    created_at_max: datetime | Unset | None = UNSET
 
 
 class _GroupMapper:

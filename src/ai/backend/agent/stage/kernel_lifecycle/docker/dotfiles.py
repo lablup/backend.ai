@@ -17,7 +17,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .utils import ChownUtil, PathOwnerDeterminer
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

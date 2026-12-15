@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
@@ -31,7 +31,7 @@ class EventStreamClient(BaseDomainClient):
         session_id: UUID | None = None,
         group_name: str = "*",
         scope: str = "*",
-    ) -> AsyncIterator[SSEConnection]:
+    ) -> AsyncGenerator[SSEConnection]:
         """Subscribe to session lifecycle events via SSE.
 
         Yields an :class:`SSEConnection` that produces
@@ -70,7 +70,7 @@ class EventStreamClient(BaseDomainClient):
     async def subscribe_background_task_events(
         self,
         task_id: UUID,
-    ) -> AsyncIterator[SSEConnection]:
+    ) -> AsyncGenerator[SSEConnection]:
         """Subscribe to background-task progress events via SSE.
 
         Yields an :class:`SSEConnection` that produces

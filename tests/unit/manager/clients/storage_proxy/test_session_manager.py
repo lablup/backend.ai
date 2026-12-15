@@ -28,7 +28,7 @@ class StorageScenario:
 
 
 @pytest.fixture
-async def storage_scenario(request: pytest.FixtureRequest) -> AsyncIterator[StorageScenario]:
+async def storage_scenario(request: pytest.FixtureRequest) -> AsyncGenerator[StorageScenario]:
     overrides = getattr(request, "param", {})
     if isinstance(overrides, str):
         overrides = {"manager_api": overrides}
@@ -38,7 +38,7 @@ async def storage_scenario(request: pytest.FixtureRequest) -> AsyncIterator[Stor
 
 
 @pytest.fixture
-async def alive_and_dead_proxies() -> AsyncIterator[StorageScenario]:
+async def alive_and_dead_proxies() -> AsyncGenerator[StorageScenario]:
     proxies = {
         "alive": {"manager_api": "http://alive:6022"},
         "dead": {"manager_api": "http://dead:6022"},
@@ -50,7 +50,7 @@ async def alive_and_dead_proxies() -> AsyncIterator[StorageScenario]:
 @asynccontextmanager
 async def _storage_scenario(
     proxies: dict[str, dict[str, Any]], response_body: bytes
-) -> AsyncIterator[StorageScenario]:
+) -> AsyncGenerator[StorageScenario]:
     config = VolumesConfig.model_validate({
         "proxies": {
             name: {
@@ -72,7 +72,7 @@ async def _storage_scenario(
     probes: dict[str, MagicMock] = {}
 
     @asynccontextmanager
-    async def send(method: str, url: URL, **kwargs: Any) -> AsyncIterator[MagicMock]:
+    async def send(method: str, url: URL, **kwargs: Any) -> AsyncGenerator[MagicMock]:
         if str(url.origin()) in failures:
             raise failures[str(url.origin())]
         yield response

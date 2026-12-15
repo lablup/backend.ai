@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.domain.processors import DomainProcessors
     from ai.backend.manager.services.user.processors import UserProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class UserHandler:

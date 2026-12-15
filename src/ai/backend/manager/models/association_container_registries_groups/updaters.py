@@ -45,7 +45,8 @@ class ClearDefaultRegistryUpdater(
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             row = AssociationContainerRegistriesGroupsRow
             locked = (
-                sa.select(row.id)
+                sa
+                .select(row.id)
                 .where(row.project_id == self.project_id)
                 .order_by(row.id)
                 .with_for_update()

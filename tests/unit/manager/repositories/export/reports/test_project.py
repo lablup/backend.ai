@@ -1025,7 +1025,8 @@ class TestProjectExportExecuteStreamingDB:
         """The same project with its registry association marked as the default."""
         async with db_engine.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(AssociationContainerRegistriesGroupsRow)
+                sa
+                .update(AssociationContainerRegistriesGroupsRow)
                 .where(
                     AssociationContainerRegistriesGroupsRow.project_id
                     == project_with_rg_and_registry.project_id

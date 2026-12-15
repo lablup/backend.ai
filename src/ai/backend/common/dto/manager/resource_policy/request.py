@@ -91,10 +91,10 @@ class UpdateKeypairResourcePolicyRequest(BaseRequestModel):
     max_concurrent_sessions: int | Sentinel = Field(
         default=SENTINEL, description="Max concurrent sessions"
     )
-    max_pending_session_count: int | None | Sentinel = Field(
+    max_pending_session_count: int | Sentinel | None = Field(
         default=SENTINEL, description="Max pending session count"
     )
-    max_pending_session_resource_slots: dict[str, Any] | None | Sentinel = Field(
+    max_pending_session_resource_slots: dict[str, Any] | Sentinel | None = Field(
         default=SENTINEL, description="Max pending session resource slots"
     )
     max_concurrent_sftp_sessions: int | Sentinel = Field(

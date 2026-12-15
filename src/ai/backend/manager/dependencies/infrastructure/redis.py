@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -94,7 +94,7 @@ class ValkeyDependency(DependencyProvider[ValkeyInput, ValkeyClients]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ValkeyInput) -> AsyncIterator[ValkeyClients]:
+    async def provide(self, setup_input: ValkeyInput) -> AsyncGenerator[ValkeyClients]:
         """Initialize and provide all Valkey clients.
 
         Args:

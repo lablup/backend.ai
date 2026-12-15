@@ -80,7 +80,8 @@ KRUNNER_SHARED_PATH = "/var/lib/backend.ai/krunner"
 @pytest.fixture
 def template() -> str:
     return (
-        importlib.resources.files("ai.backend.install.configs")
+        importlib.resources
+        .files("ai.backend.install.configs")
         .joinpath("docker-compose.services.yml")
         .read_text()
     )

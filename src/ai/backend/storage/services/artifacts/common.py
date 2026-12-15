@@ -34,7 +34,7 @@ from ai.backend.storage.services.artifacts.types import (
 from ai.backend.storage.storages.vfolder_storage import VFolderStorage
 from ai.backend.storage.storages.vfs_storage import VFSStorage
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ModelVerifyStep(ImportStep[DownloadStepResult], ABC):

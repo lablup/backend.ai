@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import weakref
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import AbstractContextManager
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any
@@ -37,7 +37,7 @@ from ai.backend.storage.volumes.types import (
     VolumeMeta,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VolumeService:
@@ -77,7 +77,7 @@ class VolumeService:
         return [*await volume.get_capabilities()]
 
     @actxmgr
-    async def _handle_external_errors(self) -> AsyncIterator[None]:
+    async def _handle_external_errors(self) -> AsyncGenerator[None]:
         try:
             yield
         except ExternalStorageServiceError as e:

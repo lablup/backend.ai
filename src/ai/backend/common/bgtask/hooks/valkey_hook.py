@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -25,7 +25,7 @@ class ValkeyUnregisterHook(AbstractTaskHook):
 
     @asynccontextmanager
     @override
-    async def apply(self, context: TaskContext) -> AsyncIterator[TaskContext]:
+    async def apply(self, context: TaskContext) -> AsyncGenerator[TaskContext]:
         try:
             yield context
         finally:

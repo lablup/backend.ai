@@ -79,7 +79,8 @@ CONTAINER_REGISTRY_JOIN = JoinDef(
     table=ContainerRegistryRow.__table__,
     condition=sa.or_(
         ContainerRegistryRow.is_global.is_(True),
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .where(
             sa.and_(
                 _assoc_table.c.project_id == ProjectRow.id,
@@ -94,7 +95,8 @@ CONTAINER_REGISTRY_JOIN = JoinDef(
 # The project's default registry, as {"registry", "project"}. Correlated to the project
 # only, so CONTAINER_REGISTRY_JOIN does not leak into it when both are selected.
 DEFAULT_REGISTRY = (
-    sa.select(
+    sa
+    .select(
         sa.func.jsonb_build_object(
             "registry",
             ContainerRegistryRow.registry_name,

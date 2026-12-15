@@ -188,7 +188,7 @@ To save the GitHub bandwidth, consider local filesystem clones like ``git clone 
 
 2. Switch to the target topic branch using ``git switch``.
 
-3. Run ``pants export --resolve=python-default --resolve=python-kernel --resolve=mypy --resolve=ruff`` to repopulate the virtualenvs for local execution.
+3. Run ``pants export --resolve=python-default --resolve=python-kernel`` to repopulate the virtualenvs for local execution.
    This resolve arguments are the minimum-required sets for editor/IDE configuration.
 
 4. Run ``./py -m alembic upgrade head`` if the new topic branch has database migrations.

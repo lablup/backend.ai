@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -79,7 +79,7 @@ def open_dir_beneath(
     *,
     mkdir_mode: int | None = None,
     chmod_created: bool = False,
-) -> Iterator[int]:
+) -> Generator[int]:
     """Open ``root``/``parts`` as a directory fd, refusing a symlink at any of ``parts``.
 
     ``mkdir_mode`` creates missing directories; ``chmod_created`` sets that mode past the umask.

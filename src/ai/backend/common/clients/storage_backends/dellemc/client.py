@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import ssl
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -75,7 +75,7 @@ class OneFSClient:
         method: str,
         path: str,
         **kwargs: Any,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         async with self._session.request(
             method,
             f"{self._endpoint}/platform/{self._api_version}/{path}",

@@ -28,7 +28,7 @@ from ai.backend.manager.seed.registry import SeedKindModel, SeedKindRegistry
 from ai.backend.manager.seed.result import SeedItemFailure, SeedWriteResult
 from ai.backend.manager.seed.types import SeedKind
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -36,7 +36,7 @@ class PluginsComposer(DependencyComposer[PluginsInput, PluginsResources]):
         self,
         stack: DependencyStack,
         setup_input: PluginsInput,
-    ) -> AsyncIterator[PluginsResources]:
+    ) -> AsyncGenerator[PluginsResources]:
         storage_backend_plugin_ctx = await stack.enter_dependency(
             StorageBackendPluginDependency(),
             setup_input,

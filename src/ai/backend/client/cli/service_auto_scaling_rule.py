@@ -218,8 +218,8 @@ def update(
     comparator: str | Undefined,
     step_size: int | Undefined,
     cooldown_seconds: int | Undefined,
-    min_replicas: int | None | Undefined,
-    max_replicas: int | None | Undefined,
+    min_replicas: int | Undefined | None,
+    max_replicas: int | Undefined | None,
 ) -> None:
     """Update attributes of the given auto-scaling rule."""
     with Session() as session:

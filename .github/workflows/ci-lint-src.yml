@@ -1,0 +1,72 @@
+name: ci-lint-src
+
+# The `lint` group of `pyproject.toml` (ruff, flake8, import-linter) over the whole tree and the
+# checks of `scripts/`, without Pants. Called by `ci.yml`.
+
+on:
+  workflow_call:
+    inputs:
+      annotate:
+        description: Print the diagnostics as GitHub annotations on the pull request (off for a fork)
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  lint-src:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check out the revision
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 1
+        lfs: false
+    - name: Extract Python version from pants.toml
+      run: |
+        PYTHON_VERSION=$(grep -m 1 -oP '(?<=CPython==)([^"]+)' pants.toml)
+        echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
+    - name: Set up Python as Runtime
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ env.PROJECT_PYTHON_VERSION }}
+    - name: Test the release-grade classifier
+      run: python ./scripts/test_determine_release_type.py
+    - name: Test the NEXT_RELEASE_VERSION freeze
+      run: python ./scripts/test_freeze_release_version.py
+    - name: Check the changelog fragment names
+      run: python ./scripts/validate-changelog-fragments.py
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        version: '0.13.12'
+        # Holds the `lint` group.
+        cache-dependency-glob: pyproject.toml
+    - name: Install the `lint` group
+      run: uv pip install --system --group pyproject.toml:lint
+    - name: Check the import contracts
+      run: PYTHONPATH=src lint-imports --config pyproject.toml
+    # Every file, every run: the versions, paths and rules are in pyproject.toml.
+    - name: Check the formatting with ruff
+      env:
+        ANNOTATE: ${{ inputs.annotate }}
+      run: |
+        if [ "$ANNOTATE" == "true" ]; then
+          FORMAT=github
+        else
+          FORMAT=full
+        fi
+        ruff format --check --output-format="$FORMAT"
+    - name: Lint with ruff
+      env:
+        ANNOTATE: ${{ inputs.annotate }}
+      run: |
+        if [ "$ANNOTATE" == "true" ]; then
+          FORMAT=github
+        else
+          FORMAT=full
+        fi
+        ruff check --output-format="$FORMAT"
+    - name: Check the repository rules with flake8
+      run: flake8

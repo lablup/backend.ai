@@ -68,7 +68,8 @@ def upgrade() -> None:
     for offset in range(0, kernel_cnt, PAGE_SIZE):
         session_agent_ids_map: defaultdict[UUID, list[Any]] = defaultdict(list)
         session_id_query = (
-            sa.select(sa.distinct(kernels.c.session_id))
+            sa
+            .select(sa.distinct(kernels.c.session_id))
             .where(kernels.c.image.is_not(None))
             .order_by(kernels.c.session_id)
             .offset(offset)
@@ -88,7 +89,8 @@ def upgrade() -> None:
                 img_list.append(row_dict["image"])
         if session_agent_ids_map:
             conn.execute(
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .values({"images": bindparam("images")})
                 .where(SessionRow.id == bindparam("b_session_id")),
                 [

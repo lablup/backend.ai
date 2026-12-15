@@ -23,14 +23,14 @@ class ScenarioBase[TInput, TResult]:
     description: str
     input: TInput
     expected: TResult | None
-    expected_exception: TException | None  # type: ignore[type-arg]
+    expected_exception: TException | None
 
     def __init__(
         self,
         description: str,
         input: TInput,
         expected: TResult | None,
-        expected_exception: TException | None,  # type: ignore[type-arg]
+        expected_exception: TException | None,
     ) -> None:
         self.description = description
         self.input = input
@@ -42,7 +42,7 @@ class ScenarioBase[TInput, TResult]:
         return cls(description, input, expected, None)
 
     @classmethod
-    def failure(cls, description: str, input: TInput, expected_exception: TException) -> Self:  # type: ignore[type-arg]
+    def failure(cls, description: str, input: TInput, expected_exception: TException) -> Self:
         return cls(description, input, None, expected_exception)
 
     async def test(self, fn: Callable[[TInput], Awaitable[TResult | None]]) -> None:
@@ -337,7 +337,7 @@ class Step:
         actor: Persona | None = None,
     ) -> None:
         object.__setattr__(self, "when", when)
-        object.__setattr__(self, "then", Raises(then) if isinstance(then, type) else then)
+        object.__setattr__(self, "then", Raises(then) if isinstance(then, type) else then)  # ty: ignore[invalid-argument-type]
         object.__setattr__(self, "actor", actor)
 
 
@@ -407,7 +407,7 @@ class Scenario:
 def _variants(raw: Mapping[str, Then | type[BaseException]] | None) -> dict[str, Then]:
     out: dict[str, Then] = {}
     for runner, then in (raw or {}).items():
-        out[runner] = Raises(then) if isinstance(then, type) else then
+        out[runner] = Raises(then) if isinstance(then, type) else then  # ty: ignore[invalid-argument-type]
     return out
 
 

@@ -28,6 +28,8 @@ from uuid import UUID
 import graphene
 import graphql
 import sqlalchemy as sa
+import sqlalchemy.exc
+import sqlalchemy.sql.elements
 from aiodataloader import DataLoader
 from aiotools import apartial
 from graphene.types import Scalar
@@ -68,7 +70,7 @@ if TYPE_CHECKING:
 
     from .schema import GraphQueryContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 SAFE_MIN_INT = -9007199254740991
 SAFE_MAX_INT = 9007199254740991
@@ -77,7 +79,7 @@ DEFAULT_PAGE_SIZE: Final[int] = 10
 
 
 @shareable
-class ResourceLimit(graphene.ObjectType):  # type: ignore[misc]
+class ResourceLimit(graphene.ObjectType):
     key = graphene.String()
     min = graphene.String()
     max = graphene.String(
@@ -86,12 +88,12 @@ class ResourceLimit(graphene.ObjectType):  # type: ignore[misc]
 
 
 @shareable
-class KVPair(graphene.ObjectType):  # type: ignore[misc]
+class KVPair(graphene.ObjectType):
     key = graphene.String()
     value = graphene.String()
 
 
-class ResourceLimitInput(graphene.InputObjectType):  # type: ignore[misc]
+class ResourceLimitInput(graphene.InputObjectType):
     key = graphene.String()
     min = graphene.String()
     max = graphene.String(
@@ -99,12 +101,12 @@ class ResourceLimitInput(graphene.InputObjectType):  # type: ignore[misc]
     )
 
 
-class KVPairInput(graphene.InputObjectType):  # type: ignore[misc]
+class KVPairInput(graphene.InputObjectType):
     key = graphene.String()
     value = graphene.String()
 
 
-class BigInt(Scalar):  # type: ignore[misc]
+class BigInt(Scalar):
     """
     BigInt is an extension of the regular graphene.Int scalar type
     to support integers outside the range of a signed 32-bit integer.
@@ -136,7 +138,7 @@ class BigInt(Scalar):  # type: ignore[misc]
         return None
 
 
-class Bytes(Scalar):  # type: ignore[misc]
+class Bytes(Scalar):
     class Meta:
         description = "Added in 24.09.1."
 
@@ -155,13 +157,13 @@ class Bytes(Scalar):  # type: ignore[misc]
         return bytes.fromhex(value)
 
 
-class ImageRefType(graphene.InputObjectType):  # type: ignore[misc]
+class ImageRefType(graphene.InputObjectType):
     name = graphene.String(required=True)
     registry = graphene.String()
     architecture = graphene.String()
 
 
-class UUIDFloatMap(Scalar):  # type: ignore[misc]
+class UUIDFloatMap(Scalar):
     """
     Added in 25.4.0.
     Verifies that the key is a UUID (represented as a string) and the value is a float.
@@ -365,11 +367,11 @@ class DataLoaderManager[TContext, TLoaderKey, TLoaderResult]:
         return loader
 
 
-class Item(graphene.Interface):  # type: ignore[misc]
+class Item(graphene.Interface):
     id = graphene.ID()
 
 
-class PaginatedList(graphene.Interface):  # type: ignore[misc]
+class PaginatedList(graphene.Interface):
     items = graphene.List(Item, required=True)
     total_count = graphene.Int(required=True)
 
@@ -388,7 +390,7 @@ class _SQLBasedGQLObject(Protocol):
     ) -> T_SQLBasedGQLObject: ...
 
 
-async def batch_result(
+async def batch_result[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_conn: SAConnection | SASession,
     query: sa.sql.Select[Any],
@@ -412,7 +414,7 @@ async def batch_result(
     return [*objs_per_key.values()]
 
 
-async def batch_multiresult(
+async def batch_multiresult[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_conn: SAConnection | SASession,
     query: sa.sql.Select[Any],
@@ -436,7 +438,7 @@ async def batch_multiresult(
     return [*objs_per_key.values()]
 
 
-async def batch_result_in_session(
+async def batch_result_in_session[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -457,7 +459,7 @@ async def batch_result_in_session(
     return [*objs_per_key.values()]
 
 
-async def batch_result_in_scalar_stream(
+async def batch_result_in_scalar_stream[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -478,7 +480,7 @@ async def batch_result_in_scalar_stream(
     return [*objs_per_key.values()]
 
 
-async def batch_multiresult_in_session(
+async def batch_multiresult_in_session[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -501,7 +503,7 @@ async def batch_multiresult_in_session(
     return [*objs_per_key.values()]
 
 
-async def batch_multiresult_in_scalar_stream(
+async def batch_multiresult_in_scalar_stream[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -694,14 +696,14 @@ ResultType = TypeVar("ResultType", bound=graphene.ObjectType)
 ItemType = TypeVar("ItemType", bound=graphene.ObjectType)
 
 
-async def gql_mutation_wrapper(
+async def gql_mutation_wrapper[ResultType: graphene.ObjectType](
     result_cls: type[ResultType], _do_mutate: Callable[[], Awaitable[ResultType]]
 ) -> ResultType:
     try:
         return await execute_with_retry(_do_mutate)
     except sa.exc.IntegrityError as e:
         log.trace("gql mutation integrity error", error_message=str(e))
-        return cast(ResultType, result_cls(False, f"integrity error: {e}"))
+        return result_cls(False, f"integrity error: {e}")
     except sa.exc.StatementError as e:
         log.warning(
             "gql mutation statement failed",
@@ -709,12 +711,12 @@ async def gql_mutation_wrapper(
             exc_info=e,
         )
         orig_exc = e.orig
-        return cast(ResultType, result_cls(False, str(orig_exc), None))
+        return result_cls(False, str(orig_exc), None)
     except (TimeoutError, asyncio.CancelledError):
         raise
     except Exception as e:
         log.exception("gql mutation failed")
-        return cast(ResultType, result_cls(False, f"unexpected error: {e}"))
+        return result_cls(False, f"unexpected error: {e}")
 
 
 async def simple_db_mutate[ResultType: graphene.ObjectType](
@@ -743,13 +745,17 @@ async def simple_db_mutate[ResultType: graphene.ObjectType](
         async with graph_ctx.db.begin() as conn:
             if pre_func:
                 await pre_func(conn)
-            _query = mutation_query() if callable(mutation_query) else mutation_query
+            _query = (
+                mutation_query
+                if isinstance(mutation_query, (sa.sql.Update, sa.sql.Insert, sa.sql.Delete))
+                else mutation_query()
+            )
             result = await conn.execute(_query)
             if post_func:
                 await post_func(conn, result)
         if result.rowcount > 0:
-            return cast(ResultType, result_cls(True, "success"))
-        return cast(ResultType, result_cls(False, f"no matching {result_cls.__name__.lower()}"))
+            return result_cls(True, "success")
+        return result_cls(False, f"no matching {result_cls.__name__.lower()}")
 
     return await gql_mutation_wrapper(result_cls, _do_mutate)
 
@@ -794,7 +800,11 @@ async def simple_db_mutate_returning_item[
         async with graph_ctx.db.begin() as conn:
             if pre_func:
                 await pre_func(conn)
-            _query = mutation_query() if callable(mutation_query) else mutation_query
+            _query = (
+                mutation_query
+                if isinstance(mutation_query, (sa.sql.Update, sa.sql.Insert))
+                else mutation_query()
+            )
             _query = _query.returning(_query.table)
             result = await conn.execute(_query)
             row: Row[Any] | None
@@ -803,12 +813,8 @@ async def simple_db_mutate_returning_item[
             else:
                 row = result.first()
             if result.rowcount > 0 and row is not None:
-                return cast(
-                    ResultType, result_cls(True, "success", item_cls.from_row(graph_ctx, row))
-                )
-            return cast(
-                ResultType, result_cls(False, f"no matching {result_cls.__name__.lower()}", None)
-            )
+                return result_cls(True, "success", item_cls.from_row(graph_ctx, row))
+            return result_cls(False, f"no matching {result_cls.__name__.lower()}", None)
 
     return await gql_mutation_wrapper(result_cls, _do_mutate)
 
@@ -867,8 +873,8 @@ def filter_gql_undefined[T](val: T, *, default_value: T | None = None) -> T | No
     return val
 
 
-class InferenceSessionError(graphene.ObjectType):  # type: ignore[misc]
-    class InferenceSessionErrorInfo(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSessionError(graphene.ObjectType):
+    class InferenceSessionErrorInfo(graphene.ObjectType):
         src = graphene.String(required=True)
         name = graphene.String(required=True)
         repr = graphene.String(required=True)

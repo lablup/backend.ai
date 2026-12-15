@@ -34,7 +34,7 @@ async def test_alias_dealias_image_by_admin() -> None:
 
         def get_test_image_info() -> dict[str, Any] | None:
             items = sess.Image.list(fields=("name", "registry", "tag", "aliases"))
-            for item in items:
+            for item in items:  # ty: ignore[not-iterable]
                 if "lua" in item["name"] and "5.1-alpine3.8" in item["tag"]:
                     return cast(dict[str, Any], item)
             return None

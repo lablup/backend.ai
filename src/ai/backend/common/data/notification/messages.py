@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Mapping
-from typing import Any, override
+from typing import Any, Unpack, override
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from ai.backend.common.types import BackendAISchema
 
@@ -34,7 +34,7 @@ class NotifiableMessage(BackendAISchema):
     model_config = {"extra": "forbid"}  # Strict validation - reject unknown fields
 
     @override
-    def __init_subclass__(cls) -> None:
+    def __init_subclass__(cls, **kwargs: Unpack[ConfigDict]) -> None:
         """Automatically register subclasses by their rule type."""
         try:
             rule_type = cls.rule_type()

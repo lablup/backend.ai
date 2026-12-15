@@ -15,7 +15,6 @@ import traceback
 from collections import OrderedDict, defaultdict
 from collections.abc import (
     AsyncGenerator,
-    AsyncIterator,
     Callable,
     Coroutine,
     Iterable,
@@ -176,7 +175,7 @@ from .types import (
 )
 from .utils import get_subnet_ip
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _CRASH_DUMP_DIR_NAME: Final[str] = "crash-dumps"
 _NUM_WORKERS: Final[int] = 1
@@ -215,8 +214,8 @@ class _RPCRegistryBase:
         signature = inspect.signature(meth)
 
         @functools.wraps(meth)
-        @_trace_rpc(meth.__name__)
-        @_collect_metrics(self._metric_observer, meth.__name__)
+        @_trace_rpc(meth.__name__)  # ty: ignore[missing-attribute]
+        @_collect_metrics(self._metric_observer, meth.__name__)  # ty: ignore[missing-attribute]
         async def _inner(self_: AgentRPCServer, request: RPCMessage) -> Any:
             scoped = False
             with ExitStack() as stack:
@@ -248,7 +247,7 @@ class _RPCRegistryBase:
                     await self_.error_monitor.capture_exception()
                     raise
 
-        self.functions.add(meth.__name__)
+        self.functions.add(meth.__name__)  # ty: ignore[missing-attribute]
         return _inner
 
 
@@ -414,7 +413,7 @@ class AgentRPCServer(aobject):
             bind=ZeroMQAddress(f"tcp://{rpc_addr.address}"),
             transport=ZeroMQRPCTransport,
             authenticator=auth_handler,
-            scheduler=ExitOrderedAsyncScheduler(),  # type: ignore[no-untyped-call]
+            scheduler=ExitOrderedAsyncScheduler(),
             serializer=msgpack.packb,
             deserializer=msgpack.unpackb,
             debug_rpc=self.local_config.debug.enabled,
@@ -1381,7 +1380,7 @@ def build_root_server() -> web.Application:
     cors = aiohttp_cors.setup(
         app,
         defaults={
-            "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+            "*": aiohttp_cors.ResourceOptions(
                 allow_credentials=False, expose_headers="*", allow_headers="*"
             ),
         },
@@ -1401,7 +1400,7 @@ def build_root_server() -> web.Application:
 async def aiomonitor_ctx(
     local_config: AgentUnifiedConfig,
     pidx: int,
-) -> AsyncIterator[aiomonitor.Monitor]:
+) -> AsyncGenerator[aiomonitor.Monitor]:
     """
     Starts aiomonitor.
     """

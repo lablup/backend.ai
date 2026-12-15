@@ -42,7 +42,7 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.container_registry.db_source import ContainerRegistryDBSource
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # How many images join or leave `public` per transaction when a registry is switched.
 IMAGE_MEMBERSHIP_CHUNK_SIZE = 1000
@@ -141,7 +141,8 @@ class ContainerRegistryRepository:
         while True:
             async with self._db.begin_readonly_session() as sess:
                 stmt = (
-                    sa.select(ImageRow.id)
+                    sa
+                    .select(ImageRow.id)
                     .where(ImageRow.registry_id == registry_id)
                     .order_by(ImageRow.id)
                     .limit(IMAGE_MEMBERSHIP_CHUNK_SIZE)
@@ -208,7 +209,8 @@ class ContainerRegistryRepository:
         async with self._db.begin_session() as session:
             # Clear images
             update_stmt = (
-                sa.update(ImageRow)
+                sa
+                .update(ImageRow)
                 .where(ImageRow.registry == registry_name)
                 .where(ImageRow.status != ImageStatus.DELETED)
                 .values(status=ImageStatus.DELETED)

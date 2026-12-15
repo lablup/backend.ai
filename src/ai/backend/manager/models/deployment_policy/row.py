@@ -19,7 +19,7 @@ from ai.backend.manager.models.mixins.timestamp import LifecycleTimestampsMixin
 
 __all__ = ("DeploymentPolicyRow",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class DeploymentPolicyRow(LifecycleTimestampsMixin, Base):

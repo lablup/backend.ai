@@ -91,7 +91,8 @@ def _allow(
 
 def _node(entity_type: Any, entity_id: uuid.UUID) -> sa.ScalarSelect[Any]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(VirtualEntityRow.entity_type == entity_type, VirtualEntityRow.entity_id == entity_id)
         .scalar_subquery()
     )

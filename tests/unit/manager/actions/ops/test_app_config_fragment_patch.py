@@ -270,7 +270,8 @@ async def _fragments_by_rank(db: ExtendedAsyncSAEngine) -> list[Any]:
     async with db.begin_readonly_session() as sess:
         rows = (
             await sess.scalars(
-                sa.select(AppConfigFragmentRow)
+                sa
+                .select(AppConfigFragmentRow)
                 .join(
                     AppConfigAllowListRow,
                     sa.and_(

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import enum
 import logging
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager as actxmgr
 from datetime import datetime
 from typing import (
@@ -13,6 +13,7 @@ from typing import (
 from uuid import UUID
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 import yarl
 from sqlalchemy.dialects import postgresql as pgsql
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
@@ -99,7 +100,7 @@ from ai.backend.manager.models.utils import (
 if TYPE_CHECKING:
     from ai.backend.manager.models.user.row import UserRow
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "AGENT_RESOURCE_OCCUPYING_SESSION_STATUSES",
@@ -158,7 +159,7 @@ async def handle_session_exception(
     op: str,
     error_callback: Callable[[], Any] | None = None,
     cancellation_callback: Callable[[], Any] | None = None,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     """Translate per-op exceptions to the corresponding OP_EXC subclass.
 
     Session status is not touched — sokovan's coordinator reconciles
@@ -204,7 +205,8 @@ def _build_session_fetch_query(
     if not allow_stale:
         cond = cond & (~SessionRow.status.in_(SessionStatus.terminal_statuses()))
     query = (
-        sa.select(SessionRow)
+        sa
+        .select(SessionRow)
         .where(cond)
         .order_by(sa.desc(SessionRow.created_at))
         .execution_options(populate_existing=True)

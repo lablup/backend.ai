@@ -107,7 +107,7 @@ async def update_route_traffic_status(
     route_id = resolve_field_id(input.route_id, ReplicaID)
     route_node = await info.context.adapters.deployment.update_route_traffic(
         route_id,
-        RouteTrafficStatusCommon(input.traffic_status.value),  # type: ignore[attr-defined]
+        RouteTrafficStatusCommon(input.traffic_status.value),
     )
     return UpdateRouteTrafficStatusPayloadGQL(
         route=Route.from_pydantic(route_node),

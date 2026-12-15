@@ -97,7 +97,8 @@ async def resource_policies(db: ExtendedAsyncSAEngine) -> None:
 
 def _node_of(entity_type: str, entity_id: uuid.UUID) -> sa.ScalarSelect[VirtualEntityID]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity_type,
             VirtualEntityRow.entity_id == entity_id,

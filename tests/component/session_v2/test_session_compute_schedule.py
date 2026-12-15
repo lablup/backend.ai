@@ -432,7 +432,8 @@ async def strict_agent_selection(
     """Make the test resource group enforce designated agents strictly."""
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(resource_groups)
+            sa
+            .update(resource_groups)
             .where(resource_groups.c.id == resource_group_id)
             .values(
                 default_session_options=DefaultSessionOptions(
@@ -563,7 +564,8 @@ class TestComputeSchedule:
         )
         async with db_engine.begin() as conn:
             count = await conn.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(SessionRow.__table__)
                 .where(SessionRow.__table__.c.name == "compute-schedule")
             )

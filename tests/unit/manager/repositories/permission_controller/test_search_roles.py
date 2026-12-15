@@ -365,7 +365,8 @@ class TestSearchRoles:
                 EntityMembershipRow(virtual_entity_id=scope_node.id, member_entity_id=role_node.id)
             )
             await db_sess.execute(
-                sa.update(RoleRow)
+                sa
+                .update(RoleRow)
                 .where(RoleRow.id == created_roles[0].role_id)
                 .values(scope_type=ProjectEntityType(), scope_id=project_id)
             )

@@ -127,7 +127,7 @@ __all__ = (
 
 
 @graphene_federation.key("id")
-class GroupNode(graphene.ObjectType):  # type: ignore[misc]
+class GroupNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -384,12 +384,12 @@ class GroupNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class GroupConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = GroupNode
         description = "Added in 24.03.0"
 
 
-class GroupPermissionField(graphene.Scalar):  # type: ignore[misc]
+class GroupPermissionField(graphene.Scalar):
     class Meta:
         description = f"Added in 25.3.0. One of {[val.value for val in ProjectPermission]}."
 
@@ -410,7 +410,7 @@ class GroupPermissionField(graphene.Scalar):  # type: ignore[misc]
         return ProjectPermission(value)
 
 
-class Group(graphene.ObjectType):  # type: ignore[misc]
+class Group(graphene.ObjectType):
     id = graphene.UUID()
     name = graphene.String()
     description = graphene.String()
@@ -563,7 +563,8 @@ class Group(graphene.ObjectType):  # type: ignore[misc]
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = sa.join(groups, ms, groups.c.id == ms.c.scope_id)
         query = (
-            sa.select(
+            sa
+            .select(
                 ProjectRow,
                 ms.c.user_id,
             )
@@ -595,7 +596,7 @@ class Group(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class GroupInput(graphene.InputObjectType):  # type: ignore[misc]
+class GroupInput(graphene.InputObjectType):
     type = graphene.String(
         required=False,
         default_value="GENERAL",
@@ -664,7 +665,7 @@ class GroupInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyGroupInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyGroupInput(graphene.InputObjectType):
     name = graphene.String(required=False)
     description = graphene.String(required=False)
     is_active = graphene.Boolean(required=False)
@@ -735,7 +736,7 @@ class ModifyGroupInput(graphene.InputObjectType):  # type: ignore[misc]
         return mode, [UserID(uuid.UUID(raw)) for raw in raw_user_ids]
 
 
-class CreateGroup(graphene.Mutation):  # type: ignore[misc]
+class CreateGroup(graphene.Mutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -796,7 +797,7 @@ class CreateGroup(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyGroup(graphene.Mutation):  # type: ignore[misc]
+class ModifyGroup(graphene.Mutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -894,7 +895,7 @@ class ModifyGroup(graphene.Mutation):  # type: ignore[misc]
         return deleted.data
 
 
-class DeleteGroup(graphene.Mutation):  # type: ignore[misc]
+class DeleteGroup(graphene.Mutation):
     """
     Instead of deleting the group, just mark it as inactive.
     """
@@ -921,7 +922,7 @@ class DeleteGroup(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class PurgeGroup(graphene.Mutation):  # type: ignore[misc]
+class PurgeGroup(graphene.Mutation):
     """
     Completely deletes a group from DB.
 

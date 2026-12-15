@@ -210,7 +210,8 @@ class TestLoginSessionForce:
         """Count login history entries for a user."""
         async with db.begin_readonly() as conn:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(LoginHistoryRow.__table__)
                 .where(LoginHistoryRow.__table__.c.user_id == user_id)
             )
@@ -226,7 +227,8 @@ class TestLoginSessionForce:
         """Count active login sessions for a user."""
         async with db.begin_readonly() as conn:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(LoginSessionRow.__table__)
                 .where(
                     (LoginSessionRow.__table__.c.user_id == user_id)

@@ -206,7 +206,7 @@ class TestResolveHealthCheck:
                 ]
             )
         )
-        result = AgentRegistry._resolve_health_check(endpoint)  # type: ignore[arg-type]
+        result = AgentRegistry._resolve_health_check(endpoint)  # ty: ignore[invalid-argument-type]
         assert result is not None
         assert result.path == "/custom"
         assert result.interval == 5.0
@@ -217,7 +217,7 @@ class TestResolveHealthCheck:
 
     def test_returns_none_when_no_model_definition(self) -> None:
         endpoint = MockEndpointData(model_definition=None)
-        assert AgentRegistry._resolve_health_check(endpoint) is None  # type: ignore[arg-type]
+        assert AgentRegistry._resolve_health_check(endpoint) is None  # ty: ignore[invalid-argument-type]
 
     def test_returns_none_when_no_health_check_in_definition(self) -> None:
         endpoint = MockEndpointData(
@@ -231,7 +231,7 @@ class TestResolveHealthCheck:
                 ]
             )
         )
-        assert AgentRegistry._resolve_health_check(endpoint) is None  # type: ignore[arg-type]
+        assert AgentRegistry._resolve_health_check(endpoint) is None  # ty: ignore[invalid-argument-type]
 
 
 def _make_scheduling_event(
@@ -302,7 +302,7 @@ class TestWaitForSessionRunning:
 
         async def _hang_forever(cache_id: str) -> AsyncIterator[AbstractEvent]:
             await asyncio.Event().wait()  # blocks until cancelled by timeout
-            yield  # type: ignore[misc]  # make it an async generator
+            yield  # ty: ignore[invalid-yield]  # make it an async generator
 
         mock_propagator.receive = _hang_forever
 
@@ -328,7 +328,7 @@ class TestWaitForSessionRunning:
             nonlocal call_count
             call_count += 1
             await asyncio.Event().wait()
-            yield  # type: ignore[misc]
+            yield  # ty: ignore[invalid-yield]
 
         mock_propagator.receive = _hang_then_stop
 
@@ -383,7 +383,7 @@ class TestWaitForSessionRunning:
 
         async def _hang(cache_id: str) -> AsyncIterator[AbstractEvent]:
             await asyncio.Event().wait()
-            yield  # type: ignore[misc]
+            yield  # ty: ignore[invalid-yield]
 
         mock_propagator.receive = _hang
 
@@ -575,7 +575,7 @@ class TestCreateSessionWithLiveNamesake:
         read_ops.search_with_scopes = search_with_scopes
 
         @asynccontextmanager
-        async def open_read_ops() -> AsyncIterator[MagicMock]:
+        async def open_read_ops() -> AsyncGenerator[MagicMock]:
             yield read_ops
 
         ops_provider = MagicMock()

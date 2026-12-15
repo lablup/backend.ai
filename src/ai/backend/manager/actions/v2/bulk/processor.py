@@ -21,7 +21,7 @@ from ai.backend.manager.actions.v2.bulk.validator.base import AtomicBulkActionVa
 
 __all__ = ("BulkActionProcessor",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class EntityResultJudge[TResult](ABC):

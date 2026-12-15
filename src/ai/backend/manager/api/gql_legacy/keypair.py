@@ -67,7 +67,7 @@ from .base import (
 )
 
 
-class UserInfo(graphene.ObjectType):  # type: ignore[misc]
+class UserInfo(graphene.ObjectType):
     email = graphene.String()
     full_name = graphene.String()
 
@@ -91,7 +91,8 @@ class UserInfo(graphene.ObjectType):  # type: ignore[misc]
 
         async with ctx.db.begin_readonly() as conn:
             query = (
-                sa.select(users.c.uuid, users.c.email, users.c.full_name)
+                sa
+                .select(users.c.uuid, users.c.email, users.c.full_name)
                 .select_from(users)
                 .where(users.c.uuid.in_(user_uuids))
             )
@@ -105,7 +106,7 @@ class UserInfo(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class KeyPair(graphene.ObjectType):  # type: ignore[misc]
+class KeyPair(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -329,7 +330,8 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .outerjoin(ms, users.c.uuid == ms.c.user_id)
             .outerjoin(groups, groups.c.id == ms.c.scope_id)
         )
@@ -367,12 +369,14 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .outerjoin(ms, users.c.uuid == ms.c.user_id)
             .outerjoin(groups, groups.c.id == ms.c.scope_id)
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs,
                 users.c.email,
                 users.c.full_name,
@@ -420,12 +424,14 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .join(ms, users.c.uuid == ms.c.user_id)
             .join(groups, groups.c.id == ms.c.scope_id)
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs,
                 users.c.email,
                 users.c.full_name,
@@ -464,12 +470,14 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .join(ms, users.c.uuid == ms.c.user_id)
             .join(groups, groups.c.id == ms.c.scope_id)
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs,
                 users.c.email,
                 users.c.full_name,
@@ -492,14 +500,14 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class KeyPairList(graphene.ObjectType):  # type: ignore[misc]
+class KeyPairList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(KeyPair, required=True)
 
 
-class KeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
+class KeyPairInput(graphene.InputObjectType):
     is_active = graphene.Boolean(required=False, default_value=True)
     is_admin = graphene.Boolean(required=False, default_value=False)
     resource_policy = graphene.String(required=True)
@@ -518,7 +526,7 @@ class KeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyKeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyKeyPairInput(graphene.InputObjectType):
     is_active = graphene.Boolean(required=False)
     is_admin = graphene.Boolean(required=False)
     resource_policy = graphene.String(required=False)
@@ -535,7 +543,7 @@ class ModifyKeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateKeyPair(graphene.Mutation):  # type: ignore[misc]
+class CreateKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -577,7 +585,7 @@ class CreateKeyPair(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success", keypair=keypair)
 
 
-class ModifyKeyPair(graphene.Mutation):  # type: ignore[misc]
+class ModifyKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -606,7 +614,7 @@ class ModifyKeyPair(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class DeleteKeyPair(graphene.Mutation):  # type: ignore[misc]
+class DeleteKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:

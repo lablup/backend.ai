@@ -94,7 +94,8 @@ async def deleted(
 ) -> None:
     async with db_with_cleanup.begin_session() as db_sess:
         await db_sess.execute(
-            sa.update(SessionGroupRow)
+            sa
+            .update(SessionGroupRow)
             .where(SessionGroupRow.id == session_group_id)
             .values(deleted_at=datetime.now(UTC))
         )

@@ -21,7 +21,7 @@ __all__ = [
 ]
 
 
-class Endpoint(Base, BaseMixin):  # type: ignore[misc]
+class Endpoint(Base, BaseMixin):
     __tablename__ = "endpoints"
 
     """

@@ -64,7 +64,8 @@ class SessionTemplateUpserter(EntityUpserter[SessionTemplateRow, SessionTemplate
         return {
             "id": self.id,
             "user_uuid": self.user_id,
-            "domain_name": sa.select(UserRow.domain_name)
+            "domain_name": sa
+            .select(UserRow.domain_name)
             .where(UserRow.uuid == self.user_id)
             .scalar_subquery(),
             "group_id": self.project_id,

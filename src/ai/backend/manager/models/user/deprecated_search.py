@@ -47,7 +47,8 @@ class DeprecatedUserConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subq = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(ProjectRow)
                 .where(
                     user_scope_membership_exists(
@@ -68,7 +69,8 @@ class DeprecatedUserOrders:
     @staticmethod
     def by_project_name(ascending: bool = True) -> QueryOrder:
         subq: sa.ScalarSelect[Any] = (
-            sa.select(sa.func.min(ProjectRow.name))
+            sa
+            .select(sa.func.min(ProjectRow.name))
             .select_from(ProjectRow)
             .where(
                 user_scope_membership_exists(

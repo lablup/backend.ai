@@ -79,7 +79,8 @@ class DomainKernelPurger(FieldBatchPurger[DomainID, KernelRow, KernelId]):
     @override
     def build_subquery(self, owner_id: DomainID) -> sa.sql.Select[Any]:
         return (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .join(DomainRow, DomainRow.name == KernelRow.domain_name)
             .where(DomainRow.id == owner_id)
         )
@@ -88,8 +89,10 @@ class DomainKernelPurger(FieldBatchPurger[DomainID, KernelRow, KernelId]):
     def conflict_checks(self) -> Sequence[ConflictCheck]:
         return (
             ConflictCheck(
-                condition=lambda: (KernelRow.domain_name == self.name)
-                & (KernelRow.status.in_(KernelStatus.current_resource_usage_statuses())),
+                condition=lambda: (
+                    (KernelRow.domain_name == self.name)
+                    & (KernelRow.status.in_(KernelStatus.current_resource_usage_statuses()))
+                ),
                 error=DomainHasActiveKernels(
                     "Domain has some active kernels. Terminate them first."
                 ),

@@ -7,7 +7,7 @@ from ai.backend.common.observer.types import AbstractObserver
 from ai.backend.common.resource.types import AbstractResource
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class Runner:

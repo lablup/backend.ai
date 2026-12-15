@@ -251,7 +251,8 @@ async def _preset_state(db: ExtendedAsyncSAEngine) -> tuple[int, int]:
     async with db.begin_readonly_session() as sess:
         rows = await sess.scalar(sa.select(sa.func.count()).select_from(ResourcePresetRow))
         nodes = await sess.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(VirtualEntityRow)
             .where(VirtualEntityRow.entity_type == ResourcePresetEntityType())
         )

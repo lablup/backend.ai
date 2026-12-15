@@ -108,7 +108,7 @@ def update(
         raise click.UsageError("--region and --set-null-region are mutually exclusive.")
 
     # An option the user did not pass stays UNSET so the field is left unchanged.
-    region_value: str | None | Unset = UNSET
+    region_value: str | Unset | None = UNSET
     if set_null_region:
         region_value = None
     elif region is not None:

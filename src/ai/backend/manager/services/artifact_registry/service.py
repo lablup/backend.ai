@@ -107,7 +107,7 @@ from ai.backend.manager.services.artifact_registry.actions.reservoir.update impo
     UpdateReservoirRegistryActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ArtifactRegistryService:

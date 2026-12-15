@@ -35,7 +35,7 @@ class WSProxy:
         api_session: AsyncSession,
         session_name: str,
         app_name: str,
-        args: MutableMapping[str, None | str | list[str]],
+        args: MutableMapping[str, str | list[str] | None],
         envs: MutableMapping[str, str],
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
@@ -135,7 +135,7 @@ class ProxyRunnerContext:
     protocol: str
     host: str
     port: int
-    args: dict[str, None | str | list[str]]
+    args: dict[str, str | list[str] | None]
     envs: dict[str, str]
     api_session: AsyncSession | None
     local_server: asyncio.AbstractServer | None

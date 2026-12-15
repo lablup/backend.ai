@@ -208,12 +208,16 @@ class TestMarkdownOperations:
                 "Scenario: incomplete 6 / 7",
                 "",
                 "- built from ops (2)",
-                "  - batch_load: representative success ✗ · representative rejection ✗"
-                ": SCENARIO-GAP",
+                (
+                    "  - batch_load: representative success ✗ · representative rejection ✗"
+                    ": SCENARIO-GAP"
+                ),
                 "  - get: representative success ✓ · representative rejection ✓",
                 "- ops + direct implementation (1)",
-                "  - refresh: success present 2 · rejection absent (single_entity, single_get_ops)"
-                ": SCENARIO-GAP",
+                (
+                    "  - refresh: success present 2 · rejection absent (single_entity, single_get_ops)"
+                    ": SCENARIO-GAP"
+                ),
                 "- direct implementation (3)",
                 "  - approve: success absent · rejection absent (single_field): SCENARIO-GAP",
                 "  - legacy: success absent · rejection absent (ActionProcessor): SCENARIO-GAP",
@@ -327,8 +331,10 @@ class TestMarkdownOperationTables:
             "\n".join([
                 '<a id="widget-get-refused"></a>',
                 "",
-                "#### [get-refused](/tests/scenario/bai_scenario/manager/widget/test_widget.py)"
-                ": pass",
+                (
+                    "#### [get-refused](/tests/scenario/bai_scenario/manager/widget/test_widget.py)"
+                    ": pass"
+                ),
             ])
             in rendered
         )

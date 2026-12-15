@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -19,7 +19,7 @@ class EventFetcherDependency(NonMonitorableDependencyProvider[AbstractMessageQue
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AbstractMessageQueue) -> AsyncIterator[EventFetcher]:
+    async def provide(self, setup_input: AbstractMessageQueue) -> AsyncGenerator[EventFetcher]:
         """Initialize and provide the event fetcher.
 
         Args:

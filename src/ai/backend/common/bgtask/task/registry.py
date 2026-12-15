@@ -65,12 +65,12 @@ class _TaskDefinition[
 
 
 class BackgroundTaskHandlerRegistry:
-    _executor_registry: dict[str, _TaskDefinition]  # type: ignore[type-arg]
+    _executor_registry: dict[str, _TaskDefinition]  # ty: ignore[missing-type-argument]
 
     def __init__(self) -> None:
         self._executor_registry = {}
 
-    def register(self, handler: BaseBackgroundTaskHandler) -> None:  # type: ignore[type-arg]
+    def register(self, handler: BaseBackgroundTaskHandler) -> None:  # ty: ignore[missing-type-argument]
         self._executor_registry[handler.name().value] = _TaskDefinition(
             handler=handler,
         )

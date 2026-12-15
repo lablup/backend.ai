@@ -9,7 +9,7 @@ from ai.backend.agent.kernel_registry.writer.abc import AbstractKernelRegistryWr
 from ai.backend.common.types import KernelId
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class BaseKernelRegistryRecovery:

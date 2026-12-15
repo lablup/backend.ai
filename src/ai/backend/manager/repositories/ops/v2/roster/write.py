@@ -161,7 +161,8 @@ class V2RosterWriteOps(V2WriteOps, V2CapOps):
         """Refuse the write when the role is not an active role enrolled in the project.
         A role that is not there and one of another scope answer alike."""
         stmt = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .select_from(RoleRow)
             .where(
                 RoleRow.id == role_id,
@@ -246,7 +247,8 @@ class V2RosterWriteOps(V2WriteOps, V2CapOps):
         await self._join(project_id, user_id)
         role_ids = (
             await self._sess.scalars(
-                sa.select(RoleRow.id)
+                sa
+                .select(RoleRow.id)
                 .join(RolePresetRow, RolePresetRow.id == RoleRow.role_preset_id)
                 .where(
                     RoleRow.scope_type == ProjectEntityType(),

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -18,7 +18,7 @@ class EventHubDependency(NonMonitorableDependencyProvider[None, EventHub]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: None) -> AsyncIterator[EventHub]:
+    async def provide(self, setup_input: None) -> AsyncGenerator[EventHub]:
         """Initialize and provide the event hub.
 
         Args:

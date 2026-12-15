@@ -31,7 +31,9 @@ from ai.backend.common.dto.manager.resource.request import (
     WatcherAgentRequest,
 )
 from ai.backend.common.exception import BackendAISchemaValidationFailed
-from ai.backend.common.types import LegacyResourceSlotState as ResourceSlotState
+from ai.backend.common.types import (
+    LegacyResourceSlotState as ResourceSlotState,  # ty: ignore[deprecated]
+)
 from ai.backend.common.types import SlotQuantity
 from ai.backend.manager.actions.v2.ops.result import LookupOpsResult
 from ai.backend.manager.api.rest.resource.handler import ResourceHandler
@@ -273,8 +275,8 @@ class TestCheckPresets:
         mock_result.resource_group_remaining = slot_quantities
         mock_result.resource_groups = {
             "sg-test": {
-                ResourceSlotState.OCCUPIED: slot_quantities,
-                ResourceSlotState.AVAILABLE: slot_quantities,
+                ResourceSlotState.OCCUPIED: slot_quantities,  # ty: ignore[deprecated]
+                ResourceSlotState.AVAILABLE: slot_quantities,  # ty: ignore[deprecated]
             }
         }
         return mock_result, slot_quantities

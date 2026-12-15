@@ -44,7 +44,7 @@ from ai.backend.manager.errors.kernel import InvalidSessionId
 
 from .session_federation import Session
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @gql_enum(
@@ -158,7 +158,7 @@ async def scheduling_events_by_session(
                     status_transition=status_dto,
                     reason=event.reason,
                 )
-                yield SchedulingBroadcastEventPayloadGQL.from_pydantic(dto)  # type: ignore[attr-defined]
+                yield SchedulingBroadcastEventPayloadGQL.from_pydantic(dto)  # ty: ignore[missing-attribute]
     finally:
         # Unregister propagator when subscription ends
         event_hub.unregister_event_propagator(propagator.id())
@@ -268,5 +268,5 @@ async def compute_schedule(
     info: Info[StrawberryGQLContext],
 ) -> ComputeSchedulePayloadGQL | None:
     payload = await info.context.adapters.session.compute_schedule(input.to_pydantic())
-    result: ComputeSchedulePayloadGQL = ComputeSchedulePayloadGQL.from_pydantic(payload)  # type: ignore[attr-defined]
+    result: ComputeSchedulePayloadGQL = ComputeSchedulePayloadGQL.from_pydantic(payload)  # ty: ignore[missing-attribute]
     return result

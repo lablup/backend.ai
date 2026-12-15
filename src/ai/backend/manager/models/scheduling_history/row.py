@@ -39,7 +39,7 @@ class SessionSchedulingHistoryRow(ReconcileHistoryMixin, Base):
     # Common columns (phase, from/to_status, result, error_code, message,
     # sub_steps, attempts, created_at, updated_at) come from the mixin; the id is
     # typed here and the merge rule below replaces the mixin's.
-    id: Mapped[SessionSchedulingHistoryID] = mapped_column(
+    id: Mapped[SessionSchedulingHistoryID] = mapped_column(  # ty: ignore[incompatible-mutable-override]
         "id",
         GUID(SessionSchedulingHistoryID),
         primary_key=True,

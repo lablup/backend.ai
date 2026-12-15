@@ -47,11 +47,7 @@ class AssignContainerUserMappingRule(SessionSpecDraftRule):
                 update={
                     "uid": k.uid if k.uid is not None else info.uid,
                     "main_gid": (k.main_gid if k.main_gid is not None else info.main_gid),
-                    "supplementary_gids": (
-                        k.supplementary_gids
-                        if k.supplementary_gids
-                        else tuple(info.supplementary_gids)
-                    ),
+                    "supplementary_gids": (k.supplementary_gids or tuple(info.supplementary_gids)),
                 }
             )
             for k in draft.resource.kernel_specs

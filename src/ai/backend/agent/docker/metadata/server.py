@@ -23,7 +23,7 @@ from ai.backend.logging.structured import StructuredLogger
 from .plugin import MetadataPlugin
 from .root import ContainerMetadataPlugin
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class MetadataPluginContext(BasePluginContext[MetadataPlugin]):
@@ -67,8 +67,9 @@ async def container_resolver_middleware(
         containers = await docker.containers.list(filters=filters)
     target_container = list(
         filter(
-            lambda x: x["NetworkSettings"]["Networks"].get("bridge", {}).get("IPAddress")
-            == container_ip,
+            lambda x: (
+                x["NetworkSettings"]["Networks"].get("bridge", {}).get("IPAddress") == container_ip
+            ),
             containers,
         )
     )

@@ -157,7 +157,7 @@ async def test_hub_close_by_alias() -> None:
     ]
     propagator1 = DummyEventPropagator()
     mock_close1 = AsyncMock()
-    propagator1.close = mock_close1  # type: ignore[method-assign]
+    propagator1.close = mock_close1
     hub.register_event_propagator(propagator1, aliases)
     aliases = [
         (EventDomain.SESSION, "s004"),
@@ -165,7 +165,7 @@ async def test_hub_close_by_alias() -> None:
     ]
     propagator2 = DummyEventPropagator()
     mock_close2 = AsyncMock()
-    propagator2.close = mock_close2  # type: ignore[method-assign]
+    propagator2.close = mock_close2
     hub.register_event_propagator(propagator2, aliases)
 
     await hub.close_by_alias(EventDomain.SESSION, WILDCARD)
@@ -188,7 +188,7 @@ async def test_hub_shutdown() -> None:
     ]
     propagator1 = DummyEventPropagator()
     mock_close1 = AsyncMock()
-    propagator1.close = mock_close1  # type: ignore[method-assign]
+    propagator1.close = mock_close1
     hub.register_event_propagator(propagator1, aliases)
     aliases = [
         (EventDomain.SESSION, "s004"),
@@ -196,7 +196,7 @@ async def test_hub_shutdown() -> None:
     ]
     propagator2 = DummyEventPropagator()
     mock_close2 = AsyncMock()
-    propagator2.close = mock_close2  # type: ignore[method-assign]
+    propagator2.close = mock_close2
     hub.register_event_propagator(propagator2, aliases)
 
     await hub.shutdown()

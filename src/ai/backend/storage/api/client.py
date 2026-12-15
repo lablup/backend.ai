@@ -11,7 +11,7 @@ import os
 import stat
 import urllib.parse
 import uuid
-from collections.abc import AsyncGenerator, Iterator, Mapping, MutableMapping
+from collections.abc import AsyncGenerator, Iterable, Mapping, MutableMapping
 from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
@@ -83,7 +83,7 @@ from ai.backend.common.clients.valkey_client.valkey_tus import (
     TusSessionNotFoundError,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 DEFAULT_CHUNK_SIZE: Final = 256 * 1024  # 256 KiB
 DEFAULT_INFLIGHT_CHUNKS: Final = 8
@@ -369,11 +369,11 @@ async def download_directory_as_archive(
     Serve a directory as a zip archive on the fly.
     """
 
-    def _iter2aiter(iter: Iterator[Any]) -> AsyncGenerator[Any]:
+    def _iter2aiter(iter: Iterable[Any]) -> AsyncGenerator[Any]:
         """Iterable to async iterable"""
 
         def _consume(
-            _loop: asyncio.AbstractEventLoop, iter: Iterator[Any], q: janus.SyncQueue[Any]
+            _loop: asyncio.AbstractEventLoop, iter: Iterable[Any], q: janus.SyncQueue[Any]
         ) -> None:
             # The producer always terminates the queue; otherwise the consumer waits forever.
             try:
@@ -690,7 +690,7 @@ async def init_client_app(ctx: RootContext) -> web.Application:
     download_handler = DownloadHandler(secret=ctx.local_config.storage_proxy.secret)
 
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=True,
             allow_methods="*",
             expose_headers="*",

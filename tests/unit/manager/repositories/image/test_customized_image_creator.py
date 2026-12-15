@@ -146,7 +146,7 @@ def _serving(session: _RegistrySession) -> Any:
     @asynccontextmanager
     async def prepare_client_session(
         registry: BaseContainerRegistry,
-    ) -> AsyncIterator[tuple[yarl.URL, _RegistrySession]]:
+    ) -> AsyncGenerator[tuple[yarl.URL, _RegistrySession]]:
         yield registry.registry_url, session
 
     return patch.object(BaseContainerRegistry, "prepare_client_session", prepare_client_session)

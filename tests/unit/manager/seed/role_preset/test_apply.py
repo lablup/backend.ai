@@ -71,7 +71,8 @@ async def _permissions(db: ExtendedAsyncSAEngine) -> set[tuple[str, str, int]]:
 async def _global_members(db: ExtendedAsyncSAEngine) -> set[str]:
     """The role presets the global node holds as members."""
     global_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(GlobalEntityName.GLOBAL),
@@ -80,7 +81,8 @@ async def _global_members(db: ExtendedAsyncSAEngine) -> set[str]:
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == global_node,
@@ -140,7 +142,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RolePresetRow)
+                sa
+                .update(RolePresetRow)
                 .where(RolePresetRow.id == domain_admin_id)
                 .values(name="renamed")
             )
@@ -167,7 +170,8 @@ class TestApply:
         permissions = await _permissions(db)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RolePresetRow)
+                sa
+                .update(RolePresetRow)
                 .where(RolePresetRow.id == domain_admin_id)
                 .values(name="renamed")
             )
@@ -195,7 +199,8 @@ class TestApply:
         permissions = await _permissions(db)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RolePresetRow)
+                sa
+                .update(RolePresetRow)
                 .where(RolePresetRow.id == domain_admin_id)
                 .values(name="renamed", auto_assign=True, deleted_at=sa.func.now())
             )

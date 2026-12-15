@@ -15,7 +15,7 @@ from ai.backend.manager.reporters.base import (
 )
 from ai.backend.manager.types import SMTPTriggerPolicy
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 _UNDEFINED_VALUE: Final[str] = "(undefined)"

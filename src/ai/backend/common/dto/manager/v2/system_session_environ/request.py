@@ -166,6 +166,6 @@ class UpdateSystemSessionEnvironInput(BaseRequestModel):
 
     key: (
         Annotated[str, StringConstraints(max_length=256, pattern=ENVIRON_KEY_PATTERN)]
-        | None
         | Unset
+        | None
     ) = Field(default=UNSET, description="New environment variable name. Omit to leave unchanged.")

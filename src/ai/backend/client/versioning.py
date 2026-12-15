@@ -40,10 +40,10 @@ def apply_version_aware_fields(
     api_session: BaseSession,
     fields: Sequence[tuple[str, Callable[[BaseSession], str] | str]],
 ) -> Sequence[tuple[str, str]]:
-    version_aware_fields = []
-    for f in fields:
-        if callable(f[1]):
-            version_aware_fields.append((f[0], f[1](api_session)))
+    version_aware_fields: list[tuple[str, str]] = []
+    for name, value in fields:
+        if isinstance(value, str):
+            version_aware_fields.append((name, value))
         else:
-            version_aware_fields.append((f[0], f[1]))
+            version_aware_fields.append((name, value(api_session)))
     return version_aware_fields

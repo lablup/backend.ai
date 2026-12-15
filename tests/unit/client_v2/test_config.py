@@ -30,4 +30,4 @@ class TestClientConfig:
     def test_frozen_dataclass(self) -> None:
         config = ClientConfig(endpoint=URL("https://api.example.com"))
         with pytest.raises(AttributeError):
-            config.endpoint = URL("https://other.com")  # type: ignore[misc]
+            config.endpoint = URL("https://other.com")  # ty: ignore[invalid-assignment]

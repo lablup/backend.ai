@@ -4,7 +4,6 @@ import functools
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
-from typing import cast
 
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
@@ -64,7 +63,7 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.base.querier import BatchQuerier, execute_batch_querier
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ImageDBSource:
@@ -438,7 +437,8 @@ class ImageDBSource:
         # The loader keys rows by registry/project, so a duplicate row hides behind one key.
         async with self._db.begin_readonly_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ContainerRegistryRow)
                 .where(
                     ContainerRegistryRow.registry_name == registry_row.registry_name,
@@ -510,14 +510,11 @@ class ImageDBSource:
         async with self._db.begin_readonly_session() as session:
             result = await session.execute(sa.select(ContainerRegistryRow))
             if project:
-                registries = cast(
-                    dict[str, ContainerRegistryRow],
-                    {
-                        join(row.registry_name, row.project): row
-                        for row in result.scalars().all()
-                        if row.project == project
-                    },
-                )
+                registries = {
+                    join(row.registry_name, row.project): row
+                    for row in result.scalars().all()
+                    if row.project == project
+                }
             else:
                 registries = {
                     join(row.registry_name, row.project): row for row in result.scalars().all()

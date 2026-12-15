@@ -135,7 +135,8 @@ def upgrade() -> None:
         table: sa.Table, cond: sa.ColumnElement[Any], row_list: list[dict[str, object]]
     ) -> None:
         query = (
-            sa.update(table)
+            sa
+            .update(table)
             .values({"allowed_vfolder_hosts": bindparam("allowed_vfolder_hosts")})
             .where(cond)
         )
@@ -251,7 +252,8 @@ def downgrade() -> None:
         table: sa.Table, cond: sa.ColumnElement[Any], row_list: list[dict[str, object]]
     ) -> None:
         query = (
-            sa.update(table)
+            sa
+            .update(table)
             .values({"allowed_vfolder_hosts": bindparam("allowed_vfolder_hosts")})
             .where(cond)
         )

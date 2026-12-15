@@ -8,7 +8,7 @@ must leave no socket behind on the server side.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Final, Self
 
@@ -70,7 +70,7 @@ class _StallServer:
 
 
 @asynccontextmanager
-async def _stall_server() -> AsyncIterator[_StallServer]:
+async def _stall_server() -> AsyncGenerator[_StallServer]:
     server = await _StallServer().start()
     try:
         yield server

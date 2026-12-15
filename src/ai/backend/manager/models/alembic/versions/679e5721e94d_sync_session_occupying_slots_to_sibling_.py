@@ -83,7 +83,8 @@ def _sync_multi_kernel_cluster_session() -> None:
 
     while True:
         select_stmt = (
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .where(
                 (SessionRow.cluster_size != 1)
                 & (SessionRow.occupying_slots == {})
@@ -97,7 +98,8 @@ def _sync_multi_kernel_cluster_session() -> None:
             return
 
         update_stmt = (
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .where(SessionRow.id == sa.bindparam("session_id"))
             .values(occupying_slots=sa.bindparam("occupying_slots"))
         )

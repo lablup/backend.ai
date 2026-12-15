@@ -72,7 +72,8 @@ class ErrorLogDBSource:
             elif is_admin:
                 membership = user_scope_membership_query(ProjectEntityType()).subquery()
                 usr_query = (
-                    sa.select(membership.c.user_id)
+                    sa
+                    .select(membership.c.user_id)
                     .select_from(
                         sa.join(membership, ProjectRow, membership.c.scope_id == ProjectRow.id)
                     )
@@ -95,7 +96,8 @@ class ErrorLogDBSource:
 
             if mark_read and items:
                 read_update_query = (
-                    sa.update(ErrorLogRow)
+                    sa
+                    .update(ErrorLogRow)
                     .values(is_read=True)
                     .where(ErrorLogRow.id.in_([item.id for item in items]))
                 )

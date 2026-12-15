@@ -142,7 +142,8 @@ class TestAuditLogClientIP:
 
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(AuditLogRow)
+                sa
+                .update(AuditLogRow)
                 .where(AuditLogRow.id == row_id)
                 .values(client_ip="2001:db8:1:2::1")
             )

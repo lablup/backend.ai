@@ -19,7 +19,7 @@ from ai.backend.manager.errors.notification import (
 from ai.backend.manager.notification.channels.base import AbstractNotificationChannel
 from ai.backend.manager.notification.types import NotificationMessage, SendResult
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # How much of a failed response's body is read and quoted in the error.
 _FAILURE_BODY_LIMIT = 200

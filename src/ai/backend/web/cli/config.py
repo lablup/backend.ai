@@ -22,7 +22,7 @@ from ai.backend.web.config.unified import WebServerUnifiedConfig
 
 from .context import CLIContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @click.group()

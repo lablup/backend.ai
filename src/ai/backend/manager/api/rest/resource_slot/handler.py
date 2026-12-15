@@ -32,7 +32,7 @@ from .adapter import ResourceSlotAdapter
 if TYPE_CHECKING:
     from ai.backend.manager.services.resource_slot.processors import ResourceSlotProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourceSlotHandler:

@@ -41,7 +41,7 @@ from ai.backend.manager.errors.appproxy import AppProxyConnectionError, AppProxy
 
 from .types import CreateEndpointRequestBody
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 appproxy_client_resilience = Resilience(
     policies=[

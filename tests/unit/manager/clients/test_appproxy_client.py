@@ -29,7 +29,7 @@ async def appproxy_client(
 
     app = web.Application()
     app.router.add_delete("/v2/endpoints/{endpoint_id}", handler)
-    client: TestClient[Any] = await aiohttp_client(app)  # type: ignore[type-arg]
+    client: TestClient[Any] = await aiohttp_client(app)  # ty: ignore[invalid-type-arguments]
     address = str(client.make_url("/"))
     async with ClientSession(base_url=address) as session:
         yield AppProxyClient(session, address, "test-token")

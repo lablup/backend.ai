@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -42,7 +42,7 @@ class TraefikWorkerClientProvider(
     @override
     async def provide(
         self, setup_input: TraefikWorkerClientInput
-    ) -> AsyncIterator[TraefikWorkerClient | None]:
+    ) -> AsyncGenerator[TraefikWorkerClient | None]:
         if setup_input.traefik_etcd is None:
             yield None
         else:

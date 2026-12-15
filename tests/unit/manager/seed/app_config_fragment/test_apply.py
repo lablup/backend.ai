@@ -61,7 +61,8 @@ async def _configs(db: ExtendedAsyncSAEngine) -> dict[str, dict[str, Any]]:
 async def _members(db: ExtendedAsyncSAEngine, entity_type: str, entity_id: str) -> set[str]:
     """The fragments the node of ``entity_type`` and ``entity_id`` holds as members."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity_type,
             VirtualEntityRow.entity_id == entity_id,
@@ -70,7 +71,8 @@ async def _members(db: ExtendedAsyncSAEngine, entity_type: str, entity_id: str) 
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == scope_node,

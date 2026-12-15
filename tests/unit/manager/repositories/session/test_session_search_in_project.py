@@ -447,7 +447,8 @@ class TestSessionSearchInProject:
         vfolder_id = VFolderUUID(uuid.uuid4())
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(SessionRow.id == test_data["session_b1_id"])
                 .values(status=SessionStatus.TERMINATED)
             )

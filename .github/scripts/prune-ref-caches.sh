@@ -21,7 +21,7 @@
 # `gh auth login` elsewhere. Run it against the live repository:
 #
 #   .github/scripts/prune-ref-caches.sh lablup/backend.ai refs/heads/main \
-#     mypy-main- mypy-main-<sha> --dry-run
+#     test-durations-main- test-durations-main-<sha> --dry-run
 set -e
 
 usage() {

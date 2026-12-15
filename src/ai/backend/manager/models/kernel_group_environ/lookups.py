@@ -23,7 +23,8 @@ class KernelGroupEnvironOwnerLookup(FieldOwnerLookup[KernelGroupEnvironID, Sessi
         self, field_ids: Sequence[KernelGroupEnvironID]
     ) -> sa.sql.Select[tuple[KernelGroupEnvironID, SessionID]]:
         return (
-            sa.select(KernelGroupEnvironRow.id, KernelGroupRow.session_id)
+            sa
+            .select(KernelGroupEnvironRow.id, KernelGroupRow.session_id)
             .join(KernelGroupRow, KernelGroupRow.id == KernelGroupEnvironRow.kernel_group_id)
             .where(KernelGroupEnvironRow.id.in_(field_ids))
         )

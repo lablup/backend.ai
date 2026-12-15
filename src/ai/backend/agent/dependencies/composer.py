@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,7 +59,7 @@ class AgentDependencyComposer(DependencyComposer[AgentDependencyInput, AgentDepe
         self,
         stack: DependencyStack,
         setup_input: AgentDependencyInput,
-    ) -> AsyncIterator[AgentDependencyResources]:
+    ) -> AsyncGenerator[AgentDependencyResources]:
         """Compose all dependencies in order using the provided stack.
 
         Args:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -59,7 +59,7 @@ class RedisProvider(DependencyProvider[RedisProviderInput, StorageProxyValkeyCli
     @override
     async def provide(
         self, setup_input: RedisProviderInput
-    ) -> AsyncIterator[StorageProxyValkeyClients]:
+    ) -> AsyncGenerator[StorageProxyValkeyClients]:
         pidx = setup_input.pidx
         redis_profile_target = setup_input.redis_config.to_redis_profile_target()
         sentinel_monitors = setup_input.sentinel_monitors

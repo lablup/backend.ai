@@ -135,7 +135,8 @@ class TestReservedConcurrency:
             scheduled_kernels = (
                 (
                     await db_sess.execute(
-                        sa.select(KernelRow.session_id)
+                        sa
+                        .select(KernelRow.session_id)
                         .where(KernelRow.agent == test_agent_id)
                         .where(KernelRow.status == KernelStatus.SCHEDULED)
                     )
@@ -287,7 +288,8 @@ class TestReservedConcurrency:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             reserved_row = (
                 await db_sess.execute(
-                    sa.select(sa.func.coalesce(sa.func.sum(ResourceAllocationRow.requested), 0))
+                    sa
+                    .select(sa.func.coalesce(sa.func.sum(ResourceAllocationRow.requested), 0))
                     .select_from(ResourceAllocationRow)
                     .join(KernelRow, KernelRow.id == ResourceAllocationRow.kernel_id)
                     .where(
@@ -300,7 +302,8 @@ class TestReservedConcurrency:
             ).scalar_one()
             used_row = (
                 await db_sess.execute(
-                    sa.select(sa.func.coalesce(sa.func.sum(ResourceAllocationRow.used), 0))
+                    sa
+                    .select(sa.func.coalesce(sa.func.sum(ResourceAllocationRow.used), 0))
                     .select_from(ResourceAllocationRow)
                     .join(KernelRow, KernelRow.id == ResourceAllocationRow.kernel_id)
                     .where(

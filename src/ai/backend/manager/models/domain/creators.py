@@ -65,17 +65,11 @@ class DomainCreator(CreatedInGlobal[DomainRow], RoleManagedEntityCreator[DomainR
             name=self.name,
             description=self.description,
             is_active=self.is_active if self.is_active is not None else True,
-            total_resource_slots=self.total_resource_slots
-            if self.total_resource_slots
-            else ResourceSlot(),
-            allowed_vfolder_hosts=self.allowed_vfolder_hosts
-            if self.allowed_vfolder_hosts
-            else VFolderHostPermissionMap(),
-            allowed_docker_registries=self.allowed_docker_registries
-            if self.allowed_docker_registries
-            else [],
+            total_resource_slots=self.total_resource_slots or ResourceSlot(),
+            allowed_vfolder_hosts=self.allowed_vfolder_hosts or VFolderHostPermissionMap(),
+            allowed_docker_registries=self.allowed_docker_registries or [],
             integration_id=self.integration_name,  # DB column is integration_id
-            dotfiles=self.dotfiles if self.dotfiles else b"\x90",
+            dotfiles=self.dotfiles or b"\x90",
         )
 
     @override

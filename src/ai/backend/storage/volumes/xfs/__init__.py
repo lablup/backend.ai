@@ -33,7 +33,7 @@ from ai.backend.storage.volumes.abc import AbstractQuotaModel
 from ai.backend.storage.volumes.vfs import BaseQuotaModel, BaseVolume
 from ai.backend.storage.watcher import WatcherClient
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 DEFAULT_LOCK_FILE = Path("/tmp/backendai-xfs-file-lock")
 

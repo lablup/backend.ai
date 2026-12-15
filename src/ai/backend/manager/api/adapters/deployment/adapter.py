@@ -2240,7 +2240,7 @@ class DeploymentAdapter(BaseAdapter):
         return converted
 
     @staticmethod
-    def _convert_tag_state(tags: list[str] | None | Unset) -> TriState[str]:
+    def _convert_tag_state(tags: list[str] | Unset | None) -> TriState[str]:
         if isinstance(tags, Unset):
             return TriState.nop()
         if tags is None:

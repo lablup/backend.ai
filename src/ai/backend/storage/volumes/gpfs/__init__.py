@@ -33,7 +33,7 @@ from ai.backend.storage.watcher import WatcherClient
 
 from .exceptions import GPFSNoMetricError
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _UNHEALTHY_STATES: frozenset[str] = frozenset(["FAILED", "DEGRADED", "ERROR"])
 

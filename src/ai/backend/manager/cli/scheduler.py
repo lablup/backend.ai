@@ -16,7 +16,7 @@ from ai.backend.manager.cli.context import redis_ctx
 if TYPE_CHECKING:
     from .context import CLIContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @click.group()

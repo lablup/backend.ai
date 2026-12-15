@@ -332,9 +332,9 @@ class User(BaseFunction):
         group_ids: Iterable[str] | Undefined = undefined,
         sudo_session_enabled: bool | Undefined = undefined,
         main_access_key: str | Undefined = undefined,
-        container_uid: int | None | Undefined = undefined,
-        container_main_gid: int | None | Undefined = undefined,
-        container_gids: Iterable[int] | None | Undefined = undefined,
+        container_uid: int | Undefined | None = undefined,
+        container_main_gid: int | Undefined | None = undefined,
+        container_gids: Iterable[int] | Undefined | None = undefined,
         _fields: Iterable[FieldSpec | str] | None = None,
     ) -> dict[str, Any]:
         """

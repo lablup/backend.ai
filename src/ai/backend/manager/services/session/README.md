@@ -113,7 +113,7 @@ action = CreateFromParamsAction(
     cluster_size=1,
     timeout=3600,
     bootstrap_script="pip install -r requirements.txt",
-    tag="development"
+    tag="development",
 )
 
 result = await processors.create_from_params.wait_for_complete(action)
@@ -130,7 +130,7 @@ action = ExecuteSessionAction(
     access_key=AccessKey("user-access-key"),
     code="print('Hello, Backend.AI!')",
     mode="query",
-    opts={}
+    opts={},
 )
 
 result = await processors.execute_session.wait_for_complete(action)
@@ -146,11 +146,9 @@ action = UploadFilesAction(
     access_key=AccessKey("user-access-key"),
     files=[
         FileUploadSpec(
-            filename="script.py",
-            content=b"print('Hello from file!')",
-            path="/home/work/"
+            filename="script.py", content=b"print('Hello from file!')", path="/home/work/"
         )
-    ]
+    ],
 )
 
 result = await processors.upload_files.wait_for_complete(action)
@@ -166,7 +164,7 @@ action = StartServiceAction(
     service="jupyter",
     port=8888,
     arguments=["--no-browser", "--ip=0.0.0.0"],
-    login_session_token="user-token"
+    login_session_token="user-token",
 )
 
 result = await processors.start_service.wait_for_complete(action)
@@ -178,8 +176,7 @@ print(f"Service URL: {result.wsproxy_addr}")
 from ai.backend.manager.services.session.actions.get_session_info import GetSessionInfoAction
 
 action = GetSessionInfoAction(
-    session_name="my-python-session",
-    owner_access_key=AccessKey("user-access-key")
+    session_name="my-python-session", owner_access_key=AccessKey("user-access-key")
 )
 
 result = await processors.get_session_info.wait_for_complete(action)
@@ -192,8 +189,7 @@ print(f"Resource usage: {result.session_info.occupied_slots}")
 from ai.backend.manager.services.session.actions.get_status_history import GetStatusHistoryAction
 
 action = GetStatusHistoryAction(
-    session_name="my-python-session",
-    owner_access_key=AccessKey("user-access-key")
+    session_name="my-python-session", owner_access_key=AccessKey("user-access-key")
 )
 
 result = await processors.get_status_history.wait_for_complete(action)

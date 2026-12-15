@@ -16,7 +16,7 @@ from ai.backend.common.exception import BackendAISchemaValidationFailed, Configu
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.plugin.entrypoint import scan_entrypoints
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "AbstractPlugin",

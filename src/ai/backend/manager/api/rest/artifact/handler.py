@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.artifact.processors import ArtifactProcessors
     from ai.backend.manager.services.artifact.revision.processors import ArtifactRevisionProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ArtifactHandler:

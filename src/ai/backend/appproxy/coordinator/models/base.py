@@ -32,7 +32,7 @@ from ai.backend.logging.structured import StructuredLogger
 SAFE_MIN_INT = -9007199254740991
 SAFE_MAX_INT = 9007199254740991
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # The common shared metadata instance
 convention = {
@@ -306,12 +306,12 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
         self._schema = schema
 
     @override
-    def coerce_compared_value(self, _op: Any, _value: Any) -> JSONB:
+    def coerce_compared_value(self, op: Any, value: Any) -> JSONB:
         return JSONB()
 
     @override
     def process_bind_param(
-        self, value: list[TBaseModel] | None, _dialect: sa.Dialect
+        self, value: list[TBaseModel] | None, dialect: sa.Dialect
     ) -> list[dict[str, Any]]:
         if value is not None:
             return [item.model_dump(mode="json") for item in value]
@@ -319,7 +319,7 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
 
     @override
     def process_result_value(
-        self, value: list[dict[str, Any]] | str | None, _dialect: sa.Dialect
+        self, value: list[dict[str, Any]] | str | None, dialect: sa.Dialect
     ) -> list[TBaseModel]:
         # JSONB returns native Python objects, but legacy rows written
         # by StructuredJSONObjectListColumn stored a JSON string — handle

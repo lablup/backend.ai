@@ -66,7 +66,8 @@ async def _variants(db: ExtendedAsyncSAEngine) -> dict[str, tuple[Any, ...]]:
 async def _members_of(db: ExtendedAsyncSAEngine, name: GlobalEntityName) -> set[str]:
     """The runtime variants the global entity holds as members."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(name),
@@ -75,7 +76,8 @@ async def _members_of(db: ExtendedAsyncSAEngine, name: GlobalEntityName) -> set[
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == scope_node,
@@ -119,7 +121,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RuntimeVariantRow)
+                sa
+                .update(RuntimeVariantRow)
                 .where(RuntimeVariantRow.id == vllm_variant_id)
                 .values(description="edited")
             )
@@ -144,7 +147,8 @@ class TestApply:
         variants = await _variants(db)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RuntimeVariantRow)
+                sa
+                .update(RuntimeVariantRow)
                 .where(RuntimeVariantRow.id == vllm_variant_id)
                 .values(name="renamed", description=None, reads_vfolder_config_files=False)
             )

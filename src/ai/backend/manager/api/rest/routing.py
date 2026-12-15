@@ -17,7 +17,7 @@ from .types import ApiHandler, CORSOptions, RouteMiddleware, WebRequestHandler
 if TYPE_CHECKING:
     from aiohttp.typedefs import Middleware
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def _handle_stream_response(

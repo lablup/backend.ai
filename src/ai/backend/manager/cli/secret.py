@@ -5,7 +5,7 @@ import base64
 import contextlib
 import logging
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING
 
 import click
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from .context import CLIContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _STATUS_COLUMNS = ("column", "provider type", "key id", "count")
 # Stands for the key id of a plaintext row, which names no provider key.
@@ -33,7 +33,7 @@ def cli() -> None:
 
 
 @contextlib.asynccontextmanager
-async def _repository_ctx(cli_ctx: CLIContext) -> AsyncIterator[SecretRepository]:
+async def _repository_ctx(cli_ctx: CLIContext) -> AsyncGenerator[SecretRepository]:
     """Assemble the sweep repository from the same config the server reads."""
     from ai.backend.manager.models.base import ensure_all_tables_registered
     from ai.backend.manager.repositories.db.engine import connect_database

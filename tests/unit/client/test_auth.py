@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dateutil.tz import tzutc
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 
 def test_generate_signature(defconfig: APIConfig) -> None:
-    kwargs = dict(
+    kwargs: dict[str, Any] = dict(
         method="GET",
         version=defconfig.version,
         endpoint=defconfig.endpoint,

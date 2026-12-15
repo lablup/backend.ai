@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -28,7 +28,7 @@ class StoragePoolProvider(NonMonitorableDependencyProvider[StoragePoolInput, Sto
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: StoragePoolInput) -> AsyncIterator[StoragePool]:
+    async def provide(self, setup_input: StoragePoolInput) -> AsyncGenerator[StoragePool]:
         """Create and provide storage pool."""
         storage_pool = StoragePool.from_config(setup_input.local_config)
         if setup_input.pidx == 0:

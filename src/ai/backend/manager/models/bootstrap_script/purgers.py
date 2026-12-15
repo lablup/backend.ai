@@ -85,8 +85,10 @@ class NonDefaultBootstrapScriptPurger(GuardedFieldPurger[BootstrapScriptRow, Boo
     def guard_checks(self) -> Sequence[GuardCheck]:
         return (
             GuardCheck(
-                condition=lambda: ~sa.exists().where(
-                    UserDefaultBootstrapScriptRow.script_id == BootstrapScriptRow.id
+                condition=lambda: (
+                    ~sa.exists().where(
+                        UserDefaultBootstrapScriptRow.script_id == BootstrapScriptRow.id
+                    )
                 ),
                 error=DefaultBootstrapScriptPurgeForbidden(
                     "Cannot purge the default bootstrap script. Switch the default first."

@@ -109,7 +109,7 @@ from .gql_relay import AsyncNode, Connection, ConnectionResolverResult
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _lent_to_users() -> sa.sql.ColumnElement[bool]:
@@ -127,7 +127,7 @@ def _legacy_permission(policy: VFolderMountPolicy) -> str | None:
     return None if policy == VFolderMountPolicy.NONE else policy.value
 
 
-class VFolderPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class VFolderPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.09.0. One of {[val.value for val in VFolderRBACPermission]}."
 
@@ -149,7 +149,7 @@ class VFolderPermissionValueField(graphene.Scalar):  # type: ignore[misc]
 
 
 @graphene_federation.key("id")
-class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.03.4"
@@ -315,7 +315,8 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
         folder_ids: Sequence[uuid.UUID],
     ) -> Sequence[Sequence[Self]]:
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(VFolderRow.id.in_(folder_ids))
             .options(
                 joinedload(VFolderRow.user_row),
@@ -499,13 +500,13 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class VirtualFolderConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = VirtualFolderNode
         description = "Added in 24.03.4"
 
 
 @graphene_federation.key("id")
-class ModelCard(graphene.ObjectType):  # type: ignore[misc]
+class ModelCard(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -757,7 +758,8 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
         vfolder_id = resolve_entity_id(id, VFolderUUID)
         visible = cls._visible_condition(graph_ctx.user["domain_name"])
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(visible & (VFolderRow.id == vfolder_id))
             .options(selectinload(VFolderRow.user_row), selectinload(VFolderRow.group_row))
         )
@@ -850,7 +852,7 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ModelCardConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ModelCard
         description = "Added in 24.03.4"
 
@@ -858,7 +860,7 @@ class ModelCardConnection(Connection):
 # Legacy GraphQL classes (moved from models.vfolder.row)
 
 
-class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolder(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1084,7 +1086,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             groups, vfolders.c.group == groups.c.id, isouter=True
         )
         query = (
-            sa.select(vfolders, users.c.email, groups.c.name.label("groups_name"))
+            sa
+            .select(vfolders, users.c.email, groups.c.name.label("groups_name"))
             .select_from(j)
             .limit(limit)
             .offset(offset)
@@ -1122,7 +1125,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         filter: str | None = None,
     ) -> Sequence[VirtualFolder | None]:
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(VFolderRow.id.in_(ids))
             .options(joinedload(VFolderRow.user_row), joinedload(VFolderRow.group_row))
             .order_by(sa.desc(VFolderRow.created_at))
@@ -1160,7 +1164,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         # TODO: num_attached count group-by
         j = sa.join(vfolders, users, vfolders.c.user == users.c.uuid)
         query = (
-            sa.select(vfolders)
+            sa
+            .select(vfolders)
             .select_from(j)
             .where(vfolders.c.user.in_(user_uuids))
             .order_by(sa.desc(vfolders.c.created_at))
@@ -1200,7 +1205,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             shares.c.recipient_entity_id == users.c.uuid,
         )
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(j)
             .where(
                 (shares.c.recipient_entity_id == user_id)
@@ -1240,7 +1246,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             shares.c.recipient_entity_id == users.c.uuid,
         )
         query = (
-            sa.select(vfolders, users.c.email)
+            sa
+            .select(vfolders, users.c.email)
             .select_from(j)
             .where(
                 (shares.c.recipient_entity_id == user_id)
@@ -1287,7 +1294,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         group_ids = [g.scope_id for g in grps]
         j = sa.join(vfolders, groups, vfolders.c.group == groups.c.id)
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(j)
             .where(
                 (vfolders.c.ownership_type == VFolderOwnershipType.GROUP)
@@ -1326,7 +1334,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         group_ids = [g.scope_id for g in grps]
         j = vfolders.join(groups, vfolders.c.group == groups.c.id)
         query = (
-            sa.select(
+            sa
+            .select(
                 vfolders,
                 groups.c.name.label("groups_name"),
             )
@@ -1356,14 +1365,14 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class VirtualFolderList(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(VirtualFolder, required=True)
 
 
-class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderPermissionGQL(graphene.ObjectType):
     """Legacy VirtualFolderPermission GraphQL type (renamed to avoid conflict with VFolderPermission enum)."""
 
     class Meta:
@@ -1416,9 +1425,8 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
         shares = EntityShareRow.__table__
         policies = VFolderUserMountPolicyRow.__table__
         return (
-            shares.join(
-                vfolders, sa.and_(vfolders.c.id == shares.c.target_entity_id, _lent_to_users())
-            )
+            shares
+            .join(vfolders, sa.and_(vfolders.c.id == shares.c.target_entity_id, _lent_to_users()))
             .join(users, users.c.uuid == shares.c.recipient_entity_id)
             .outerjoin(
                 policies,
@@ -1497,20 +1505,20 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
 VirtualFolderPermission = VirtualFolderPermissionGQL
 
 
-class VirtualFolderPermissionList(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderPermissionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(VirtualFolderPermissionGQL, required=True)
 
 
-class QuotaDetails(graphene.ObjectType):  # type: ignore[misc]
+class QuotaDetails(graphene.ObjectType):
     usage_bytes = BigInt(required=False)
     usage_count = BigInt(required=False)
     hard_limit_bytes = BigInt(required=False)
 
 
-class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
+class QuotaScope(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1545,7 +1553,8 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
                 await ensure_quota_scope_accessible_by_user(sess, qsid, graph_ctx.user)
                 if qsid.scope_type == QuotaScopeType.USER:
                     user_query = (
-                        sa.select(UserRow)
+                        sa
+                        .select(UserRow)
                         .where(UserRow.uuid == qsid.scope_id)
                         .options(selectinload(UserRow.resource_policy_row))
                     )
@@ -1559,7 +1568,8 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
                     )
                 else:
                     group_query = (
-                        sa.select(ProjectRow)
+                        sa
+                        .select(ProjectRow)
                         .where(ProjectRow.id == qsid.scope_id)
                         .options(selectinload(ProjectRow.resource_policy_row))
                     )
@@ -1579,11 +1589,11 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class QuotaScopeInput(graphene.InputObjectType):  # type: ignore[misc]
+class QuotaScopeInput(graphene.InputObjectType):
     hard_limit_bytes = BigInt(required=False)
 
 
-class SetQuotaScope(graphene.Mutation):  # type: ignore[misc]
+class SetQuotaScope(graphene.Mutation):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,
@@ -1633,7 +1643,7 @@ class SetQuotaScope(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class UnsetQuotaScope(graphene.Mutation):  # type: ignore[misc]
+class UnsetQuotaScope(graphene.Mutation):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,

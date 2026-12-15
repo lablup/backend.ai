@@ -94,7 +94,8 @@ async def _add_entity(database: ExtendedAsyncSAEngine) -> _EntityID:
 
 def _node(entity: EntityIdentifier) -> sa.ScalarSelect[VirtualEntityID]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity.entity_type(),
             VirtualEntityRow.entity_id == entity,

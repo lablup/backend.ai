@@ -107,9 +107,8 @@ async def _membership_cap(
             return False, None
         row = (
             await db_sess.execute(
-                sa.select(
-                    EntityMembershipRow.virtual_entity_id, EntityMembershipRow.member_entity_id
-                )
+                sa
+                .select(EntityMembershipRow.virtual_entity_id, EntityMembershipRow.member_entity_id)
                 .join(
                     VirtualEntityRow,
                     VirtualEntityRow.id == EntityMembershipRow.virtual_entity_id,

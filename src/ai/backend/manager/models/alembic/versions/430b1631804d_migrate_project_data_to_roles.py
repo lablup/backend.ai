@@ -233,7 +233,8 @@ class RoleCreator:
         """
         groups_table = Tables.get_groups_table()
         project_query = (
-            sa.select(groups_table.c.id, groups_table.c.domain_name)
+            sa
+            .select(groups_table.c.id, groups_table.c.domain_name)
             .offset(offset)
             .limit(page_size)
             .order_by(groups_table.c.id)
@@ -272,13 +273,15 @@ class RoleMapper:
 
         permission_groups_table = get_permission_groups_table()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 roles_table.c.id.label("role_id"),
                 permission_groups_table.c.scope_id,
                 users_table.c.uuid.label("user_id"),
             )
             .select_from(
-                sa.join(
+                sa
+                .join(
                     roles_table,
                     permission_groups_table,
                     roles_table.c.id == permission_groups_table.c.role_id,
@@ -350,13 +353,15 @@ class RoleMapper:
 
         permission_groups_table = get_permission_groups_table()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 roles_table.c.id.label("role_id"),
                 permission_groups_table.c.scope_id,
                 users_table.c.uuid.label("user_id"),
             )
             .select_from(
-                sa.join(
+                sa
+                .join(
                     roles_table,
                     permission_groups_table,
                     roles_table.c.id == permission_groups_table.c.role_id,

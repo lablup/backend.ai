@@ -37,7 +37,7 @@ from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 
 from .context import CLIContext, db_ctx, redis_ctx
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _canonical_searcher(canonical: str, architecture: str) -> ImageSearcher:

@@ -90,9 +90,8 @@ A Node type represents a GraphQL entity with a unique ID. It inherits `PydanticN
 from ai.backend.common.dto.manager.v2.domain.response import DomainNode
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin
 
-@gql_node_type(
-    BackendAIGQLMeta(added_version="25.1.0", description="Domain entity.")
-)
+
+@gql_node_type(BackendAIGQLMeta(added_version="25.1.0", description="Domain entity."))
 class DomainV2GQL(PydanticNodeMixin[DomainNode]):
     basic_info: DomainBasicInfoGQL
     # ...
@@ -111,6 +110,7 @@ A nested sub-model uses `@gql_pydantic_type(model=DTO)`. Strawberry generates `f
 ```python
 from ai.backend.common.dto.manager.v2.domain.response import DomainBasicInfo
 
+
 @gql_pydantic_type(
     BackendAIGQLMeta(added_version="25.1.0", description="Domain basic info."),
     model=DomainBasicInfo,
@@ -128,9 +128,8 @@ Filter and OrderBy types inherit `PydanticInputMixin[DTO]`. `to_pydantic()` conv
 from ai.backend.common.dto.manager.v2.domain.request import DomainFilter
 from ai.backend.manager.api.gql.pydantic_compat import PydanticInputMixin
 
-@gql_pydantic_input(
-    BackendAIGQLMeta(added_version="25.1.0", description="Domain filter.")
-)
+
+@gql_pydantic_input(BackendAIGQLMeta(added_version="25.1.0", description="Domain filter."))
 class DomainV2FilterGQL(PydanticInputMixin[DomainFilter]):
     name: strawberry.UNSET | StringFilterGQL = strawberry.UNSET
     AND: strawberry.UNSET | list[DomainV2FilterGQL] = strawberry.UNSET
@@ -146,6 +145,7 @@ A mutation payload uses `@gql_pydantic_type(model=DTO)`.
 
 ```python
 from ai.backend.common.dto.manager.v2.domain.response import AdminSearchDomainsPayload
+
 
 @gql_pydantic_type(
     BackendAIGQLMeta(added_version="25.1.0", description="Admin search domains result."),
@@ -167,6 +167,7 @@ class AdminSearchDomainsPayloadGQL:
 class DomainStatusGQL(StrEnum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
+
 
 # As function (DTO wrapping)
 DomainStatusGQL = gql_enum(
@@ -261,9 +262,7 @@ async def fetch_admin_search_domains(
 
     # 2. Call shared adapter (same adapter used by REST v2)
     payload_dto = await info.context.adapters.domain.global_search(
-        AdminSearchDomainsInput(
-            filter=filter_dto, order_by=order_dto, limit=limit, offset=offset
-        )
+        AdminSearchDomainsInput(filter=filter_dto, order_by=order_dto, limit=limit, offset=offset)
     )
 
     # 3. Convert DTO payload to GQL type
@@ -275,7 +274,9 @@ async def fetch_admin_search_domains(
 ### Query Resolvers
 
 ```python
-@gql_root_field(BackendAIGQLMeta(added_version="25.1.0", description="Search all domains (admin only)."))
+@gql_root_field(
+    BackendAIGQLMeta(added_version="25.1.0", description="Search all domains (admin only).")
+)
 async def admin_search_domains(
     info: Info[StrawberryGQLContext],
     filter: DomainV2FilterGQL | None = None,
@@ -310,11 +311,13 @@ Use `strawberry.lazy()` to avoid circular imports:
 if TYPE_CHECKING:
     from ai.backend.manager.api.gql.project_v2.types.node import ProjectV2GQL
 
+
 @gql_resolver(description="Projects associated with this domain.")
 async def projects(
     self, info: Info[StrawberryGQLContext]
 ) -> Annotated[ProjectV2GQL, strawberry.lazy("...project_v2.types.node")] | None:
     from ai.backend.manager.api.gql.project_v2.types.node import ProjectV2GQL
+
     data = await info.context.data_loaders.project_loader.load(self.domain_name)
     return ProjectV2GQL.from_pydantic(data) if data else None
 ```

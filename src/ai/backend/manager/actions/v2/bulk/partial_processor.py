@@ -33,7 +33,7 @@ __all__ = (
     "PublicPartialBulkActionProcessor",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 type PartialBulkFunc[TAction, TData] = Callable[[TAction], Awaitable[PartialBulkResult[TData]]]
 
@@ -212,7 +212,7 @@ class PublicPartialBulkActionProcessor[TAction: BasePartialBulkAction, TData](
     """
 
     @override
-    def __init__(
+    def __init__(  # ty: ignore[incompatible-method-override]
         self,
         action_cls: type[TAction],
         func: PartialBulkFunc[TAction, TData],

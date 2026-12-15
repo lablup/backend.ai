@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from ai.backend.common.data.entity.action import ActionID
@@ -9,7 +9,7 @@ __all__ = ("with_scope_action_context",)
 
 
 @contextmanager
-def with_scope_action_context(action: BaseScopeAction) -> Iterator[ActionID]:
+def with_scope_action_context(action: BaseScopeAction) -> Generator[ActionID]:
     with with_action_log_context(
         action.action_name(),
         entity_type=action.entity_type(),

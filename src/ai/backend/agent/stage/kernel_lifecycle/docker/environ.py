@@ -115,7 +115,8 @@ class EnvironProvisioner(Provisioner[EnvironSpec, EnvironResult]):
             if k not in RUNNER_RESERVED_ENVIRON_KEYS
         })
         environ = (
-            environ.set_value(LD_PRELOAD, LIBBAIHOOK_MOUNT_PATH)
+            environ
+            .set_value(LD_PRELOAD, LIBBAIHOOK_MOUNT_PATH)
             .set_value(LOCAL_USER_ID, self._get_local_uid(spec))
             .set_value(LOCAL_GROUP_ID, self._get_local_gid(spec))
             .append_values(ADDITIONAL_GIDS, self._get_supplementary_gids(spec), separator=",")
@@ -128,7 +129,8 @@ class EnvironProvisioner(Provisioner[EnvironSpec, EnvironResult]):
         # TODO: Once EnvironProvisioner is wired into the kernel creation pipeline,
         #  remove the inline BACKENDAI_PERSISTENT_PATHS injection in agent.py.
         environ = (
-            environ.append_values(LD_PRELOAD, hook_paths, separator=":")
+            environ
+            .append_values(LD_PRELOAD, hook_paths, separator=":")
             .update_always(device_environ)
             .set_value(
                 BACKENDAI_PERSISTENT_PATHS,

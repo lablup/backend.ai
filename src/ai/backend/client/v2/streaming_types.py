@@ -9,7 +9,7 @@ import aiohttp
 
 from .exceptions import WebSocketError
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True, slots=True)

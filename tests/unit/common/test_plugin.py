@@ -1,6 +1,6 @@
 import asyncio
 import functools
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, override
 from unittest.mock import AsyncMock
@@ -76,9 +76,9 @@ def mock_entrypoints_with_class(
     allowlist: set[str] | None = None,
     blocklist: set[str] | None = None,
     *,
-    plugin_cls: type[AbstractPlugin] | list[type[AbstractPlugin]],
+    plugin_cls: type[AbstractPlugin] | Sequence[type[AbstractPlugin]],
 ) -> Iterator[DummyEntrypoint]:
-    if isinstance(plugin_cls, list):
+    if isinstance(plugin_cls, Sequence):
         yield from (
             DummyEntrypoint(
                 getattr(p, "_entrypoint_name", "dummy"),
@@ -117,10 +117,10 @@ async def test_plugin_context_init_cleanup(etcd: AsyncEtcd, mocker: MockerFixtur
         assert not ctx.plugins
         await ctx.init()
         assert ctx.plugins
-        ctx.plugins["dummy"].init.assert_awaited_once()  # type: ignore[attr-defined]
+        ctx.plugins["dummy"].init.assert_awaited_once()  # ty: ignore[missing-attribute]
     finally:
         await ctx.cleanup()
-        ctx.plugins["dummy"].cleanup.assert_awaited_once()  # type: ignore[attr-defined]
+        ctx.plugins["dummy"].cleanup.assert_awaited_once()  # ty: ignore[missing-attribute]
 
 
 async def test_plugin_context_config_allow_and_block_list(
@@ -307,7 +307,7 @@ class DummyHookPassingPlugin(HookPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     async def hook1_handler(self, arg1: str, arg2: str) -> int:
@@ -342,7 +342,7 @@ class DummyHookRejectingPlugin(HookPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     async def hook1_handler(self, arg1: str, arg2: str) -> None:
@@ -376,7 +376,7 @@ class DummyHookErrorPlugin(HookPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     async def hook3_handler(self, arg1: str, arg2: str) -> None:

@@ -14,7 +14,7 @@ from .base import BaseBackend, BaseBackendArgs
 from .last_access_marker import LastAccessMarkerTask
 from .pool import RoutePool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 MAX_BUFFER_SIZE: Final[int] = 1 * 1024 * 1024
 

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
     from ai.backend.manager.registry import AgentRegistry
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _REPORT_INTERVAL: Final[float] = 5.0
 
@@ -74,7 +74,8 @@ class StatsReporterTask(PeriodicTask):
 
             async with self._db.begin_readonly_read_committed() as conn:
                 query = (
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(kernels)
                     .where(
                         (kernels.c.cluster_role == DEFAULT_ROLE)
@@ -86,7 +87,8 @@ class StatsReporterTask(PeriodicTask):
                     GAUGE, "ai.backend.manager.active_kernels", n
                 )
                 subquery = (
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(keypairs)
                     .where(keypairs.c.is_active == true())
                     .group_by(keypairs.c.user)

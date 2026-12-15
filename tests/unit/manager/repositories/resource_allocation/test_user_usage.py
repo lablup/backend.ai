@@ -372,7 +372,8 @@ class TestGetKeypairUsage(_UsageFixtures):
     async def no_default_keypair(self, db: ExtendedAsyncSAEngine, owner: _Owner) -> None:
         async with db.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(KeyPairRow)
+                sa
+                .update(KeyPairRow)
                 .where(KeyPairRow.access_key == owner.default_access_key)
                 .values(is_default=False)
             )

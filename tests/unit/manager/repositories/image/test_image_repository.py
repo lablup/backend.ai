@@ -444,7 +444,8 @@ class TestImageRepositorySearch:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             remaining_image = await db_sess.get(ImageRow, image_id)
             remaining_aliases = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ImageAliasRow)
                 .where(ImageAliasRow.image_id == image_id)
             )

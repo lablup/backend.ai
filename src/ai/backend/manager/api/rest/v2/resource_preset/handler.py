@@ -25,7 +25,7 @@ from ai.backend.manager.api.rest.v2.path_params import PresetIdPathParam
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.resource_preset.adapter import ResourcePresetAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2ResourcePresetHandler:

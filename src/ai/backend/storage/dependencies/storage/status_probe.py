@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -50,7 +50,7 @@ class StatusProbeProvider(NonMonitorableDependencyProvider[StatusProbeInput, Sta
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: StatusProbeInput) -> AsyncIterator[StatusProbeResources]:
+    async def provide(self, setup_input: StatusProbeInput) -> AsyncGenerator[StatusProbeResources]:
         checks = setup_input.volume_pool.volume_status_checks()
         registry = VolumeStatusCheckRegistry(checks)
         runner = ProbeCheckRunner(ProbeCheckRunnerArgs(checks=checks))

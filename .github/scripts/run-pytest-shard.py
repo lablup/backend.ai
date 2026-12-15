@@ -5,8 +5,8 @@
         --junit-dir <dir> --python <python> [--workers <n>] [-- <pytest arguments>]
 
 <file> lists the test files of one shard, one path per line: ``<suite>.<k>.txt`` of
-``plan-ci-targets.py``. ``PYTHONPATH`` is the ``[tool.mypy] mypy_path`` entries of
-``pyproject.toml`` except ``stubs``, then the repository root. ``--workers`` processes
+``plan-ci-targets.py``. ``PYTHONPATH`` is the ``[tool.ty.environment] root`` entries of
+``pyproject.toml`` except ``stubs`` and ``.``, then the repository root. ``--workers`` processes
 (default ``os.cpu_count()``) run side by side, each with its own
 ``BACKEND_TEST_EXEC_SLOT``, the container slot of ``tests/README.md``:
 
@@ -46,10 +46,10 @@ def out(text: str) -> None:
 
 
 def python_path(root: pathlib.Path) -> str:
-    """The source roots of ``[tool.mypy] mypy_path`` without ``stubs``, then ``root``."""
+    """The source roots of ``[tool.ty.environment] root`` without ``stubs`` and ``.``, then ``root``."""
     config = tomllib.loads((root / "pyproject.toml").read_text())
-    entries = config["tool"]["mypy"]["mypy_path"].split(":")
-    return ":".join([*(str(root / e) for e in entries if e != "stubs"), str(root)])
+    entries = config["tool"]["ty"]["environment"]["root"]
+    return ":".join([*(str(root / e) for e in entries if e not in ("stubs", ".")), str(root)])
 
 
 def read_list(listing: pathlib.Path) -> list[str]:

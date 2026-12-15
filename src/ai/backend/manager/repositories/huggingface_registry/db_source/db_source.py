@@ -28,7 +28,8 @@ class HuggingFaceDBSource:
     async def get_registry_data_by_id(self, registry_id: uuid.UUID) -> HuggingFaceRegistryData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             result = await db_sess.execute(
-                sa.select(HuggingFaceRegistryRow)
+                sa
+                .select(HuggingFaceRegistryRow)
                 .where(HuggingFaceRegistryRow.id == registry_id)
                 .options(selectinload(HuggingFaceRegistryRow.meta))
             )
@@ -40,7 +41,8 @@ class HuggingFaceDBSource:
     async def get_registry_data_by_name(self, name: str) -> HuggingFaceRegistryData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             result = await db_sess.execute(
-                sa.select(ArtifactRegistryRow)
+                sa
+                .select(ArtifactRegistryRow)
                 .where(ArtifactRegistryRow.name == name)
                 .options(
                     selectinload(ArtifactRegistryRow.huggingface_registries).selectinload(
@@ -62,7 +64,8 @@ class HuggingFaceDBSource:
     ) -> HuggingFaceRegistryData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             result = await db_sess.execute(
-                sa.select(ArtifactRow)
+                sa
+                .select(ArtifactRow)
                 .where(ArtifactRow.id == artifact_id)
                 .options(
                     selectinload(ArtifactRow.huggingface_registry).selectinload(
@@ -87,7 +90,8 @@ class HuggingFaceDBSource:
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             result = await db_session.execute(
-                sa.select(HuggingFaceRegistryRow)
+                sa
+                .select(HuggingFaceRegistryRow)
                 .where(HuggingFaceRegistryRow.id.in_(registry_ids))
                 .options(selectinload(HuggingFaceRegistryRow.meta))
             )

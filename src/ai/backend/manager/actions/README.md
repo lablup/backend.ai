@@ -77,6 +77,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional
 
+
 @dataclass
 class BaseAction(ABC):
     """Base Action class"""
@@ -125,6 +126,7 @@ The core class that processes an Action.
 ```python
 class ActionProcessor:
     """Action processor"""
+
     _validators: list[ActionValidator]
     _runner: ActionRunner
 
@@ -159,6 +161,7 @@ Abstract class for validation.
 ```python
 from abc import ABC, abstractmethod
 
+
 class ActionValidator(ABC):
     """Action validation interface"""
 
@@ -178,6 +181,7 @@ Abstract class for monitoring.
 
 ```python
 from abc import ABC
+
 
 class ActionMonitor(ABC):
     """Action monitoring interface"""
@@ -235,9 +239,11 @@ from typing import Optional
 from ai.backend.common.types import AccessKey
 from ai.backend.manager.actions.action import BaseAction, BaseActionResult
 
+
 @dataclass
 class GetSessionInfoAction(BaseAction):
     """Action to query session information"""
+
     session_name: str
     owner_access_key: AccessKey
 
@@ -262,6 +268,7 @@ class GetSessionInfoAction(BaseAction):
 @dataclass
 class GetSessionInfoActionResult(BaseActionResult):
     """Session information query result"""
+
     session_info: SessionInfo
     session_data: SessionData
 
@@ -273,6 +280,7 @@ class GetSessionInfoActionResult(BaseActionResult):
 
 ```python
 from ai.backend.manager.actions.validator import ActionValidator
+
 
 class SessionAccessValidator(ActionValidator):
     """Session access permission validation"""
@@ -289,15 +297,14 @@ class SessionAccessValidator(ActionValidator):
         if action.owner_access_key != meta.access_key:
             user_role = await self._get_user_role(meta.access_key)
             if user_role not in {UserRole.SUPERADMIN, UserRole.ADMIN}:
-                raise InsufficientPermission(
-                    "You don't have permission to access this session"
-                )
+                raise InsufficientPermission("You don't have permission to access this session")
 ```
 
 ### 3. Monitor Implementation
 
 ```python
 from ai.backend.manager.actions.monitors.action_monitors import ActionMonitor
+
 
 class AuditLogMonitor(ActionMonitor):
     """Audit log recording"""
@@ -370,6 +377,7 @@ result = await processor._run(action, meta)
 ```python
 from ai.backend.manager.actions.validators.rbac.virtual_entity import RBACValidator
 
+
 class RBACValidator(ActionValidator):
     """RBAC-based authorization"""
 
@@ -428,9 +436,7 @@ class ResourceOwnershipValidator(ActionValidator):
             # Exception for administrators
             user_role = await self._get_user_role(meta.access_key)
             if user_role not in {UserRole.SUPERADMIN, UserRole.ADMIN}:
-                raise InsufficientPermission(
-                    f"You don't own this {action.entity_type()}"
-                )
+                raise InsufficientPermission(f"You don't own this {action.entity_type()}")
 ```
 
 ## Monitoring Patterns
@@ -551,6 +557,7 @@ An operation on one entity.
 @dataclass
 class DestroySessionAction(BaseAction):
     """Terminate single session"""
+
     session_name: str
     owner_access_key: AccessKey
 
@@ -574,6 +581,7 @@ A batch operation on several entities.
 @dataclass
 class DestroySessionsBatchAction(BaseBatchAction):
     """Batch termination of multiple sessions"""
+
     session_ids: list[str]
     owner_access_key: AccessKey
 
@@ -597,6 +605,7 @@ An operation within a scope.
 @dataclass
 class ListSessionsAction(BaseScopeAction):
     """Query session list"""
+
     owner_access_key: AccessKey
     filters: SessionFilters
 
@@ -617,19 +626,26 @@ class ListSessionsAction(BaseScopeAction):
 # Good example - Single responsibility
 class RBACValidator(ActionValidator):
     """Validate RBAC permissions only"""
+
     ...
+
 
 class ResourceOwnershipValidator(ActionValidator):
     """Validate resource ownership only"""
+
     ...
+
 
 class QuotaValidator(ActionValidator):
     """Validate quota only"""
+
     ...
+
 
 # Bad example - Mixed responsibilities
 class MegaValidator(ActionValidator):
     """Validates everything - Unclear responsibility"""
+
     async def validate(self, action, meta):
         # RBAC validation
         # Ownership validation

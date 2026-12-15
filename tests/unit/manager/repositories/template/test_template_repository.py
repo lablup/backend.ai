@@ -55,9 +55,11 @@ async def _owning_scopes(db: ExtendedAsyncSAEngine, template_id: str) -> set[tup
     binding = ScopeBindingRow.__table__
     async with db.begin_readonly_session() as session:
         rows = await session.execute(
-            sa.select(scope_node.c.entity_type, scope_node.c.entity_id)
+            sa
+            .select(scope_node.c.entity_type, scope_node.c.entity_id)
             .select_from(
-                template_node.join(
+                template_node
+                .join(
                     membership,
                     sa.and_(
                         membership.c.member_entity_id == template_node.c.id,

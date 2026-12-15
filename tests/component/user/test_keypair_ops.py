@@ -143,7 +143,7 @@ def server_module_registries(
     mock_gql_deps.adapters.user = UserAdapter(
         mock_processors.user,
         mock_processors.domain,
-        auth_config=None,  # type: ignore[arg-type]
+        auth_config=None,  # ty: ignore[invalid-argument-type]
         key_provider_pool=KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ssh_key=ssh_key_processors,
     )

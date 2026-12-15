@@ -148,7 +148,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.auth.processors import AuthProcessors
     from ai.backend.manager.services.deployment.processors import DeploymentProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _serve_info_from_dto(dto: ServiceInfo, runtime_variant_name: RuntimeVariant) -> ServeInfoModel:

@@ -100,7 +100,8 @@ def _grant_user_self_role_permissions(db_conn: Connection) -> None:
     permissions = _get_permissions_table()
 
     stmt = (
-        sa.select(
+        sa
+        .select(
             roles.c.id.label("role_id"),
             assoc.c.scope_type,
             assoc.c.scope_id,
@@ -151,7 +152,8 @@ def _grant_project_admin_role_permissions(db_conn: Connection) -> None:
     permissions = _get_permissions_table()
 
     stmt = (
-        sa.select(
+        sa
+        .select(
             roles.c.id.label("role_id"),
             assoc.c.scope_type,
             assoc.c.scope_id,

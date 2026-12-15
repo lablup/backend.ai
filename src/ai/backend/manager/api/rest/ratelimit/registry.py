@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     )
     from ai.backend.manager.api.rest.types import RouteDeps
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def register_ratelimit_routes(

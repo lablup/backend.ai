@@ -56,12 +56,14 @@ async def registered_by_admin(db: ExtendedAsyncSAEngine) -> dict[str, uuid.UUID]
     the revision runs. Answers each row's id."""
     async with db.begin() as conn:
         definition_id = await conn.scalar(
-            sa.insert(AppConfigDefinitionRow)
+            sa
+            .insert(AppConfigDefinitionRow)
             .values(config_name="userConfig")
             .returning(AppConfigDefinitionRow.id)
         )
         entry_id = await conn.scalar(
-            sa.insert(AppConfigAllowListRow)
+            sa
+            .insert(AppConfigAllowListRow)
             .values(config_name="userConfig", scope_type=AppConfigScopeType.USER, rank=350)
             .returning(AppConfigAllowListRow.id)
         )
@@ -123,7 +125,8 @@ async def _nodes(db: ExtendedAsyncSAEngine) -> set[tuple[str, uuid.UUID]]:
 async def _global_members(db: ExtendedAsyncSAEngine) -> set[uuid.UUID]:
     """The entity ids `global` owns and governs, counted only where it does both."""
     global_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == "global",
             VirtualEntityRow.entity_id == global_entity_id(GlobalEntityName.GLOBAL),
@@ -134,7 +137,8 @@ async def _global_members(db: ExtendedAsyncSAEngine) -> set[uuid.UUID]:
         owned = set(
             (
                 await conn.scalars(
-                    sa.select(VirtualEntityRow.entity_id)
+                    sa
+                    .select(VirtualEntityRow.entity_id)
                     .join(
                         EntityMembershipRow,
                         EntityMembershipRow.member_entity_id == VirtualEntityRow.id,
@@ -146,7 +150,8 @@ async def _global_members(db: ExtendedAsyncSAEngine) -> set[uuid.UUID]:
         governed = set(
             (
                 await conn.scalars(
-                    sa.select(VirtualEntityRow.entity_id)
+                    sa
+                    .select(VirtualEntityRow.entity_id)
                     .join(ScopeBindingRow, ScopeBindingRow.virtual_entity_id == VirtualEntityRow.id)
                     .where(ScopeBindingRow.scope_entity_id == global_node)
                 )

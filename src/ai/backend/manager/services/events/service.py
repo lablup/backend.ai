@@ -10,7 +10,7 @@ from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.events.hub.propagators.session import SessionEventPropagator
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class EventsService:

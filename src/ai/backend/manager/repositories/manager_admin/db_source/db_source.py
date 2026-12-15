@@ -48,7 +48,8 @@ class ManagerAdminDBSource:
         """Count the number of currently active sessions."""
         async with self._db.begin_readonly_session() as db_sess:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(kernels)
                 .where(
                     (kernels.c.cluster_role == DEFAULT_ROLE)

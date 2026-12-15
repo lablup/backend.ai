@@ -4,7 +4,7 @@ An extension module to Trafaret which provides additional type checkers.
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import enum
 import ipaddress
 import json
@@ -101,21 +101,21 @@ class AliasedKey(t.Key):
                 break
 
         if key is None:  # not specified
-            if self.default is not _empty:  # type: ignore[attr-defined]
-                default = self.default() if callable(self.default) else self.default  # type: ignore[attr-defined]
+            if self.default is not _empty:  # ty: ignore[missing-attribute]
+                default = self.default() if callable(self.default) else self.default  # ty: ignore[missing-attribute]
                 try:
-                    result = self.trafaret(default, context=context)  # type: ignore[attr-defined]
+                    result = self.trafaret(default, context=context)  # ty: ignore[missing-attribute]
                 except t.DataError as inner_error:
                     yield self.get_name(), inner_error, self.names
                 else:
                     yield self.get_name(), result, self.names
                 return
-            if not self.optional:  # type: ignore[attr-defined]
+            if not self.optional:  # ty: ignore[missing-attribute]
                 yield self.get_name(), t.DataError(error="is required"), self.names
             # if optional, just bypass
         else:
             try:
-                result = self.trafaret(data[key], context=context)  # type: ignore[attr-defined]
+                result = self.trafaret(data[key], context=context)  # ty: ignore[missing-attribute]
             except t.DataError as inner_error:
                 yield key, inner_error, self.names
             else:
@@ -125,9 +125,9 @@ class AliasedKey(t.Key):
 class MultiKey(t.Key):
     def get_data(self, data: Any, default: Any) -> list[Any]:
         if isinstance(data, (multidict.MultiDict, multidict.MultiDictProxy)):
-            return data.getall(self.name, default)  # type: ignore[attr-defined]
+            return data.getall(self.name, default)  # ty: ignore[missing-attribute]
         # fallback for plain dicts
-        raw_value = data.get(self.name, default)  # type: ignore[attr-defined]
+        raw_value = data.get(self.name, default)  # ty: ignore[missing-attribute]
         if isinstance(raw_value, (list, tuple)):
             # if plain dict already contains list of values, just return it.
             return list(raw_value)
@@ -493,7 +493,7 @@ class VFolderID(t.Trafaret):
 
 
 class TimeZone(t.Trafaret):
-    def check_and_return(self, value: Any) -> datetime.tzinfo:
+    def check_and_return(self, value: Any) -> dt.tzinfo:
         if not isinstance(value, str):
             self._failure("value must be string", value=value)
         tz = dateutil.tz.gettz(value)
@@ -502,7 +502,7 @@ class TimeZone(t.Trafaret):
         return tz
 
 
-TimeDelta = datetime.timedelta | relativedelta
+TimeDelta = dt.timedelta | relativedelta
 
 
 class TimeDuration(t.Trafaret):
@@ -537,7 +537,7 @@ class TimeDuration(t.Trafaret):
         if not isinstance(value, (int, float, str)):
             self._failure("value must be a number or string", value=value)
         if isinstance(value, (int, float)):
-            return datetime.timedelta(seconds=value)
+            return dt.timedelta(seconds=value)
         if not isinstance(value, str):
             raise TypeError("value must be a string")
         if len(value) == 0:
@@ -548,7 +548,7 @@ class TimeDuration(t.Trafaret):
                 t = float(value)
                 if not self._allow_negative and t < 0:
                     self._failure("value must be positive", value=value)
-                return datetime.timedelta(seconds=t)
+                return dt.timedelta(seconds=t)
             if value[-2:].isalpha():
                 t = int(value[:-2])
                 if not self._allow_negative and t < 0:
@@ -563,15 +563,15 @@ class TimeDuration(t.Trafaret):
                 if not self._allow_negative and t < 0:
                     self._failure("value must be positive", value=value)
                 if value[-1] == "w":
-                    return datetime.timedelta(weeks=t)
+                    return dt.timedelta(weeks=t)
                 if value[-1] == "d":
-                    return datetime.timedelta(days=t)
+                    return dt.timedelta(days=t)
                 if value[-1] == "h":
-                    return datetime.timedelta(hours=t)
+                    return dt.timedelta(hours=t)
                 if value[-1] == "m":
-                    return datetime.timedelta(minutes=t)
+                    return dt.timedelta(minutes=t)
                 if value[-1] == "s":
-                    return datetime.timedelta(seconds=t)
+                    return dt.timedelta(seconds=t)
                 self._failure("value is not a known time duration", value=value)
         except ValueError:
             self._failure(f"invalid numeric literal: {value[:-1]}", value=value)

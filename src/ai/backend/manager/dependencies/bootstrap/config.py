@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,7 +37,7 @@ class BootstrapConfigDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: BootstrapConfigInput) -> AsyncIterator[BootstrapConfig]:
+    async def provide(self, setup_input: BootstrapConfigInput) -> AsyncGenerator[BootstrapConfig]:
         """Load and provide bootstrap configuration.
 
         Args:

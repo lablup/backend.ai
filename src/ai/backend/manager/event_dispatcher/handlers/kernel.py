@@ -30,7 +30,7 @@ from ai.backend.manager.models.utils import (
 from ai.backend.manager.registry import AgentRegistry
 from ai.backend.manager.sokovan.scheduler.coordinator import ScheduleCoordinator
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class KernelEventHandler:
@@ -85,7 +85,8 @@ class KernelEventHandler:
                 async def _update_log() -> None:
                     async with self._db.begin() as conn:
                         update_query = (
-                            sa.update(kernels)
+                            sa
+                            .update(kernels)
                             .values(container_log=log_data)
                             .where(kernels.c.id == event.kernel_id)
                         )

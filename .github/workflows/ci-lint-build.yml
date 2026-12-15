@@ -1,6 +1,7 @@
-name: ci-lint
+name: ci-lint-build
 
-# BUILD-file and lint checks, called by `ci.yml`.
+# The BUILD files with Pants: that they are up to date (`tailor`, `update-build-files`) and that
+# the dependencies keep their visibility rules (`pants lint`). Called by `ci.yml`.
 
 on:
   workflow_call:
@@ -17,10 +18,6 @@ on:
         description: The revision a changed-only run compares against
         type: string
         required: true
-      annotate:
-        description: Register the problem matchers that annotate the pull request (off for a fork)
-        type: boolean
-        required: true
       cache-branch:
         description: The branch this run may save the Pants caches for, if `decide-cache-save.sh` agrees; empty to never save
         type: string
@@ -33,7 +30,7 @@ permissions:
 
 jobs:
 
-  lint:
+  lint-build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,16 +63,6 @@ jobs:
       uses: actions/setup-python@v6
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
-    - name: Test the release-grade classifier
-      run: python ./scripts/test_determine_release_type.py
-    - name: Test the NEXT_RELEASE_VERSION freeze
-      run: python ./scripts/test_freeze_release_version.py
-    - name: Check the changelog fragment names
-      run: python ./scripts/validate-changelog-fragments.py
-    - name: Check the import contracts
-      run: |
-        pip install import-linter==2.16
-        PYTHONPATH=src lint-imports --config pyproject.toml
     - name: Restore the Pants caches
       uses: ./.github/actions/pants-caches
       with:
@@ -98,23 +85,9 @@ jobs:
         else
           pants tailor --check update-build-files --check --changed-since=$BASE_REF
         fi
-    - name: Lint
-      env:
-        ANNOTATE: ${{ inputs.annotate }}
-      run: |
-        pip install uv
-        uv pip install --system --group pyproject.toml:lint
-        if [ "$ANNOTATE" == "true" ]; then
-          FORMAT=github
-        else
-          FORMAT=full
-        fi
-        # Every file, every run: the version, paths and rules are in pyproject.toml.
-        ruff format --check
-        ruff check --output-format="$FORMAT"
-        flake8
-        # Only the visibility rules are left in pants lint.
-        pants lint --changed-since=$BASE_REF
+    - name: Check the visibility rules
+      # Only the visibility rules are left in pants lint.
+      run: pants lint --changed-since=$BASE_REF
     - name: Decide whether this run saves the caches
       id: cache-save
       if: inputs.cache-branch != ''
@@ -136,6 +109,6 @@ jobs:
     - name: Upload pants log
       uses: actions/upload-artifact@v5
       with:
-        name: pants.check-build-and-lint.log
+        name: pants.lint-build.log
         path: .pants.d/workdir/pants.log
       if: always()  # We want the log even on failures.

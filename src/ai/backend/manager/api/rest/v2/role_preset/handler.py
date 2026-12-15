@@ -30,7 +30,7 @@ from ai.backend.manager.api.rest.v2.path_params import RolePresetIdPathParam
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.role_preset.adapter import RolePresetAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2RolePresetHandler:

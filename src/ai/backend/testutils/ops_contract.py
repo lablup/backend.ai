@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import enum
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, override
@@ -237,7 +237,7 @@ class Actors:
         )
 
     @contextmanager
-    def acting_as(self, actor: Actor) -> Iterator[None]:
+    def acting_as(self, actor: Actor) -> Generator[None]:
         with with_user_context(self.user_data(actor)):
             yield
 

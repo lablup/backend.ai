@@ -167,7 +167,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -202,7 +202,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -233,7 +233,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -263,7 +263,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -293,7 +293,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -341,7 +341,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure_1, failure_2, failure_3],
             sessions=[session_1, session_2, session_3],
             current_time=datetime.now(tzutc()),
@@ -357,7 +357,7 @@ class TestScheduleCoordinatorFailureClassification:
         """SC-CO-006: Empty failures list returns empty result."""
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[],
             sessions=[],
             current_time=datetime.now(tzutc()),
@@ -376,7 +376,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[],  # Empty - no matching session
             current_time=datetime.now(tzutc()),
@@ -414,7 +414,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -458,7 +458,7 @@ class TestScheduleCoordinatorPhaseHistory:
         )
 
         ScheduleCoordinator._populate_phase_history(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             sessions=[session],
             history_map={session_id: history},
             handler_name=_TEST_HANDLER_NAME,
@@ -485,7 +485,7 @@ class TestScheduleCoordinatorPhaseHistory:
         )
 
         ScheduleCoordinator._populate_phase_history(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             sessions=[session],
             history_map={session_id: history},
             handler_name=_TEST_HANDLER_NAME,
@@ -508,7 +508,7 @@ class TestScheduleCoordinatorPhaseHistory:
         )
 
         ScheduleCoordinator._populate_phase_history(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             sessions=[session],
             history_map={session_id: history},
             handler_name=_TEST_HANDLER_NAME,
@@ -605,7 +605,7 @@ class TestScheduleCoordinatorHookExecution:
         """
         # Arrange
         mock_coordinator._hook_registry.get_hook.return_value = None
-        self._setup_execute_single_hook(mock_coordinator, None)  # type: ignore[arg-type]
+        self._setup_execute_single_hook(mock_coordinator, None)  # ty: ignore[invalid-argument-type]
 
         session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
         sessions = [session_info]
@@ -1123,7 +1123,9 @@ class TestScheduleCoordinatorStatusTransition:
             from_statuses=[SessionStatus.DEPRIORITIZING],
         )
 
-        updater = mock_coordinator._repository.update_with_history.await_args.args[0]
+        call = mock_coordinator._repository.update_with_history.await_args
+        assert call is not None
+        updater = call.args[0]
         assert isinstance(updater, SessionStatusBatchUpdater)
         assert list(updater.from_statuses) == [SessionStatus.DEPRIORITIZING]
 
@@ -1517,7 +1519,7 @@ class TestScheduleCoordinatorPostProcessors:
 
         # Act
         target_statuses = ScheduleCoordinator._collect_target_statuses(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             transitions=status_transitions_with_all_outcomes,
             successes=successes,
             classified=classified,
@@ -1652,7 +1654,7 @@ class TestScheduleCoordinatorFaultLogging:
         assert record.__dict__["log_tag_resource_group_id"] == str(resource_group_id)
         assert record.__dict__["log_tag_schedule_type"] == ScheduleType.SCHEDULE.value
         assert record.__dict__["log_tag_handler_name"] == _TEST_HANDLER_NAME
-        assert record.exc_info is not None
+        assert record.exc_info
         assert record.exc_info[1] is error
 
     async def test_post_processor_failure_logged_with_scope(
@@ -1679,7 +1681,7 @@ class TestScheduleCoordinatorFaultLogging:
         (record,) = self._error_records(caplog)
         assert record.__dict__["log_tag_handler_name"] == _TEST_HANDLER_NAME
         assert record.__dict__["log_tag_resource_group_id"] == str(resource_group_id)
-        assert record.exc_info is not None
+        assert record.exc_info
         assert record.exc_info[1] is error
 
     async def test_schedule_failure_propagates_without_log(

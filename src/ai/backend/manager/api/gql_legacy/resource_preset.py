@@ -47,7 +47,7 @@ __all__: Sequence[str] = (
 )
 
 
-class ResourcePreset(graphene.ObjectType):  # type: ignore[misc]
+class ResourcePreset(graphene.ObjectType):
     id = graphene.UUID(description="Added in 25.4.0. ID of the resource preset.")
     name = graphene.String()
     resource_slots = graphene.JSONString()
@@ -138,7 +138,8 @@ class ResourcePreset(graphene.ObjectType):  # type: ignore[misc]
         ids: Sequence[UUID],
     ) -> Sequence[ResourcePreset | None]:
         query = (
-            sa.select(ResourcePresetRow)
+            sa
+            .select(ResourcePresetRow)
             .where(ResourcePresetRow.id.in_(ids))
             .order_by(ResourcePresetRow.id)
         )
@@ -159,7 +160,8 @@ class ResourcePreset(graphene.ObjectType):  # type: ignore[misc]
         names: Sequence[str],
     ) -> Sequence[ResourcePreset | None]:
         query = (
-            sa.select(resource_presets)
+            sa
+            .select(resource_presets)
             .select_from(resource_presets)
             .where(resource_presets.c.name.in_(names))
             .order_by(resource_presets.c.name)
@@ -175,7 +177,7 @@ class ResourcePreset(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class CreateResourcePresetInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateResourcePresetInput(graphene.InputObjectType):
     resource_slots = graphene.JSONString(required=True)
     shared_memory = graphene.String(required=False)
     scaling_group_name = graphene.String(
@@ -191,8 +193,8 @@ class CreateResourcePresetInput(graphene.InputObjectType):  # type: ignore[misc]
         return ResourcePresetCreator(
             name=name,
             resource_slots=ResourceSlot.from_user_input(self.resource_slots, None),
-            shared_memory=self.shared_memory if self.shared_memory else None,
-            resource_group_name=self.scaling_group_name if self.scaling_group_name else None,
+            shared_memory=self.shared_memory or None,
+            resource_group_name=self.scaling_group_name or None,
             resource_group_id=resource_group_id,
         )
 
@@ -224,7 +226,7 @@ async def _resolve_preset_id(
     return result.entity_id()
 
 
-class ModifyResourcePresetInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyResourcePresetInput(graphene.InputObjectType):
     name = graphene.String(
         required=False,
         description=("Added in 25.4.0. A name of resource preset."),
@@ -255,7 +257,7 @@ class ModifyResourcePresetInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateResourcePreset(graphene.Mutation):  # type: ignore[misc]
+class CreateResourcePreset(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -288,7 +290,7 @@ class CreateResourcePreset(graphene.Mutation):  # type: ignore[misc]
         return cls(True, "success", ResourcePreset.from_row(graph_ctx, result.resource_preset))
 
 
-class ModifyResourcePreset(graphene.Mutation):  # type: ignore[misc]
+class ModifyResourcePreset(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -337,7 +339,7 @@ class ModifyResourcePreset(graphene.Mutation):  # type: ignore[misc]
         return cls(True, "success")
 
 
-class DeleteResourcePreset(graphene.Mutation):  # type: ignore[misc]
+class DeleteResourcePreset(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:

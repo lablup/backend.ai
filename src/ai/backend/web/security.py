@@ -11,7 +11,7 @@ from aiohttp.typedefs import Handler
 
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 type RequestPolicy = Callable[[web.Request], None]
 

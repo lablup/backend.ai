@@ -282,7 +282,8 @@ class TestResourceSlotTypePurger:
 
         async with db_with_referencing_tables.begin_readonly_session() as db_sess:
             remaining = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ResourceSlotTypeRow)
                 .where(ResourceSlotTypeRow.slot_name == existing_slot_type.slot_name)
             )
@@ -344,7 +345,8 @@ class TestResourceSlotTypePurger:
 
         async with db_with_referencing_tables.begin_readonly_session() as db_sess:
             remaining = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ResourceSlotTypeRow)
                 .where(ResourceSlotTypeRow.slot_name == existing_slot_type.slot_name)
             )

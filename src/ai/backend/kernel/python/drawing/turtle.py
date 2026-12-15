@@ -16,17 +16,17 @@ class Vec2D(tuple[float, float]):
         return tuple.__new__(cls, (x, y))
 
     @override
-    def __add__(self, other: Vec2D) -> Vec2D:  # type: ignore[override]
+    def __add__(self, other: Vec2D) -> Vec2D:  # ty: ignore[incompatible-method-override]
         return Vec2D(self[0] + other[0], self[1] + other[1])
 
     @override
-    def __mul__(self, other: Vec2D | float | int) -> Vec2D | float:  # type: ignore[override]
+    def __mul__(self, other: Vec2D | float | int) -> Vec2D | float:  # ty: ignore[incompatible-method-override]
         if isinstance(other, Vec2D):
             return self[0] * other[0] + self[1] * other[1]
         return Vec2D(self[0] * other, self[1] * other)
 
     @override
-    def __rmul__(self, other: float | int) -> Vec2D:  # type: ignore[override]
+    def __rmul__(self, other: float | int) -> Vec2D:  # ty: ignore[incompatible-method-override]
         return Vec2D(self[0] * other, self[1] * other)
 
     def __sub__(self, other: Vec2D) -> Vec2D:

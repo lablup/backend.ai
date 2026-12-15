@@ -130,7 +130,6 @@ __all__ = (
     "InferenceSession",
     "InferenceSessionList",
     "ModifyComputeSession",
-    "ModifyComputeSession",
 )
 
 
@@ -193,7 +192,7 @@ _queryorder_colmap: ColumnMapType = {
 }
 
 
-class SessionPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class SessionPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.09.0. One of {[val.value for val in ComputeSessionPermission]}."
 
@@ -248,7 +247,7 @@ async def _load_session_allocation(
 
 
 @graphene_federation.key("id")
-class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSessionNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -362,7 +361,8 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         visible = cls._visible_to(graphene_ctx.user)
         async with graphene_ctx.db.begin_readonly_session_read_committed() as db_session:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(visible & (SessionRow.id == session_id))
                 .options(selectinload(SessionRow.kernels), joinedload(SessionRow.user))
             )
@@ -550,7 +550,7 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         loader = ctx.dataloader_manager.get_loader_by_func(ctx, VirtualFolderNode.batch_load_by_id)
         result = cast(list[list[VirtualFolderNode]], await loader.load_many(_folder_ids))
 
-        vf_nodes = cast(list[VirtualFolderNode], list(more_itertools.flatten(result)))
+        vf_nodes = list(more_itertools.flatten(result))
 
         # Calculate permissions for each node
         if vf_nodes:
@@ -634,7 +634,8 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
 
         async with ctx.db.begin_readonly_session() as db_sess:
             dependency_cte = (
-                sa.select(SessionRow.id)
+                sa
+                .select(SessionRow.id)
                 .filter(SessionRow.id == self.row_id)
                 .cte(name="dependency_cte", recursive=True)
             )
@@ -650,7 +651,8 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             session_ids = (await db_sess.execute(query)).scalars().all()
             # Get the session rows in the graph
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id.in_(session_ids))
                 .options(
                     selectinload(SessionRow.user),
@@ -705,7 +707,8 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
 
             # Step 2: Fetch the dependent SessionRows the requester may read
             sess_query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(cls._visible_to(ctx.user) & SessionRow.id.in_(dependent_ids))
                 .options(
                     selectinload(SessionRow.kernels.and_(KernelRow.cluster_role == DEFAULT_ROLE)),
@@ -749,7 +752,8 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
 
             # Step 2: Fetch the dependee SessionRows the requester may read
             sess_query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(cls._visible_to(ctx.user) & SessionRow.id.in_(dependee_ids))
                 .options(
                     selectinload(SessionRow.kernels.and_(KernelRow.cluster_role == DEFAULT_ROLE)),
@@ -905,12 +909,12 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ComputeSessionConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ComputeSessionNode
         description = "Added in 24.09.0."
 
 
-class TotalResourceSlot(graphene.ObjectType):  # type: ignore[misc]
+class TotalResourceSlot(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
         description = "Added in 25.5.0."
@@ -958,7 +962,7 @@ class TotalResourceSlot(graphene.ObjectType):  # type: ignore[misc]
             occupied_slots += aggregate.used
             requested_slots += aggregate.requested
 
-        return TotalResourceSlot(
+        return cls(
             occupied_slots=occupied_slots.to_json(),
             requested_slots=requested_slots.to_json(),
         )
@@ -979,7 +983,7 @@ def _validate_name_input(name: str) -> None:
         raise ValueError(f"Not allowed session name (n:{name})") from e
 
 
-class ModifyComputeSession(graphene.relay.ClientIDMutation):  # type: ignore[misc]
+class ModifyComputeSession(graphene.relay.ClientIDMutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)  # TODO: check if working
 
     class Meta:
@@ -1031,7 +1035,7 @@ class ModifyComputeSession(graphene.relay.ClientIDMutation):  # type: ignore[mis
         )
 
 
-class CheckAndTransitStatusInput(graphene.InputObjectType):  # type: ignore[misc]
+class CheckAndTransitStatusInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 24.12.0."
 
@@ -1039,7 +1043,7 @@ class CheckAndTransitStatusInput(graphene.InputObjectType):  # type: ignore[misc
     client_mutation_id = graphene.String(required=False)  # input for relay
 
 
-class CheckAndTransitStatus(graphene.Mutation):  # type: ignore[misc]
+class CheckAndTransitStatus(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Meta:
@@ -1072,7 +1076,7 @@ class CheckAndTransitStatus(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSession(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1372,7 +1376,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             status_list = [SessionStatus[s] for s in status.split(",")]
         j = (
             # joins with ProjectRow and UserRow do not need to be LEFT OUTER JOIN since those foreign keys are not nullable.
-            sa.join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id)
+            sa
+            .join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id)
             .join(UserRow, SessionRow.user_uuid == UserRow.uuid)
             .join(KernelRow, SessionRow.id == KernelRow.session_id)
         )
@@ -1421,7 +1426,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             )
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow,
                 agg_to_array(ProjectRow.name).label("group_name"),
                 UserRow.email,
@@ -1469,7 +1475,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             UserRow, SessionRow.user_uuid == UserRow.uuid
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow,
                 ProjectRow.name.label("group_name"),
                 UserRow.email,
@@ -1504,7 +1511,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             SessionRow.id == SessionDependencyRow.depends_on,
         )
         query = (
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .select_from(j)
             .where(SessionDependencyRow.session_id.in_(session_ids))
             .options(selectinload(SessionRow.kernels))
@@ -1528,19 +1536,19 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
         return [commit_statuses[kernel_id] for kernel_id in kernel_ids]
 
 
-class ComputeSessionList(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(ComputeSession, required=True)
 
 
-class InferenceSession(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSession(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
 
-class InferenceSessionList(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

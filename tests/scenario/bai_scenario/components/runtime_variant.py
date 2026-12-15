@@ -237,7 +237,7 @@ class TheVariantNode(Then[AVariantAndACaller, RuntimeVariantNode]):
 
     started: datetime
     named: str | Kept = KEPT
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
 
     @override
     def says(self) -> str:

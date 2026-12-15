@@ -33,8 +33,8 @@ class TestRedisProvider:
         redis_config = redis_config_iv.check(redis_config_data)
 
         # Create minimal WebServerUnifiedConfig with just session.redis settings
-        session_config = SessionConfig(redis=redis_config)  # type: ignore[call-arg]
-        return WebServerUnifiedConfig(session=session_config)  # type: ignore[call-arg]
+        session_config = SessionConfig(redis=redis_config)
+        return WebServerUnifiedConfig(session=session_config)
 
     async def test_provide_redis_client(
         self,

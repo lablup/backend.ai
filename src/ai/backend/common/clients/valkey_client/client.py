@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager
 from dataclasses import dataclass
 from typing import Final, Self, override
@@ -33,7 +33,7 @@ from ai.backend.common.types import HostPortPair, ValkeyTarget
 from ai.backend.common.utils import addr_to_hostport_pair
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 _DEFAULT_REQUEST_TIMEOUT: Final[int] = 1_000  # Default request timeout in milliseconds
@@ -282,7 +282,7 @@ class ValkeyStandaloneClient(AbstractValkeyClient):
 
     @asynccontextmanager
     @override
-    async def client(self) -> AsyncIterator[GlideClient]:
+    async def client(self) -> AsyncGenerator[GlideClient]:
         if self._valkey_client is None:
             raise ClientNotConnectedError("ValkeyStandaloneClient is not connected")
         yield self._valkey_client
@@ -406,7 +406,7 @@ class ValkeySentinelClient(AbstractValkeyClient):
         if self._valkey_client is None:
             raise ClientNotConnectedError("ValkeySentinelClient is not connected")
         result = await self._valkey_client.custom_command(["ROLE"])
-        role = result[0] if result else None
+        role = result[0] if isinstance(result, list) and result else None
         # ROLE responses come back as bytes from Glide; tolerate str for test/mocks.
         if role not in (b"master", "master"):
             raise ValkeyRoleMismatchError(
@@ -416,7 +416,7 @@ class ValkeySentinelClient(AbstractValkeyClient):
 
     @asynccontextmanager
     @override
-    async def client(self) -> AsyncIterator[GlideClient]:
+    async def client(self) -> AsyncGenerator[GlideClient]:
         if self._valkey_client is None:
             raise ClientNotConnectedError("ValkeySentinelClient is not connected")
         yield self._valkey_client
@@ -616,7 +616,7 @@ class MonitoringValkeyClient(AbstractValkeyClient):
 
     @asynccontextmanager
     @override
-    async def client(self) -> AsyncIterator[GlideClient]:
+    async def client(self) -> AsyncGenerator[GlideClient]:
         """
         Acquire the operation client for use, tracking consecutive failures.
 

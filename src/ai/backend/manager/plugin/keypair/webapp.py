@@ -22,7 +22,7 @@ from .utils import (
     serialize_stoken,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class LoginRequestData(BackendAISchema):
@@ -86,8 +86,8 @@ class KeypairAuthWebAppPlugin(WebappPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
-        self.plugin_config = new_plugin_config
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
+        self.plugin_config = plugin_config
 
     @override
     async def create_app(

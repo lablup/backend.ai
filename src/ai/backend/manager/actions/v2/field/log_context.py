@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -25,7 +25,7 @@ __all__ = (
 @contextmanager
 def with_single_field_action_context(
     action: BaseSingleFieldAction[Any, Any] | BaseRuntimeSingleFieldAction[Any],
-) -> Iterator[ActionID]:
+) -> Generator[ActionID]:
     field_id = action.to_owner_lookup_action().field_id()
     with with_action_log_context(
         action.action_name(), field_type=field_id.field_type(), field_id=field_id
@@ -36,7 +36,7 @@ def with_single_field_action_context(
 @contextmanager
 def with_bulk_field_action_context(
     action: BaseBulkFieldAction[Any, Any] | BasePartialBulkOwnerCandidatesFieldAction[Any],
-) -> Iterator[ActionID]:
+) -> Generator[ActionID]:
     field_ids = action.field_ids()
     field_types = {field_id.field_type() for field_id in field_ids}
     fields: dict[str, LogValue] = {"field_count": len(field_ids)}
@@ -49,7 +49,7 @@ def with_bulk_field_action_context(
 @contextmanager
 def with_nested_field_action_context(
     action: BaseNestedFieldSearchAction[Any],
-) -> Iterator[ActionID]:
+) -> Generator[ActionID]:
     field_id = action.field_id()
     with with_action_log_context(
         action.action_name(), field_type=field_id.field_type(), field_id=field_id

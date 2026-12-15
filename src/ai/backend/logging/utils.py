@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import warnings
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Generator, Iterable, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from types import MappingProxyType, TracebackType
@@ -35,7 +35,7 @@ def _register_custom_loglevels() -> None:
 type _SysExcInfoType = (
     tuple[type[BaseException], BaseException, TracebackType | None] | tuple[None, None, None]
 )
-type _ExcInfoType = None | bool | _SysExcInfoType | BaseException
+type _ExcInfoType = bool | _SysExcInfoType | BaseException | None
 
 
 class ContextKWArgs(TypedDict):
@@ -154,7 +154,7 @@ def enforce_debug_logging(loggers: Iterable[str]) -> None:
 
 
 @contextmanager
-def with_log_context_fields(fields: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
+def with_log_context_fields(fields: Mapping[str, Any]) -> Generator[Mapping[str, Any]]:
     """Deprecated. Use `ai.backend.logging.structured.with_log_context`."""
     warnings.warn(
         "with_log_context_fields is deprecated; use ai.backend.logging.structured.with_log_context",

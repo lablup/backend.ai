@@ -1,7 +1,7 @@
 import functools
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager as AbstractAsyncCtxMgr
 from contextlib import asynccontextmanager as actxmgr
 from typing import (
@@ -33,7 +33,7 @@ from ai.backend.account_manager.config import ServerConfig
 from ai.backend.common.json import ExtendedJSONEncoder
 from ai.backend.logging import BraceStyleAdapter
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = BraceStyleAdapter(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def is_db_retry_error(e: Exception) -> bool:
@@ -84,7 +84,7 @@ class ExtendedAsyncSAEngine(SAEngine):
             )
 
     @actxmgr
-    async def _begin(self, connection: SAConnection) -> AsyncIterator[SAConnection]:
+    async def _begin(self, connection: SAConnection) -> AsyncGenerator[SAConnection]:
         """
         Begin generic transaction within the given connection.
         """
@@ -99,7 +99,7 @@ class ExtendedAsyncSAEngine(SAEngine):
     @actxmgr
     async def _begin_readonly(
         self, connection: SAConnection, deferrable: bool = False
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         """
         Begin read-only transaction within the given connection.
         """
@@ -121,9 +121,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         bind: SAConnection | None = None,
         expire_on_commit: bool = False,
         commit_on_end: bool = True,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin(connection) as conn:
                 self._sess_factory.configure(bind=conn, expire_on_commit=expire_on_commit)
                 session = self._sess_factory()
@@ -143,9 +143,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         self,
         bind: SAConnection | None = None,
         deferrable: bool = False,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin_readonly(connection, deferrable) as conn:
                 self._readonly_sess_factory.configure(bind=conn)
                 session = self._readonly_sess_factory()
@@ -219,7 +219,7 @@ def create_async_engine(
 @actxmgr
 async def connect_database(
     local_config: ServerConfig,
-) -> AsyncIterator[ExtendedAsyncSAEngine]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     from .base import pgsql_connect_opts
 
     db_url = (

@@ -105,7 +105,8 @@ async def public_session_id_deleted_after_apply(
     """The public binding soft-deleted after the seed wrote it."""
     async with db.begin_session() as sess:
         await sess.execute(
-            sa.update(SystemSessionEnvironRow)
+            sa
+            .update(SystemSessionEnvironRow)
             .where(SystemSessionEnvironRow.key == "BACKENDAI_SESSION_ID")
             .values(deleted_at=sa.func.now())
         )

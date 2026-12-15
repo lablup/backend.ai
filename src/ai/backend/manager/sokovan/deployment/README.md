@@ -251,13 +251,13 @@ ScalingHandler processes metric-based auto-scaling. This handler collects and an
 **Scaling Policy:**
 ```python
 {
-    "min_replicas": 1,           # Minimum replica count
-    "max_replicas": 10,          # Maximum replica count
-    "target_metric": "cpu",      # Target metric
-    "target_value": 70,          # Target value (%)
-    "scale_up_threshold": 80,    # Scale-up threshold
+    "min_replicas": 1,  # Minimum replica count
+    "max_replicas": 10,  # Maximum replica count
+    "target_metric": "cpu",  # Target metric
+    "target_value": 70,  # Target value (%)
+    "scale_up_threshold": 80,  # Scale-up threshold
     "scale_down_threshold": 30,  # Scale-down threshold
-    "cooldown_period": 60        # Cooldown period
+    "cooldown_period": 60,  # Cooldown period
 }
 ```
 

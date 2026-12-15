@@ -41,7 +41,7 @@ _ctx_volumes_cache: ContextVar[list[tuple[str, VolumeInfo]]] = ContextVar("_ctx_
 AUTH_TOKEN_HDR: Final = "X-BackendAI-Storage-Auth-Token"
 
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VolumeInfo(TypedDict):

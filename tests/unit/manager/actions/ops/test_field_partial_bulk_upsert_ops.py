@@ -141,7 +141,8 @@ async def projects(ops_db: ExtendedAsyncSAEngine, actors: Actors) -> list[Projec
 async def _labels(db: ExtendedAsyncSAEngine, owner_id: uuid.UUID) -> list[tuple[str, str]]:
     async with db.begin_readonly_session() as sess:
         rows = await sess.execute(
-            sa.select(EntityLabelRow.key, EntityLabelRow.value)
+            sa
+            .select(EntityLabelRow.key, EntityLabelRow.value)
             .where(EntityLabelRow.entity_id == owner_id)
             .order_by(EntityLabelRow.key)
         )

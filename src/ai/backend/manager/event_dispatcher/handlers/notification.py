@@ -10,7 +10,7 @@ from ai.backend.manager.services.notification.actions.process_notification impor
 )
 from ai.backend.manager.services.notification.service import NotificationService
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = ("NotificationEventHandler",)
 

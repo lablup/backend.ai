@@ -504,7 +504,8 @@ class ExportAdapter(BaseFilterAdapter):
             # column (which LEFT JOINs users into the outer query) makes the subquery's users
             # auto-correlate out, leaving it with no FROM clause.
             subquery = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(*(join.table for join in joins))
                 .where(sa.and_(*where_clauses))
                 .correlate_except(*(join.table for join in joins))

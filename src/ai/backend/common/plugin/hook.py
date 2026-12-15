@@ -41,9 +41,8 @@ class HookHandler(Protocol):
     """
 
     async def __call__(self, *args: Any) -> Any:
-        # NOTE: Until https://github.com/python/mypy/issues/5876 is resolved,
-        #       the get_handlers() in the HookPlugin subclasses should be marked
-        #       with "type: ignore" comments.
+        # NOTE: A handler with named parameters does not match this `*args` signature,
+        #       so the get_handlers() in the HookPlugin subclasses carry "ty: ignore" comments.
         ...
 
 

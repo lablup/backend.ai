@@ -60,7 +60,7 @@ from .actions.update_task_template import (
     UpdateTaskTemplateActionResult,
 )
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class TemplateService:

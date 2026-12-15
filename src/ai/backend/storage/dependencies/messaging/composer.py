@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -55,7 +55,7 @@ class MessagingComposer(DependencyComposer[MessagingComposerInput, MessagingReso
         self,
         stack: DependencyStack,
         setup_input: MessagingComposerInput,
-    ) -> AsyncIterator[MessagingResources]:
+    ) -> AsyncGenerator[MessagingResources]:
         """Compose all messaging dependencies."""
         local_config = setup_input.local_config
         log_events = local_config.debug.log_events

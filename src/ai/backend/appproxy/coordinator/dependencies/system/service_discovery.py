@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -51,7 +51,7 @@ class ServiceDiscoveryProvider(
     @override
     async def provide(
         self, setup_input: ServiceDiscoveryInput
-    ) -> AsyncIterator[ServiceDiscoveryResources]:
+    ) -> AsyncGenerator[ServiceDiscoveryResources]:
         config = setup_input.config
         sentinel_monitors = setup_input.sentinel_monitors
         sd_type = config.service_discovery.type
@@ -61,7 +61,8 @@ class ServiceDiscoveryProvider(
             case ServiceDiscoveryType.REDIS:
                 # Workers register in the AppProxy redis, which core redis may not be.
                 worker_live_target = (
-                    RedisProfileTarget.from_dict(config.redis.to_dict())
+                    RedisProfileTarget
+                    .from_dict(config.redis.to_dict())
                     .profile_target(RedisRole.LIVE)
                     .to_valkey_target()
                 )
@@ -75,7 +76,8 @@ class ServiceDiscoveryProvider(
                     core_service_discovery = worker_service_discovery
                 else:
                     core_live_target = (
-                        RedisProfileTarget.from_dict(config.core_redis.to_dict())
+                        RedisProfileTarget
+                        .from_dict(config.core_redis.to_dict())
                         .profile_target(RedisRole.LIVE)
                         .to_valkey_target()
                     )
