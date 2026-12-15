@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/netip"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -32,9 +33,28 @@ import (
 )
 
 // discard is an audit.Recorder that records nothing: the audit entries are the pipeline's.
-type discard struct{}
+// recorder keeps the audit entries in memory.
+type recorder struct {
+	mu      sync.Mutex
+	results []audit.Result
+}
 
-func (discard) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+func (r *recorder) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.results = append(r.results, e.Result)
+	return nil
+}
+
+// last returns the result of the last entry, or false when there is none.
+func (r *recorder) last() (audit.Result, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.results) == 0 {
+		return 0, false
+	}
+	return r.results[len(r.results)-1], true
+}
 
 type env struct {
 	pool    *pgxpool.Pool
@@ -42,6 +62,7 @@ type env struct {
 	admin   context.Context
 	user    context.Context
 	profile entity.SchedulingProfileID
+	audits  *recorder
 }
 
 func userCtx(role rbac.SystemRole) context.Context {
@@ -59,6 +80,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rec := &recorder{}
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +88,7 @@ func newEnv(t *testing.T) *env {
 	store, err := resourcegroupstore.New(resourcegroupstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     discard{},
+		Audit:     rec,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),
@@ -75,7 +97,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	e := &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), audits: rec}
 	var profile uuid.UUID
 	err = pool.QueryRow(ctx, `SELECT id FROM scheduling_profiles WHERE is_default`).Scan(&profile)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -384,9 +406,8 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 	}
 }
 
-// addTemplate inserts a session template of the resource group in the state, with a domain and
-// a user of its own.
-func (e *env) addTemplate(t *testing.T, rg resourcegroup.ResourceGroup, state string) {
+// addUser inserts a domain and a user of it, each with its own policies, and returns their ids.
+func (e *env) addUser(t *testing.T) (uuid.UUID, uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
 	var domainID, userID uuid.UUID
@@ -404,6 +425,15 @@ func (e *env) addTemplate(t *testing.T, rg resourcegroup.ResourceGroup, state st
 		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, domainID, policy).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
+	return domainID, userID
+}
+
+// addTemplate inserts a session template of the resource group in the state, with a domain and
+// a user of its own.
+func (e *env) addTemplate(t *testing.T, rg resourcegroup.ResourceGroup, state string) {
+	t.Helper()
+	ctx := t.Context()
+	domainID, userID := e.addUser(t)
 	if _, err := e.pool.Exec(ctx, `INSERT INTO session_templates (name, domain_id, user_id, session_type, cluster_mode, state, deleted_at, resource_group_id)
 		VALUES ('tpl', $1, $2, 'INTERACTIVE', 'SINGLE_NODE', $3::varchar, CASE WHEN $3::varchar = 'deleted' THEN now() END, $4)`,
 		domainID, userID, state, rg.ID.UUID()); err != nil {
@@ -429,4 +459,82 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e.create(t, "alpha")
 	spec, orders := resourcegroupstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// userWithUpdate returns the context of a user that is not the superadmin and holds UPDATE on
+// every resource group (a role of the global scope).
+func (e *env) userWithUpdate(t *testing.T) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	singletons, err := rbacstore.LoadSingletons(ctx, e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, userID := e.addUser(t)
+	var role uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(singletons.Global.Type), singletons.Global.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(resourcegroup.Type()), int16(rbac.PermissionUpdate)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, userID, role); err != nil {
+		t.Fatal(err)
+	}
+	c := requestctx.WithRequestID(context.Background(), "request-2")
+	c = requestctx.WithClientIP(c, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](userID), Role: rbac.User}
+	return requestctx.WithActor(c, requestctx.UserActor(u, u))
+}
+
+func TestProfileChangeNeedsTheSuperadmin(t *testing.T) {
+	e := newEnv(t)
+	rg := e.create(t, "gated")
+	user := e.userWithUpdate(t)
+
+	// A user with UPDATE changes the other fields.
+	off := false
+	if _, err := e.store.Update(user, rg.ID, resourcegroup.UpdateInput{IsPublic: &off}); err != nil {
+		t.Fatalf("update of another field: %v", err)
+	}
+	// The scheduling profile and the session profile are the superadmin's.
+	for name, in := range map[string]resourcegroup.UpdateInput{
+		"scheduling profile": {SchedulingProfileID: &e.profile},
+		"session profile":    {SessionProfileID: patch.Null[entity.SessionProfileID]()},
+	} {
+		if _, err := e.store.Update(user, rg.ID, in); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("%s by a user: %v, want forbidden", name, err)
+		}
+		if r, ok := e.audits.last(); !ok || r != audit.Refused {
+			t.Errorf("%s audit = %v, want a refusal", name, r)
+		}
+	}
+	if _, err := e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{SchedulingProfileID: &e.profile}); err != nil {
+		t.Errorf("update by the superadmin: %v", err)
+	}
+}
+
+func TestBulkProfileChangeNeedsTheSuperadmin(t *testing.T) {
+	e := newEnv(t)
+	plain, gated := e.create(t, "bulk-plain"), e.create(t, "bulk-gated")
+	user := e.userWithUpdate(t)
+	off := false
+	items := []resourcegroup.UpdateItem{
+		{ID: gated.ID, Input: resourcegroup.UpdateInput{SchedulingProfileID: &e.profile}},
+		{ID: plain.ID, Input: resourcegroup.UpdateInput{IsPublic: &off}},
+	}
+	res, err := e.store.PartialBulkUpdate(user, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 1 || res.Successes[0].ID != plain.ID || len(res.Failed) != 1 ||
+		res.Failed[0].ID != gated.ID || !errors.Is(res.Failed[0].Err, errcode.Forbidden) {
+		t.Errorf("by a user: %+v", res)
+	}
+	res, err = e.store.PartialBulkUpdate(e.admin, items)
+	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 || res.Successes[0].ID != gated.ID {
+		t.Errorf("by the superadmin: %+v, %v", res, err)
+	}
 }

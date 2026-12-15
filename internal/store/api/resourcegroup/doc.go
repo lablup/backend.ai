@@ -6,8 +6,11 @@
 //
 //   - Create is a row.Create spec: the row and the permission graph node, created in the
 //     global scope. A create with no scheduling profile takes the default one.
-//   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
-//     internal/store/api/standard with resourceGroupRows.
+//   - Get, BulkGet and GlobalSearch are one line each that calls internal/store/api/standard
+//     with resourceGroupRows.
+//   - Update is a pipeline.Writer whose References hold the superadmin gate of the profile
+//     fields. PartialBulkUpdate runs an item that sets a profile field as an Update, and the
+//     other items through standard.PartialBulkUpdate.
 //   - Purge and PartialBulkPurge call standard.PurgeNow and standard.PartialBulkPurgeNow, which
 //     delete the row at once. A resource group that an agent, a session, a deployment, a
 //     deployment revision or a session template names is a conflict. The resource group has no state.

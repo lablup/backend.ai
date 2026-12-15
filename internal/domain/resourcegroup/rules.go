@@ -58,6 +58,12 @@ type UpdateInput struct {
 	AllowedSessionTypes []SessionType
 }
 
+// SetsProfile reports whether the input sets the scheduling profile or the session profile,
+// which only a superadmin may change.
+func (in UpdateInput) SetsProfile() bool {
+	return in.SchedulingProfileID != nil || !in.SessionProfileID.IsOmitted()
+}
+
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.Description.IsOmitted() && in.IsActive == nil && in.IsPublic == nil && in.IsDefault == nil &&

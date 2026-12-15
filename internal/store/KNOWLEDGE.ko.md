@@ -229,7 +229,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 `state` 가 없는 entity(자원 그룹)의 purge 는 `internal/store/api/AGENTS.md` 의 `Immediate` 행을 따른다. 아래는 자원 그룹의 충돌 검사다.
 
 - 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
-- 요청의 필드에 따라 달라지는 gate(`scheduling_profile_id` 변경은 superadmin)는 `standard.Update` 의 단일 requirement 로 표현되지 않아 update 가 검사하지 않는다.
+- `scheduling_profile_id`, `session_profile_id` 변경은 superadmin 이 필요하다. 자원 그룹 store 의 update write 가 `References()` 에 `SuperadminRequirement` 를 더한다(`standard.Update` 는 쓰지 않는다). bulk write 에는 references 가 없어서, 그 field 를 정한 item 은 update 하나로 따로 실행하고 나머지는 bulk 하나로 실행한다.
 - purge 의 응답은 삭제한 row 만이다. API 는 이 응답에 파생 값(`resourceInfo`)을 읽지 않는다. row 가 없고 요청한 사용자가 읽을 수 없기 때문이다.
 - `session_templates.resource_group_id` 에는 index 가 없다. 이 table 의 purge 검사는 별도 query 이고 `/* @sqlc-vet-disable */` 를 달아, 나머지 충돌 검사는 seq scan 검사를 계속 받는다. index 가 생기면 표시를 삭제한다. `state='deleted'` 인 template 도 purge 를 거부한다.
 - 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리한다. `searchtest.CheckOrderIndexes` 가 이를 검사한다.

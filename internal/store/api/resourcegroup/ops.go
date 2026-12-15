@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -53,15 +54,105 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.ResourceGroupID) (quer
 }
 
 // Update changes the fields a user edits: a field left out stays, and a null description or
-// session profile is cleared. A second default resource group is a conflict.
+// session profile is cleared. A second default resource group is a conflict. The scheduling
+// profile and the session profile need the superadmin besides UPDATE on the group.
 func (s *Store) Update(ctx context.Context, id entity.ResourceGroupID, in resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
-	return standard.Update(ctx, s.std, s.rows, resourcegroup.UpdateItem{ID: id, Input: in})
+	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
+}
+
+// updateWrite is the write of Update. It is the standard update with the superadmin gate of
+// the profile fields in References.
+type updateWrite struct {
+	s  *Store
+	id entity.ResourceGroupID
+	in resourcegroup.UpdateInput
+}
+
+func (w updateWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: resourcegroup.UpdateOperation(), ID: w.id.Runtime()}
+}
+
+func (w updateWrite) References() []rbac.Requirement {
+	if !w.in.SetsProfile() {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SuperadminRequirement{Op: resourcegroup.ChangeProfileOperation()}}
+}
+
+func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (resourcegroup.ResourceGroup, error) {
+	return w.s.update(ctx, tx, w.id, w.in)
+}
+
+func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID, in resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
+	if err := in.Validate(); err != nil {
+		return resourcegroup.ResourceGroup{}, err
+	}
+	if in.IsEmpty() {
+		return s.rows.Read(ctx, tx, id, errcode.Update)
+	}
+	u, err := row.Update(ctx, tx, s.rows.UpdateRow(id, in))
+	if err != nil {
+		return resourcegroup.ResourceGroup{}, err
+	}
+	if u.Change == row.Missing {
+		return resourcegroup.ResourceGroup{}, errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.NotFound)
+	}
+	return u.Value, nil
 }
 
 // PartialBulkUpdate updates each resource group of items. An item that fails is in Failed and
-// does not undo the others.
+// does not undo the others. A bulk write has no References, so an item that sets a profile
+// field runs as an Update of its own, and the other items run as one bulk write.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcegroup.UpdateItem) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
-	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	var plain, profile []resourcegroup.UpdateItem
+	for _, it := range items {
+		if it.Input.SetsProfile() {
+			profile = append(profile, it)
+		} else {
+			plain = append(plain, it)
+		}
+	}
+	if len(profile) == 0 {
+		return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	}
+	ids := make([]entity.ResourceGroupID, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	if err := resourcegroup.ValidateBulkIDs(errcode.Update, ids); err != nil {
+		return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{}, err
+	}
+	done := make(map[entity.ResourceGroupID]resourcegroup.ResourceGroup, len(items))
+	failed := make(map[entity.ResourceGroupID]query.Failure[entity.ResourceGroupID], len(items))
+	if len(plain) > 0 {
+		res, err := standard.PartialBulkUpdate(ctx, s.std, s.rows, plain)
+		if err != nil {
+			return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{}, err
+		}
+		for _, rg := range res.Successes {
+			done[rg.ID] = rg
+		}
+		for _, f := range res.Failed {
+			failed[f.ID] = f
+		}
+	}
+	for _, it := range profile {
+		rg, err := s.Update(ctx, it.ID, it.Input)
+		if err != nil {
+			failed[it.ID] = query.Failure[entity.ResourceGroupID]{ID: it.ID, Err: err}
+			continue
+		}
+		done[it.ID] = rg
+	}
+	var out query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]
+	for _, it := range items {
+		if rg, ok := done[it.ID]; ok {
+			out.Successes = append(out.Successes, rg)
+		} else if f, ok := failed[it.ID]; ok {
+			out.Failed = append(out.Failed, f)
+		}
+	}
+	return out, nil
 }
 
 // Purge deletes a resource group at once and returns it as it was. An agent, a session, a

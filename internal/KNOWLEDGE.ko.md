@@ -91,4 +91,5 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | purge 의 session template 참조 검사는 `session_templates.resource_group_id` 에 index 가 없어 `sqlc-vet-disable` 표시를 단 별도 query 이다. `state='deleted'` 인 template 도 purge 를 거부한다 | `internal/store/api/resourcegroup/queries.sql` |
 | `domains`, `projects`, `users`, `sessions`, `deployments` 로 거는 검색, aggregate 필터는 버리지 않고 invalid input 으로 거부한다 | `internal/api/resourcegroupapi/resourcegroupapi.go` |
 | 자원 그룹의 relation, scoped search, 부모 아래 목록은 relation Story 전까지 501 이다 | `internal/api/rest/resourcegroups/notimplemented.go` |
+| `scheduling_profile_id`, `session_profile_id` 를 변경하는 update 는 UPDATE 에 더해 superadmin 이 필요하다. 거부는 감사에 거부로 남는다. bulk 는 그 field 를 정한 item 만 update 하나로 따로 실행한다 | `internal/store/api/resourcegroup/ops.go` |
 | 자원 그룹의 store, REST mount, resolver 연결은 등록 slot(`resourceGroupSlot`)과 resolver 부품(`resourceGroupResolvers`)에 둔다. REST 필터 변환은 `restfilter` 를 쓴다. 문자열 필터의 목록 연산자(`in`, `notIn`, `iIn`, `iNotIn`)도 변환한다 | `internal/api/rest/resourcegroups/handler.go` |

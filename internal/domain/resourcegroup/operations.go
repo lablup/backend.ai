@@ -37,6 +37,12 @@ func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_resource_group", errcode.Update)}
 }
 
+// ChangeProfileOperation is the superadmin gate of an update that sets the scheduling profile or
+// the session profile.
+func ChangeProfileOperation() rbac.SuperadminOp {
+	return rbac.SuperadminOp{Operation: operation(rbac.PermissionUpdate, "change_resource_group_profile", errcode.Update)}
+}
+
 // PurgeOperation is the purge of one resource group.
 func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_resource_group", errcode.Purge)}
