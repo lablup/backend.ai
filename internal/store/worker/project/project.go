@@ -116,28 +116,32 @@ func (s *Store) PurgeCandidates(ctx context.Context, base, maximum time.Duration
 // BeginPurge moves the deleted projects of ids whose purge is requested to purging, records the
 // moves and returns the moved ids.
 func (s *Store) BeginPurge(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
-	return s.begin(ctx, ids, lifecycle.StateDeleted, func(ctx context.Context, tx pgx.Tx) ([]entity.ProjectID, error) {
-		return s.q.BeginPurge(ctx, tx, uuids(ids))
+	var moved []entity.ProjectID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		moved, err = s.q.BeginPurge(ctx, tx, uuids(ids))
+		if err != nil {
+			return fmt.Errorf("begin the purge of the projects: %w", err)
+		}
+		return s.history.Record(ctx, tx, history.Changes{States: changes(moved, lifecycle.StateDeleted, lifecycle.StatePurging)})
 	})
+	if err != nil {
+		return nil, err
+	}
+	return moved, nil
 }
 
 // BeginPurgeOwned moves the ready projects of ids whose purge an owner requested to purging, sets
 // deleted_at, records the moves and returns the moved ids.
 func (s *Store) BeginPurgeOwned(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
-	return s.begin(ctx, ids, lifecycle.StateReady, func(ctx context.Context, tx pgx.Tx) ([]entity.ProjectID, error) {
-		return s.q.BeginPurgeOwned(ctx, tx, uuids(ids))
-	})
-}
-
-func (s *Store) begin(ctx context.Context, ids []entity.ProjectID, from lifecycle.State, move func(context.Context, pgx.Tx) ([]entity.ProjectID, error)) ([]entity.ProjectID, error) {
 	var moved []entity.ProjectID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		moved, err = move(ctx, tx)
+		moved, err = s.q.BeginPurgeOwned(ctx, tx, uuids(ids))
 		if err != nil {
 			return fmt.Errorf("begin the purge of the projects: %w", err)
 		}
-		return s.history.Record(ctx, tx, history.Changes{States: changes(moved, from, lifecycle.StatePurging)})
+		return s.history.Record(ctx, tx, history.Changes{States: changes(moved, lifecycle.StateReady, lifecycle.StatePurging)})
 	})
 	if err != nil {
 		return nil, err
@@ -229,8 +233,20 @@ type purger struct {
 	id    entity.ProjectID
 }
 
-// Purge deletes the row.
+// Purge deletes the session groups and the session templates of the project, then the row. The
+// vfolder auto mounts go with the row, and the auto generated files with the node.
 func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	groups, err := p.q.DeleteProjectSessionGroups(ctx, tx, p.id)
+	if err != nil {
+		return false, fmt.Errorf("delete the session groups of the project %s: %w", p.id, err)
+	}
+	templates, err := p.q.DeleteProjectSessionTemplates(ctx, tx, &p.id)
+	if err != nil {
+		return false, fmt.Errorf("delete the session templates of the project %s: %w", p.id, err)
+	}
+	if err := p.teardownOwned(ctx, tx, groups, templates); err != nil {
+		return false, err
+	}
 	n, err := p.q.DeleteProject(ctx, tx, p.id)
 	if err != nil {
 		return false, fmt.Errorf("delete the project %s: %w", p.id, err)
@@ -243,3 +259,19 @@ func (p purger) Target() entity.RuntimeID { return p.id.Runtime() }
 func (p purger) Guards() []row.Guard { return nil }
 
 func (p purger) Conflicts() []row.Conflict { return nil }
+
+// teardownOwned removes the permission graph nodes of the session groups and the session
+// templates a purge deleted.
+func (p purger) teardownOwned(ctx context.Context, tx pgx.Tx, groups []entity.SessionGroupID, templates []entity.SessionTemplateID) error {
+	for _, id := range groups {
+		if err := p.graph.Teardown(ctx, tx, id.Runtime()); err != nil {
+			return err
+		}
+	}
+	for _, id := range templates {
+		if err := p.graph.Teardown(ctx, tx, id.Runtime()); err != nil {
+			return err
+		}
+	}
+	return nil
+}

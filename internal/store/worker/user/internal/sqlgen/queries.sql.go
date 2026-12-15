@@ -237,12 +237,65 @@ DELETE FROM keypairs
 WHERE "user" = $1
 `
 
+// @sqlc-vet-disable
 func (q *Queries) DeleteUserKeypairs(ctx context.Context, db DBTX, userID entity.UserID) (int64, error) {
 	result, err := db.Exec(ctx, deleteUserKeypairs, userID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteUserSessionGroups = `-- name: DeleteUserSessionGroups :many
+DELETE FROM session_groups
+WHERE owner_user_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteUserSessionGroups(ctx context.Context, db DBTX, userID entity.UserID) ([]entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, deleteUserSessionGroups, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionGroupID{}
+	for rows.Next() {
+		var id entity.SessionGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteUserSessionTemplates = `-- name: DeleteUserSessionTemplates :many
+DELETE FROM session_templates
+WHERE user_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteUserSessionTemplates(ctx context.Context, db DBTX, userID entity.UserID) ([]entity.SessionTemplateID, error) {
+	rows, err := db.Query(ctx, deleteUserSessionTemplates, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionTemplateID{}
+	for rows.Next() {
+		var id entity.SessionTemplateID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockPurging = `-- name: LockPurging :many
@@ -293,11 +346,6 @@ WHERE u.desired_state = 'purged' AND u.state = 'purging'
     AND NOT (
         EXISTS (SELECT 1 FROM deployments c WHERE c.owner_id = u.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.user_id = u.id AND c.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
-        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     )
 ORDER BY u.id
@@ -429,11 +477,6 @@ WHERE u.id = ANY($1::uuid[])
     AND (
         EXISTS (SELECT 1 FROM deployments c WHERE c.owner_id = u.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.user_id = u.id AND c.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
-        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     )
 `

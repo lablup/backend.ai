@@ -65,13 +65,9 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
     AND NOT (
         EXISTS (SELECT 1 FROM deployments c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'project' AND c.entity_id = p.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.project_id = p.id)
     )
 ORDER BY p.id
 LIMIT @lim;
@@ -102,14 +98,20 @@ WHERE p.id = ANY(@ids::uuid[])
     AND (
         EXISTS (SELECT 1 FROM deployments c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'project' AND c.entity_id = p.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.project_id = p.id)
     );
+
+-- name: DeleteProjectSessionGroups :many
+DELETE FROM session_groups
+WHERE project_id = @project_id
+RETURNING id;
+
+-- name: DeleteProjectSessionTemplates :many
+DELETE FROM session_templates
+WHERE project_id = @project_id
+RETURNING id;
 
 -- name: DeleteProject :execrows
 DELETE FROM projects

@@ -282,3 +282,17 @@ func TestCreateGivesTheOwnerRolesOfThePersonalProjectPresets(t *testing.T) {
 }
 
 func errorsAs(err error, target **errcode.Error) bool { return errors.As(err, target) }
+
+func TestCreateInADomainThatIsNotReadyIsAConflict(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'deleted', deleted_at = now() WHERE id = $1`, d.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	name := "u" + suffix()
+	_, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
+	var ec *errcode.Error
+	if !errorsAs(err, &ec) || ec.Kind != errcode.Conflict {
+		t.Fatalf("err = %v, want conflict", err)
+	}
+}

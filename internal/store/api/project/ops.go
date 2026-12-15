@@ -48,7 +48,11 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := project.CheckPolicyAccess(errcode.Create, acting.Role, w.in.SetsPolicy()); err != nil {
 		return project.Project{}, err
 	}
-	p, err := row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, creator: acting.ID, global: w.s.global, history: w.s.history})
+	spec := createSpec{q: w.s.q, in: w.in, creator: acting.ID, global: w.s.global, history: w.s.history}
+	if err := checkPreconditions(ctx, tx, spec.Preconditions()); err != nil {
+		return project.Project{}, err
+	}
+	p, err := row.CreateWithRoles(ctx, w.s.graph, tx, spec)
 	if err != nil {
 		return project.Project{}, err
 	}
@@ -142,4 +146,18 @@ func nullUUID[K entity.Kind](id *entity.ID[K]) uuid.NullUUID {
 		return uuid.NullUUID{}
 	}
 	return uuid.NullUUID{UUID: id.UUID(), Valid: true}
+}
+
+// checkPreconditions returns the error of the first precondition the create violates.
+func checkPreconditions(ctx context.Context, tx pgx.Tx, pre []row.Precondition) error {
+	for _, c := range pre {
+		violated, err := c.Violated(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if violated {
+			return c.Err()
+		}
+	}
+	return nil
 }

@@ -54,7 +54,11 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return user.User{}, err
 	}
-	u, err := row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, password: hash, global: w.s.global, history: w.s.history})
+	spec := createSpec{q: w.s.q, in: w.in, password: hash, global: w.s.global, history: w.s.history}
+	if err := checkPreconditions(ctx, tx, spec.Preconditions()); err != nil {
+		return user.User{}, err
+	}
+	u, err := row.CreateWithRoles(ctx, w.s.graph, tx, spec)
 	if err != nil {
 		return user.User{}, err
 	}
@@ -132,4 +136,18 @@ func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.UserID) (qu
 // PartialBulkPurge requests the permanent deletion of each user of ids.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, user.User], error) {
 	return standard.PartialBulkPurge(ctx, s.std, s.rows, ids)
+}
+
+// checkPreconditions returns the error of the first precondition the create violates.
+func checkPreconditions(ctx context.Context, tx pgx.Tx, pre []row.Precondition) error {
+	for _, c := range pre {
+		violated, err := c.Violated(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if violated {
+			return c.Err()
+		}
+	}
+	return nil
 }

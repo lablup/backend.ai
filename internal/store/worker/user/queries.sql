@@ -65,11 +65,6 @@ WHERE u.desired_state = 'purged' AND u.state = 'purging'
     AND NOT (
         EXISTS (SELECT 1 FROM deployments c WHERE c.owner_id = u.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.user_id = u.id AND c.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
-        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     )
 ORDER BY u.id
@@ -101,11 +96,6 @@ WHERE u.id = ANY(@ids::uuid[])
     AND (
         EXISTS (SELECT 1 FROM deployments c WHERE c.owner_id = u.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.user_id = u.id AND c.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.owner_user_id = u.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'user' AND c.entity_id = u.id)
-        OR EXISTS (SELECT 1 FROM bootstrap_scripts c WHERE c.user_id = u.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.user_id = u.id)
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
     );
 
@@ -117,7 +107,18 @@ WHERE id = @id;
 DELETE FROM error_logs
 WHERE user_id = @user_id;
 
+-- name: DeleteUserSessionGroups :many
+DELETE FROM session_groups
+WHERE owner_user_id = @user_id
+RETURNING id;
+
+-- name: DeleteUserSessionTemplates :many
+DELETE FROM session_templates
+WHERE user_id = @user_id
+RETURNING id;
+
 -- name: DeleteUserKeypairs :execrows
+/* @sqlc-vet-disable */
 DELETE FROM keypairs
 WHERE "user" = @user_id;
 

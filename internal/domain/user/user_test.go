@@ -63,3 +63,13 @@ func TestCreateWithoutAPasswordIsValid(t *testing.T) {
 	in.NeedPasswordChg = true
 	wantCode(t, in.Validate(), "user_create_bad-request")
 }
+
+func TestInt32RejectsAValueOutOfRange(t *testing.T) {
+	if n, err := user.Int32(errcode.Create, "containerUid", 1000); err != nil || n != 1000 {
+		t.Fatalf("Int32(1000) = %d, %v", n, err)
+	}
+	_, err := user.Int32(errcode.Create, "containerUid", 4294967297)
+	wantCode(t, err, "user_create_bad-request")
+	_, err = user.Int32(errcode.Update, "containerMainGid", -2147483649)
+	wantCode(t, err, "user_update_bad-request")
+}

@@ -167,7 +167,7 @@ func (q *Queries) DeleteUserLoginSessions(ctx context.Context, db DBTX, userID e
 }
 
 const domainIsReady = `-- name: DomainIsReady :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1 AND state = 'ready')
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1 AND state = 'ready' FOR SHARE)
 `
 
 func (q *Queries) DomainIsReady(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {

@@ -2,6 +2,7 @@ package user
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"unicode/utf8"
 
@@ -295,4 +296,13 @@ func CheckNotSelf(actorIsSuperadmin, self bool) error {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.Forbidden).WithMsg("a user changes itself with updateMyUser")
 	}
 	return nil
+}
+
+// Int32 converts the value of the field name, containerUid or containerMainGid, to int32. A
+// value out of the range of int32 is InvalidInput of op.
+func Int32(op errcode.Operation, name string, v int) (int32, error) {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		return 0, errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(name + " is out of the range of int32")
+	}
+	return int32(v), nil
 }

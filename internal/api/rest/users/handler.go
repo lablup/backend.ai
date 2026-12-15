@@ -253,8 +253,13 @@ func createInput(b gen.CreateUserInput) (user.CreateInput, error) {
 		StoragePolicyID:  idOf[entity.StoragePolicyKind](b.StoragePolicyId),
 		StorageProfileID: idOf[entity.StorageProfileKind](b.StorageProfileId),
 		SessionProfileID: idOf[entity.SessionProfileKind](b.SessionProfileId),
-		ContainerUID:     int32Of(b.ContainerUid),
-		ContainerMainGID: int32Of(b.ContainerMainGid),
+	}
+	var err error
+	if in.ContainerUID, err = int32Of(errcode.Create, "containerUid", b.ContainerUid); err != nil {
+		return user.CreateInput{}, err
+	}
+	if in.ContainerMainGID, err = int32Of(errcode.Create, "containerMainGid", b.ContainerMainGid); err != nil {
+		return user.CreateInput{}, err
 	}
 	if b.Role != nil {
 		in.Role = user.Role(*b.Role)
@@ -300,13 +305,17 @@ func updateInput(b gen.UpdateUserInput) (user.UpdateInput, error) {
 		DomainID:         setID[entity.DomainKind](b.DomainId),
 		ResourcePolicyID: setID[entity.ResourcePolicyKind](b.ResourcePolicyId),
 		StoragePolicyID:  setID[entity.StoragePolicyKind](b.StoragePolicyId),
-		ContainerUID:     setInt32(b.ContainerUid),
-		ContainerMainGID: setInt32(b.ContainerMainGid),
 	}
 	if b.Role != nil {
 		in.Role = patch.Set(user.Role(*b.Role))
 	}
 	var err error
+	if in.ContainerUID, err = setInt32("containerUid", b.ContainerUid); err != nil {
+		return user.UpdateInput{}, err
+	}
+	if in.ContainerMainGID, err = setInt32("containerMainGid", b.ContainerMainGid); err != nil {
+		return user.UpdateInput{}, err
+	}
 	if in.StorageProfileID, err = nullableID[entity.StorageProfileKind](b.StorageProfileId); err != nil {
 		return user.UpdateInput{}, err
 	}
@@ -373,15 +382,19 @@ func setID[K entity.Kind](p *openapi_types.UUID) patch.Value[entity.ID[K]] {
 	return patch.Set(entity.NewID[K](*p))
 }
 
-func setInt32(v patch.Value[int]) patch.Value[int32] {
+func setInt32(name string, v patch.Value[int]) (patch.Value[int32], error) {
 	switch {
 	case v.IsOmitted():
-		return patch.Value[int32]{}
+		return patch.Value[int32]{}, nil
 	case v.IsNull():
-		return patch.Null[int32]()
+		return patch.Null[int32](), nil
 	}
 	n, _ := v.Get()
-	return patch.Set(int32(n))
+	out, err := user.Int32(errcode.Update, name, n)
+	if err != nil {
+		return patch.Value[int32]{}, err
+	}
+	return patch.Set(out), nil
 }
 
 func idOf[K entity.Kind](p *openapi_types.UUID) *entity.ID[K] {
@@ -392,12 +405,15 @@ func idOf[K entity.Kind](p *openapi_types.UUID) *entity.ID[K] {
 	return &id
 }
 
-func int32Of(p *int) *int32 {
+func int32Of(op errcode.Operation, name string, p *int) (*int32, error) {
 	if p == nil {
-		return nil
+		return nil, nil
 	}
-	n := int32(*p)
-	return &n
+	n, err := user.Int32(op, name, *p)
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
 }
 
 func intOf(p *int32) *int {

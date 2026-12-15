@@ -116,28 +116,32 @@ func (s *Store) PurgeCandidates(ctx context.Context, base, maximum time.Duration
 // BeginPurge moves the deleted users of ids whose purge is requested to purging, records the
 // moves and returns the moved ids.
 func (s *Store) BeginPurge(ctx context.Context, ids []entity.UserID) ([]entity.UserID, error) {
-	return s.begin(ctx, ids, lifecycle.StateDeleted, func(ctx context.Context, tx pgx.Tx) ([]entity.UserID, error) {
-		return s.q.BeginPurge(ctx, tx, uuids(ids))
+	var moved []entity.UserID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		moved, err = s.q.BeginPurge(ctx, tx, uuids(ids))
+		if err != nil {
+			return fmt.Errorf("begin the purge of the users: %w", err)
+		}
+		return s.history.Record(ctx, tx, history.Changes{States: changes(moved, lifecycle.StateDeleted, lifecycle.StatePurging)})
 	})
+	if err != nil {
+		return nil, err
+	}
+	return moved, nil
 }
 
 // BeginPurgeOwned moves the ready users of ids whose purge an owner requested to purging, sets
 // deleted_at, records the moves and returns the moved ids.
 func (s *Store) BeginPurgeOwned(ctx context.Context, ids []entity.UserID) ([]entity.UserID, error) {
-	return s.begin(ctx, ids, lifecycle.StateReady, func(ctx context.Context, tx pgx.Tx) ([]entity.UserID, error) {
-		return s.q.BeginPurgeOwned(ctx, tx, uuids(ids))
-	})
-}
-
-func (s *Store) begin(ctx context.Context, ids []entity.UserID, from lifecycle.State, move func(context.Context, pgx.Tx) ([]entity.UserID, error)) ([]entity.UserID, error) {
 	var moved []entity.UserID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		moved, err = move(ctx, tx)
+		moved, err = s.q.BeginPurgeOwned(ctx, tx, uuids(ids))
 		if err != nil {
 			return fmt.Errorf("begin the purge of the users: %w", err)
 		}
-		return s.history.Record(ctx, tx, history.Changes{States: changes(moved, from, lifecycle.StatePurging)})
+		return s.history.Record(ctx, tx, history.Changes{States: changes(moved, lifecycle.StateReady, lifecycle.StatePurging)})
 	})
 	if err != nil {
 		return nil, err
@@ -229,13 +233,26 @@ type purger struct {
 	id    entity.UserID
 }
 
-// Purge deletes the keypairs and the error logs of the user, then the row.
+// Purge deletes the keypairs, the error logs, the session groups and the session templates of
+// the user, then the row. The bootstrap scripts and the vfolder auto mounts go with the row,
+// and the auto generated files with the node.
 func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if _, err := p.q.DeleteUserKeypairs(ctx, tx, p.id); err != nil {
 		return false, fmt.Errorf("delete the keypairs of the user %s: %w", p.id, err)
 	}
 	if _, err := p.q.DeleteUserErrorLogs(ctx, tx, &p.id); err != nil {
 		return false, fmt.Errorf("delete the error logs of the user %s: %w", p.id, err)
+	}
+	groups, err := p.q.DeleteUserSessionGroups(ctx, tx, p.id)
+	if err != nil {
+		return false, fmt.Errorf("delete the session groups of the user %s: %w", p.id, err)
+	}
+	templates, err := p.q.DeleteUserSessionTemplates(ctx, tx, p.id)
+	if err != nil {
+		return false, fmt.Errorf("delete the session templates of the user %s: %w", p.id, err)
+	}
+	if err := p.teardownOwned(ctx, tx, groups, templates); err != nil {
+		return false, err
 	}
 	n, err := p.q.DeleteUser(ctx, tx, p.id)
 	if err != nil {
@@ -295,4 +312,20 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.UserID) ([]ent
 		return nil, err
 	}
 	return changed, nil
+}
+
+// teardownOwned removes the permission graph nodes of the session groups and the session
+// templates a purge deleted.
+func (p purger) teardownOwned(ctx context.Context, tx pgx.Tx, groups []entity.SessionGroupID, templates []entity.SessionTemplateID) error {
+	for _, id := range groups {
+		if err := p.graph.Teardown(ctx, tx, id.Runtime()); err != nil {
+			return err
+		}
+	}
+	for _, id := range templates {
+		if err := p.graph.Teardown(ctx, tx, id.Runtime()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -60,12 +60,15 @@ func uuidPtr[K entity.Kind](id *entity.ID[K]) *uuid.UUID {
 	return &v
 }
 
-func containerID(p *int) *int32 {
+func checkedInt32(op errcode.Operation, name string, p *int) (*int32, error) {
 	if p == nil {
-		return nil
+		return nil, nil
 	}
-	n := int32(*p)
-	return &n
+	n, err := user.Int32(op, name, *p)
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
 }
 
 func intPtr(p *int32) *int {
@@ -159,8 +162,13 @@ func userCreateInput(in gen.CreateUserInput) (user.CreateInput, error) {
 		StoragePolicyID:  idPtr[entity.StoragePolicyKind](in.StoragePolicyID),
 		StorageProfileID: idPtr[entity.StorageProfileKind](in.StorageProfileID),
 		SessionProfileID: idPtr[entity.SessionProfileKind](in.SessionProfileID),
-		ContainerUID:     containerID(in.ContainerUID),
-		ContainerMainGID: containerID(in.ContainerMainGid),
+	}
+	var err error
+	if out.ContainerUID, err = checkedInt32(errcode.Create, "containerUid", in.ContainerUID); err != nil {
+		return user.CreateInput{}, err
+	}
+	if out.ContainerMainGID, err = checkedInt32(errcode.Create, "containerMainGid", in.ContainerMainGid); err != nil {
+		return user.CreateInput{}, err
 	}
 	if in.Role != nil {
 		out.Role = user.Role(strings.ToLower(string(*in.Role)))
@@ -221,8 +229,15 @@ func userUpdateInput(in gen.UpdateUserInput) (user.UpdateInput, error) {
 	out.IntegrationName = optionalString(in.IntegrationName.ValueOK())
 	out.StorageProfileID = optionalID[entity.StorageProfileKind](in.StorageProfileID.ValueOK())
 	out.SessionProfileID = optionalID[entity.SessionProfileKind](in.SessionProfileID.ValueOK())
-	out.ContainerUID = optionalInt(in.ContainerUID.ValueOK())
-	out.ContainerMainGID = optionalInt(in.ContainerMainGid.ValueOK())
+	var err error
+	uid, uidSet := in.ContainerUID.ValueOK()
+	if out.ContainerUID, err = optionalInt("containerUid", uid, uidSet); err != nil {
+		return user.UpdateInput{}, err
+	}
+	gid, gidSet := in.ContainerMainGid.ValueOK()
+	if out.ContainerMainGID, err = optionalInt("containerMainGid", gid, gidSet); err != nil {
+		return user.UpdateInput{}, err
+	}
 	if ips, ok := in.AllowedClientIps.ValueOK(); ok {
 		if ips == nil {
 			out.AllowedClientIPs = patch.Null[[]netip.Prefix]()
@@ -247,14 +262,18 @@ func optionalString(v *string, ok bool) patch.Value[string] {
 	return patch.Set(*v)
 }
 
-func optionalInt(v *int, ok bool) patch.Value[int32] {
+func optionalInt(name string, v *int, ok bool) (patch.Value[int32], error) {
 	switch {
 	case !ok:
-		return patch.Value[int32]{}
+		return patch.Value[int32]{}, nil
 	case v == nil:
-		return patch.Null[int32]()
+		return patch.Null[int32](), nil
 	}
-	return patch.Set(int32(*v))
+	n, err := user.Int32(errcode.Update, name, *v)
+	if err != nil {
+		return patch.Value[int32]{}, err
+	}
+	return patch.Set(n), nil
 }
 
 func optionalID[K entity.Kind](v *uuid.UUID, ok bool) patch.Value[entity.ID[K]] {

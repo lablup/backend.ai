@@ -219,6 +219,58 @@ func (q *Queries) DeleteProject(ctx context.Context, db DBTX, id entity.ProjectI
 	return result.RowsAffected(), nil
 }
 
+const deleteProjectSessionGroups = `-- name: DeleteProjectSessionGroups :many
+DELETE FROM session_groups
+WHERE project_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteProjectSessionGroups(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, deleteProjectSessionGroups, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionGroupID{}
+	for rows.Next() {
+		var id entity.SessionGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteProjectSessionTemplates = `-- name: DeleteProjectSessionTemplates :many
+DELETE FROM session_templates
+WHERE project_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteProjectSessionTemplates(ctx context.Context, db DBTX, projectID *entity.ProjectID) ([]entity.SessionTemplateID, error) {
+	rows, err := db.Query(ctx, deleteProjectSessionTemplates, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionTemplateID{}
+	for rows.Next() {
+		var id entity.SessionTemplateID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPurging = `-- name: LockPurging :many
 SELECT p.id
 FROM projects p
@@ -267,13 +319,9 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
     AND NOT (
         EXISTS (SELECT 1 FROM deployments c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'project' AND c.entity_id = p.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.project_id = p.id)
     )
 ORDER BY p.id
 LIMIT $4
@@ -318,13 +366,9 @@ WHERE p.id = ANY($1::uuid[])
     AND (
         EXISTS (SELECT 1 FROM deployments c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_groups c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM session_templates c WHERE c.project_id = p.id)
-        OR EXISTS (SELECT 1 FROM auto_generated_files c WHERE c.entity_type = 'project' AND c.entity_id = p.id)
-        OR EXISTS (SELECT 1 FROM vfolder_auto_mounts c WHERE c.project_id = p.id)
     )
 `
 
