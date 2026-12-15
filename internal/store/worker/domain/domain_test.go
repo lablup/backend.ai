@@ -461,3 +461,35 @@ func notifier(t *testing.T, pool *pgxpool.Pool) *wakeup.Notifier {
 	t.Cleanup(func() { <-done })
 	return n
 }
+
+func TestRequestChildrenWakesTheProjectAndTheUserMachines(t *testing.T) {
+	e := newEnv(t)
+	d := e.purging(t, "wake")
+	e.child(t, "project", d)
+	e.child(t, "user", d)
+	ctx, cancel := context.WithTimeout(e.ctx, time.Minute)
+	defer cancel()
+	conn, err := e.api.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `LISTEN `+wakeup.Channel); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := e.store.RequestChildren(ctx, []entity.DomainID{d.ID})
+	if err != nil || len(changed) != 1 {
+		t.Fatalf("changed = %v, %v", changed, err)
+	}
+	got := map[string]bool{}
+	for range 2 {
+		n, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[n.Payload] = true
+	}
+	if !got["project"] || !got["user"] {
+		t.Fatalf("payloads = %v, want project and user", got)
+	}
+}

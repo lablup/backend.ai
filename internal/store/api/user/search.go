@@ -35,22 +35,28 @@ func (s *Store) withDefaultState(f user.Filter) search.Cond {
 func (s *Store) filterCond(f user.Filter) search.Cond {
 	var cs []search.Cond
 	for _, m := range []struct {
-		col schema.Col[string]
-		f   *query.StringFilter
+		col      schema.Col[string]
+		f        *query.StringFilter
+		nullable bool
 	}{
-		{schema.UsersUsername, f.Username}, {schema.UsersEmail, f.Email}, {schema.UsersFullName, f.FullName},
-		{schema.UsersDescription, f.Description}, {schema.UsersIntegrationName, f.IntegrationName},
+		{schema.UsersUsername, f.Username, false}, {schema.UsersEmail, f.Email, false}, {schema.UsersFullName, f.FullName, true},
+		{schema.UsersDescription, f.Description, true}, {schema.UsersIntegrationName, f.IntegrationName, true},
 	} {
-		if m.f != nil {
+		if m.f == nil {
+			continue
+		}
+		if m.nullable {
+			cs = append(cs, search.MatchNullable(m.col, *m.f))
+		} else {
 			cs = append(cs, search.Match(m.col, *m.f))
 		}
 	}
-	cs = append(cs, uuidConds(schema.UsersID, f.EntityID)...)
-	cs = append(cs, uuidConds(schema.UsersDomainID, f.DomainID)...)
-	cs = append(cs, uuidConds(schema.UsersResourcePolicyID, f.ResourcePolicyID)...)
-	cs = append(cs, uuidConds(schema.UsersStoragePolicyID, f.StoragePolicyID)...)
-	cs = append(cs, uuidConds(schema.UsersStorageProfileID, f.StorageProfileID)...)
-	cs = append(cs, uuidConds(schema.UsersSessionProfileID, f.SessionProfileID)...)
+	cs = append(cs, uuidConds(schema.UsersID, f.EntityID, false)...)
+	cs = append(cs, uuidConds(schema.UsersDomainID, f.DomainID, false)...)
+	cs = append(cs, uuidConds(schema.UsersResourcePolicyID, f.ResourcePolicyID, false)...)
+	cs = append(cs, uuidConds(schema.UsersStoragePolicyID, f.StoragePolicyID, false)...)
+	cs = append(cs, uuidConds(schema.UsersStorageProfileID, f.StorageProfileID, true)...)
+	cs = append(cs, uuidConds(schema.UsersSessionProfileID, f.SessionProfileID, true)...)
 	if f.Role != nil {
 		cs = append(cs, enumCond(schema.UsersRole, f.Role, false))
 	}
@@ -97,7 +103,7 @@ func (s *Store) filterConds(fs []user.Filter) []search.Cond {
 func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullable bool) search.Cond {
 	not := func(c search.Cond) search.Cond {
 		if nullable {
-			return search.Or(search.IsNull(col), search.Not(c))
+			return search.NotOrNull(col, c)
 		}
 		return search.Not(c)
 	}
@@ -128,31 +134,38 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullabl
 	return search.And(cs...)
 }
 
-// uuidConds turns a UUID filter on the id column col into conditions. A nil filter has none.
-func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], f *query.UUIDFilter) []search.Cond {
+// uuidConds turns a UUID filter on the id column col into conditions. A nil filter has none. A
+// column that may be NULL matches the not operators on its NULL rows too.
+func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], f *query.UUIDFilter, nullable bool) []search.Cond {
 	if f == nil {
 		return nil
 	}
 	id := entity.NewID[K]
-	list := func(ids []uuid.UUID) search.Cond {
-		cs := make([]search.Cond, len(ids))
-		for i, v := range ids {
-			cs[i] = search.Eq(col, id(v))
+	ids := func(vs []uuid.UUID) []entity.ID[K] {
+		out := make([]entity.ID[K], len(vs))
+		for i, v := range vs {
+			out[i] = id(v)
 		}
-		return search.Or(cs...)
+		return out
+	}
+	not := func(c search.Cond) search.Cond {
+		if nullable {
+			return search.NotOrNull(col, c)
+		}
+		return search.Not(c)
 	}
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, id(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
+		cs = append(cs, not(search.Eq(col, id(*f.NotEquals))))
 	}
 	if f.In != nil {
-		cs = append(cs, list(f.In))
+		cs = append(cs, search.In(col, ids(f.In)))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(list(f.NotIn)))
+		cs = append(cs, not(search.In(col, ids(f.NotIn))))
 	}
 	return cs
 }

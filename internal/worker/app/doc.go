@@ -2,7 +2,8 @@
 // Options.Complete, New, Start, Stop and Main.
 //
 // The worker holds two lists, the reconcilers and the runtimes. New fills the reconcilers
-// with the wake-up listener and the Reconciler, on which registerMachines registers the
+// with the wake-up listener, the Reconciler and the wake-up sender (`wakeupSender`, which runs the
+// `wakeup.Notifier` the stores of the Machines call after a commit), on which registerMachines registers the
 // Machine of every entity whose table has state and desired_state, through the slots of
 // machines.go (one file machine_<entity>.go each; an unbuilt slot registers nothing); the
 // runtimes are empty now. Start runs each one until Stop, with the worker as the actor of every change. When

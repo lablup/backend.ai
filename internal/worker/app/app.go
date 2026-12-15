@@ -136,8 +136,9 @@ type Worker struct {
 	stopped bool
 }
 
-// New opens the connection pool and builds the reconcilers: the wake-up listener and the
-// Reconciler with the Machine of every entity that has a lifecycle (registerMachines).
+// New opens the connection pool and builds the reconcilers: the wake-up listener, the
+// Reconciler with the Machine of every entity that has a lifecycle (registerMachines) and the
+// wake-up sender.
 func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	pool, err := db.Open(ctx, c.postgres)
 	if err != nil {

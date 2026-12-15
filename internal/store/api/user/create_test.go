@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
@@ -383,3 +384,42 @@ func TestCreateInADomainThatDoesNotExistIsNotFound(t *testing.T) {
 		t.Fatalf("err = %v, want not found", err)
 	}
 }
+
+// A not operator on a column that may be NULL returns the rows with NULL in it.
+func TestSearchNotOperatorsKeepTheNullRows(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	for _, fullName := range []any{nil, "Full Name"} {
+		name := "u" + suffix()
+		_, err := e.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+			VALUES ($1::text, 0, 0, 0, 0)`, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.pool.Exec(t.Context(), `INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, full_name)
+			SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready', $3
+			FROM (SELECT id FROM resource_policies LIMIT 1) rp, (SELECT id FROM storage_policies LIMIT 1) sp`, name, d.UUID(), fullName)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := uuid.Must(uuid.NewV7())
+	text := "nothing"
+	for name, f := range map[string]user.Filter{
+		"full name notEquals":   {FullName: &query.StringFilter{NotEquals: &text}},
+		"full name notIn":       {FullName: &query.StringFilter{NotIn: []string{text}}},
+		"storage profile not":   {StorageProfileID: &query.UUIDFilter{NotEquals: &other}},
+		"session profile notIn": {SessionProfileID: &query.UUIDFilter{NotIn: []uuid.UUID{other}}},
+	} {
+		f.DomainID = &query.UUIDFilter{Equals: ptr(d.UUID())}
+		res, err := e.store.GlobalSearch(e.admin, user.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(res.Items) != 2 {
+			t.Errorf("%s: %d users, want 2 with the NULL rows", name, len(res.Items))
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
