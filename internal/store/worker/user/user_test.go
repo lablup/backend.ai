@@ -1,7 +1,9 @@
 package workeruser_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -9,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workeruser "github.com/lablup/backend.ai/internal/store/worker/user"
 )
 
@@ -106,5 +109,38 @@ func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 	}
 	if len(res.Purged) != 0 || len(res.WithChildren) != 1 {
 		t.Fatalf("purged = %v, with children = %v, want the user to wait", res.Purged, res.WithChildren)
+	}
+}
+
+func TestRequestChildrenWakesTheProjectMachine(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := workeruser.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(requestctx.WithActor(t.Context(), requestctx.WorkerActor()), time.Minute)
+	defer cancel()
+	domain := newDomain(t, pool)
+	owner := newUser(t, pool, domain)
+	project := newProject(t, pool, domain)
+	exec(t, pool, `UPDATE projects SET type = 'personal', creator_id = $1 WHERE id = $2`, owner, project)
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `LISTEN `+wakeup.Channel); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := s.RequestChildren(ctx, []entity.UserID{entity.NewID[entity.UserKind](owner)})
+	if err != nil || len(changed) != 1 {
+		t.Fatalf("changed = %v, %v", changed, err)
+	}
+	n, err := conn.Conn().WaitForNotification(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Payload != "project" {
+		t.Fatalf("payload = %q, want project", n.Payload)
 	}
 }

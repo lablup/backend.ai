@@ -379,6 +379,20 @@ func (q *Queries) LockPurging(ctx context.Context, db DBTX, ids []uuid.UUID) ([]
 	return items, nil
 }
 
+const notify = `-- name: Notify :exec
+SELECT pg_notify($1::text, $2::text)
+`
+
+type NotifyParams struct {
+	Channel string
+	Payload string
+}
+
+func (q *Queries) Notify(ctx context.Context, db DBTX, arg NotifyParams) error {
+	_, err := db.Exec(ctx, notify, arg.Channel, arg.Payload)
+	return err
+}
+
 const purgeCandidates = `-- name: PurgeCandidates :many
 SELECT u.id
 FROM users u

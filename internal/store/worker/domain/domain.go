@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/domain/internal/sqlgen"
 )
 
@@ -232,6 +233,7 @@ func (s *Store) RequestChildrenCandidates(ctx context.Context, base, maximum tim
 // changed.
 func (s *Store) RequestChildren(ctx context.Context, ids []entity.DomainID) ([]entity.DomainID, error) {
 	var changed []entity.DomainID
+	woken := map[entity.Type]bool{}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		locked, err := s.q.LockPurging(ctx, tx, uuids(ids))
 		if err != nil {
@@ -263,11 +265,27 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.DomainID) ([]e
 			if len(targets) > 0 {
 				changed = append(changed, id)
 			}
+			woken[entity.ProjectKind{}.Type()] = woken[entity.ProjectKind{}.Type()] || len(projects) > 0
+			woken[entity.UserKind{}.Type()] = woken[entity.UserKind{}.Type()] || len(users) > 0
 		}
-		return nil
+		return s.wake(ctx, tx, woken)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return changed, nil
+}
+
+// wake sends the wake-up of the Machine of each type of woken when the transaction commits,
+// which the loop of the domain type does not do for another type.
+func (s *Store) wake(ctx context.Context, tx pgx.Tx, woken map[entity.Type]bool) error {
+	for _, t := range []entity.Type{entity.ProjectKind{}.Type(), entity.UserKind{}.Type()} {
+		if !woken[t] {
+			continue
+		}
+		if err := s.q.Notify(ctx, tx, sqlgen.NotifyParams{Channel: wakeup.Channel, Payload: string(t)}); err != nil {
+			return fmt.Errorf("wake the %s Machine: %w", t, err)
+		}
+	}
+	return nil
 }

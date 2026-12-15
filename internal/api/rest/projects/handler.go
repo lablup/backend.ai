@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -320,7 +321,7 @@ func response(p project.Project) gen.Project {
 		Name:                     p.Name,
 		Description:              p.Description,
 		IntegrationName:          p.IntegrationName,
-		Type:                     gen.ProjectType(p.Type),
+		Type:                     gen.ProjectType(strings.ReplaceAll(string(p.Type), "-", "_")),
 		DomainId:                 p.DomainID.UUID(),
 		CreatorId:                optID(p.CreatorID),
 		ResourcePolicyId:         optID(p.ResourcePolicyID),
@@ -450,6 +451,7 @@ func baseFilter(f gen.AdminProjectFilter) (project.Filter, error) {
 		if out.Type, err = enumFilter[gen.ProjectType, project.Kind](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
 			return out, err
 		}
+		kindNames(out.Type)
 	}
 	if s := f.State; s != nil {
 		if out.State, err = enumFilter[gen.ProjectState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
@@ -551,4 +553,23 @@ func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
 		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
 	}, nil
+}
+
+// kindNames changes the model_store of the enum to the model-store of project.Kind.
+func kindNames(f *query.EnumFilter[project.Kind]) {
+	fix := func(k project.Kind) project.Kind { return project.Kind(strings.ReplaceAll(string(k), "_", "-")) }
+	if f.Equals != nil {
+		v := fix(*f.Equals)
+		f.Equals = &v
+	}
+	if f.NotEquals != nil {
+		v := fix(*f.NotEquals)
+		f.NotEquals = &v
+	}
+	for i := range f.In {
+		f.In[i] = fix(f.In[i])
+	}
+	for i := range f.NotIn {
+		f.NotIn[i] = fix(f.NotIn[i])
+	}
 }

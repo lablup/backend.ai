@@ -32,6 +32,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/user/internal/sqlgen"
 )
 
@@ -325,7 +326,7 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.UserID) ([]ent
 				changed = append(changed, id)
 			}
 		}
-		return nil
+		return s.wake(ctx, tx, len(changed) > 0)
 	})
 	if err != nil {
 		return nil, err
@@ -349,4 +350,17 @@ func nodes(groups []entity.SessionGroupID, templates []entity.SessionTemplateID,
 		out = append(out, id.Runtime())
 	}
 	return out
+}
+
+// wake sends the wake-up of the project Machine when the transaction commits, which the loop
+// of the user type does not do for another type.
+func (s *Store) wake(ctx context.Context, tx pgx.Tx, changed bool) error {
+	if !changed {
+		return nil
+	}
+	err := s.q.Notify(ctx, tx, sqlgen.NotifyParams{Channel: wakeup.Channel, Payload: string(entity.ProjectKind{}.Type())})
+	if err != nil {
+		return fmt.Errorf("wake the project Machine: %w", err)
+	}
+	return nil
 }

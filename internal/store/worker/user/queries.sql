@@ -161,3 +161,6 @@ WHERE u.desired_state = 'purged' AND u.state = 'purging'
     )
 ORDER BY u.id
 LIMIT @lim;
+
+-- name: Notify :exec
+SELECT pg_notify(@channel::text, @payload::text);
