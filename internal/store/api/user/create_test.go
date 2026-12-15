@@ -284,13 +284,54 @@ func TestCreateJoinsEveryModelStoreProjectAndSkipsPersonalAndDuplicates(t *testi
 	}
 }
 
+// actorWithCreate adds a user and gives it a role of the domain that holds CREATE of the user
+// type, so it passes the gate of the create and no gate of a project.
+func (e env) actorWithCreate(t *testing.T, d entity.DomainID) context.Context {
+	t.Helper()
+	name := "a" + suffix()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready'
+		FROM (SELECT id FROM resource_policies LIMIT 1) rp, (SELECT id FROM storage_policies LIMIT 1) sp RETURNING id`, name, d.UUID()).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var role uuid.UUID
+	err = e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', 'domain', $2) RETURNING id`, "role-"+name, d.UUID()).Scan(&role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, int16(rbac.PermissionCreate)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, id, role); err != nil {
+		t.Fatal(err)
+	}
+	return actorCtx(entity.NewID[entity.UserKind](id), rbac.User)
+}
+
+// The join of a project has its own gate: an actor that may create users in the domain and
+// holds no permission on the project is refused there. The refusal is audited as an error.
 func TestCreateByAUserWithoutTheJoinPermissionIsForbidden(t *testing.T) {
 	e := newEnv(t)
 	d := newDomain(t, e.pool)
 	general := e.project(t, d, "general")
-	name := "u" + suffix()
-	ctx := actorCtx(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), rbac.User)
-	_, err := e.store.Create(ctx, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: []entity.ProjectID{general}})
+	actor := e.actorWithCreate(t, d)
+	create := func(ids ...entity.ProjectID) error {
+		name := "u" + suffix()
+		_, err := e.store.Create(actor, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: ids})
+		return err
+	}
+	err := create()
+	skipLegacy(t, err)
+	if err != nil {
+		t.Fatalf("create without a join: %v", err)
+	}
+	err = create(general)
 	var ec *errcode.Error
 	if !errorsAs(err, &ec) || ec.Kind != errcode.Forbidden {
 		t.Fatalf("err = %v, want forbidden", err)
