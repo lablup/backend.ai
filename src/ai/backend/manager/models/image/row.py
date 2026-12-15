@@ -736,7 +736,8 @@ class ImagePermissionContextBuilder(
         ).where(AssociationContainerRegistriesGroupsRow.project_id.in_(project_ids))
         for registry_id, project_id in await self.db_session.execute(relation_stmt):
             permissions_by_registry[registry_id] |= permissions_by_project[project_id]
-        # False for the domain and user scopes: they add the global images with their own role.
+        # False for the domain scope, which adds the global images with its own role, and for
+        # the user scope, which adds only the user's customized ones.
         if assume_global_related:
             # Assumption: permissions for global registry images is same across all projects.
             global_stmt = sa.select(ContainerRegistryRow.id).where(
