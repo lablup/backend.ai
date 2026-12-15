@@ -100,7 +100,7 @@ When stopping or removing, profile flags must also be passed for those container
 docker compose -f docker-compose.halfstack.current.yml --profile observability --profile storage down
 ```
 
-`scripts/delete-dev.sh` already passes both profiles so a clean wipe works regardless of what was enabled.
+`scripts/delete-dev.sh` already passes every profile (`observability`, `telemetry`, `storage`, `traefik`) so a clean wipe works regardless of what was enabled.
 
 ## Docker Configs: Files That Must Exist in Project Root
 
