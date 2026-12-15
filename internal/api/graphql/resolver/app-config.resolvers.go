@@ -7,12 +7,20 @@ package resolver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 )
 
 // MyAppConfigs is the resolver for the myAppConfigs field.
 func (r *queryResolver) MyAppConfigs(ctx context.Context, input gen.GetAppConfigsInput) (*gen.AppConfigList, error) {
-	var zero *gen.AppConfigList
-	return zero, notImplemented("Query", "myAppConfigs", "AppConfigList")
+	res, err := r.AppConfigs.ReadMerged(ctx, input.Names)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.AppConfigList{Items: make([]*gen.AppConfig, len(res))}
+	for i, m := range res {
+		out.Items[i] = &gen.AppConfig{Name: m.Name, Settings: json.RawMessage(m.Settings)}
+	}
+	return out, nil
 }

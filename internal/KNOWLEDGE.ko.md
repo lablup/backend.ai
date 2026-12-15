@@ -87,6 +87,11 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
 | Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+| to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
+| error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 만 받는 get, update 는 owner 를 요청이 지목하지 않아 gate 를 만들 수 없어 구현하지 않았다 | `internal/store/api/errorlog/store.go` |
+| fragment 의 settings 는 JSON object 이고, 갱신은 한 문장 `(settings || set) - unset` 으로 계산해 동시에 바뀐 다른 key 를 유지한다 | `internal/store/api/appconfig/queries.sql` |
+| fragment 검색과 병합 읽기는 NULL 을 허용하는 column 의 부정 조건(`notEquals`, `notIn`)에 NULL row 를 포함한다 | `internal/store/api/appconfig/search.go` |
+| 정수 입력(allow list item 의 `rank`, error log 의 `requestStatus`)은 API 변환 계층이 32비트 범위를 검사하고 범위 밖이면 400 이다. REST 응답의 scope type 은 선언한 enum 값(소문자)이고 GraphQL 은 대문자 enum 이다 | `internal/api/appconfigapi/appconfigapi.go` |
 
 ## 자원 그룹은 빈 곳을 두고 옮겼다
 
@@ -116,4 +121,3 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | alias 추가와 삭제는 image entity type 전체에 대한 쓰기(UPDATE, superadmin)이고 감사 기록은 image 를 참조한다 | `internal/store/api/image/alias.go` |
 | worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고(UntagImage 는 후속), namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
 | `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
-

@@ -10,6 +10,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // AllowListItems is the resolver for the allowListItems field.
@@ -26,32 +29,68 @@ func (r *appConfigDefinitionResolver) EntityLabels(ctx context.Context, obj *gen
 
 // AdminCreateAppConfigDefinition is the resolver for the adminCreateAppConfigDefinition field.
 func (r *mutationResolver) AdminCreateAppConfigDefinition(ctx context.Context, input gen.CreateAppConfigDefinitionInput) (*gen.AppConfigDefinition, error) {
-	var zero *gen.AppConfigDefinition
-	return zero, notImplemented("Mutation", "adminCreateAppConfigDefinition", "AppConfigDefinition")
+	d, err := r.AppConfigDefinitions.Create(ctx, appconfig.DefinitionCreateInput{Name: input.Name})
+	if err != nil {
+		return nil, err
+	}
+	return appConfigDefinitionNode(d), nil
 }
 
 // PurgeAppConfigDefinition is the resolver for the purgeAppConfigDefinition field.
 func (r *mutationResolver) PurgeAppConfigDefinition(ctx context.Context, id uuid.UUID) (*gen.AppConfigDefinition, error) {
-	var zero *gen.AppConfigDefinition
-	return zero, notImplemented("Mutation", "purgeAppConfigDefinition", "AppConfigDefinition")
+	d, err := r.AppConfigDefinitions.Purge(ctx, appConfigDefinitionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigDefinitionNode(d), nil
 }
 
 // PartialBulkPurgeAppConfigDefinition is the resolver for the partialBulkPurgeAppConfigDefinition field.
 func (r *mutationResolver) PartialBulkPurgeAppConfigDefinition(ctx context.Context, input gen.PartialBulkPurgeAppConfigDefinitionInput) (*gen.PartialBulkAppConfigDefinitionPayload, error) {
-	var zero *gen.PartialBulkAppConfigDefinitionPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeAppConfigDefinition", "PartialBulkAppConfigDefinitionPayload")
+	ids := make([]entity.AppConfigDefinitionID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = appConfigDefinitionID(id)
+	}
+	res, err := r.AppConfigDefinitions.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return appConfigDefinitionPayload(res), nil
 }
 
 // AppConfigDefinition is the resolver for the appConfigDefinition field.
 func (r *queryResolver) AppConfigDefinition(ctx context.Context, id uuid.UUID) (*gen.AppConfigDefinition, error) {
-	var zero *gen.AppConfigDefinition
-	return zero, notImplemented("Query", "appConfigDefinition", "AppConfigDefinition")
+	d, err := r.AppConfigDefinitions.Get(ctx, appConfigDefinitionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return appConfigDefinitionNode(d), nil
 }
 
 // AdminAppConfigDefinitions is the resolver for the adminAppConfigDefinitions field.
 func (r *queryResolver) AdminAppConfigDefinitions(ctx context.Context, filter *gen.AdminAppConfigDefinitionFilter, orderBy []*gen.AppConfigDefinitionOrderBy, limit *int, offset *int) (*gen.AppConfigDefinitionPage, error) {
-	var zero *gen.AppConfigDefinitionPage
-	return zero, notImplemented("Query", "adminAppConfigDefinitions", "AppConfigDefinitionPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := appconfig.DefinitionSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = appConfigDefinitionFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = appConfigDefinitionOrders(orderBy)
+	}
+	res, err := r.AppConfigDefinitions.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.AppConfigDefinitionPage{Items: make([]*gen.AppConfigDefinition, 0, len(res.Items)), TotalCount: res.Total}
+	for _, d := range res.Items {
+		out.Items = append(out.Items, appConfigDefinitionNode(d))
+	}
+	return out, nil
 }
 
 // AppConfigDefinition returns gen.AppConfigDefinitionResolver implementation.
