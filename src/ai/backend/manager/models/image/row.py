@@ -4,7 +4,6 @@ import enum
 import functools
 import logging
 from collections import defaultdict
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -611,28 +610,6 @@ class ImagePermissionContextBuilder(
             return scope.user_id
         return ctx.user_id
 
-    async def _accessible_images(
-        self,
-        user_id: UUID,
-        allowed_registries: set[ContainerRegistryID],
-        condition: sa.sql.ColumnElement[bool],
-    ) -> Sequence[sa.Row[tuple[ImageID, UUID]]]:
-        """The (id, registry_id) of the images matching the condition that the user may reach.
-
-        A customized image is reachable only by the user it was committed for. Once that
-        user is gone it is reachable by nobody.
-        """
-        stmt = (
-            sa.select(ImageRow.id, ImageRow.registry_id)
-            .join(ImageRow.registry_row)
-            .where(
-                ImageRow.registry_id.in_(allowed_registries),
-                sa.or_(ImageRow.customized.is_(False), ImageRow.creator_id == user_id),
-                condition,
-            )
-        )
-        return (await self.db_session.execute(stmt)).all()
-
     async def _in_user_scope(
         self,
         ctx: ClientContext,
@@ -640,13 +617,19 @@ class ImagePermissionContextBuilder(
     ) -> ImagePermissionContext:
         allowed_registries = await self._get_allowed_registries_for_user(ctx, scope.user_id)
         permissions = await self.calculate_permission(ctx, scope)
-        images = await self._accessible_images(
-            self._get_effective_user_id_in_user_scope(ctx, scope),
-            allowed_registries,
-            sa.and_(ContainerRegistryRow.is_global.is_(True), ImageRow.customized.is_(True)),
+        image_stmt = (
+            sa.select(ImageRow.id)
+            .join(ImageRow.registry_row)
+            .where(
+                ContainerRegistryRow.is_global.is_(True),
+                ImageRow.registry_id.in_(allowed_registries),
+                ImageRow.customized.is_(True),
+                ImageRow.creator_id == self._get_effective_user_id_in_user_scope(ctx, scope),
+            )
         )
+        image_ids = await self.db_session.scalars(image_stmt)
         return ImagePermissionContext(
-            object_id_to_additional_permission_map={image.id: permissions for image in images}
+            object_id_to_additional_permission_map=dict.fromkeys(image_ids, permissions)
         )
 
     async def _in_domain_scope(
@@ -668,11 +651,19 @@ class ImagePermissionContextBuilder(
         ).where(DomainContainerRegistryRelationRow.domain_id == domain_row.id)
         allowed_registries = set(await self.db_session.scalars(allowed_registries_stmt))
 
-        images = await self._accessible_images(
-            ctx.user_id, allowed_registries, ContainerRegistryRow.is_global.is_(True)
+        image_stmt = (
+            sa.select(ImageRow.id)
+            .join(ImageRow.registry_row)
+            .where(
+                ContainerRegistryRow.is_global.is_(True),
+                ImageRow.registry_id.in_(allowed_registries),
+                # A customized image is reachable only by the user it was committed for.
+                sa.or_(ImageRow.customized.is_(False), ImageRow.creator_id == ctx.user_id),
+            )
         )
+        image_ids = await self.db_session.scalars(image_stmt)
         return ImagePermissionContext(
-            object_id_to_additional_permission_map={image.id: permissions for image in images}
+            object_id_to_additional_permission_map=dict.fromkeys(image_ids, permissions)
         )
 
     async def _get_user_accessible_project_scopes(
@@ -746,14 +737,16 @@ class ImagePermissionContextBuilder(
             for registry_id in await self.db_session.scalars(global_stmt):
                 permissions_by_registry[registry_id] |= permissions_by_project[project_ids[0]]
 
-        images = await self._accessible_images(
-            ctx.user_id,
-            await self._get_allowed_registries_for_user(ctx, ctx.user_id),
-            ImageRow.registry_id.in_(list(permissions_by_registry)),
+        allowed_registries = await self._get_allowed_registries_for_user(ctx, ctx.user_id)
+        image_stmt = sa.select(ImageRow.id, ImageRow.registry_id).where(
+            ImageRow.registry_id.in_(allowed_registries & permissions_by_registry.keys()),
+            # A customized image is reachable only by the user it was committed for.
+            sa.or_(ImageRow.customized.is_(False), ImageRow.creator_id == ctx.user_id),
         )
         return ImagePermissionContext(
             object_id_to_additional_permission_map={
-                image.id: permissions_by_registry[image.registry_id] for image in images
+                image_id: permissions_by_registry[registry_id]
+                for image_id, registry_id in await self.db_session.execute(image_stmt)
             }
         )
 
