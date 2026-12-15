@@ -38,10 +38,9 @@ jobs:
       if: ${{ startsWith(matrix.os, 'macos') }}
       run: brew install coreutils
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
-        cache: "pip"
     - name: Install the Pants launcher
       uses: ./.github/actions/pants-launcher
     - name: Bootstrap Pants
