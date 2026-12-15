@@ -1,6 +1,6 @@
 # store/api/pipeline: Guardrails
 
-The steps and the requirement table of each function are in `store/api/AGENTS.md`. This file holds the gate forms a `Writer` or `Reader` adds to its requirement.
+The steps and the requirement table of each function are in `store/api/AGENTS.md`. This file holds the gate forms a `Writer` or `Reader` adds to its requirement. The role writes of a user that joins a scope or changes its domain are `Roster` (`roster.go`), described in `store/api/AGENTS.md`.
 
 | Need | Form |
 |---|---|

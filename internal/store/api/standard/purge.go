@@ -22,7 +22,7 @@ import (
 func PurgeNow[I pipeline.ID, T any](ctx context.Context, env Env, rows Immediate[I, T], id I) (T, error) {
 	if env.Graph == nil {
 		var zero T
-		return zero, errNoGraph(rows.Type())
+		return zero, errNoGraph(rows.Type(), rows.Ops().Purge.CodeOperation)
 	}
 	return pipeline.Write(ctx, env.Pipeline, purgeNowWrite[I, T]{purger: purger[I, T]{rows: rows, graph: env.Graph}, id: id})
 }
@@ -50,7 +50,7 @@ func (w purgeNowWrite[I, T]) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gr
 // that fails is in Failed and does not undo the others.
 func PartialBulkPurgeNow[I pipeline.ID, T any](ctx context.Context, env Env, rows Immediate[I, T], list []I) (query.Partial[I, T], error) {
 	if env.Graph == nil {
-		return query.Partial[I, T]{}, errNoGraph(rows.Type())
+		return query.Partial[I, T]{}, errNoGraph(rows.Type(), rows.Ops().PartialBulkPurge.CodeOperation)
 	}
 	if err := rows.ValidateIDs(rows.Ops().PartialBulkPurge.CodeOperation, list); err != nil {
 		return query.Partial[I, T]{}, err
@@ -90,6 +90,6 @@ func (p purger[I, T]) purge(ctx context.Context, tx pgx.Tx, id I) (T, error) {
 }
 
 // errNoGraph is the error of an Env with no Graph: a wiring fault of the store.
-func errNoGraph(t entity.Type) error {
-	return errcode.NewEntity(t, errcode.Purge, errcode.Internal).WithMsg("standard.Env.Graph is not set")
+func errNoGraph(t entity.Type, op errcode.Operation) error {
+	return errcode.NewEntity(t, op, errcode.Internal).WithMsg("standard.Env.Graph is not set")
 }

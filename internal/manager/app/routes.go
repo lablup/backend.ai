@@ -82,6 +82,9 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
 	}
+	if auth == nil {
+		auth = noAuthenticator{}
+	}
 	parts := apiParts{
 		mounts:    restMounts(st),
 		schema:    gen.NewExecutableSchema(gen.Config{Resolvers: root}),
@@ -90,6 +93,9 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 		validator: validate.New(),
 		positions: positions,
 		open:      openPaths(st.slots),
+		authenticate: func(open []string) middleware.Middleware {
+			return middleware.Open(open...).Except(middleware.Authenticate(auth))
+		},
 	}
 	if err := parts.check(); err != nil {
 		return nil, fmt.Errorf("build the routes: %w", err)

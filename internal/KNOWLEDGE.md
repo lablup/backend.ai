@@ -24,6 +24,9 @@ sources:
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-09
+updated:
+  by: claude-code/opus-5.5
+  at: 2026-12-15
 status: stable
 ---
 
@@ -56,7 +59,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The operations are named link, unlink, enable and disable, and bulk takes the `partialBulk` prefix. A business verb such as assign or revoke is not used | `proposals/BEP-1086/scoped-writes.md` |
 | The permission is required on both ends. link is CREATE, unlink is SOFT_DELETE, and enable and disable are SOFT_DELETE (the restore and the soft delete of a relation) | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.md` |
 | link and unlink of one relation pass `rbac.RelationRequirement`, and partialBulk passes `rbac.BulkRequirement` (`BulkRelations`), to pipeline. `Targets` of a bulk item is both ends | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline`, `internal/store/api/domain/relations.go` |
-| project ↔ user is a membership, not a relation, and behaves as the roster writes of the Python manager. A join shares the project to the user capped to READ in the permission graph and grants the auto_assign roles of the project in state `ready` and the named role; a leave disowns the user and takes back every role of the project. `association_groups_users` is not written. The decision is the bit for the `user` type in the project `pipeline.Roster` (`roster.go`) offers the same role writes to a user that joins a scope on create (`Enroll`) and to a change of the domain of a user (`MoveUser`). | `internal/store/api/pipeline/membership.go`, `internal/store/common/graph/membership.go` |
+| project ↔ user is a membership, not a relation, and behaves as the roster writes of the Python manager. A join shares the project to the user capped to READ in the permission graph and grants the auto_assign roles of the project in state `ready` and the named role; a leave disowns the user and takes back every role of the project. `association_groups_users` is not written. The decision is the bit for the `user` type in the project. `pipeline.Roster` (`roster.go`) offers the same role writes to a user that joins a scope on create (`Enroll`), grants only the auto_assign roles of an owning scope (`GrantScopeRoles`) and serves a change of the domain of a user (`MoveUser`). | `internal/store/api/pipeline/membership.go`, `internal/store/api/pipeline/roster.go`, `internal/store/common/graph/membership.go` |
 | A value change of a relation is `update<Relation>` and requires UPDATE on both ends. Only the rule exists and there is no implementation | `proposals/BEP-1086/scoped-writes.md` |
 | link of an already joined pair is a conflict (409) for a single request and for partialBulk | `internal/store/api/domain/relations.go` |
 | The operations of a relation run in a store of that relation. The entity store returns the relation store (`Store.Registries`), and the API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |

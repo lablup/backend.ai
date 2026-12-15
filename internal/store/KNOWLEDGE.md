@@ -30,6 +30,9 @@ sources:
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-13
+updated:
+  by: claude-code/opus-5.5
+  at: 2026-12-15
 status: draft
 ---
 
@@ -197,7 +200,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - A public method of an entity store is one line that calls standard. Create and the aggregate still call `pipeline` and `row` from the entity store.
 - `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
-- The immediate purge of an entity with no state is `standard.PurgeNow` and `PartialBulkPurgeNow`. Only an entity whose gate is decided by its own id (`Ops().Purge`) uses it; an entity decided by its owner (entitylabel) does not. The entity implements `Immediate` (`Rows` with `Lock` and `PurgeRow`) and sets `standard.Env.Graph` (an Internal error when it is nil). `Lock` is a query that reads with `FOR UPDATE`, so the settings stores add one. The delete statement of `PurgeRow` is wrapped with `db.TranslateError(err, type, errcode.Purge)` so a foreign key violation is a Conflict. The row lock, the delete (`row.Purge`) and the graph teardown run in one transaction and the deleted row is returned. An id that does not exist is NotFound for a request the gate passed, and a user without permission gets Forbidden whether or not the id exists.
+- The immediate purge of an entity with no state is `standard.PurgeNow` and `PartialBulkPurgeNow`. Only an entity whose gate is decided by its own id (`Ops().Purge`) uses it; an entity decided by its owner (entitylabel) does not. The entity implements `Immediate` (`Rows` with `Lock` and `PurgeRow`) and sets `standard.Env.Graph` (when it is nil, an Internal error that carries the operation of `Ops().Purge` or `PartialBulkPurge`). `Lock` is a query that reads with `FOR UPDATE`, so the settings stores add one. The delete statement of `PurgeRow` is wrapped with `db.TranslateError(err, type, errcode.Purge)` so a foreign key violation is a Conflict. The row lock, the delete (`row.Purge`) and the graph teardown run in one transaction and the deleted row is returned. An id that does not exist is NotFound for a request the gate passed, and a user without permission gets Forbidden whether or not the id exists.
 - When the `Searchable` of an entity that has child tables implements `Filler` (`Fill(ctx, tx, items)`) too, `GlobalSearch` calls it once with the items of a page that is not empty. `Fill` reads the child rows once, sets them on the items and changes neither their order nor their count. The `Rows.Read` of Get, BulkGet and ReadNested does not call `Fill`, so it fills the children itself. Assert the implementation in a test with a local `var _ standard.Filler[T] = ...` (the lint rule bans a package-level var).
 - standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.

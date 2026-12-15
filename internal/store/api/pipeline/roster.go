@@ -27,9 +27,14 @@ func NewRoster(g *graph.Writer) *Roster { return &Roster{q: sqlgen.New(), g: g} 
 
 // Enroll puts the user of l.Entity on the scope of l.Scope: a share capped to READ
 // (graph.ResetShare) and the active auto_assign roles of the scope; with owner the roles of
-// the presets that auto_assign_to_owner too. A user the scope reaches already, as own or as a
-// share, is left as it is. Both nodes must exist.
+// the presets that auto_assign_to_owner too. A user the scope reaches already is left as it
+// is: graph.Reached counts a node the scope governs that holds the user, as own or as a share,
+// so a user that a project of a domain holds is reached by the domain. l.Entity must be a user
+// (InvalidInput otherwise). Both nodes must exist.
 func (r *Roster) Enroll(ctx context.Context, tx pgx.Tx, l graph.Link, owner bool) error {
+	if l.Entity.Type != (entity.UserID{}).Runtime().Type {
+		return errcode.NewEntity(l.Entity.Type, errcode.Create, errcode.InvalidInput).WithMsg("only a user is enrolled")
+	}
 	reached, err := r.g.Reached(ctx, tx, l.Scope, []entity.RuntimeID{l.Entity})
 	if err != nil {
 		return err
@@ -41,6 +46,13 @@ func (r *Roster) Enroll(ctx context.Context, tx pgx.Tx, l graph.Link, owner bool
 		return err
 	}
 	return r.grant(ctx, tx, l, owner)
+}
+
+// GrantScopeRoles gives the user the active auto_assign roles of a scope that owns it
+// (a user, a domain or a public scope), with no share: the roles of main's create_user. A role
+// the user holds stays.
+func (r *Roster) GrantScopeRoles(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID, user entity.UserID) error {
+	return r.grant(ctx, tx, graph.Link{Scope: scope, Entity: user.Runtime()}, false)
 }
 
 // MoveUser moves the user between scopes, as a user changes its domain: the scopes in m.From

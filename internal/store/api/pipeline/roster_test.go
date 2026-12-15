@@ -7,7 +7,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -166,4 +169,79 @@ func (w *membershipWorld) rosterOwners(t *testing.T, u entity.UserID) []uuid.UUI
 		t.Fatal(err)
 	}
 	return out
+}
+
+func TestRosterEnrollSkipsAUserAProjectOfTheScopeHolds(t *testing.T) {
+	w := newMembershipWorld(t)
+	member := w.newMember(t)
+	w.share(t, member)
+	domain := w.rosterDomain(t)
+	w.inTx(t, func(tx pgx.Tx) error {
+		return graph.New().Govern(t.Context(), tx, graph.Link{Scope: domain, Entity: w.project.Runtime()}, rbac.PermissionRead)
+	})
+	w.rosterRole(t, domain, true, nil)
+	roster := pipeline.NewRoster(graph.New())
+
+	w.inTx(t, func(tx pgx.Tx) error {
+		return roster.Enroll(t.Context(), tx, graph.Link{Scope: domain, Entity: member.Runtime()}, false)
+	})
+
+	if got := w.rosterHeld(t, member); len(got) != 0 {
+		t.Errorf("roles = %v, want none: the domain reaches the user through its project", got)
+	}
+}
+
+func TestRosterEnrollRejectsAnEntityThatIsNotAUser(t *testing.T) {
+	w := newMembershipWorld(t)
+	roster := pipeline.NewRoster(graph.New())
+	err := dbtest.InTx(t, w.pool, func(tx pgx.Tx) error {
+		return roster.Enroll(t.Context(), tx, graph.Link{Scope: w.rosterDomain(t), Entity: w.newProject(t).Runtime()}, false)
+	})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Fatalf("Enroll of a project = %v, want InvalidInput", err)
+	}
+}
+
+func TestRosterGrantScopeRolesGivesTheAutoAssignRolesWithNoShare(t *testing.T) {
+	w := newMembershipWorld(t)
+	user := w.newMember(t)
+	domain := w.rosterDomain(t)
+	auto := w.rosterRole(t, domain, true, nil)
+	w.rosterRole(t, domain, false, nil)
+	roster := pipeline.NewRoster(graph.New())
+
+	for range 2 {
+		w.inTx(t, func(tx pgx.Tx) error { return roster.GrantScopeRoles(t.Context(), tx, domain, user) })
+	}
+
+	if got := w.rosterHeld(t, user); !slices.Equal(got, []uuid.UUID{auto}) {
+		t.Errorf("roles = %v, want only the auto_assign role %v", got, auto)
+	}
+	if got := w.rosterOwners(t, user); len(got) != 0 {
+		t.Errorf("domains that own the user = %v, want none", got)
+	}
+}
+
+func TestRosterMoveUserTwiceChangesNothingTheSecondTime(t *testing.T) {
+	w := newMembershipWorld(t)
+	user := w.newMember(t)
+	from, to := w.rosterDomain(t), w.rosterDomain(t)
+	w.inTx(t, func(tx pgx.Tx) error {
+		return graph.New().CreatedIn(t.Context(), tx, user.Runtime(), []entity.RuntimeID{from})
+	})
+	newRole := w.rosterRole(t, to, true, nil)
+	roster := pipeline.NewRoster(graph.New())
+
+	for range 2 {
+		w.inTx(t, func(tx pgx.Tx) error {
+			return roster.MoveUser(t.Context(), tx, user.Runtime(), graph.Move{From: []entity.RuntimeID{from}, To: []entity.RuntimeID{to}})
+		})
+	}
+
+	if got := w.rosterOwners(t, user); !slices.Equal(got, []uuid.UUID{to.UUID}) {
+		t.Errorf("domains that own the user = %v, want %v", got, to.UUID)
+	}
+	if got := w.rosterHeld(t, user); !slices.Equal(got, []uuid.UUID{newRole}) {
+		t.Errorf("roles = %v, want %v", got, newRole)
+	}
 }
