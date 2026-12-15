@@ -219,6 +219,35 @@ func (q *Queries) DeleteShareCaps(ctx context.Context, db DBTX, arg DeleteShareC
 	return err
 }
 
+const grantScopeRoles = `-- name: GrantScopeRoles :exec
+INSERT INTO role_user_relations (user_id, role_id)
+SELECT $1::uuid, r.id
+FROM roles r
+LEFT JOIN role_presets p ON p.id = r.role_preset_id
+WHERE r.scope_type = $2 AND r.scope_id = $3 AND r.state = 'ready'
+    AND (r.auto_assign OR ($4::boolean AND COALESCE(p.auto_assign_to_owner, false)))
+ORDER BY r.id
+ON CONFLICT (user_id, role_id) DO NOTHING
+`
+
+type GrantScopeRolesParams struct {
+	UserID    uuid.UUID
+	ScopeType string
+	ScopeID   uuid.UUID
+	Owner     bool
+}
+
+// The auto_assign roles of the scope, and for an owner the roles of the presets that auto_assign_to_owner.
+func (q *Queries) GrantScopeRoles(ctx context.Context, db DBTX, arg GrantScopeRolesParams) error {
+	_, err := db.Exec(ctx, grantScopeRoles,
+		arg.UserID,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.Owner,
+	)
+	return err
+}
+
 const insertGraphGovern = `-- name: InsertGraphGovern :exec
 INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
 VALUES ($1, $2, $3::smallint)
@@ -353,6 +382,23 @@ type InsertScopeBindingsParams struct {
 
 func (q *Queries) InsertScopeBindings(ctx context.Context, db DBTX, arg InsertScopeBindingsParams) error {
 	_, err := db.Exec(ctx, insertScopeBindings, arg.NodeID, arg.ScopeNodeIds)
+	return err
+}
+
+const revokeScopeRoles = `-- name: RevokeScopeRoles :exec
+DELETE FROM role_user_relations
+WHERE user_id = $1::uuid
+  AND role_id IN (SELECT r.id FROM roles r WHERE r.scope_type = $2 AND r.scope_id = $3)
+`
+
+type RevokeScopeRolesParams struct {
+	UserID    uuid.UUID
+	ScopeType string
+	ScopeID   uuid.UUID
+}
+
+func (q *Queries) RevokeScopeRoles(ctx context.Context, db DBTX, arg RevokeScopeRolesParams) error {
+	_, err := db.Exec(ctx, revokeScopeRoles, arg.UserID, arg.ScopeType, arg.ScopeID)
 	return err
 }
 

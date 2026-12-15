@@ -61,3 +61,18 @@ func TestOwnedTransitionsStartThePurgeOfAReadyChild(t *testing.T) {
 		}
 	}
 }
+
+func TestReadyPurgeTransitionsStartThePurgeOfAReadyRow(t *testing.T) {
+	got := lifecycle.ReadyPurgeTransitions()
+	if len(got) != 2 {
+		t.Fatalf("transitions = %d, want 2", len(got))
+	}
+	begin, purge := got[0], got[1]
+	if begin.Phase != "begin_purge" || begin.From != lifecycle.StateReady || begin.Desired != lifecycle.DesiredPurged ||
+		begin.To != lifecycle.StatePurging || begin.Removes {
+		t.Fatalf("begin_purge = %+v", begin)
+	}
+	if purge != lifecycle.Transitions()[1] {
+		t.Fatalf("purge = %+v, want %+v", purge, lifecycle.Transitions()[1])
+	}
+}

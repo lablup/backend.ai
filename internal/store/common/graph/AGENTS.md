@@ -15,6 +15,9 @@ The relation and share functions (`relation.go`) are the scope-edge primitives o
 |---|---|---|
 | `Writer.CreatedIn(ctx, tx, id, scopes)` | `_created_in` | the scope rows of `ProvisionIn` without the node. Every node must exist |
 | `Writer.RemovedFrom(ctx, tx, id, scopes)` | `_removed_from` | each scope's own and govern row of the entity go. Silent where there is none |
+| `Writer.TeardownAll(ctx, tx, ids)` | `_teardown` for each | `Teardown` for each id, without duplicates |
+| `Writer.Enroll(ctx, tx, link, owner)` | `_reset_share`, role grant | `ResetShare` capped to READ, and a `role_user_relations` row for each ready role scoped to the scope that `auto_assign`s; with `owner`, for each role of a preset that `auto_assign_to_owner`s too. A role held stays |
+| `Writer.MoveUser(ctx, tx, user, move)` | `transfer`, role grant | `Transfer` of the user (a change of domain), the `role_user_relations` rows of the roles scoped to each scope of `From` go, the `auto_assign` roles of each scope of `To` are granted. The nodes of `To` must exist |
 | `Writer.Transfer(ctx, tx, id, move)` | `transfer` | `RemovedFrom(from)`, then `CreatedIn(to)` |
 | `Writer.AddMembership`, `RemoveMembership` | `add_membership`, `remove_membership` | `CreatedIn`, `RemovedFrom` for each entity |
 | `Writer.Govern(ctx, tx, link, cap)` | `_govern` | a govern row with `cap`. An existing row keeps its cap |

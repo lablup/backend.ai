@@ -174,6 +174,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - A public method of an entity store is one line that calls standard. Create and the aggregate still call `pipeline` and `row` from the entity store.
 - `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
+- The immediate purge of an entity with no state is `standard.PurgeNow` and `PartialBulkPurgeNow`. The entity implements `Immediate` (`Rows` with `Lock` and `PurgeRow`) and sets `standard.Env.Graph`. The row lock, the delete (`row.Purge`) and the graph teardown run in one transaction and the deleted row is returned. An id that does not exist is NotFound.
+- When the `Searchable` of an entity that has child tables implements `Filler` (`Fill(ctx, tx, items)`) too, `GlobalSearch` calls it once with the items of one page. `Fill` reads the child rows once and sets them on the items.
 - standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).

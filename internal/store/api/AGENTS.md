@@ -16,6 +16,8 @@
 ## standard
 
 - An entity implements `standard.Rows`, `Lifetime`, `Edit` and `Searchable` with one unexported type, and a relation implements `Searchable` for its search. The statements are the entity's; `standard` runs them through `pipeline`.
+- An entity with no state implements `Immediate` (`Rows`, `Lock`, `PurgeRow`) for `PurgeNow` and `PartialBulkPurgeNow`, and sets `Env.Graph`. They lock the row, delete it and tear down its node in one transaction, return the row, and answer NotFound for an id that does not exist. They write no transition record and send no wake-up.
+- `GlobalSearch` calls `Fill(ctx, tx, items)` once with the items of the page when the `Searchable` implements `Filler`: the read of the child rows of an entity that has child tables.
 - `standard` maps `row.Missing` to NotFound, writes the transition record of a lifetime request that changed the row, and calls `Notify` of the wake-up after the commit of a purge request that changed `desired_state`.
 
 ## pipeline
