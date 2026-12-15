@@ -36,6 +36,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | relation 의 값 변경은 `update<관계>` 이고 양 끝 UPDATE 를 요구한다. 규칙만 있고 구현은 없다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/api/domain/relations.go` |
 | relation 의 동작은 relation 마다 따로 둔 store 가 맡는다. entity store 가 relation store 를 돌려주고(`Store.Registries`), API 는 entity 와 relation 의 interface 를 따로 받는다(`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
+| soft delete 가 없는 entity(`deployment`)는 `standard.Lifetime` 없이 `standard.Rows`, `Edit`, `Searchable` 만 구현한다. API 는 `deploymentapi.Ops` 로 호출하고, tag 에서 아직 구현하지 않은 동작은 501 로 답한다 | `internal/store/api/deployment/rows.go`, `internal/api/rest/deployments/unimplemented.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | 대상이 entity id 가 아니라 이름인 쓰기(entity extension 의 enable, disable)는 `pipeline.AuditDetailer` 로 이름을 audit 기록의 설명에 붙인다 | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
 | id 만 받는 field row 의 gate 는 소유 entity 의 비트다. `FieldOwnerRequirement` 는 요구를 DB 읽기 전에 정하고, 소유 entity 는 `FieldOwnerResolver` 가 gate 전에 읽는다. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput` 이다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/gate.go` (`decideFieldOwner`), `internal/store/api/pipeline/AGENTS.md` |

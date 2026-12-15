@@ -1,0 +1,66 @@
+package deploymentstore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// deploymentRows is the deployments table as the standard operations see it: standard.Rows,
+// standard.Edit and standard.Searchable. A deployment has no soft delete, so it is not a
+// standard.Lifetime.
+type deploymentRows struct {
+	s *Store
+}
+
+func (deploymentRows) Type() entity.Type { return deployment.Type() }
+
+func (deploymentRows) Ops() standard.Ops {
+	return standard.Ops{
+		Get:               deployment.GetOperation(),
+		Update:            deployment.UpdateOperation(),
+		BulkGet:           deployment.BulkGetOperation(),
+		PartialBulkUpdate: deployment.PartialBulkUpdateOperation(),
+	}
+}
+
+func (deploymentRows) ValidateIDs(op errcode.Operation, ids []entity.DeploymentID) error {
+	return deployment.ValidateBulkIDs(op, ids)
+}
+
+func (r deploymentRows) Read(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, op errcode.Operation) (deployment.Deployment, error) {
+	got, err := r.s.q.GetDeployment(ctx, tx, id)
+	if err != nil {
+		return deployment.Deployment{}, db.TranslateError(err, deployment.Type(), op)
+	}
+	return toDeployment(got), nil
+}
+
+func (deploymentRows) Updatable(cur deployment.Deployment) error {
+	return deployment.CheckUpdatable(cur.DesiredState)
+}
+
+func (r deploymentRows) UpdateRow(id entity.DeploymentID, in deployment.UpdateInput) row.Updater[deployment.Deployment] {
+	return updateSpec{q: r.s.q, id: id, in: in}
+}
+
+func (deploymentRows) SearchOp() rbac.GlobalOp { return deployment.SearchOperation() }
+
+func (r deploymentRows) Searcher() *search.Searcher[deployment.Deployment] { return r.s.searcher }
+
+func (r deploymentRows) SearchQuery(in deployment.SearchInput) (search.Query, error) {
+	order, err := search.Resolve(r.s.spec, r.s.orders, in.Order)
+	if err != nil {
+		return search.Query{}, err
+	}
+	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+}

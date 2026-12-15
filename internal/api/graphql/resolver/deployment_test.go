@@ -1,0 +1,172 @@
+package resolver_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
+	"github.com/lablup/backend.ai/internal/api/domainapi"
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// fakeDeployments answers the deployment operations from memory and records the inputs.
+type fakeDeployments struct {
+	deploymentapi.Ops
+	row     deployment.Deployment
+	updated []deployment.UpdateItem
+	search  []deployment.SearchInput
+}
+
+func (f *fakeDeployments) Get(_ context.Context, id entity.DeploymentID) (deployment.Deployment, error) {
+	if id != f.row.ID {
+		return deployment.Deployment{}, errcode.NewEntity(deployment.Type(), errcode.Read, errcode.NotFound)
+	}
+	return f.row, nil
+}
+
+func (f *fakeDeployments) BulkGet(_ context.Context, ids []entity.DeploymentID) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	var out query.Partial[entity.DeploymentID, deployment.Deployment]
+	for _, id := range ids {
+		if id == f.row.ID {
+			out.Successes = append(out.Successes, f.row)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeDeployments) Update(_ context.Context, id entity.DeploymentID, in deployment.UpdateInput) (deployment.Deployment, error) {
+	f.updated = append(f.updated, deployment.UpdateItem{ID: id, Input: in})
+	return f.row, nil
+}
+
+func (f *fakeDeployments) GlobalSearch(_ context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
+	f.search = append(f.search, in)
+	return query.Result[deployment.Deployment]{Items: []deployment.Deployment{f.row}, Total: 1}, nil
+}
+
+func newDeploymentFake() *fakeDeployments {
+	return &fakeDeployments{row: deployment.Deployment{
+		ID:                   entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())),
+		Name:                 "web",
+		Tags:                 []string{"a"},
+		DesiredState:         deployment.DesiredReady,
+		State:                deployment.StateRollingBack,
+		ReplicaCount:         2,
+		Strategy:             "rolling",
+		StrategySettings:     []byte(`{}`),
+		RevisionHistoryLimit: 10,
+		DeployingTimeoutSecs: 7200,
+		AgentSelectionPolicy: deployment.AgentSelectionPreferred,
+		CreatedAt:            time.Unix(1, 0).UTC(),
+		UpdatedAt:            time.Unix(2, 0).UTC(),
+	}}
+}
+
+func deploymentHandler(t *testing.T, ops *fakeDeployments) http.Handler {
+	t.Helper()
+	res, err := resolver.New(domainapi.Stores{Domains: nilDomains{}, Registries: nilRegistries{}}, &historyapitest.Fake{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Deployments = ops
+	return resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
+}
+
+type nilDomains struct{ domainapi.Ops }
+
+type nilRegistries struct{ domainapi.RegistryOps }
+
+func postDeployment(t *testing.T, h http.Handler, q string, vars map[string]any) map[string]any {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"query": q, "variables": vars})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%v: %s", err, rec.Body.String())
+	}
+	return out
+}
+
+func TestDeploymentQuery(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `query($id: UUID!) { deployment(id: $id) { name state desiredState replicaCount agentSelectionPolicy tags } }`,
+		map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] != nil {
+		t.Fatalf("errors: %v", out["errors"])
+	}
+	got := out["data"].(map[string]any)["deployment"].(map[string]any)
+	if got["name"] != "web" || got["state"] != "ROLLING_BACK" || got["desiredState"] != "READY" || got["agentSelectionPolicy"] != "PREFERRED" {
+		t.Fatalf("deployment = %v", got)
+	}
+	out = postDeployment(t, h, `query($id: UUID!) { deployment(id: $id) { name } }`, map[string]any{"id": uuid.Must(uuid.NewV7()).String()})
+	if out["errors"] == nil {
+		t.Fatal("a missing deployment is an error")
+	}
+}
+
+func TestAdminDeploymentsRejectsUnsupportedFilter(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `{ adminDeployments(filter: {tags: {equals: "a"}}) { totalCount } }`, nil)
+	if out["errors"] == nil {
+		t.Fatal("a filter field that is not supported is an error")
+	}
+	if len(ops.search) != 0 {
+		t.Fatal("the search must not run")
+	}
+	out = postDeployment(t, h, `{ adminDeployments(filter: {name: {equals: "web"}, state: {in: [READY, DEPLOYING]}}, orderBy: [{name: ASC}], limit: 5) { totalCount items { name } } }`, nil)
+	if out["errors"] != nil {
+		t.Fatalf("errors: %v", out["errors"])
+	}
+	in := ops.search[0]
+	if in.Filter.Name == nil || *in.Filter.Name.Equals != "web" || len(in.Filter.State.In) != 2 || in.Filter.State.In[0] != deployment.StateReady {
+		t.Fatalf("filter = %+v", in.Filter)
+	}
+	if len(in.Order) != 1 || in.Order[0].Field != deployment.OrderName || *in.Page.Limit != 5 {
+		t.Fatalf("order, page = %+v %+v", in.Order, in.Page)
+	}
+}
+
+func TestUpdateDeploymentInput(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {replicaCount: 3, openToPublic: true, strategy: "canary", strategySettings: {step_weight: 10}, agentSelectionPolicy: STRICT}) { name } }`,
+		map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] != nil {
+		t.Fatalf("errors: %v", out["errors"])
+	}
+	in := ops.updated[0].Input
+	if n, _ := in.ReplicaCount.Get(); n != 3 {
+		t.Fatalf("replica count = %d", n)
+	}
+	if p, _ := in.AgentSelectionPolicy.Get(); p != deployment.AgentSelectionStrict {
+		t.Fatalf("policy = %q", p)
+	}
+	if s, _ := in.StrategySettings.Get(); string(s) != `{"step_weight":10}` {
+		t.Fatalf("settings = %s", s)
+	}
+	if !in.Name.IsOmitted() {
+		t.Fatal("name is left out")
+	}
+}

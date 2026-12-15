@@ -191,6 +191,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다.
 - `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음만 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
 - relation 은 relation 마다 store 가 따로 있습니다. entity store 가 relation store 를 돌려주고(`domainstore.Store.Registries`), relation store 가 `Linker` 와 relation 검색을 구현합니다. API 는 entity 와 relation 의 interface 를 따로 받습니다(`domainapi.Stores`).
+- soft delete 가 없는 entity(`deploymentstore`)는 `standard.Lifetime` 이 아닙니다. Get, BulkGet, Update, PartialBulkUpdate, GlobalSearch 는 `standard` 를 호출하고, `standard` 에 형태가 없는 동작은 `pipeline` interface 를 구현한 타입으로 만듭니다.
 
 ## entity 는 행 interface 한 벌을 구현한다
 
