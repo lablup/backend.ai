@@ -186,8 +186,6 @@ func TestRequestRulesAnswerBadRequest(t *testing.T) {
 		{"an empty category list", adminPath, `{"filter":{"category":{"in":[]}}}`, "request_validate_bad-request"},
 		{"an empty AND", adminPath, `{"filter":{"AND":[]}}`, "request_validate_bad-request"},
 		{"an empty nested NOT", scopedPath, `{"target":{"type":"domain","id":"` + id + `"},"filter":{"OR":[{"NOT":[]}]}}`, "request_validate_bad-request"},
-		{"a list operator of a string filter", adminPath, `{"filter":{"to_state":{"in":["a"]}}}`, "transition-history_search_bad-request"},
-		{"a list operator of a nested string filter", adminPath, `{"filter":{"NOT":[{"from_state":{"i_not_in":["a"]}}]}}`, "transition-history_search_bad-request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

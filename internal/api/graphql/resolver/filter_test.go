@@ -40,6 +40,14 @@ func TestIntAndDecimalFilters(t *testing.T) {
 	}
 }
 
+func TestBigIntFilter(t *testing.T) {
+	v := int64(1) << 40
+	got := bigIntFilter(&gen.BigIntFilter{GreaterThan: &v})
+	if got.GreaterThan == nil || *got.GreaterThan != v || got.Equals != nil || bigIntFilter(nil) != nil {
+		t.Fatalf("filter = %+v", got)
+	}
+}
+
 func TestEntityLabelRelationFilter(t *testing.T) {
 	key, id := "env", uuid.Must(uuid.NewV7())
 	yes := true

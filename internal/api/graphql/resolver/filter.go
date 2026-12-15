@@ -86,6 +86,16 @@ func int64Ptr(v *int) *int64 {
 	return &out
 }
 
+func bigIntFilter(f *gen.BigIntFilter) *query.IntFilter {
+	if f == nil {
+		return nil
+	}
+	return &query.IntFilter{
+		Equals: f.Equals, NotEquals: f.NotEquals, GreaterThan: f.GreaterThan, GreaterThanOrEqual: f.GreaterThanOrEqual,
+		LessThan: f.LessThan, LessThanOrEqual: f.LessThanOrEqual,
+	}
+}
+
 func decimalFilter(f *gen.DecimalFilter) *query.DecimalFilter {
 	if f == nil {
 		return nil

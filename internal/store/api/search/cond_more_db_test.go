@@ -21,12 +21,12 @@ func (numIDScanner) Scan(r search.Row) (string, error) {
 	return id, err
 }
 
-// seedTagged adds a tags column to the rows of seedNums: a {prod, web}, b {Prod}, c {}, d NULL, e {db}.
+// seedTagged adds a varchar[] tags column to the rows of seedNums: a {prod, web}, b {Prod}, c {}, d NULL, e {db}.
 func seedTagged(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, _ := seedNums(t)
 	stmts := []string{
-		`ALTER TABLE search_nums ADD COLUMN tags text[]`,
+		`ALTER TABLE search_nums ADD COLUMN tags varchar[]`,
 		`UPDATE search_nums SET tags = '{prod,web}' WHERE id = 'a'`,
 		`UPDATE search_nums SET tags = '{Prod}' WHERE id = 'b'`,
 		`UPDATE search_nums SET tags = '{}' WHERE id = 'c'`,
@@ -90,6 +90,8 @@ func TestNewConditionsRunOnTheDatabase(t *testing.T) {
 		{"empty in matches nothing", search.Match(numName, query.StringFilter{In: []string{}}), []string{}},
 		{"tag equals", search.ArrayAny(numTags, query.StringFilter{Equals: new("prod")}), []string{"a"}},
 		{"tag ignoring case", search.ArrayAny(numTags, query.StringFilter{IEquals: new("prod")}), []string{"a", "b"}},
+		{"tag in", search.ArrayAny(numTags, query.StringFilter{In: []string{"db", "web"}}), []string{"a", "e"}},
+		{"tag not equals is an element that differs", search.ArrayAny(numTags, query.StringFilter{NotEquals: new("prod")}), []string{"a", "b", "e"}},
 		{"tag prefix", search.ArrayAny(numTags, query.StringFilter{StartsWith: new("w")}), []string{"a"}},
 		{"tags contain all", search.ArrayContains(numTags, []string{"web", "prod"}), []string{"a"}},
 		{"tags contain one", search.ArrayContains(numTags, []string{"db"}), []string{"e"}},

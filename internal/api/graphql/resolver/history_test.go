@@ -191,8 +191,6 @@ func TestArgumentRulesAreCheckedBeforeTheResolver(t *testing.T) {
 			map[string]any{"f": map[string]any{"category": map[string]any{"in": []string{}}}}, "request_validate_bad-request"},
 		{"an empty AND", `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
 			map[string]any{"f": map[string]any{"AND": []any{}}}, "request_validate_bad-request"},
-		{"a list operator of a string filter", `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
-			map[string]any{"f": map[string]any{"toState": map[string]any{"in": []string{"a"}}}}, "transition-history_search_bad-request"},
 		{"an unknown category", `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
 			map[string]any{"f": map[string]any{"category": map[string]any{"equals": "BOGUS"}}}, ""},
 	}

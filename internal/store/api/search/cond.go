@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +37,7 @@ const (
 	condNumeric
 	condArrayAny
 	condArrayAll
+	condArrayOverlap
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -95,8 +95,11 @@ func IsNull[T any](c schema.Col[T]) Cond {
 	return Cond{kind: condIsNull, table: c.Table(), col: c.Name()}
 }
 
-// Match matches a string column with every operator set in f. An empty filter is an
-// invalid condition.
+// Match matches a string column (text, varchar) with every operator set in f. An empty
+// filter is an invalid condition. An enum column does not take it: the list operators and the
+// case-insensitive ones need text, so a filter on an enum column is an EnumFilter of
+// equality conditions. The i operators scan the table unless the column has a `lower(column)`
+// index; a list operator reads an index on the column.
 func Match[T ~string](c schema.Col[T], f query.StringFilter) Cond {
 	if f.IsEmpty() {
 		return invalidCond("Match with an empty filter")
@@ -120,28 +123,43 @@ func Numeric(c schema.Col[pgtype.Numeric], f query.DecimalFilter) Cond {
 		return invalidCond("Numeric with an empty filter")
 	}
 	for _, v := range []*query.Decimal{f.Equals, f.NotEquals, f.GreaterThan, f.GreaterThanOrEqual, f.LessThan, f.LessThanOrEqual} {
-		if v != nil && !regexp.MustCompile(decimalPattern).MatchString(string(*v)) {
+		if v != nil && !v.Valid() {
 			return invalidCond(fmt.Sprintf("%q is not a decimal number", string(*v)))
 		}
 	}
 	return Cond{kind: condNumeric, table: c.Table(), col: c.Name(), dec: f}
 }
 
-// decimalPattern is a fixed-point number: an optional sign, digits, and optional fraction digits.
-const decimalPattern = `^-?[0-9]+(\.[0-9]+)?$`
-
-// ArrayAny matches the rows whose text array column has an element that matches f. A
-// not operator of f matches a row with an element that differs, not a row with none that
-// equals. An empty filter is an invalid condition.
+// ArrayAny matches the rows whose text or varchar array column has an element that matches f.
+// Only Equals, or only In, is `column && list`, which a GIN index on the column serves; any
+// other filter reads the elements, and its operators apply to the same element. A not
+// operator matches a row with an element that does not match (NotEquals "a" matches {a, b}),
+// not a row with no element that matches. An empty filter is an invalid condition.
 func ArrayAny(c schema.Col[[]string], f query.StringFilter) Cond {
 	if f.IsEmpty() {
 		return invalidCond("ArrayAny with an empty filter")
 	}
+	if f.Equals != nil && onlyEquals(f) {
+		return Cond{kind: condArrayOverlap, table: c.Table(), col: c.Name(), val: []string{*f.Equals}}
+	}
+	if f.In != nil && onlyIn(f) {
+		return Cond{kind: condArrayOverlap, table: c.Table(), col: c.Name(), val: slices.Clone(f.In)}
+	}
 	return Cond{kind: condArrayAny, table: c.Table(), col: c.Name(), str: f}
 }
 
-// ArrayContains matches the rows whose text array column holds every one of vs. An empty
-// list is an invalid condition.
+func onlyEquals(f query.StringFilter) bool {
+	f.Equals = nil
+	return f.IsEmpty()
+}
+
+func onlyIn(f query.StringFilter) bool {
+	f.In = nil
+	return f.IsEmpty()
+}
+
+// ArrayContains matches the rows whose text or varchar array column holds every one of vs
+// (`column @> list`, served by a GIN index). An empty list is an invalid condition.
 func ArrayContains(c schema.Col[[]string], vs []string) Cond {
 	if len(vs) == 0 {
 		return invalidCond("ArrayContains with an empty list")
@@ -298,7 +316,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 	}
 	switch c.kind {
 	case condEq, condIn, condIsNull, condMatch, condTime, condContains,
-		condInt, condNumeric, condArrayAny, condArrayAll:
+		condInt, condNumeric, condArrayAny, condArrayAll, condArrayOverlap:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -323,7 +341,9 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "EXISTS (SELECT 1 FROM unnest(" + ident(sc.table, c.col) + ") AS _e(v) WHERE " +
 			matchSQL(b, "_e.v", c.str) + ")", nil
 	case condArrayAll:
-		return ident(sc.table, c.col) + " @> " + b.arg(c.val) + "::text[]", nil
+		return ident(sc.table, c.col) + " @> " + b.arg(c.val), nil
+	case condArrayOverlap:
+		return ident(sc.table, c.col) + " && " + b.arg(c.val), nil
 	case condMatch:
 		return matchSQL(b, ident(sc.table, c.col), c.str), nil
 	case condTime:

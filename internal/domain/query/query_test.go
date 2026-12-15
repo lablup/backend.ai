@@ -93,3 +93,14 @@ func TestOrderAndResult(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 }
+
+func TestDecimalValid(t *testing.T) {
+	for v, want := range map[string]bool{
+		"0": true, "12": true, "-3": true, "0.50": true, "-0.5": true,
+		"": false, "-": false, "1.": false, ".5": false, "1e5": false, "+1": false, "1.2.3": false, "a": false, "--1": false,
+	} {
+		if got := query.Decimal(v).Valid(); got != want {
+			t.Errorf("Valid(%q) = %v, want %v", v, got, want)
+		}
+	}
+}

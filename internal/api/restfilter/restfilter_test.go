@@ -9,6 +9,7 @@ import (
 
 	agentresources "github.com/lablup/backend.ai/internal/api/rest/agentresources/gen"
 	agents "github.com/lablup/backend.ai/internal/api/rest/agents/gen"
+	artifacts "github.com/lablup/backend.ai/internal/api/rest/artifacts/gen"
 	domains "github.com/lablup/backend.ai/internal/api/rest/domains/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -50,6 +51,35 @@ func TestNilInputsAreNilFilters(t *testing.T) {
 	if restfilter.String(nil) != nil || restfilter.Int(nil) != nil || restfilter.Decimal(nil) != nil ||
 		restfilter.DateTime(nil) != nil || restfilter.UUID(nil) != nil || restfilter.Label(nil) != nil || restfilter.Labels(nil) != nil {
 		t.Fatal("a nil input is not a nil filter")
+	}
+}
+
+func TestBigIntFilter(t *testing.T) {
+	v := artifacts.BigInt(5)
+	got := restfilter.BigInt((*restfilter.BigIntInput)(&artifacts.BigIntFilter{NotEquals: &v, LessThan: &v}))
+	if *got.NotEquals != 5 || *got.LessThan != 5 || got.Equals != nil {
+		t.Fatalf("filter = %+v", got)
+	}
+}
+
+// A handler builds the labels filter field by field from the generated type.
+func TestLabelsFromAGeneratedType(t *testing.T) {
+	key := "env"
+	gen := &agents.EntityLabelRelationFilter{Some: &agents.EntityLabelFilter{Key: &agents.StringFilter{Equals: &key}}}
+	label := func(f *agents.EntityLabelFilter) *restfilter.LabelInput {
+		if f == nil {
+			return nil
+		}
+		return &restfilter.LabelInput{
+			Key: (*restfilter.StringInput)(f.Key), Value: (*restfilter.StringInput)(f.Value),
+			EntityType: (*restfilter.StringInput)(f.EntityType), EntityID: (*restfilter.UUIDInput)(f.EntityId),
+			ID: (*restfilter.UUIDInput)(f.Id), CreatedAt: (*restfilter.DateTimeInput)(f.CreatedAt),
+			UpdatedAt: (*restfilter.DateTimeInput)(f.UpdatedAt),
+		}
+	}
+	got := restfilter.Labels(&restfilter.LabelRelationInput{Some: label(gen.Some), Every: label(gen.Every), None: label(gen.None), Exists: gen.Exists})
+	if *got.Some.Key.Equals != "env" || got.Every != nil || got.None != nil {
+		t.Fatalf("labels = %+v", got)
 	}
 }
 

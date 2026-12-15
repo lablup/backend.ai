@@ -7,7 +7,13 @@
 //
 //	restfilter.String((*restfilter.StringInput)(f.Name))
 //
-// The conversion compiles while the generated type keeps the fields of the schema. A
-// converter that can fail takes the invalid function of the entity (the InvalidFilter of its
+// The conversion compiles while the generated type keeps the fields of the schema. The
+// labels filter holds pointers of the generated filter types, which do not convert as one:
+// a handler converts each field and builds the LabelInput of `Some`, `Every` and `None`:
+//
+//	restfilter.Label(&restfilter.LabelInput{
+//		Key: (*restfilter.StringInput)(f.Key), ID: (*restfilter.UUIDInput)(f.Id), ...})
+//
+// A converter that can fail takes the invalid function of the entity (the InvalidFilter of its
 // api package), which makes the error of a filter the entity cannot apply.
 package restfilter

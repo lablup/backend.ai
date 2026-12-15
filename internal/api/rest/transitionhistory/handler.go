@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/historyapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/transitionhistory/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -191,16 +192,9 @@ func nested[F any](list *[]F, convert func(F) (history.Filter, error)) ([]histor
 // baseFilter converts the fields of the entity.
 func baseFilter(f gen.TransitionHistoryFilter) (history.Filter, error) {
 	var out history.Filter
-	var err error
-	if out.TargetType, err = stringFilter(f.TargetType); err != nil {
-		return out, err
-	}
-	if out.FromState, err = stringFilter(f.FromState); err != nil {
-		return out, err
-	}
-	if out.ToState, err = stringFilter(f.ToState); err != nil {
-		return out, err
-	}
+	out.TargetType = restfilter.String((*restfilter.StringInput)(f.TargetType))
+	out.FromState = restfilter.String((*restfilter.StringInput)(f.FromState))
+	out.ToState = restfilter.String((*restfilter.StringInput)(f.ToState))
 	out.TargetID, out.ActorID = uuidFilter(f.TargetId), uuidFilter(f.ActorId)
 	if t := f.ActorType; t != nil {
 		out.ActorType = enumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
@@ -261,23 +255,6 @@ func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
 		out.NotIn = *f.NotIn
 	}
 	return out
-}
-
-// stringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, historyapi.InvalidFilter(historyapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }
 
 // targets returns the target of the request as the one scope of the store search.

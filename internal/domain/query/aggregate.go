@@ -1,6 +1,7 @@
 package query
 
 import (
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -79,6 +80,17 @@ type BoolValue struct {
 
 // Decimal is a decimal number in the text form of PostgreSQL numeric, such as "12" or "0.50".
 type Decimal string
+
+// Valid reports whether d is a fixed-point number: an optional minus sign, digits, and an
+// optional fraction of digits.
+func (d Decimal) Valid() bool {
+	s := strings.TrimPrefix(string(d), "-")
+	whole, fraction, hasFraction := strings.Cut(s, ".")
+	digits := func(v string) bool {
+		return v != "" && strings.Trim(v, "0123456789") == ""
+	}
+	return digits(whole) && (!hasFraction || digits(fraction))
+}
 
 // DecimalValue is the AggregateDecimal of an integer or numeric measure. Sum, Min and Max are
 // nil when no row has a value.

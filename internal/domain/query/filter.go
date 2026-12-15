@@ -7,8 +7,9 @@ import (
 )
 
 // StringFilter matches a string column. Operators that are set apply together.
-// The i-prefixed operators ignore case. A list operator that is set matches no row
-// (In, IIn) or every row (NotIn, INotIn) when its list is empty.
+// The i-prefixed operators ignore case. An empty In or IIn matches no row and an empty NotIn or
+// INotIn every row with a value. A not operator leaves the NULL rows out: on a nullable column
+// the store adds them with search.NotOrNull.
 type StringFilter struct {
 	Equals        *string `json:"equals,omitempty"`
 	Contains      *string `json:"contains,omitempty"`
@@ -43,7 +44,8 @@ func (f StringFilter) IsEmpty() bool {
 		f.In == nil && f.NotIn == nil && f.IIn == nil && f.INotIn == nil
 }
 
-// IntFilter matches an integer column. Operators that are set apply together.
+// IntFilter matches an integer column. Operators that are set apply together. NotEquals and
+// NotIn leave the NULL rows out, as the not operators of StringFilter do.
 type IntFilter struct {
 	Equals             *int64  `json:"equals,omitempty"`
 	NotEquals          *int64  `json:"not_equals,omitempty"`

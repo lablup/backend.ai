@@ -46,6 +46,16 @@ type IntInput struct {
 	NotEquals          *int
 }
 
+// BigIntInput is the generated `BigIntFilter`.
+type BigIntInput struct {
+	Equals             *int64
+	GreaterThan        *int64
+	GreaterThanOrEqual *int64
+	LessThan           *int64
+	LessThanOrEqual    *int64
+	NotEquals          *int64
+}
+
 // DecimalInput is the generated `DecimalFilter`.
 type DecimalInput struct {
 	Equals             *string
@@ -72,7 +82,8 @@ type UUIDInput struct {
 	NotIn     *[]uuid.UUID
 }
 
-// LabelInput is the generated `EntityLabelFilter`. Its fields are the converted inputs.
+// LabelInput is the generated `EntityLabelFilter` with its fields converted. The generated
+// type holds pointers of the generated filter types, so a handler builds it field by field.
 type LabelInput struct {
 	CreatedAt  *DateTimeInput
 	EntityID   *UUIDInput
@@ -83,7 +94,8 @@ type LabelInput struct {
 	Value      *StringInput
 }
 
-// LabelRelationInput is the generated `EntityLabelRelationFilter`.
+// LabelRelationInput is the generated `EntityLabelRelationFilter` with `Every`, `None` and
+// `Some` converted to LabelInput.
 type LabelRelationInput struct {
 	Every  *LabelInput
 	Exists *bool
@@ -117,8 +129,19 @@ func Int(f *IntInput) *query.IntFilter {
 	}
 }
 
-// Decimal converts a decimal filter. A value that is not a decimal number is not checked here: the request
-// validation (`decimal`) and the search condition reject it.
+// BigInt converts a 64-bit integer filter.
+func BigInt(f *BigIntInput) *query.IntFilter {
+	if f == nil {
+		return nil
+	}
+	return &query.IntFilter{
+		Equals: f.Equals, NotEquals: f.NotEquals, GreaterThan: f.GreaterThan, GreaterThanOrEqual: f.GreaterThanOrEqual,
+		LessThan: f.LessThan, LessThanOrEqual: f.LessThanOrEqual,
+	}
+}
+
+// Decimal converts a decimal filter. A value that is not a decimal number is rejected by the
+// request validation (`decimal`) and by the search condition.
 func Decimal(f *DecimalInput) *query.DecimalFilter {
 	if f == nil {
 		return nil

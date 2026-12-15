@@ -28,7 +28,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/api/<entity>` | Entity store, one package per entity | `manager/app` |
 | `store/api/standard` | Common implementation of the BEP-1086 standard operations | `store/api/<entity>` |
 | `store/api/pipeline` | Read and write middleware | `standard`, `store/api/<entity>` |
-| `store/api/search` | Search by condition, aggregate. Conditions such as `Int`, `Numeric`, `ArrayAny`, `NotOrNull`; a scope is a column or `ScopeLinks` through another table; aggregate groups such as `BoolGroup` | `standard`, `store/api/<entity>` |
+| `store/api/search` | Search by condition, aggregate. Conditions such as `Int`, `Numeric`, `ArrayAny`, `NotOrNull`; a scope is a column or `ScopeLinks` through another table; aggregate groups such as `BoolGroup`. `Match` is not used on an enum column | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
 | `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
 | `store/worker/<entity>` | Worker store | `worker/app` |

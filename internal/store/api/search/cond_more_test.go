@@ -118,6 +118,24 @@ func TestStringListConditionSQL(t *testing.T) {
 }
 
 func TestArrayConditionSQL(t *testing.T) {
+	t.Run("equals only is an overlap", func(t *testing.T) {
+		sql, args := whereSQL(t, search.ArrayAny(colTags, query.StringFilter{Equals: new("prod")}))
+		if want := `"search_items"."tags" && $1`; sql != want || !slices.Equal(args[0].([]string), []string{"prod"}) {
+			t.Errorf("sql = %s, args = %v", sql, args)
+		}
+	})
+	t.Run("in only is an overlap", func(t *testing.T) {
+		sql, args := whereSQL(t, search.ArrayAny(colTags, query.StringFilter{In: []string{"a", "b"}}))
+		if want := `"search_items"."tags" && $1`; sql != want || len(args[0].([]string)) != 2 {
+			t.Errorf("sql = %s, args = %v", sql, args)
+		}
+	})
+	t.Run("equals with another operator reads the elements", func(t *testing.T) {
+		sql, _ := whereSQL(t, search.ArrayAny(colTags, query.StringFilter{Equals: new("prod"), StartsWith: new("p")}))
+		if !strings.HasPrefix(sql, "EXISTS (SELECT 1 FROM unnest(") {
+			t.Errorf("sql = %s", sql)
+		}
+	})
 	t.Run("any element matches", func(t *testing.T) {
 		sql, args := whereSQL(t, search.ArrayAny(colTags, query.StringFilter{IEquals: new("Prod")}))
 		want := `EXISTS (SELECT 1 FROM unnest("search_items"."tags") AS _e(v) WHERE (_e.v ILIKE $1))`
@@ -127,7 +145,7 @@ func TestArrayConditionSQL(t *testing.T) {
 	})
 	t.Run("contains every value", func(t *testing.T) {
 		sql, _ := whereSQL(t, search.ArrayContains(colTags, []string{"a", "b"}))
-		if want := `"search_items"."tags" @> $1::text[]`; sql != want {
+		if want := `"search_items"."tags" @> $1`; sql != want {
 			t.Errorf("sql = %s", sql)
 		}
 	})
