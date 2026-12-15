@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -286,4 +287,12 @@ func TestTerminate(t *testing.T) {
 			t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
 		}
 	})
+}
+
+// Every order has an index but terminatedAt, which a later migration adds.
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := deploymentstore.SpecOf(e.store)
+	delete(orders, deployment.OrderTerminatedAt)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

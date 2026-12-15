@@ -194,6 +194,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - soft delete 가 없는 entity 는 `standard.Lifetime` 을 구현하지 않습니다.
 - soft delete 가 없는 entity 의 종료 요청은 `standard` 에 그 함수가 생길 때까지 deployment 만의 임시 예외입니다. store 의 `pipeline.Writer` 타입이 `desired_state` 를 쓰고 history 기록과 wakeup 을 직접 호출합니다. `standard` 에 함수가 생기면 그 함수를 호출하도록 교체합니다.
 - 정렬 field 가 NULL 가능 컬럼이면 `search.NullableCol` 로 매핑합니다. `search.Col` 로 매핑하면 내림차순에서 NULL 행이 앞에 옵니다.
+- store 테스트는 `searchtest.CheckOrderIndexes` 로 정렬 field 마다 index 를 확인합니다. index 가 아직 없는 field 는 테스트에서 빼고 필요한 index 를 후속으로 적습니다.
 
 ## entity 는 행 interface 한 벌을 구현한다
 

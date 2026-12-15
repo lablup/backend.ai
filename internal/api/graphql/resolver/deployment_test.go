@@ -198,3 +198,18 @@ func TestUpdateDeploymentOutOfRangeCountIsInvalid(t *testing.T) {
 		t.Fatalf("out of range: %v", out)
 	}
 }
+
+func TestDeploymentWithoutOpsIsAnErrorNotAPanic(t *testing.T) {
+	res, err := resolver.New(domainapi.Stores{Domains: nilDomains{}, Registries: nilRegistries{}}, &historyapitest.Fake{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := res.UseDeployments(nil); err == nil {
+		t.Fatal("a nil Ops is an error")
+	}
+	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
+	out := postDeployment(t, h, `{ deployment(id: "`+uuid.Must(uuid.NewV7()).String()+`") { name } }`, nil)
+	if out["errors"] == nil {
+		t.Fatalf("want an error, got %v", out)
+	}
+}

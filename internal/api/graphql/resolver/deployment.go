@@ -39,10 +39,56 @@ func deploymentID(id uuid.UUID) entity.DeploymentID { return entity.NewID[entity
 // app calls this after New; the Ops is required like the others and nil is an error.
 func (r *Resolver) UseDeployments(ops deploymentapi.Ops) error {
 	if ops == nil {
-		return errors.New("resolver: the deployment Ops is required")
+		return errors.New(noDeploymentsMsg)
 	}
 	r.Deployments = ops
 	return nil
+}
+
+const noDeploymentsMsg = "resolver: the deployment Ops is required"
+
+// deployments returns the Ops of the deployment. A resolver that was not given one answers
+// every deployment operation with an internal error and does not call a nil interface.
+func (r *Resolver) deployments() deploymentapi.Ops {
+	if r.Deployments == nil {
+		return unwiredDeployments{}
+	}
+	return r.Deployments
+}
+
+// unwiredDeployments is the Ops of a resolver that has none.
+type unwiredDeployments struct{}
+
+func (unwiredDeployments) fail(op errcode.Operation) error {
+	return errcode.NewEntity(deployment.Type(), op, errcode.Internal).WithMsg(noDeploymentsMsg)
+}
+
+func (u unwiredDeployments) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
+	return deployment.Deployment{}, u.fail(errcode.Read)
+}
+
+func (u unwiredDeployments) BulkGet(context.Context, []entity.DeploymentID) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	return query.Partial[entity.DeploymentID, deployment.Deployment]{}, u.fail(errcode.Read)
+}
+
+func (u unwiredDeployments) Update(context.Context, entity.DeploymentID, deployment.UpdateInput) (deployment.Deployment, error) {
+	return deployment.Deployment{}, u.fail(errcode.Update)
+}
+
+func (u unwiredDeployments) PartialBulkUpdate(context.Context, []deployment.UpdateItem) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	return query.Partial[entity.DeploymentID, deployment.Deployment]{}, u.fail(errcode.Update)
+}
+
+func (u unwiredDeployments) GlobalSearch(context.Context, deployment.SearchInput) (query.Result[deployment.Deployment], error) {
+	return query.Result[deployment.Deployment]{}, u.fail(errcode.Search)
+}
+
+func (u unwiredDeployments) Terminate(context.Context, entity.DeploymentID, deployment.TerminateInput) (deployment.Deployment, error) {
+	return deployment.Deployment{}, u.fail(errcode.SoftDelete)
+}
+
+func (u unwiredDeployments) PartialBulkTerminate(context.Context, deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
+	return query.Partial[entity.DeploymentID, deployment.Deployment]{}, u.fail(errcode.SoftDelete)
 }
 
 func deploymentNode(d deployment.Deployment) *gen.Deployment {
@@ -270,7 +316,7 @@ func (r *Resolver) deploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.N
 	if len(want) == 0 {
 		return out, nil
 	}
-	res, err := r.Deployments.BulkGet(ctx, want)
+	res, err := r.deployments().BulkGet(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}

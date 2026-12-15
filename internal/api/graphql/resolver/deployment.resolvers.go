@@ -117,7 +117,7 @@ func (r *mutationResolver) UpdateDeployment(ctx context.Context, id uuid.UUID, i
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Deployments.Update(ctx, deploymentID(id), in)
+	d, err := r.deployments().Update(ctx, deploymentID(id), in)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (r *mutationResolver) TerminateDeployment(ctx context.Context, id uuid.UUID
 	if input != nil && input.Force != nil {
 		terminate.Force = *input.Force
 	}
-	d, err := r.Deployments.Terminate(ctx, deploymentID(id), terminate)
+	d, err := r.deployments().Terminate(ctx, deploymentID(id), terminate)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func (r *mutationResolver) PartialBulkUpdateDeployment(ctx context.Context, inpu
 		}
 		items[i] = deployment.UpdateItem{ID: deploymentID(it.ID), Input: in}
 	}
-	res, err := r.Deployments.PartialBulkUpdate(ctx, items)
+	res, err := r.deployments().PartialBulkUpdate(ctx, items)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (r *mutationResolver) PartialBulkTerminateDeployment(ctx context.Context, i
 	if input.Force != nil {
 		terminate.Force = *input.Force
 	}
-	res, err := r.Deployments.PartialBulkTerminate(ctx, terminate)
+	res, err := r.deployments().PartialBulkTerminate(ctx, terminate)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +250,7 @@ func (r *mutationResolver) PartialBulkPurgeDeploymentAutoScalingRule(ctx context
 
 // Deployment is the resolver for the deployment field.
 func (r *queryResolver) Deployment(ctx context.Context, id uuid.UUID) (*gen.Deployment, error) {
-	d, err := r.Deployments.Get(ctx, deploymentID(id))
+	d, err := r.deployments().Get(ctx, deploymentID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func (r *queryResolver) AdminDeployments(ctx context.Context, filter *gen.AdminD
 	if orderBy != nil {
 		in.Order = deploymentOrders(orderBy)
 	}
-	res, err := r.Deployments.GlobalSearch(ctx, in)
+	res, err := r.deployments().GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

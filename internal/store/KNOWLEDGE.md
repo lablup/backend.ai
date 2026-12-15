@@ -194,6 +194,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - An entity with no soft delete does not implement `standard.Lifetime`.
 - The termination request of an entity with no soft delete is a temporary exception of `deployment` until `standard` has a function for it. A `pipeline.Writer` type in its store writes `desired_state` and calls the history record and the wakeup directly. When `standard` has the function, switch to it.
 - An order field on a nullable column maps it with `search.NullableCol`; with `search.Col` a descending order puts the NULL rows first.
+- A store test checks the index of each order field with `searchtest.CheckOrderIndexes`. A field with no index yet is left out of the test and the index it needs is written as a follow-up.
 
 ## An entity implements one set of row interfaces
 
