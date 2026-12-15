@@ -1,0 +1,288 @@
+package imagestore_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/image/imagestoretest"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+)
+
+const scanned = `{"ai.backend.service-ports":"jupyter:http:8080","ai.backend.accelerators":"cuda"}`
+
+func newEnv(t *testing.T) *imagestoretest.Env {
+	t.Helper()
+	return imagestoretest.New(t, dbtest.New(t))
+}
+
+func wantKind(t *testing.T, err error, kind errcode.Kind) {
+	t.Helper()
+	var ec *errcode.Error
+	if !errors.As(err, &ec) || ec.Kind != kind {
+		t.Fatalf("err = %v, want kind %v", err, kind)
+	}
+}
+
+func overrides(list ...image.LabelOverride) patch.Value[[]image.LabelOverride] {
+	return patch.Set(list)
+}
+
+func TestUpdateKeepsTheScannedLabelsAndChangesTheOverrides(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+
+	got, err := e.Store.Update(e.Admin, id, image.UpdateInput{LabelOverrides: overrides(
+		image.LabelOverride{Key: image.LabelServicePorts, Value: new("jupyter:http:8081")},
+		image.LabelOverride{Key: image.LabelAccelerators, Value: new("rocm")},
+	)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"rocm"}; !slices.Equal(got.Accelerators, want) {
+		t.Errorf("accelerators = %v, want %v", got.Accelerators, want)
+	}
+
+	// A scan rewrites the labels it read and leaves the labels an administrator set.
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE images SET labels = '{"ai.backend.service-ports":"jupyter:http:9090"}'::json WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	got, err = e.Store.Get(e.Admin, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Labels) != 1 || got.Labels[0].Value != "jupyter:http:9090" {
+		t.Errorf("labels = %+v, want the scanned port", got.Labels)
+	}
+	var port string
+	for _, o := range got.LabelOverrides {
+		if o.Key == image.LabelServicePorts && o.Value != nil {
+			port = *o.Value
+		}
+	}
+	if port != "jupyter:http:8081" {
+		t.Errorf("label overrides = %+v, want the changed port 8081", got.LabelOverrides)
+	}
+}
+
+func TestUpdateRejectsAnInvalidServicePortsLabel(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	_, err := e.Store.Update(e.Admin, id, image.UpdateInput{LabelOverrides: overrides(
+		image.LabelOverride{Key: image.LabelServicePorts, Value: new("jupyter:http:2200")},
+	)})
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestUpdateReplacesTheResourceLimits(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+
+	got, err := e.Store.Update(e.Admin, id, image.UpdateInput{ResourceLimits: patch.Set([]image.ResourceLimit{{SlotName: "cpu", Min: new("1"), Max: new("4.5")}})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []image.ResourceLimit{{SlotName: "cpu", Min: new("1"), Max: new("4.5")}}
+	if len(got.ResourceLimits) != 1 || got.ResourceLimits[0].SlotName != "cpu" ||
+		*got.ResourceLimits[0].Min != *want[0].Min || *got.ResourceLimits[0].Max != *want[0].Max {
+		t.Errorf("resource limits = %+v, want %+v", got.ResourceLimits, want)
+	}
+	got, err = e.Store.Update(e.Admin, id, image.UpdateInput{ResourceLimits: patch.Set([]image.ResourceLimit{})})
+	if err != nil || len(got.ResourceLimits) != 0 {
+		t.Errorf("an empty list = %+v, %v, want no limit", got.ResourceLimits, err)
+	}
+	_, err = e.Store.Update(e.Admin, id, image.UpdateInput{ResourceLimits: patch.Set([]image.ResourceLimit{{SlotName: "nope", Min: new("1")}})})
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestTheLifetimeFollowsSoftDeleteRestoreAndPurge(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+
+	if _, err := e.Store.Purge(e.Admin, id); err == nil {
+		t.Fatal("a purge of a ready image is accepted")
+	}
+	d, err := e.Store.SoftDelete(e.Admin, id)
+	if err != nil || d.State != lifecycle.StateDeleted {
+		t.Fatalf("SoftDelete = %+v, %v", d, err)
+	}
+	r, err := e.Store.Restore(e.Admin, id)
+	if err != nil || r.State != lifecycle.StateReady {
+		t.Fatalf("Restore = %+v, %v", r, err)
+	}
+	if _, err := e.Store.SoftDelete(e.Admin, id); err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.Store.Purge(e.Admin, id)
+	if err != nil || p.DesiredState != lifecycle.DesiredPurged {
+		t.Fatalf("Purge = %+v, %v", p, err)
+	}
+	_, err = e.Store.Update(e.Admin, id, image.UpdateInput{Type: patch.Set(image.TypeService)})
+	wantKind(t, err, errcode.Conflict)
+	_, err = e.Store.Restore(e.Admin, id)
+	wantKind(t, err, errcode.Conflict)
+}
+
+func TestRestoreNeedsAReadyNamespace(t *testing.T) {
+	e := newEnv(t)
+	ns := e.Namespace(t, "reg")
+	id := e.Image(t, ns, "python", scanned)
+	if _, err := e.Store.SoftDelete(e.Admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET state = 'purging' WHERE id = $1`, ns.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.Store.Restore(e.Admin, id)
+	wantKind(t, err, errcode.Conflict)
+}
+
+func TestAnUpdateByAUserWithoutPermissionIsForbidden(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	_, err := e.Store.Update(e.User, id, image.UpdateInput{Type: patch.Set(image.TypeService)})
+	wantKind(t, err, errcode.Forbidden)
+}
+
+func TestGlobalSearchReturnsTheReadyImagesUnlessAStateIsNamed(t *testing.T) {
+	e := newEnv(t)
+	ns := e.Namespace(t, "reg")
+	a := e.Image(t, ns, "a", scanned)
+	b := e.Image(t, ns, "b", scanned)
+	if _, err := e.Store.SoftDelete(e.Admin, b); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := e.Store.GlobalSearch(e.Admin, image.SearchInput{})
+	if err != nil || res.Total != 1 || res.Items[0].ID != a {
+		t.Fatalf("default search = %+v, %v, want only the ready image", res, err)
+	}
+	deleted := lifecycle.StateDeleted
+	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{State: &query.EnumFilter[lifecycle.State]{Equals: &deleted}}})
+	if err != nil || res.Total != 1 || res.Items[0].ID != b {
+		t.Fatalf("deleted search = %+v, %v, want the deleted image", res, err)
+	}
+	agg, err := e.Store.GlobalAggregate(e.Admin, image.AggregateInput{GroupBy: []query.Group[image.GroupField]{{Field: image.GroupState}}})
+	if err != nil || agg.Total.Count != 1 {
+		t.Fatalf("aggregate = %+v, %v, want the ready image counted", agg, err)
+	}
+}
+
+func TestSearchByLabelsAndAliases(t *testing.T) {
+	e := newEnv(t)
+	ns := e.Namespace(t, "reg")
+	a := e.Image(t, ns, "a", scanned)
+	e.Image(t, ns, "b", `{}`)
+	if _, err := e.Store.AddAlias(e.Admin, image.AddAliasInput{ImageID: a, Alias: "py"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{Aliases: &image.AliasRelationFilter{Some: &image.AliasFilter{Alias: &query.StringFilter{Equals: new("py")}}}}})
+	if err != nil || res.Total != 1 || res.Items[0].ID != a {
+		t.Fatalf("alias search = %+v, %v", res, err)
+	}
+	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{Aliases: &image.AliasRelationFilter{Exists: new(false)}}})
+	if err != nil || res.Total != 1 || res.Items[0].ID == a {
+		t.Fatalf("no alias search = %+v, %v", res, err)
+	}
+	_, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{Aliases: &image.AliasRelationFilter{Some: &image.AliasFilter{}}}})
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestAliases(t *testing.T) {
+	e := newEnv(t)
+	ns := e.Namespace(t, "reg")
+	a := e.Image(t, ns, "a", scanned)
+	b := e.Image(t, ns, "b", scanned)
+
+	added, err := e.Store.AddAlias(e.Admin, image.AddAliasInput{ImageID: a, Alias: "py"})
+	if err != nil || added.ImageID != a || added.Alias != "py" {
+		t.Fatalf("AddAlias = %+v, %v", added, err)
+	}
+	_, err = e.Store.AddAlias(e.Admin, image.AddAliasInput{ImageID: b, Alias: "py"})
+	wantKind(t, err, errcode.Conflict)
+	_, err = e.Store.AddAlias(e.User, image.AddAliasInput{ImageID: b, Alias: "other"})
+	wantKind(t, err, errcode.Forbidden)
+
+	res, err := e.Store.ListAliases(e.Admin, image.AliasListInput{Images: []entity.ImageID{a, b}})
+	if err != nil || len(res.Successes) != 2 {
+		t.Fatalf("ListAliases = %+v, %v", res, err)
+	}
+	if got := res.Successes[0].Page; got.Total != 1 || got.Items[0].Alias != "py" {
+		t.Errorf("aliases of a = %+v", got)
+	}
+	if got := res.Successes[1].Page; got.Total != 0 || len(got.Items) != 0 {
+		t.Errorf("aliases of b = %+v, want none", got)
+	}
+	removed, err := e.Store.RemoveAlias(e.Admin, added.ID)
+	if err != nil || removed.Alias != "py" || removed.ImageID != a {
+		t.Fatalf("RemoveAlias = %+v, %v", removed, err)
+	}
+	_, err = e.Store.RemoveAlias(e.Admin, added.ID)
+	wantKind(t, err, errcode.NotFound)
+}
+
+// readerOf gives each scope and each entity of its maps the bits it names.
+type readerOf struct {
+	owned, governed map[entity.RuntimeID]rbac.Permission
+}
+
+func (r readerOf) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := map[entity.RuntimeID]rbac.Permission{}
+	for _, id := range ids {
+		out[id] = r.owned[id]
+	}
+	return out, nil
+}
+
+func (r readerOf) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := map[entity.RuntimeID]rbac.Permission{}
+	for _, s := range q.Scopes {
+		out[s] = r.governed[s]
+	}
+	return out, nil
+}
+
+func TestImagesOfSeveralNamespacesShowOnlyTheReadableOnes(t *testing.T) {
+	pool := dbtest.New(t)
+	plain := imagestoretest.New(t, pool)
+	readable, hidden := plain.Namespace(t, "readable"), plain.Namespace(t, "hidden")
+	a := plain.Image(t, readable, "a", scanned)
+	plain.Image(t, hidden, "b", scanned)
+
+	e := imagestoretest.NewWithReader(t, pool, readerOf{governed: map[entity.RuntimeID]rbac.Permission{readable.Runtime(): rbac.PermissionRead}})
+	lists, err := e.Store.ListUnderNamespaces(e.User, image.NamespaceListInput{Namespaces: []entity.ContainerRegistryNamespaceID{readable, hidden}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lists) != 2 || lists[0].NamespaceID != readable || lists[1].NamespaceID != hidden {
+		t.Fatalf("lists = %+v, want one per namespace in request order", lists)
+	}
+	if got := lists[0].Page; got.Total != 1 || got.Items[0].ID != a {
+		t.Errorf("readable = %+v, want the image a", got)
+	}
+	if got := lists[1].Page; got.Total != 0 || len(got.Items) != 0 {
+		t.Errorf("hidden = %+v, want none", got)
+	}
+	// A scoped search names the namespaces in the request, so a refusal fails the request.
+	_, err = e.Store.ScopedSearch(e.User, []entity.ContainerRegistryNamespaceID{readable, hidden}, image.SearchInput{})
+	wantKind(t, err, errcode.Forbidden)
+	res, err := e.Store.ScopedSearch(e.User, []entity.ContainerRegistryNamespaceID{readable}, image.SearchInput{})
+	if err != nil || res.Total != 1 || res.Items[0].ID != a {
+		t.Fatalf("scoped search = %+v, %v", res, err)
+	}
+}

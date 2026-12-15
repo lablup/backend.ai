@@ -204,6 +204,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 자식 table 이 있는 entity 의 `Searchable` 이 `Filler`(`Fill(ctx, tx, items)`)도 구현하면 `GlobalSearch` 가 빈 page 가 아닐 때 한 page 의 항목으로 한 번 호출합니다. `Fill` 은 자식 row 를 한 번 읽어 항목에 채우고 항목의 순서와 개수를 변경하지 않습니다. Get, BulkGet, ReadNested 의 `Rows.Read` 는 `Fill` 을 호출하지 않으므로 스스로 자식을 채웁니다. 테스트 함수 안의 지역 `var _ standard.Filler[T] = ...` 로 구현을 단언합니다(package 수준 var 는 lint 규칙이 금지합니다).
 - standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 커밋 후 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
 - entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
+- 행마다 함께 읽는 자식 table(`image_resource_limits`)이 있는 entity 는 `Searchable` 을 구현하지 않습니다. 조회, update, 생애는 standard 로 실행하고, 검색은 한 page 의 자식 행을 statement 하나로 더 채우는 `pipeline` read 타입입니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## worker 도 전이 기록을 남긴다

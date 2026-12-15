@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/image"
 )
 
 // Namespace is the resolver for the namespace field.
@@ -20,8 +22,7 @@ func (r *imageResolver) Namespace(ctx context.Context, obj *gen.Image) (*gen.Con
 
 // Aliases is the resolver for the aliases field.
 func (r *imageResolver) Aliases(ctx context.Context, obj *gen.Image, filter *gen.ImageAliasFilter, limit *int, offset *int) (*gen.ImageAliasPage, error) {
-	var zero *gen.ImageAliasPage
-	return zero, notImplemented("Image", "aliases", "ImageAliasPage")
+	return r.imageAliases(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // InstalledAgents is the resolver for the installedAgents field.
@@ -44,62 +45,96 @@ func (r *imageResolver) EntityLabels(ctx context.Context, obj *gen.Image, filter
 
 // UpdateImage is the resolver for the updateImage field.
 func (r *mutationResolver) UpdateImage(ctx context.Context, id uuid.UUID, input gen.UpdateImageInput) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("Mutation", "updateImage", "Image")
+	img, err := r.Images.Update(ctx, imageID(id), imageUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return imageNode(img), nil
 }
 
 // DeleteImage is the resolver for the deleteImage field.
 func (r *mutationResolver) DeleteImage(ctx context.Context, id uuid.UUID) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("Mutation", "deleteImage", "Image")
+	img, err := r.Images.SoftDelete(ctx, imageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return imageNode(img), nil
 }
 
 // RestoreImage is the resolver for the restoreImage field.
 func (r *mutationResolver) RestoreImage(ctx context.Context, id uuid.UUID) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("Mutation", "restoreImage", "Image")
+	img, err := r.Images.Restore(ctx, imageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return imageNode(img), nil
 }
 
 // PurgeImage is the resolver for the purgeImage field.
 func (r *mutationResolver) PurgeImage(ctx context.Context, id uuid.UUID) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("Mutation", "purgeImage", "Image")
+	img, err := r.Images.Purge(ctx, imageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return imageNode(img), nil
 }
 
 // PartialBulkUpdateImage is the resolver for the partialBulkUpdateImage field.
 func (r *mutationResolver) PartialBulkUpdateImage(ctx context.Context, input gen.PartialBulkUpdateImageInput) (*gen.PartialBulkImagePayload, error) {
-	var zero *gen.PartialBulkImagePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateImage", "PartialBulkImagePayload")
+	items := make([]image.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = image.UpdateItem{ID: imageID(it.ID), Input: imageUpdateInput(*it.Input)}
+	}
+	res, err := r.Images.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return imagePayload(res), nil
 }
 
 // PartialBulkDeleteImage is the resolver for the partialBulkDeleteImage field.
 func (r *mutationResolver) PartialBulkDeleteImage(ctx context.Context, input gen.PartialBulkDeleteImageInput) (*gen.PartialBulkImagePayload, error) {
-	var zero *gen.PartialBulkImagePayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteImage", "PartialBulkImagePayload")
+	res, err := r.Images.PartialBulkSoftDelete(ctx, imageIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return imagePayload(res), nil
 }
 
 // PartialBulkRestoreImage is the resolver for the partialBulkRestoreImage field.
 func (r *mutationResolver) PartialBulkRestoreImage(ctx context.Context, input gen.PartialBulkRestoreImageInput) (*gen.PartialBulkImagePayload, error) {
-	var zero *gen.PartialBulkImagePayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreImage", "PartialBulkImagePayload")
+	res, err := r.Images.PartialBulkRestore(ctx, imageIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return imagePayload(res), nil
 }
 
 // PartialBulkPurgeImage is the resolver for the partialBulkPurgeImage field.
 func (r *mutationResolver) PartialBulkPurgeImage(ctx context.Context, input gen.PartialBulkPurgeImageInput) (*gen.PartialBulkImagePayload, error) {
-	var zero *gen.PartialBulkImagePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeImage", "PartialBulkImagePayload")
+	res, err := r.Images.PartialBulkPurge(ctx, imageIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return imagePayload(res), nil
 }
 
 // AddImageAlias is the resolver for the addImageAlias field.
 func (r *mutationResolver) AddImageAlias(ctx context.Context, input gen.AddImageAliasInput) (*gen.ImageAlias, error) {
-	var zero *gen.ImageAlias
-	return zero, notImplemented("Mutation", "addImageAlias", "ImageAlias")
+	a, err := r.Images.AddAlias(ctx, image.AddAliasInput{ImageID: imageID(input.ImageID), Alias: input.Alias})
+	if err != nil {
+		return nil, err
+	}
+	return aliasNode(a), nil
 }
 
 // RemoveImageAlias is the resolver for the removeImageAlias field.
 func (r *mutationResolver) RemoveImageAlias(ctx context.Context, id uuid.UUID) (*gen.RemovedImageAlias, error) {
-	var zero *gen.RemovedImageAlias
-	return zero, notImplemented("Mutation", "removeImageAlias", "RemovedImageAlias")
+	a, err := r.Images.RemoveAlias(ctx, entity.NewFieldID[entity.ImageAliasKind](id))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.RemovedImageAlias{PurgedID: aliasPairID(a), FieldID: a.ID.UUID(), ImageID: a.ImageID.UUID(), Alias: a.Alias}, nil
 }
 
 // ScanImage is the resolver for the scanImage field.
@@ -116,32 +151,79 @@ func (r *mutationResolver) PurgeAgentImages(ctx context.Context, id uuid.UUID, i
 
 // Image is the resolver for the image field.
 func (r *queryResolver) Image(ctx context.Context, id uuid.UUID) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("Query", "image", "Image")
+	img, err := r.Images.Get(ctx, imageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return imageNode(img), nil
 }
 
 // AdminImages is the resolver for the adminImages field.
 func (r *queryResolver) AdminImages(ctx context.Context, filter *gen.AdminImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
-	var zero *gen.ImagePage
-	return zero, notImplemented("Query", "adminImages", "ImagePage")
+	in, err := imageSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = adminImageFilter(*filter)
+	}
+	res, err := r.Images.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return imagePage(res), nil
 }
 
 // AdminImageAggregate is the resolver for the adminImageAggregate field.
 func (r *queryResolver) AdminImageAggregate(ctx context.Context, filter *gen.AdminImageFilter, groupBy *gen.ImageGroupBy, orderBy []*gen.ImageAggregateOrderBy, limit *int) (*gen.ImageAggregate, error) {
-	var zero *gen.ImageAggregate
-	return zero, notImplemented("Query", "adminImageAggregate", "ImageAggregate")
+	in := image.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		in.Filter = adminImageFilter(*filter)
+	}
+	if in.GroupBy, err = imageGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = imageAggregateOrders(orderBy)
+	}
+	res, err := r.Images.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return imageAggregate(in.GroupBy, res), nil
 }
 
 // ScopedImages is the resolver for the scopedImages field.
 func (r *queryResolver) ScopedImages(ctx context.Context, scope gen.ImageScope, filter *gen.ScopedImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
-	var zero *gen.ImagePage
-	return zero, notImplemented("Query", "scopedImages", "ImagePage")
+	in, err := imageSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = scopedImageFilter(*filter)
+	}
+	res, err := r.Images.ScopedSearch(ctx, namespaceIDs(scope.ContainerRegistryNamespaceIds), in)
+	if err != nil {
+		return nil, err
+	}
+	return imagePage(res), nil
 }
 
 // PublicImages is the resolver for the publicImages field.
 func (r *queryResolver) PublicImages(ctx context.Context, filter *gen.ImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
-	var zero *gen.ImagePage
-	return zero, notImplemented("Query", "publicImages", "ImagePage")
+	in, err := imageSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = plainImageFilter(*filter)
+	}
+	res, err := r.Images.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return imagePage(res), nil
 }
 
 // Image returns gen.ImageResolver implementation.

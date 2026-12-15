@@ -1,0 +1,110 @@
+package image_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+)
+
+func TestCheckServicePorts(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		ok    bool
+	}{
+		{"one port", "jupyter:http:8080", true},
+		{"two services", "jupyter:http:8080,vnc:vnc:5900", true},
+		{"a list of ports", "multi:tcp:[8081,8082]", true},
+		{"pty is skipped", "ttyd:pty:7681", true},
+		{"empty", "", true},
+		{"unknown protocol", "a:udp:8080", false},
+		{"reserved port", "a:tcp:2200", false},
+		{"low port", "a:tcp:80", false},
+		{"high port", "a:tcp:65535", false},
+		{"duplicate port", "a:tcp:8080,b:http:8080", false},
+		{"missing port", "a:tcp", false},
+		{"trailing comma", "a:tcp:8080,", false},
+		{"unclosed list", "a:tcp:[8080", false},
+		{"signed port", "a:tcp:+8080", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := image.CheckServicePorts(c.value)
+			if (err == nil) != c.ok {
+				t.Fatalf("CheckServicePorts(%q) = %v, want ok=%v", c.value, err, c.ok)
+			}
+		})
+	}
+}
+
+func TestAccelerators(t *testing.T) {
+	scanned := []image.Label{{Key: image.LabelAccelerators, Value: "cuda,rocm"}}
+	none := "  "
+	cases := []struct {
+		name      string
+		labels    []image.Label
+		overrides []image.LabelOverride
+		want      []string
+	}{
+		{"scanned label", scanned, nil, []string{"cuda", "rocm"}},
+		{"no label", nil, nil, []string{}},
+		{"override wins", scanned, []image.LabelOverride{{Key: image.LabelAccelerators, Value: new("tpu")}}, []string{"tpu"}},
+		{"null override leaves none", scanned, []image.LabelOverride{{Key: image.LabelAccelerators}}, []string{}},
+		{"blank override leaves none", scanned, []image.LabelOverride{{Key: image.LabelAccelerators, Value: &none}}, []string{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := image.Accelerators(c.labels, c.overrides); !slices.Equal(got, c.want) {
+				t.Fatalf("Accelerators = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestUpdateInputValidate(t *testing.T) {
+	long := strings.Repeat("a", image.MaxLabelValueLength+1)
+	limit := func(slot string, min, max *string) patch.Value[[]image.ResourceLimit] {
+		return patch.Set([]image.ResourceLimit{{SlotName: slot, Min: min, Max: max}})
+	}
+	override := func(key string, value *string) patch.Value[[]image.LabelOverride] {
+		return patch.Set([]image.LabelOverride{{Key: key, Value: value}})
+	}
+	cases := []struct {
+		name string
+		in   image.UpdateInput
+		ok   bool
+	}{
+		{"empty", image.UpdateInput{}, true},
+		{"type", image.UpdateInput{Type: patch.Set(image.TypeService)}, true},
+		{"unknown type", image.UpdateInput{Type: patch.Set(image.Type("x"))}, false},
+		{"service ports label", image.UpdateInput{LabelOverrides: override(image.LabelServicePorts, new("a:http:8080"))}, true},
+		{"bad service ports label", image.UpdateInput{LabelOverrides: override(image.LabelServicePorts, new("a:http:80"))}, false},
+		{"null label value", image.UpdateInput{LabelOverrides: override("k", nil)}, true},
+		{"long label value", image.UpdateInput{LabelOverrides: override("k", &long)}, false},
+		{"empty label key", image.UpdateInput{LabelOverrides: override("", new("v"))}, false},
+		{"duplicate label", image.UpdateInput{LabelOverrides: patch.Set([]image.LabelOverride{{Key: "k"}, {Key: "k"}})}, false},
+		{"limit with a min", image.UpdateInput{ResourceLimits: limit("cpu", new("1"), nil)}, true},
+		{"limit with both", image.UpdateInput{ResourceLimits: limit("cpu", new("1.5"), new("2"))}, true},
+		{"limit with none", image.UpdateInput{ResourceLimits: limit("cpu", nil, nil)}, false},
+		{"min above max", image.UpdateInput{ResourceLimits: limit("cpu", new("3"), new("2"))}, false},
+		{"not a number", image.UpdateInput{ResourceLimits: limit("cpu", new("abc"), nil)}, false},
+		{"negative", image.UpdateInput{ResourceLimits: limit("cpu", new("-1"), nil)}, false},
+		{"too many decimals", image.UpdateInput{ResourceLimits: limit("cpu", new("0.1234567"), nil)}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.in.Validate()
+			if (err == nil) != c.ok {
+				t.Fatalf("Validate = %v, want ok=%v", err, c.ok)
+			}
+			if err != nil && !errors.Is(err, errcode.InvalidInput) {
+				t.Fatalf("err = %v, want InvalidInput", err)
+			}
+		})
+	}
+}
