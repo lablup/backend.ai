@@ -9,12 +9,28 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-func TestFilterRejectsIntegerFilters(t *testing.T) {
-	if _, err := filter(gen.AdminSessionFilter{Tier: &gen.IntFilter{}}); err == nil {
-		t.Error("an integer filter is not supported")
+func TestFilterConvertsIntegerLabelAndListFilters(t *testing.T) {
+	tier := 2
+	in := []string{"a"}
+	some := &gen.EntityLabelFilter{Key: &gen.StringFilter{Equals: new(string)}}
+	out, err := filter(gen.AdminSessionFilter{
+		Tier: &gen.IntFilter{GreaterThan: &tier}, Tag: &gen.StringFilter{In: &in},
+		Labels: &gen.EntityLabelRelationFilter{Some: some},
+	})
+	if err != nil || out.Tier == nil || *out.Tier.GreaterThan != 2 {
+		t.Errorf("tier = %+v, %v", out.Tier, err)
+	}
+	if out.Tag == nil || len(out.Tag.In) != 1 {
+		t.Errorf("tag list operator = %+v", out.Tag)
+	}
+	if out.Labels == nil || out.Labels.Some == nil || out.Labels.Some.Key == nil {
+		t.Errorf("labels = %+v", out.Labels)
+	}
+	if _, err := filter(gen.AdminSessionFilter{KernelGroupEnviron: &gen.KernelGroupEnvironRelationFilter{}}); err == nil {
+		t.Error("a kernel group filter is not supported")
 	}
 	state := gen.SessionStatePending
-	out, err := scopedFilter(gen.ScopedSessionFilter{State: &gen.SessionStateEnumFilter{Equals: &state}})
+	out, err = scopedFilter(gen.ScopedSessionFilter{State: &gen.SessionStateEnumFilter{Equals: &state}})
 	if err != nil || out.State == nil || *out.State.Equals != session.StatePending {
 		t.Errorf("state filter: %+v, %v", out.State, err)
 	}

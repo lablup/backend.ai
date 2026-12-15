@@ -1,106 +1,64 @@
 package sessionsrest
 
 import (
-	"fmt"
-
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// validEnum is a generated enum type: the request validation does not check its values.
-type validEnum interface {
-	~string
-	Valid() bool
-}
-
-func enumFilter[G validEnum, D ~string](equals, notEquals *G, in, notIn *[]G) (*query.EnumFilter[D], error) {
-	out := &query.EnumFilter[D]{}
-	one := func(v *G) (*D, error) {
-		if v == nil {
-			return nil, nil
-		}
-		if !(*v).Valid() {
-			return nil, sessionapi.InvalidInput(errcode.Search, fmt.Sprintf("%q is not a value of the enum", string(*v)))
-		}
-		c := D(*v)
-		return &c, nil
-	}
-	many := func(vs *[]G) ([]D, error) {
-		if vs == nil {
-			return nil, nil
-		}
-		res := make([]D, len(*vs))
-		for i, v := range *vs {
-			c, err := one(&v)
-			if err != nil {
-				return nil, err
-			}
-			res[i] = *c
-		}
-		return res, nil
-	}
-	var err error
-	if out.Equals, err = one(equals); err != nil {
-		return nil, err
-	}
-	if out.NotEquals, err = one(notEquals); err != nil {
-		return nil, err
-	}
-	if out.In, err = many(in); err != nil {
-		return nil, err
-	}
-	out.NotIn, err = many(notIn)
-	return out, err
-}
+// invalidSearch is the error of a filter the session search cannot apply.
+func invalidSearch(msg string) error { return sessionapi.InvalidInput(errcode.Search, msg) }
 
 func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
+	return restfilter.UUID((*restfilter.UUIDInput)(f))
 }
 
 func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
+	return restfilter.DateTime((*restfilter.DateTimeInput)(f))
+}
+
+func stringFilter(f *gen.StringFilter) *query.StringFilter {
+	return restfilter.String((*restfilter.StringInput)(f))
+}
+
+func intFilter(f *gen.IntFilter) *query.IntFilter {
+	return restfilter.Int((*restfilter.IntInput)(f))
+}
+
+func enumFilter[G restfilter.Enum, D ~string](f *restfilter.EnumInput[G]) (*query.EnumFilter[D], error) {
+	return restfilter.EnumFilter[G, D](invalidSearch, f)
+}
+
+func labelFilter(f *gen.EntityLabelFilter) *restfilter.LabelInput {
 	if f == nil {
 		return nil
 	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
+	return &restfilter.LabelInput{
+		CreatedAt: (*restfilter.DateTimeInput)(f.CreatedAt), EntityID: (*restfilter.UUIDInput)(f.EntityId),
+		EntityType: (*restfilter.StringInput)(f.EntityType), ID: (*restfilter.UUIDInput)(f.Id),
+		Key: (*restfilter.StringInput)(f.Key), UpdatedAt: (*restfilter.DateTimeInput)(f.UpdatedAt),
+		Value: (*restfilter.StringInput)(f.Value),
+	}
 }
 
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
+func labelsFilter(f *gen.EntityLabelRelationFilter) *query.EntityLabelRelationFilter {
 	if f == nil {
-		return nil, nil
+		return nil
 	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, sessionapi.InvalidInput(errcode.Search, sessionapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
+	return restfilter.Labels(&restfilter.LabelRelationInput{
+		Every: labelFilter(f.Every), Exists: f.Exists, None: labelFilter(f.None), Some: labelFilter(f.Some),
+	})
 }
 
-// filter converts the filter of a search. A filter of an integer column, a label or a kernel
-// group relation is rejected rather than ignored.
+// filter converts the filter of a search. A filter of a kernel group relation is rejected
+// rather than ignored.
 func filter(f gen.AdminSessionFilter) (session.Filter, error) {
-	if f.Tier != nil || f.Priority != nil || f.ClusterSize != nil || f.BatchTimeoutSec != nil {
-		return session.Filter{}, session.NotSupported(errcode.Search, "an integer filter")
-	}
-	if f.Labels != nil || f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
-		return session.Filter{}, session.NotSupported(errcode.Search, "a label or kernel group filter")
+	if f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
+		return session.Filter{}, session.NotSupported(errcode.Search, "a kernel group filter")
 	}
 	out := session.Filter{
 		EntityID: uuidFilter(f.Id), IsPreemptible: f.IsPreemptible, NetworkID: uuidFilter(f.NetworkId),
@@ -108,36 +66,32 @@ func filter(f gen.AdminSessionFilter) (session.Filter, error) {
 		SessionGroupID: uuidFilter(f.SessionGroupId), ReplicaID: uuidFilter(f.ReplicaId),
 		RequestedStartsAt: timeFilter(f.RequestedStartsAt), StartedAt: timeFilter(f.StartedAt),
 		TerminatedAt: timeFilter(f.TerminatedAt), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		Name: stringFilter(f.Name), Tag: stringFilter(f.Tag), Tier: intFilter(f.Tier), Priority: intFilter(f.Priority),
+		ClusterSize: intFilter(f.ClusterSize), BatchTimeoutSec: intFilter(f.BatchTimeoutSec), Labels: labelsFilter(f.Labels),
 	}
 	var err error
-	if out.Name, err = stringFilter(f.Name); err != nil {
-		return out, err
-	}
-	if out.Tag, err = stringFilter(f.Tag); err != nil {
-		return out, err
-	}
 	if s := f.SessionType; s != nil {
-		if out.Kind, err = enumFilter[gen.SessionType, session.Kind](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+		if out.Kind, err = enumFilter[gen.SessionType, session.Kind]((*restfilter.EnumInput[gen.SessionType])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.State; s != nil {
-		if out.State, err = enumFilter[gen.SessionState, session.State](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+		if out.State, err = enumFilter[gen.SessionState, session.State]((*restfilter.EnumInput[gen.SessionState])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.DesiredState; s != nil {
-		if out.DesiredState, err = enumFilter[gen.SessionDesiredState, session.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+		if out.DesiredState, err = enumFilter[gen.SessionDesiredState, session.DesiredState]((*restfilter.EnumInput[gen.SessionDesiredState])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.Result; s != nil {
-		if out.Result, err = enumFilter[gen.SessionResult, session.Result](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+		if out.Result, err = enumFilter[gen.SessionResult, session.Result]((*restfilter.EnumInput[gen.SessionResult])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.NetworkType; s != nil {
-		if out.NetworkType, err = enumFilter[gen.SessionNetworkType, session.NetworkType](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+		if out.NetworkType, err = enumFilter[gen.SessionNetworkType, session.NetworkType]((*restfilter.EnumInput[gen.SessionNetworkType])(s)); err != nil {
 			return out, err
 		}
 	}
@@ -201,9 +155,7 @@ func kernelGroupQuery(b *gen.SearchKernelGroupsOfSessionInput) (session.KernelGr
 	q.Page = page
 	if f := b.Filter; f != nil {
 		q.Filter = session.KernelGroupFilter{ID: uuidFilter(f.Id), ImageID: uuidFilter(f.ImageId), CreatedAt: timeFilter(f.CreatedAt)}
-		if q.Filter.Role, err = stringFilter(f.Role); err != nil {
-			return q, err
-		}
+		q.Filter.Role = stringFilter(f.Role)
 	}
 	if b.OrderBy != nil {
 		for _, o := range *b.OrderBy {
@@ -214,7 +166,7 @@ func kernelGroupQuery(b *gen.SearchKernelGroupsOfSessionInput) (session.KernelGr
 				if e.d == nil {
 					continue
 				}
-				d, err := direction(*e.d)
+				d, err := restfilter.Direction(invalidSearch, *e.d)
 				if err != nil {
 					return q, err
 				}
@@ -241,12 +193,12 @@ func kernelQuery(b *gen.SearchKernelsOfSessionInput) (session.KernelQuery, error
 			CreatedAt: timeFilter(f.CreatedAt), StartedAt: timeFilter(f.StartedAt), TerminatedAt: timeFilter(f.TerminatedAt),
 		}
 		if s := f.State; s != nil {
-			if q.Filter.State, err = enumFilter[gen.KernelState, string](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+			if q.Filter.State, err = enumFilter[gen.KernelState, string]((*restfilter.EnumInput[gen.KernelState])(s)); err != nil {
 				return q, err
 			}
 		}
 		if s := f.Result; s != nil {
-			if q.Filter.Result, err = enumFilter[gen.SessionResult, session.Result](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
+			if q.Filter.Result, err = enumFilter[gen.SessionResult, session.Result]((*restfilter.EnumInput[gen.SessionResult])(s)); err != nil {
 				return q, err
 			}
 		}
@@ -263,7 +215,7 @@ func kernelQuery(b *gen.SearchKernelsOfSessionInput) (session.KernelQuery, error
 				if e.d == nil {
 					continue
 				}
-				d, err := direction(*e.d)
+				d, err := restfilter.Direction(invalidSearch, *e.d)
 				if err != nil {
 					return q, err
 				}

@@ -223,11 +223,8 @@ func sessionScopes(s gen.SessionScope) ([]session.Scope, error) {
 // sessionFilter converts the filter of a search. A filter of an integer column or of a relation
 // the search does not read yet is rejected rather than ignored.
 func sessionFilter(f gen.AdminSessionFilter) (session.Filter, error) {
-	if f.Tier != nil || f.Priority != nil || f.ClusterSize != nil || f.BatchTimeoutSec != nil {
-		return session.Filter{}, session.NotSupported(errcode.Search, "an integer filter")
-	}
-	if f.Labels != nil || f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
-		return session.Filter{}, session.NotSupported(errcode.Search, "a label or kernel group filter")
+	if f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
+		return session.Filter{}, session.NotSupported(errcode.Search, "a kernel group filter")
 	}
 	out := session.Filter{
 		EntityID: uuidFilter(f.EntityID), IsPreemptible: f.IsPreemptible, NetworkID: uuidFilter(f.NetworkID),
@@ -236,6 +233,8 @@ func sessionFilter(f gen.AdminSessionFilter) (session.Filter, error) {
 		RequestedStartsAt: timeFilter(f.RequestedStartsAt), StartedAt: timeFilter(f.StartedAt),
 		TerminatedAt: timeFilter(f.TerminatedAt), CreatedAt: timeFilter(f.CreatedAt),
 		UpdatedAt: timeFilter(f.UpdatedAt),
+		Tier:      intFilter(f.Tier), Priority: intFilter(f.Priority), ClusterSize: intFilter(f.ClusterSize),
+		BatchTimeoutSec: intFilter(f.BatchTimeoutSec), Labels: entityLabelRelationFilter(f.Labels),
 	}
 	out.Name, out.Tag = stringFilter(f.Name), stringFilter(f.Tag)
 	var err error

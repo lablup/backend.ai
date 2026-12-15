@@ -202,3 +202,30 @@ func TestSelectKernelsKeepsOnlyCurrentWithoutAStateCondition(t *testing.T) {
 		t.Errorf("state condition = %+v, want the ended kernel", got.Items)
 	}
 }
+
+func TestSelectKernelGroupsRoleListOperators(t *testing.T) {
+	groups := []session.KernelGroup{{Role: "main"}, {Role: "Sub"}}
+	roles := func(f query.StringFilter) int {
+		return len(session.SelectKernelGroups(groups, session.KernelGroupQuery{Filter: session.KernelGroupFilter{Role: &f}}).Items)
+	}
+	cases := []struct {
+		name string
+		f    query.StringFilter
+		want int
+	}{
+		{"in", query.StringFilter{In: []string{"main"}}, 1},
+		{"in is case sensitive", query.StringFilter{In: []string{"sub"}}, 0},
+		{"empty in", query.StringFilter{In: []string{}}, 0},
+		{"not in", query.StringFilter{NotIn: []string{"main"}}, 1},
+		{"empty not in", query.StringFilter{NotIn: []string{}}, 2},
+		{"i in", query.StringFilter{IIn: []string{"sub"}}, 1},
+		{"empty i in", query.StringFilter{IIn: []string{}}, 0},
+		{"i not in", query.StringFilter{INotIn: []string{"SUB"}}, 1},
+		{"empty i not in", query.StringFilter{INotIn: []string{}}, 2},
+	}
+	for _, c := range cases {
+		if got := roles(c.f); got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, got, c.want)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -407,16 +408,6 @@ func mountPermission(p *gen.VFolderMountPermission) (*string, error) {
 	return &v, nil
 }
 
-func direction(d gen.OrderDirection) (query.Direction, error) {
-	switch d {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, sessionapi.InvalidInput(errcode.Search, fmt.Sprintf("%q is not an order direction", string(d)))
-}
-
 func orders(keys []gen.SessionOrderBy) ([]query.Order[session.OrderField], error) {
 	var out []query.Order[session.OrderField]
 	for _, k := range keys {
@@ -432,7 +423,7 @@ func orders(keys []gen.SessionOrderBy) ([]query.Order[session.OrderField], error
 			if e.d == nil {
 				continue
 			}
-			d, err := direction(*e.d)
+			d, err := restfilter.Direction(invalidSearch, *e.d)
 			if err != nil {
 				return nil, err
 			}

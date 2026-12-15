@@ -76,7 +76,7 @@ func (s *Store) filterCond(f session.Filter) search.Cond {
 	var cs []search.Cond
 	add := func(c search.Cond) { cs = append(cs, c) }
 	if f.EntityID != nil {
-		add(uuidCond(schema.SessionsID, *f.EntityID))
+		add(uuidCond(schema.SessionsID, *f.EntityID, false))
 	}
 	if f.Name != nil {
 		add(search.Match(schema.SessionsName, *f.Name))
@@ -88,7 +88,7 @@ func (s *Store) filterCond(f session.Filter) search.Cond {
 		add(search.Eq(schema.SessionsIsPreemptible, *f.IsPreemptible))
 	}
 	if f.Tag != nil {
-		add(search.Match(schema.SessionsTag, *f.Tag))
+		add(search.MatchNullable(schema.SessionsTag, *f.Tag))
 	}
 	if f.State != nil {
 		add(enumCond(schema.SessionsState, f.State, false))
@@ -103,33 +103,46 @@ func (s *Store) filterCond(f session.Filter) search.Cond {
 		add(enumCond(schema.SessionsNetworkType, f.NetworkType, true))
 	}
 	if f.NetworkID != nil {
-		add(uuidCond(schema.SessionsNetworkID, *f.NetworkID))
+		add(uuidCond(schema.SessionsNetworkID, *f.NetworkID, true))
 	}
 	if f.ProjectID != nil {
-		add(uuidCond(schema.SessionsProjectID, *f.ProjectID))
+		add(uuidCond(schema.SessionsProjectID, *f.ProjectID, false))
 	}
 	if f.UserID != nil {
-		add(uuidCond(schema.SessionsUserID, *f.UserID))
+		add(uuidCond(schema.SessionsUserID, *f.UserID, true))
 	}
 	if f.ResourceGroupID != nil {
-		add(uuidCond(schema.SessionsResourceGroupID, *f.ResourceGroupID))
+		add(uuidCond(schema.SessionsResourceGroupID, *f.ResourceGroupID, false))
 	}
 	if f.SessionGroupID != nil {
-		add(uuidCond(schema.SessionsSessionGroupID, *f.SessionGroupID))
+		add(uuidCond(schema.SessionsSessionGroupID, *f.SessionGroupID, true))
 	}
 	if f.ReplicaID != nil {
-		add(plainUUIDCond(schema.SessionsReplicaID, *f.ReplicaID))
+		add(plainUUIDCond(schema.SessionsReplicaID, *f.ReplicaID, true))
 	}
 	for _, t := range []struct {
-		col schema.Col[time.Time]
-		f   *query.TimeFilter
+		col      schema.Col[time.Time]
+		f        *query.TimeFilter
+		nullable bool
 	}{
-		{schema.SessionsRequestedStartsAt, f.RequestedStartsAt}, {schema.SessionsStartedAt, f.StartedAt},
-		{schema.SessionsTerminatedAt, f.TerminatedAt}, {schema.SessionsCreatedAt, f.CreatedAt},
-		{schema.SessionsUpdatedAt, f.UpdatedAt},
+		{schema.SessionsRequestedStartsAt, f.RequestedStartsAt, true}, {schema.SessionsStartedAt, f.StartedAt, true},
+		{schema.SessionsTerminatedAt, f.TerminatedAt, true}, {schema.SessionsCreatedAt, f.CreatedAt, false},
+		{schema.SessionsUpdatedAt, f.UpdatedAt, false},
 	} {
 		if t.f != nil {
-			add(search.Time(t.col, *t.f))
+			add(timeCond(t.col, *t.f, t.nullable))
+		}
+	}
+	for _, n := range []struct {
+		col      schema.Col[int32]
+		f        *query.IntFilter
+		nullable bool
+	}{
+		{schema.SessionsTier, f.Tier, false}, {schema.SessionsPriority, f.Priority, false},
+		{schema.SessionsClusterSize, f.ClusterSize, false}, {schema.SessionsBatchTimeoutSec, f.BatchTimeoutSec, true},
+	} {
+		if n.f != nil {
+			add(intCond(n.col, *n.f, n.nullable))
 		}
 	}
 	if f.Labels != nil {
@@ -187,22 +200,65 @@ func enumAnyOf[T ~string](col schema.Col[string], vs []T) search.Cond {
 
 func notEnum(col schema.Col[string], c search.Cond, nullable bool) search.Cond {
 	if nullable {
-		return search.Or(search.IsNull(col), search.Not(c))
+		return search.NotOrNull(col, c)
 	}
 	return search.Not(c)
 }
 
+// notCond is the not of c on col: a column that may be NULL matches its NULL rows too.
+func notCond[T comparable](col schema.Col[T], c search.Cond, nullable bool) search.Cond {
+	if nullable {
+		return search.NotOrNull(col, c)
+	}
+	return search.Not(c)
+}
+
+// timeCond turns a time filter on col into a condition. The NotEquals of a column that may be
+// NULL matches its NULL rows too.
+func timeCond(col schema.Col[time.Time], f query.TimeFilter, nullable bool) search.Cond {
+	if !nullable || f.NotEquals == nil {
+		return search.Time(col, f)
+	}
+	not := notCond(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}), true)
+	f.NotEquals = nil
+	if f == (query.TimeFilter{}) {
+		return not
+	}
+	return search.And(search.Time(col, f), not)
+}
+
+// intCond turns an integer filter on col into a condition. The not operators of a column that
+// may be NULL match its NULL rows too.
+func intCond(col schema.Col[int32], f query.IntFilter, nullable bool) search.Cond {
+	if !nullable || (f.NotEquals == nil && f.NotIn == nil) {
+		return search.Int(col, f)
+	}
+	var cs []search.Cond
+	if f.NotEquals != nil {
+		cs = append(cs, notCond(col, search.Int(col, query.IntFilter{Equals: f.NotEquals}), true))
+		f.NotEquals = nil
+	}
+	if f.NotIn != nil {
+		cs = append(cs, notCond(col, search.Int(col, query.IntFilter{In: f.NotIn}), true))
+		f.NotIn = nil
+	}
+	if !f.IsEmpty() {
+		cs = append(cs, search.Int(col, f))
+	}
+	return search.And(cs...)
+}
+
 // uuidCond turns a UUID filter on a typed id column into a condition.
-func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
-	return uuidCondOf(col, f, entity.NewID[K])
+func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter, nullable bool) search.Cond {
+	return uuidCondOf(col, f, entity.NewID[K], nullable)
 }
 
 // plainUUIDCond turns a UUID filter on a uuid column into a condition.
-func plainUUIDCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
-	return uuidCondOf(col, f, func(id uuid.UUID) uuid.UUID { return id })
+func plainUUIDCond(col schema.Col[uuid.UUID], f query.UUIDFilter, nullable bool) search.Cond {
+	return uuidCondOf(col, f, func(id uuid.UUID) uuid.UUID { return id }, nullable)
 }
 
-func uuidCondOf[T comparable](col schema.Col[T], f query.UUIDFilter, wrap func(uuid.UUID) T) search.Cond {
+func uuidCondOf[T comparable](col schema.Col[T], f query.UUIDFilter, wrap func(uuid.UUID) T, nullable bool) search.Cond {
 	anyOf := func(ids []uuid.UUID) []search.Cond {
 		out := make([]search.Cond, len(ids))
 		for i, id := range ids {
@@ -215,13 +271,13 @@ func uuidCondOf[T comparable](col schema.Col[T], f query.UUIDFilter, wrap func(u
 		cs = append(cs, search.Eq(col, wrap(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, wrap(*f.NotEquals))))
+		cs = append(cs, notCond(col, search.Eq(col, wrap(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, search.Or(anyOf(f.In)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(anyOf(f.NotIn)...)))
+		cs = append(cs, notCond(col, search.Or(anyOf(f.NotIn)...), nullable))
 	}
 	return search.And(cs...)
 }

@@ -228,7 +228,18 @@ func matchString(f *query.StringFilter, s string) bool {
 		test(f.IEquals, true, eq, false) && test(f.INotEquals, true, eq, true) &&
 		test(f.IContains, true, strings.Contains, false) && test(f.INotContains, true, strings.Contains, true) &&
 		test(f.IStartsWith, true, strings.HasPrefix, false) && test(f.INotStartsWith, true, strings.HasPrefix, true) &&
-		test(f.IEndsWith, true, strings.HasSuffix, false) && test(f.INotEndsWith, true, strings.HasSuffix, true)
+		test(f.IEndsWith, true, strings.HasSuffix, false) && test(f.INotEndsWith, true, strings.HasSuffix, true) &&
+		matchStringList(f, s, fold)
+}
+
+// matchStringList applies the list operators. An empty In matches nothing and an empty NotIn
+// matches everything; a nil list is not set.
+func matchStringList(f *query.StringFilter, s, fold string) bool {
+	folded := func(vs []string) bool {
+		return slices.ContainsFunc(vs, func(v string) bool { return strings.ToLower(v) == fold })
+	}
+	return (f.In == nil || slices.Contains(f.In, s)) && (f.NotIn == nil || !slices.Contains(f.NotIn, s)) &&
+		(f.IIn == nil || folded(f.IIn)) && (f.INotIn == nil || !folded(f.INotIn))
 }
 
 // MainGroup returns the main kernel group.

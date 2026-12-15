@@ -30,6 +30,10 @@ type Filter struct {
 	TerminatedAt      *query.TimeFilter
 	CreatedAt         *query.TimeFilter
 	UpdatedAt         *query.TimeFilter
+	Tier              *query.IntFilter
+	Priority          *query.IntFilter
+	ClusterSize       *query.IntFilter
+	BatchTimeoutSec   *query.IntFilter
 	Labels            *query.EntityLabelRelationFilter
 
 	And []Filter
