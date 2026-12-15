@@ -17,8 +17,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	imagestore "github.com/lablup/backend.ai/internal/store/api/image"
 	"github.com/lablup/backend.ai/internal/store/api/image/imagestoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
 
 const scanned = `{"ai.backend.service-ports":"jupyter:http:8080","ai.backend.accelerators":"cuda"}`
@@ -311,4 +313,10 @@ func TestRemovingAnAliasOfAnImageWithAPurgeRequestIsAConflict(t *testing.T) {
 	}
 	_, err = e.Store.RemoveAlias(e.Admin, added.ID)
 	wantKind(t, err, errcode.Conflict)
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := imagestore.SpecOf(e.Store)
+	searchtest.CheckOrderIndexes(t, e.Pool, spec, orders)
 }
