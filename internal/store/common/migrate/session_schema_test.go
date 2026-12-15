@@ -342,6 +342,7 @@ func TestAgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
 		"agent observed state":        {`SELECT observed_state FROM public.runtime_objects WHERE target_type = 'agent' AND target_id = '` + sAgent2 + `'`, "lost"},
+		"agent observed at = history": {`SELECT (ro.observed_at = h.observed_at)::text FROM public.runtime_objects ro JOIN public.runtime_observations h ON h.runtime_object_id = ro.id WHERE ro.target_type = 'agent' AND ro.target_id = '` + sAgent2 + `'`, "true"},
 		"agent observation time lost": {`SELECT to_char(observed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM public.runtime_observations WHERE target_id = '` + sAgent2 + `'`, "2026-02-01"},
 		"agent observation time":      {`SELECT to_char(observed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM public.runtime_observations WHERE target_id = '` + sAgent1 + `'`, "2026-01-02"},
 		"agent created_at":            {`SELECT (created_at = first_contact_at)::text FROM public.agents WHERE id = '` + sAgent1 + `'`, "true"},

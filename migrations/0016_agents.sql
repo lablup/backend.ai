@@ -8,16 +8,14 @@
 -- that keeps the time of the last change. A LOST agent keeps lost_at, the others status_changed;
 -- the time of the migration stands in for a missing one.
 INSERT INTO public.runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
-SELECT 'node', a.name, 'agent', a.id, lower(a.status::text), NULL, '{}'
+SELECT 'node', a.name, 'agent', a.id, lower(a.status::text),
+    CASE WHEN a.status::text = 'LOST' THEN COALESCE(a.lost_at, now()) ELSE COALESCE(a.status_changed, now()) END, '{}'
 FROM public.agents a;
 
 INSERT INTO public.runtime_observations (created_at, runtime_object_id, target_type, target_id, observed_state, observed_at, observed)
-SELECT t.changed_at, ro.id, 'agent', a.id, ro.observed_state, t.changed_at, '{}'
+SELECT ro.observed_at, ro.id, 'agent', a.id, ro.observed_state, ro.observed_at, '{}'
 FROM public.agents a
-JOIN public.runtime_objects ro ON ro.target_type = 'agent' AND ro.target_id = a.id
-CROSS JOIN LATERAL (
-    SELECT CASE WHEN a.status::text = 'LOST' THEN COALESCE(a.lost_at, now()) ELSE COALESCE(a.status_changed, now()) END AS changed_at
-) t;
+JOIN public.runtime_objects ro ON ro.target_type = 'agent' AND ro.target_id = a.id;
 
 CREATE INDEX ix_runtime_objects_target_observed_state ON public.runtime_objects USING btree (target_type, observed_state);
 
