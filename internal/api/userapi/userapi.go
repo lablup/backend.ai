@@ -21,10 +21,6 @@ type Ops interface {
 	capability.GlobalOffsetSearcher[user.SearchInput, user.User]
 }
 
-// UnsupportedStringOperators is the message of a string filter that sets a list operator
-// (in, not_in and the case-insensitive ones): query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
-
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(user.Type(), op, errcode.InvalidInput).WithMsg(msg)

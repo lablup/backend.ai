@@ -49,14 +49,18 @@ type Store struct {
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
+	wake    *wakeup.Notifier
 }
 
 // New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool) (*Store, error) {
-	if pool == nil {
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier) (*Store, error) {
+	switch {
+	case pool == nil:
 		return nil, errors.New("worker user store: pool is required")
+	case wake == nil:
+		return nil, errors.New("worker user store: wake-up notifier is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New(), wake: wake}, nil
 }
 
 // Current returns the rows of the users of ids that exist.
@@ -326,10 +330,13 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.UserID) ([]ent
 				changed = append(changed, id)
 			}
 		}
-		return s.wake(ctx, tx, len(changed) > 0)
+		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if len(changed) > 0 {
+		s.wake.Notify(entity.ProjectKind{}.Type())
 	}
 	return changed, nil
 }
@@ -350,17 +357,4 @@ func nodes(groups []entity.SessionGroupID, templates []entity.SessionTemplateID,
 		out = append(out, id.Runtime())
 	}
 	return out
-}
-
-// wake sends the wake-up of the project Machine when the transaction commits, which the loop
-// of the user type does not do for another type.
-func (s *Store) wake(ctx context.Context, tx pgx.Tx, changed bool) error {
-	if !changed {
-		return nil
-	}
-	err := s.q.Notify(ctx, tx, sqlgen.NotifyParams{Channel: wakeup.Channel, Payload: string(entity.ProjectKind{}.Type())})
-	if err != nil {
-		return fmt.Errorf("wake the project Machine: %w", err)
-	}
-	return nil
 }

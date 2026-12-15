@@ -93,29 +93,6 @@ SELECT resource_policy_id, storage_policy_id
 FROM projects
 WHERE id = @id;
 
--- name: GrantScopeAutoAssignRoles :exec
--- The auto_assign roles of the scopes of a new user: the user, its domain and the public scope.
-INSERT INTO role_user_relations (user_id, role_id)
-SELECT @user_id::uuid, r.id
-FROM roles r
-WHERE r.state = 'ready' AND r.auto_assign
-    AND ((r.scope_type = 'user' AND r.scope_id = @user_id)
-        OR (r.scope_type = 'domain' AND r.scope_id = @domain_id)
-        OR (r.scope_type = @public_type::text AND r.scope_id = @public_id))
-ORDER BY r.id
-ON CONFLICT (user_id, role_id) DO NOTHING;
-
--- name: GrantProjectRoles :exec
--- The auto_assign roles of the project, and for an owner the roles of the presets that auto_assign_to_owner.
-INSERT INTO role_user_relations (user_id, role_id)
-SELECT @user_id::uuid, r.id
-FROM roles r
-LEFT JOIN role_presets p ON p.id = r.role_preset_id
-WHERE r.scope_type = 'project' AND r.scope_id = @project_id AND r.state = 'ready'
-    AND (r.auto_assign OR (@owner::boolean AND COALESCE(p.auto_assign_to_owner, false)))
-ORDER BY r.id
-ON CONFLICT (user_id, role_id) DO NOTHING;
-
 -- name: ListProjectsToJoin :many
 SELECT id, domain_id, type, state
 FROM projects

@@ -278,59 +278,6 @@ func (q *Queries) GetUser(ctx context.Context, db DBTX, id entity.UserID) (GetUs
 	return i, err
 }
 
-const grantProjectRoles = `-- name: GrantProjectRoles :exec
-INSERT INTO role_user_relations (user_id, role_id)
-SELECT $1::uuid, r.id
-FROM roles r
-LEFT JOIN role_presets p ON p.id = r.role_preset_id
-WHERE r.scope_type = 'project' AND r.scope_id = $2 AND r.state = 'ready'
-    AND (r.auto_assign OR ($3::boolean AND COALESCE(p.auto_assign_to_owner, false)))
-ORDER BY r.id
-ON CONFLICT (user_id, role_id) DO NOTHING
-`
-
-type GrantProjectRolesParams struct {
-	UserID    uuid.UUID
-	ProjectID uuid.UUID
-	Owner     bool
-}
-
-// The auto_assign roles of the project, and for an owner the roles of the presets that auto_assign_to_owner.
-func (q *Queries) GrantProjectRoles(ctx context.Context, db DBTX, arg GrantProjectRolesParams) error {
-	_, err := db.Exec(ctx, grantProjectRoles, arg.UserID, arg.ProjectID, arg.Owner)
-	return err
-}
-
-const grantScopeAutoAssignRoles = `-- name: GrantScopeAutoAssignRoles :exec
-INSERT INTO role_user_relations (user_id, role_id)
-SELECT $1::uuid, r.id
-FROM roles r
-WHERE r.state = 'ready' AND r.auto_assign
-    AND ((r.scope_type = 'user' AND r.scope_id = $1)
-        OR (r.scope_type = 'domain' AND r.scope_id = $2)
-        OR (r.scope_type = $3::text AND r.scope_id = $4))
-ORDER BY r.id
-ON CONFLICT (user_id, role_id) DO NOTHING
-`
-
-type GrantScopeAutoAssignRolesParams struct {
-	UserID     uuid.UUID
-	DomainID   uuid.UUID
-	PublicType string
-	PublicID   uuid.UUID
-}
-
-// The auto_assign roles of the scopes of a new user: the user, its domain and the public scope.
-func (q *Queries) GrantScopeAutoAssignRoles(ctx context.Context, db DBTX, arg GrantScopeAutoAssignRolesParams) error {
-	_, err := db.Exec(ctx, grantScopeAutoAssignRoles,
-		arg.UserID,
-		arg.DomainID,
-		arg.PublicType,
-		arg.PublicID,
-	)
-	return err
-}
-
 const listModelStoreProjects = `-- name: ListModelStoreProjects :many
 SELECT id
 FROM projects

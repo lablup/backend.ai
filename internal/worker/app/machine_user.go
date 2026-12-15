@@ -17,7 +17,7 @@ func (userSlot) entityType() entity.Type { return entity.UserKind{}.Type() }
 func (userSlot) built() bool { return true }
 
 func (userSlot) register(w *reconcile.Worker, d machineDeps) error {
-	users, err := workeruser.New(d.pool)
+	users, err := workeruser.New(d.pool, d.wake)
 	if err != nil {
 		return err
 	}

@@ -23,6 +23,9 @@ type projectResolvers struct {
 	Projects projectapi.Ops
 }
 
+// UseProjects sets the Ops of the project.
+func (r *Resolver) UseProjects(ops projectapi.Ops) { r.Projects = ops }
+
 func (*projectResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[projectTypeName] = dataloadgen.NewLoader(r.projectNodes, opts...)
 }

@@ -35,14 +35,18 @@ type Store struct {
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
+	wake    *wakeup.Notifier
 }
 
 // New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool) (*Store, error) {
-	if pool == nil {
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier) (*Store, error) {
+	switch {
+	case pool == nil:
 		return nil, errors.New("worker domain store: pool is required")
+	case wake == nil:
+		return nil, errors.New("worker domain store: wake-up notifier is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New(), wake: wake}, nil
 }
 
 // Current returns the rows of the domains of ids that exist.
@@ -268,24 +272,21 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.DomainID) ([]e
 			woken[entity.ProjectKind{}.Type()] = woken[entity.ProjectKind{}.Type()] || len(projects) > 0
 			woken[entity.UserKind{}.Type()] = woken[entity.UserKind{}.Type()] || len(users) > 0
 		}
-		return s.wake(ctx, tx, woken)
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.notify(woken)
 	return changed, nil
 }
 
-// wake sends the wake-up of the Machine of each type of woken when the transaction commits,
-// which the loop of the domain type does not do for another type.
-func (s *Store) wake(ctx context.Context, tx pgx.Tx, woken map[entity.Type]bool) error {
+// notify marks the Machine of each type of woken, after the commit: the loop of the domain
+// type does not wake another type.
+func (s *Store) notify(woken map[entity.Type]bool) {
 	for _, t := range []entity.Type{entity.ProjectKind{}.Type(), entity.UserKind{}.Type()} {
-		if !woken[t] {
-			continue
-		}
-		if err := s.q.Notify(ctx, tx, sqlgen.NotifyParams{Channel: wakeup.Channel, Payload: string(t)}); err != nil {
-			return fmt.Errorf("wake the %s Machine: %w", t, err)
+		if woken[t] {
+			s.wake.Notify(t)
 		}
 	}
-	return nil
 }

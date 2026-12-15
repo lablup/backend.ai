@@ -27,11 +27,10 @@ import (
 //  3. the model-store project of the domain and the projects of projectIDs, each a join
 //  4. the share of the resource policy and of the storage policy, capped to READ
 func (s *Store) afterCreate(ctx context.Context, tx pgx.Tx, u user.User, projectIDs []entity.ProjectID) error {
-	err := s.q.GrantScopeAutoAssignRoles(ctx, tx, sqlgen.GrantScopeAutoAssignRolesParams{
-		UserID: u.ID.UUID(), DomainID: u.DomainID.UUID(), PublicType: string(s.public.Type), PublicID: s.public.UUID,
-	})
-	if err != nil {
-		return db.TranslateError(err, user.Type(), errcode.Create)
+	for _, scope := range []entity.RuntimeID{u.ID.Runtime(), u.DomainID.Runtime(), s.public} {
+		if err := s.roster.GrantScopeRoles(ctx, tx, scope, u.ID); err != nil {
+			return err
+		}
 	}
 	if err := s.createPersonalProject(ctx, tx, u); err != nil {
 		return err
@@ -55,7 +54,7 @@ func (s *Store) createPersonalProject(ctx context.Context, tx pgx.Tx, u user.Use
 	if err := s.sharePolicy(ctx, tx, id); err != nil {
 		return err
 	}
-	return s.enroll(ctx, tx, graph.Link{Scope: id.Runtime(), Entity: u.ID.Runtime()}, true)
+	return s.roster.Enroll(ctx, tx, graph.Link{Scope: id.Runtime(), Entity: u.ID.Runtime()}, true)
 }
 
 // sharePolicy gives the personal project READ on its resource policy and storage policy.
@@ -93,16 +92,6 @@ func (s *Store) personalName(ctx context.Context, tx pgx.Tx, u user.User) (strin
 		}
 	}
 	return u.ID.UUID().String(), nil
-}
-
-// enroll puts the user on the project: a share capped to READ and the auto_assign roles of the
-// project, and for an owner the roles of the presets of the owner too.
-func (s *Store) enroll(ctx context.Context, tx pgx.Tx, link graph.Link, owner bool) error {
-	if err := s.graph.ResetShare(ctx, tx, link, rbac.PermissionRead); err != nil {
-		return err
-	}
-	err := s.q.GrantProjectRoles(ctx, tx, sqlgen.GrantProjectRolesParams{UserID: link.Entity.UUID, ProjectID: link.Scope.UUID, Owner: owner})
-	return db.TranslateError(err, project.Type(), errcode.Create)
 }
 
 // joinProjects joins the user to the projects of ids and to every model-store project of its
@@ -169,7 +158,7 @@ func (s *Store) joinOne(ctx context.Context, tx pgx.Tx, u user.User, id entity.P
 	if err := s.graph.ProvisionGlobal(ctx, tx, id.Runtime()); err != nil {
 		return err
 	}
-	return s.enroll(ctx, tx, graph.Link{Scope: id.Runtime(), Entity: u.ID.Runtime()}, false)
+	return s.roster.Enroll(ctx, tx, graph.Link{Scope: id.Runtime(), Entity: u.ID.Runtime()}, false)
 }
 
 // distinct returns ids with each id once, in the order of the first one.

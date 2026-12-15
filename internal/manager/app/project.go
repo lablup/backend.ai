@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -40,6 +41,9 @@ func (s *projectSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Vali
 }
 
 func (s *projectSlot) connect(r *resolver.Resolver) error {
-	r.Projects = s.store
+	if s.store == nil {
+		return errors.New("the project store is not built")
+	}
+	r.UseProjects(s.store)
 	return nil
 }

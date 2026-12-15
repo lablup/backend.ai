@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -41,6 +42,9 @@ func (s *userSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validat
 }
 
 func (s *userSlot) connect(r *resolver.Resolver) error {
-	r.Users = s.store
+	if s.store == nil {
+		return errors.New("the user store is not built")
+	}
+	r.UseUsers(s.store)
 	return nil
 }

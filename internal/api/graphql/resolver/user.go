@@ -27,6 +27,9 @@ type userResolvers struct {
 	Users userapi.Ops
 }
 
+// UseUsers sets the Ops of the user.
+func (r *Resolver) UseUsers(ops userapi.Ops) { r.Users = ops }
+
 func (*userResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[userTypeName] = dataloadgen.NewLoader(r.userNodes, opts...)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/users/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/userapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -503,24 +504,13 @@ func orders(keys []gen.UserOrderBy) ([]query.Order[user.OrderField], error) {
 		default:
 			continue
 		}
-		d, err := direction(dir)
+		d, err := restfilter.Direction(userapi.InvalidFilter, dir)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, query.Order[user.OrderField]{Field: field, Direction: d})
 	}
 	return out, nil
-}
-
-// direction converts an order direction; a value that is not asc or desc is invalid input.
-func direction(dir gen.OrderDirection) (query.Direction, error) {
-	switch dir {
-	case gen.Asc:
-		return query.Asc, nil
-	case gen.Desc:
-		return query.Desc, nil
-	}
-	return query.Asc, userapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }
 
 // globalFilter converts the filter of the admin search. The filters on the relations of a
@@ -567,124 +557,23 @@ func nested(list *[]gen.AdminUserFilter) ([]user.Filter, error) {
 func baseFilter(f gen.AdminUserFilter) (user.Filter, error) {
 	var out user.Filter
 	var err error
-	for _, m := range []struct {
-		dst **query.StringFilter
-		src *gen.StringFilter
-	}{
-		{&out.Username, f.Username}, {&out.Email, f.Email}, {&out.FullName, f.FullName},
-		{&out.Description, f.Description}, {&out.IntegrationName, f.IntegrationName},
-	} {
-		if *m.dst, err = stringFilter(m.src); err != nil {
-			return out, err
-		}
-	}
-	out.EntityID, out.DomainID = uuidFilter(f.Id), uuidFilter(f.DomainId)
-	out.ResourcePolicyID, out.StoragePolicyID = uuidFilter(f.ResourcePolicyId), uuidFilter(f.StoragePolicyId)
-	out.StorageProfileID, out.SessionProfileID = uuidFilter(f.StorageProfileId), uuidFilter(f.SessionProfileId)
+	out.Username, out.Email = restfilter.String((*restfilter.StringInput)(f.Username)), restfilter.String((*restfilter.StringInput)(f.Email))
+	out.FullName, out.Description = restfilter.String((*restfilter.StringInput)(f.FullName)), restfilter.String((*restfilter.StringInput)(f.Description))
+	out.IntegrationName = restfilter.String((*restfilter.StringInput)(f.IntegrationName))
+	out.EntityID, out.DomainID = restfilter.UUID((*restfilter.UUIDInput)(f.Id)), restfilter.UUID((*restfilter.UUIDInput)(f.DomainId))
+	out.ResourcePolicyID, out.StoragePolicyID = restfilter.UUID((*restfilter.UUIDInput)(f.ResourcePolicyId)), restfilter.UUID((*restfilter.UUIDInput)(f.StoragePolicyId))
+	out.StorageProfileID, out.SessionProfileID = restfilter.UUID((*restfilter.UUIDInput)(f.StorageProfileId)), restfilter.UUID((*restfilter.UUIDInput)(f.SessionProfileId))
 	out.IsActive, out.EmailVerified = f.IsActive, f.EmailVerified
-	if s := f.Role; s != nil {
-		if out.Role, err = enumFilter[gen.UserRole, user.Role](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
+	if out.Role, err = restfilter.EnumFilter[gen.UserRole, user.Role](userapi.InvalidFilter, (*restfilter.EnumInput[gen.UserRole])(f.Role)); err != nil {
+		return out, err
 	}
-	if s := f.State; s != nil {
-		if out.State, err = enumFilter[gen.UserState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
+	if out.State, err = restfilter.EnumFilter[gen.UserState, lifecycle.State](userapi.InvalidFilter, (*restfilter.EnumInput[gen.UserState])(f.State)); err != nil {
+		return out, err
 	}
-	if s := f.DesiredState; s != nil {
-		if out.DesiredState, err = enumFilter[gen.UserDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn); err != nil {
-			return out, err
-		}
+	if out.DesiredState, err = restfilter.EnumFilter[gen.UserDesiredState, lifecycle.DesiredState](userapi.InvalidFilter, (*restfilter.EnumInput[gen.UserDesiredState])(f.DesiredState)); err != nil {
+		return out, err
 	}
-	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
+	out.CreatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt))
+	out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	return out, nil
-}
-
-// validEnum is a generated enum type: the request validation does not check its values.
-type validEnum interface {
-	~string
-	Valid() bool
-}
-
-// enumFilter converts the operators of a generated enum filter to the filter of the
-// domain type D. A value that is not a member of the enum is invalid input.
-func enumFilter[G validEnum, D ~string](equals, notEquals *G, in, notIn *[]G) (*query.EnumFilter[D], error) {
-	out := &query.EnumFilter[D]{}
-	one := func(v *G) (*D, error) {
-		if v == nil {
-			return nil, nil
-		}
-		if !(*v).Valid() {
-			return nil, userapi.InvalidFilter(fmt.Sprintf("%q is not a value of the enum", string(*v)))
-		}
-		c := D(*v)
-		return &c, nil
-	}
-	many := func(vs *[]G) ([]D, error) {
-		if vs == nil {
-			return nil, nil
-		}
-		out := make([]D, len(*vs))
-		for i, v := range *vs {
-			c, err := one(&v)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = *c
-		}
-		return out, nil
-	}
-	var err error
-	if out.Equals, err = one(equals); err != nil {
-		return nil, err
-	}
-	if out.NotEquals, err = one(notEquals); err != nil {
-		return nil, err
-	}
-	if out.In, err = many(in); err != nil {
-		return nil, err
-	}
-	if out.NotIn, err = many(notIn); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func uuidFilter(f *gen.UUIDFilter) *query.UUIDFilter {
-	if f == nil {
-		return nil
-	}
-	out := &query.UUIDFilter{Equals: f.Equals, NotEquals: f.NotEquals}
-	if f.In != nil {
-		out.In = *f.In
-	}
-	if f.NotIn != nil {
-		out.NotIn = *f.NotIn
-	}
-	return out
-}
-
-func timeFilter(f *gen.DateTimeFilter) *query.TimeFilter {
-	if f == nil {
-		return nil
-	}
-	return &query.TimeFilter{Before: f.Before, After: f.After, Equals: f.Equals, NotEquals: f.NotEquals}
-}
-
-// stringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func stringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, userapi.InvalidFilter(userapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }

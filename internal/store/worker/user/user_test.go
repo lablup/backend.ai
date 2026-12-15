@@ -64,7 +64,7 @@ func newProject(t *testing.T, pool *pgxpool.Pool, domain uuid.UUID) uuid.UUID {
 
 func TestPurgeDeletesAUserThatHasAKeypair(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workeruser.New(pool)
+	s, err := workeruser.New(pool, notifier(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestPurgeDeletesAUserThatHasAKeypair(t *testing.T) {
 
 func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workeruser.New(pool)
+	s, err := workeruser.New(pool, notifier(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 
 func TestRequestChildrenWakesTheProjectMachine(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workeruser.New(pool)
+	s, err := workeruser.New(pool, notifier(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,4 +143,20 @@ func TestRequestChildrenWakesTheProjectMachine(t *testing.T) {
 	if n.Payload != "project" {
 		t.Fatalf("payload = %q, want project", n.Payload)
 	}
+}
+
+// notifier returns a wake-up notifier that sends every 10ms until the test ends.
+func notifier(t *testing.T, pool *pgxpool.Pool) *wakeup.Notifier {
+	t.Helper()
+	n, err := wakeup.New(pool, wakeup.Options{Interval: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = n.Run(t.Context())
+	}()
+	t.Cleanup(func() { <-done })
+	return n
 }

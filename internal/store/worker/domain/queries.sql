@@ -113,6 +113,3 @@ UPDATE users
 SET desired_state = 'purged', updated_at = now()
 WHERE domain_id = @domain_id AND desired_state IS NULL AND state IN ('ready', 'deleted')
 RETURNING id;
-
--- name: Notify :exec
-SELECT pg_notify(@channel::text, @payload::text);

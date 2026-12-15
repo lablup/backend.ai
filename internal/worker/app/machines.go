@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
 // machineSlot is the place of the Machine of one table that has state and desired_state. A
@@ -25,6 +26,8 @@ type machineSlot interface {
 // machineDeps are the shared objects a slot builds its store and Machine from.
 type machineDeps struct {
 	pool *pgxpool.Pool
+	// wake marks the Machine of another type to run after the commit of a write.
+	wake *wakeup.Notifier
 	opts reconcile.Options
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its
 	// constructor and builds its columns with secretcol.New(secrets, col).

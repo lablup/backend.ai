@@ -41,20 +41,18 @@ func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
 	for _, q := range []string{
-		`INSERT INTO resource_policies (name, is_user_default, default_for_unspecified) VALUES ('user-default', true, 'UNLIMITED'), ('project-default', false, 'UNLIMITED')`,
-		`UPDATE resource_policies SET is_project_default = true WHERE name = 'project-default'`,
-		`INSERT INTO storage_policies (name, is_user_default) VALUES ('user-default', true), ('project-default', false)`,
-		`UPDATE storage_policies SET is_project_default = true WHERE name = 'project-default'`,
+		`INSERT INTO resource_policies (name, is_user_default, is_project_default, default_for_unspecified) VALUES ('user-default', true, false, 'UNLIMITED'), ('project-default', false, true, 'UNLIMITED')`,
+		`INSERT INTO storage_policies (name, is_user_default, is_project_default) VALUES ('user-default', true, false), ('project-default', false, true)`,
 	} {
 		if _, err := pool.Exec(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	provisionPolicies(t, pool)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
+	provisionPolicies(t, pool, singletons.Global)
 	s, err := userstore.New(userstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
@@ -72,7 +70,7 @@ func newEnv(t *testing.T) env {
 }
 
 // provisionPolicies gives the policies of newEnv the permission graph node their store makes.
-func provisionPolicies(t *testing.T, pool *pgxpool.Pool) {
+func provisionPolicies(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID) {
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
@@ -80,12 +78,12 @@ func provisionPolicies(t *testing.T, pool *pgxpool.Pool) {
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	for _, id := range policyIDs(t, tx, `SELECT id FROM resource_policies`) {
-		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.ResourcePolicyKind](id).Runtime()); err != nil {
+		if err := graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.ResourcePolicyKind](id).Runtime(), []entity.RuntimeID{global}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, id := range policyIDs(t, tx, `SELECT id FROM storage_policies`) {
-		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.StoragePolicyKind](id).Runtime()); err != nil {
+		if err := graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.StoragePolicyKind](id).Runtime(), []entity.RuntimeID{global}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,6 +106,9 @@ func policyIDs(t *testing.T, tx pgx.Tx, query string) []uuid.UUID {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return ids
 }
@@ -349,7 +350,8 @@ func TestCreateGivesTheOwnerRolesOfThePersonalProjectPresets(t *testing.T) {
 	}
 	u := e.create(t, d)
 	n := e.count(t, `SELECT count(*) FROM role_user_relations ur JOIN roles r ON r.id = ur.role_id
-		WHERE ur.user_id = $1 AND r.role_preset_id = $2 AND r.scope_type = 'project'`, u.ID.UUID(), preset)
+		WHERE ur.user_id = $1 AND r.role_preset_id = $2 AND r.scope_type = 'project'
+		AND r.scope_id = (SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal')`, u.ID.UUID(), preset)
 	if n != 1 {
 		t.Fatalf("the owner holds the role of the preset %d times, want 1", n)
 	}

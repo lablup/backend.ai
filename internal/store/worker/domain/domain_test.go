@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
@@ -15,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerdomain "github.com/lablup/backend.ai/internal/store/worker/domain"
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 )
@@ -34,7 +36,7 @@ type env struct {
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
-	s, err := workerdomain.New(pool)
+	s, err := workerdomain.New(pool, notifier(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,4 +444,20 @@ func TestAFailureOfAnotherPhaseDoesNotDelayTheTransition(t *testing.T) {
 	if err != nil || !slices.Equal(cands, []entity.DomainID{d.ID}) {
 		t.Fatalf("PurgeCandidates = %v, %v, want the domain whose failure was of another phase", cands, err)
 	}
+}
+
+// notifier returns a wake-up notifier that sends every 10ms until the test ends.
+func notifier(t *testing.T, pool *pgxpool.Pool) *wakeup.Notifier {
+	t.Helper()
+	n, err := wakeup.New(pool, wakeup.Options{Interval: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = n.Run(t.Context())
+	}()
+	t.Cleanup(func() { <-done })
+	return n
 }

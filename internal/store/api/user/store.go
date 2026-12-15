@@ -47,6 +47,7 @@ type Store struct {
 	public   entity.RuntimeID
 	gate     *rbacstore.Gate
 	graph    *graph.Writer
+	roster   *pipeline.Roster
 	history  *history.Writer
 	hasher   user.PasswordHasher
 	q        *sqlgen.Queries
@@ -91,6 +92,7 @@ func New(d Deps) (*Store, error) {
 		public:   d.Gate.PublicID(),
 		gate:     d.Gate,
 		graph:    d.Graph,
+		roster:   pipeline.NewRoster(d.Graph),
 		history:  d.History,
 		hasher:   d.Hasher,
 		q:        sqlgen.New(),
