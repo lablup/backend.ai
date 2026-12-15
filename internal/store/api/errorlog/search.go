@@ -12,124 +12,145 @@ import (
 
 func filterCond(f errorlog.Filter) (search.Cond, error) {
 	var cs []search.Cond
-	add := func(c search.Cond) { cs = append(cs, c) }
 	if f.FieldID != nil {
-		add(rawUUIDCond(*f.FieldID))
+		cs = append(cs, valueCond(schema.ErrorLogsID, uuidValues(*f.FieldID), false))
 	}
 	if f.UserID != nil {
-		add(userCond(*f.UserID))
+		cs = append(cs, valueCond(schema.ErrorLogsUserID, userValues(*f.UserID), true))
 	}
 	if f.Severity != nil {
-		add(severityCond(*f.Severity))
+		cs = append(cs, valueCond(schema.ErrorLogsSeverity, severityValues(*f.Severity), false))
 	}
 	if f.Source != nil {
-		add(search.Match(schema.ErrorLogsSource, *f.Source))
+		cs = append(cs, search.Match(schema.ErrorLogsSource, *f.Source))
 	}
 	if f.IsCleared != nil {
-		add(search.Eq(schema.ErrorLogsIsCleared, *f.IsCleared))
+		cs = append(cs, search.Eq(schema.ErrorLogsIsCleared, *f.IsCleared))
 	}
 	if s := f.RequestStatus; s != nil {
 		if s.Equals != nil {
-			add(search.Eq(schema.ErrorLogsRequestStatus, *s.Equals))
+			cs = append(cs, search.Eq(schema.ErrorLogsRequestStatus, *s.Equals))
 		}
 		if s.NotEquals != nil {
-			add(search.Or(search.Not(search.Eq(schema.ErrorLogsRequestStatus, *s.NotEquals)), search.IsNull(schema.ErrorLogsRequestStatus)))
+			cs = append(cs, search.Or(search.Not(search.Eq(schema.ErrorLogsRequestStatus, *s.NotEquals)), search.IsNull(schema.ErrorLogsRequestStatus)))
 		}
 	}
 	if f.CreatedAt != nil {
-		add(search.Time(schema.ErrorLogsCreatedAt, *f.CreatedAt))
+		cs = append(cs, search.Time(schema.ErrorLogsCreatedAt, *f.CreatedAt))
 	}
-	for _, n := range []struct {
-		list []errorlog.Filter
-		join func(...search.Cond) search.Cond
-		not  bool
-	}{{f.And, search.And, false}, {f.Or, search.Or, false}, {f.Not, search.Or, true}} {
-		if len(n.list) == 0 {
-			continue
+	if len(f.And) > 0 {
+		conds, err := filterConds(f.And)
+		if err != nil {
+			return search.Cond{}, err
 		}
-		conds := make([]search.Cond, len(n.list))
-		for i, c := range n.list {
-			var err error
-			if conds[i], err = filterCond(c); err != nil {
-				return search.Cond{}, err
-			}
+		cs = append(cs, search.And(conds...))
+	}
+	if len(f.Or) > 0 {
+		conds, err := filterConds(f.Or)
+		if err != nil {
+			return search.Cond{}, err
 		}
-		c := n.join(conds...)
-		if n.not {
-			c = search.Not(c)
+		cs = append(cs, search.Or(conds...))
+	}
+	if len(f.Not) > 0 {
+		conds, err := filterConds(f.Not)
+		if err != nil {
+			return search.Cond{}, err
 		}
-		add(c)
+		cs = append(cs, search.Not(search.Or(conds...)))
 	}
 	return search.And(cs...), nil
 }
 
-func rawUUIDCond(f query.UUIDFilter) search.Cond {
-	col := schema.ErrorLogsID
-	eq := func(id uuid.UUID) search.Cond { return search.Eq(col, id) }
-	return uuidFilter(f, eq, nil)
-}
-
-func userCond(f query.UUIDFilter) search.Cond {
-	eq := func(id uuid.UUID) search.Cond {
-		return search.Eq(schema.ErrorLogsUserID, entity.NewID[entity.UserKind](id))
+func filterConds(fs []errorlog.Filter) ([]search.Cond, error) {
+	out := make([]search.Cond, len(fs))
+	for i, f := range fs {
+		var err error
+		if out[i], err = filterCond(f); err != nil {
+			return nil, err
+		}
 	}
-	null := search.IsNull(schema.ErrorLogsUserID)
-	return uuidFilter(f, eq, &null)
+	return out, nil
 }
 
-// uuidFilter turns a filter into a condition. A negation of a nullable column (null is set)
+// values are the operators of a filter on a column of type T.
+type values[T comparable] struct {
+	equals, notEquals *T
+	in, notIn         []T
+}
+
+func uuidValues(f query.UUIDFilter) values[uuid.UUID] {
+	return values[uuid.UUID]{equals: f.Equals, notEquals: f.NotEquals, in: f.In, notIn: f.NotIn}
+}
+
+func userValues(f query.UUIDFilter) values[entity.UserID] {
+	var v values[entity.UserID]
+	if f.Equals != nil {
+		id := entity.NewID[entity.UserKind](*f.Equals)
+		v.equals = &id
+	}
+	if f.NotEquals != nil {
+		id := entity.NewID[entity.UserKind](*f.NotEquals)
+		v.notEquals = &id
+	}
+	for _, id := range f.In {
+		v.in = append(v.in, entity.NewID[entity.UserKind](id))
+	}
+	for _, id := range f.NotIn {
+		v.notIn = append(v.notIn, entity.NewID[entity.UserKind](id))
+	}
+	return v
+}
+
+func severityValues(f query.EnumFilter[errorlog.Severity]) values[string] {
+	var v values[string]
+	if f.Equals != nil {
+		s := string(*f.Equals)
+		v.equals = &s
+	}
+	if f.NotEquals != nil {
+		s := string(*f.NotEquals)
+		v.notEquals = &s
+	}
+	for _, s := range f.In {
+		v.in = append(v.in, string(s))
+	}
+	for _, s := range f.NotIn {
+		v.notIn = append(v.notIn, string(s))
+	}
+	return v
+}
+
+// valueCond turns the operators of v into a condition on col. With nullable set, a negation
 // also matches the rows with NULL.
-func uuidFilter(f query.UUIDFilter, eq func(uuid.UUID) search.Cond, null *search.Cond) search.Cond {
-	not := func(c search.Cond) search.Cond {
-		if null == nil {
-			return search.Not(c)
-		}
-		return search.Or(search.Not(c), *null)
-	}
-	anyOf := func(ids []uuid.UUID) search.Cond {
-		cs := make([]search.Cond, len(ids))
-		for i, id := range ids {
-			cs[i] = eq(id)
-		}
-		return search.Or(cs...)
-	}
+func valueCond[T comparable](col schema.Col[T], v values[T], nullable bool) search.Cond {
 	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, eq(*f.Equals))
+	if v.equals != nil {
+		cs = append(cs, search.Eq(col, *v.equals))
 	}
-	if f.NotEquals != nil {
-		cs = append(cs, not(eq(*f.NotEquals)))
+	if v.notEquals != nil {
+		cs = append(cs, negated(search.Eq(col, *v.notEquals), col, nullable))
 	}
-	if f.In != nil {
-		cs = append(cs, anyOf(f.In))
+	if v.in != nil {
+		cs = append(cs, search.Or(eqs(col, v.in)...))
 	}
-	if f.NotIn != nil {
-		cs = append(cs, not(anyOf(f.NotIn)))
+	if v.notIn != nil {
+		cs = append(cs, negated(search.Or(eqs(col, v.notIn)...), col, nullable))
 	}
 	return search.And(cs...)
 }
 
-func severityCond(f query.EnumFilter[errorlog.Severity]) search.Cond {
-	eq := func(v errorlog.Severity) search.Cond { return search.Eq(schema.ErrorLogsSeverity, string(v)) }
-	anyOf := func(vs []errorlog.Severity) search.Cond {
-		cs := make([]search.Cond, len(vs))
-		for i, v := range vs {
-			cs[i] = eq(v)
-		}
-		return search.Or(cs...)
+func eqs[T comparable](col schema.Col[T], vs []T) []search.Cond {
+	out := make([]search.Cond, len(vs))
+	for i, v := range vs {
+		out[i] = search.Eq(col, v)
 	}
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, eq(*f.Equals))
+	return out
+}
+
+func negated[T comparable](c search.Cond, col schema.Col[T], nullable bool) search.Cond {
+	if nullable {
+		return search.Or(search.Not(c), search.IsNull(col))
 	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(eq(*f.NotEquals)))
-	}
-	if f.In != nil {
-		cs = append(cs, anyOf(f.In))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(anyOf(f.NotIn)))
-	}
-	return search.And(cs...)
+	return search.Not(c)
 }
