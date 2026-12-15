@@ -65,7 +65,8 @@ func (r bulkGet[I, T]) Read(ctx context.Context, tx pgx.Tx, id I) (T, error) {
 }
 
 // GlobalSearch searches the whole table. It reads from the standby when the standby replayed
-// the write positions of the request (BEP-1094).
+// the write positions of the request (BEP-1094). When rows implement Filler, it fills the
+// items of the page in the same transaction.
 func GlobalSearch[In query.OffsetInput, T any](ctx context.Context, env Env, rows Searchable[In, T], in In) (query.Result[T], error) {
 	return pipeline.Read(ctx, env.Pipeline, searchRead[In, T]{rows: rows, in: in})
 }
@@ -86,5 +87,14 @@ func (r searchRead[In, T]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if err != nil {
 		return query.Result[T]{}, err
 	}
-	return r.rows.Searcher().Global(ctx, tx, q)
+	res, err := r.rows.Searcher().Global(ctx, tx, q)
+	if err != nil {
+		return query.Result[T]{}, err
+	}
+	if f, ok := r.rows.(Filler[T]); ok && len(res.Items) > 0 {
+		if err := f.Fill(ctx, tx, res.Items); err != nil {
+			return query.Result[T]{}, err
+		}
+	}
+	return res, nil
 }

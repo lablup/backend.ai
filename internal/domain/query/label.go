@@ -19,7 +19,7 @@ func (f EntityLabelFilter) IsEmpty() bool {
 		!hasTimeOperator(f.CreatedAt) && !hasTimeOperator(f.UpdatedAt)
 }
 
-func hasStringOperator(f *StringFilter) bool { return f != nil && *f != (StringFilter{}) }
+func hasStringOperator(f *StringFilter) bool { return f != nil && !f.IsEmpty() }
 
 func hasUUIDOperator(f *UUIDFilter) bool {
 	return f != nil && (f.Equals != nil || f.NotEquals != nil || f.In != nil || f.NotIn != nil)

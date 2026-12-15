@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/api/historyapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
@@ -130,16 +129,7 @@ func nestedHistoryFilters[F any](list []*F, convert func(F) (history.Filter, err
 
 func baseHistoryFilter(f gen.TransitionHistoryFilter) (history.Filter, error) {
 	var out history.Filter
-	var err error
-	if out.TargetType, err = historyStringFilter(f.TargetType); err != nil {
-		return out, err
-	}
-	if out.FromState, err = historyStringFilter(f.FromState); err != nil {
-		return out, err
-	}
-	if out.ToState, err = historyStringFilter(f.ToState); err != nil {
-		return out, err
-	}
+	out.TargetType, out.FromState, out.ToState = stringFilter(f.TargetType), stringFilter(f.FromState), stringFilter(f.ToState)
 	out.TargetID, out.ActorID = historyUUIDFilter(f.TargetID), historyUUIDFilter(f.ActorID)
 	if t := f.ActorType; t != nil {
 		out.ActorType = historyEnumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
@@ -193,23 +183,6 @@ func historyUUIDFilter(f *gen.UUIDFilter) *query.UUIDFilter {
 		return nil
 	}
 	return &query.UUIDFilter{Equals: f.Equals, In: f.In, NotEquals: f.NotEquals, NotIn: f.NotIn}
-}
-
-// historyStringFilter converts a string filter. The list operators have no counterpart in
-// query.StringFilter, so a request that sets one is rejected rather than ignored.
-func historyStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
-	if f == nil {
-		return nil, nil
-	}
-	if f.In != nil || f.NotIn != nil || f.IIn != nil || f.INotIn != nil {
-		return nil, historyapi.InvalidFilter(historyapi.UnsupportedStringOperators)
-	}
-	return &query.StringFilter{
-		Equals: f.Equals, Contains: f.Contains, StartsWith: f.StartsWith, EndsWith: f.EndsWith,
-		NotEquals: f.NotEquals, NotContains: f.NotContains, NotStartsWith: f.NotStartsWith, NotEndsWith: f.NotEndsWith,
-		IEquals: f.IEquals, IContains: f.IContains, IStartsWith: f.IStartsWith, IEndsWith: f.IEndsWith,
-		INotEquals: f.INotEquals, INotContains: f.INotContains, INotStartsWith: f.INotStartsWith, INotEndsWith: f.INotEndsWith,
-	}, nil
 }
 
 // historyTargets returns the target of the request as the one scope of the store search.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -186,8 +187,6 @@ func TestRequestRulesAnswerBadRequest(t *testing.T) {
 		{"an empty category list", adminPath, `{"filter":{"category":{"in":[]}}}`, "request_validate_bad-request"},
 		{"an empty AND", adminPath, `{"filter":{"AND":[]}}`, "request_validate_bad-request"},
 		{"an empty nested NOT", scopedPath, `{"target":{"type":"domain","id":"` + id + `"},"filter":{"OR":[{"NOT":[]}]}}`, "request_validate_bad-request"},
-		{"a list operator of a string filter", adminPath, `{"filter":{"to_state":{"in":["a"]}}}`, "transition-history_search_bad-request"},
-		{"a list operator of a nested string filter", adminPath, `{"filter":{"NOT":[{"from_state":{"i_not_in":["a"]}}]}}`, "transition-history_search_bad-request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -265,5 +264,17 @@ func TestObservedStateCategoryIsNotImplemented(t *testing.T) {
 	rec := serve(ops, adminPath, `{"filter":{"category":{"in":["state","observed_state"]}}}`)
 	if rec.Code != http.StatusNotImplemented || decode(t, rec)["error_code"] != "transition-history_search_not-implemented" || ops.Global != nil {
 		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAStringListOperatorReachesTheFilter(t *testing.T) {
+	ops := &historyapitest.Fake{}
+	rec := serve(ops, adminPath, `{"filter":{"to_state":{"in":["a","b"]},"NOT":[{"from_state":{"i_not_in":["c"]}}]}}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	f := ops.Global.Filter
+	if f.ToState == nil || !slices.Equal(f.ToState.In, []string{"a", "b"}) || len(f.Not) != 1 || !slices.Equal(f.Not[0].FromState.INotIn, []string{"c"}) {
+		t.Errorf("filter = %+v", f)
 	}
 }

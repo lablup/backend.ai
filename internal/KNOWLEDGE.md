@@ -15,9 +15,18 @@ sources:
   - internal/domain/domain/registry.go
   - internal/api/compat/relay.go
   - internal/api/graphql/resolver/node.go
+  - internal/api/graphql/resolver/entities.go
+  - internal/store/common/secretcol
+  - internal/domain/secret
+  - proposals/BEP-1065-encrypted-secret-key-storage.md
+  - internal/manager/app/main.go
+  - internal/worker/app/main.go
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-09
+updated:
+  by: claude-code/opus-5.5
+  at: 2026-12-15
 status: stable
 ---
 
@@ -32,7 +41,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A polymorphic owner is the composite FK `(entity_type, entity_id)` to `virtual_entities` | `migrations/0001_initial_schema.sql` (`fk_*_entity_type_virtual_entities`) |
 | The RBAC and ops patterns of main stay as they are in v2 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.md` |
 | monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Membership`, `Gate.Relation` and `Gate.Global` use the same decision | `internal/store/api/rbac/gate.go` (`passesAll`), `internal/store/api/rbac/AGENTS.md` |
-| A public operation is a `Scope` decision with the public singleton as the scope. There is no separate public shape | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
+| A public operation with a requester is a `Scope` decision with the public singleton as the scope. A read before the login has no requester and no decision: it is `pipeline.ReadPublic`, and the rows are read through `PublicSearch`, which fixes the public singleton as the scope | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
 | A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/common/row/write.go` (`Recorder`), `internal/store/api/AGENTS.md` |
 | A repeated request on an entity that already holds the asked value writes and records nothing. The update returns `Unchanged`, and history records only `Changed` | `internal/store/common/row/write.go` (`Updated`), `internal/store/api/standard/write.go` (`applyMove`) |
 
@@ -50,12 +59,15 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The operations are named link, unlink, enable and disable, and bulk takes the `partialBulk` prefix. A business verb such as assign or revoke is not used | `proposals/BEP-1086/scoped-writes.md` |
 | The permission is required on both ends. link is CREATE, unlink is SOFT_DELETE, and enable and disable are SOFT_DELETE (the restore and the soft delete of a relation) | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.md` |
 | link and unlink of one relation pass `rbac.RelationRequirement`, and partialBulk passes `rbac.BulkRequirement` (`BulkRelations`), to pipeline. `Targets` of a bulk item is both ends | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline`, `internal/store/api/domain/relations.go` |
-| project ↔ user is a membership, not a relation, and behaves as the roster writes of the Python manager. A join shares the project to the user capped to READ in the permission graph and grants the auto_assign roles of the project in state `ready` and the named role; a leave disowns the user and takes back every role of the project. `association_groups_users` is not written. The decision is the bit for the `user` type in the project | `internal/store/api/pipeline/membership.go`, `internal/store/common/graph/membership.go` |
+| project ↔ user is a membership, not a relation, and behaves as the roster writes of the Python manager. A join shares the project to the user capped to READ in the permission graph and grants the auto_assign roles of the project in state `ready` and the named role; a leave disowns the user and takes back every role of the project. `association_groups_users` is not written. The decision is the bit for the `user` type in the project. `pipeline.Roster` (`roster.go`) offers the same role writes to a user that joins a scope on create (`Enroll`), grants only the auto_assign roles of an owning scope (`GrantScopeRoles`) and serves a change of the domain of a user (`MoveUser`). | `internal/store/api/pipeline/membership.go`, `internal/store/api/pipeline/roster.go`, `internal/store/common/graph/membership.go` |
 | A value change of a relation is `update<Relation>` and requires UPDATE on both ends. Only the rule exists and there is no implementation | `proposals/BEP-1086/scoped-writes.md` |
 | link of an already joined pair is a conflict (409) for a single request and for partialBulk | `internal/store/api/domain/relations.go` |
 | The operations of a relation run in a store of that relation. The entity store returns the relation store (`Store.Registries`), and the API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
 | The Node id of a relation is a composite key of both end ids (`compat.EncodePairID`). `node` returns it only when READ on both ends exists and the pair is joined, otherwise null | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | A write whose target is a name and not an entity id (enable and disable of an entity extension) adds the name to the description of its audit entries through `pipeline.AuditDetailer` | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
+| The gate of a field row named by id alone is the bit on its owner. `FieldOwnerRequirement` fixes the requirement before the DB read, and `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput` | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/gate.go` (`decideFieldOwner`), `internal/store/api/pipeline/AGENTS.md` |
+| One of several requirements passes with `AnyOfRequirement`; the READ of a referenced entity and the per-field superadmin gate of an input are declared with `Referencer.References()`. A route that is read before the login is listed in the `openPaths()` of its slot (`"<METHOD> /api/..."`) and `newHandler` serves it without authentication. Only a route with a method and no path variable can be open. The entity store does not call `Gate` itself | `internal/store/api/pipeline/env.go`, `internal/store/api/pipeline/AGENTS.md` |
+| A read before the login is `pipeline.ReadPublic` (the public scope only, no actor, gate or audit), and its route is put outside authentication with `middleware.Open(...).Except(Authenticate)` | `internal/store/api/pipeline/operation.go`, `internal/api/middleware/middleware.go` |
 | The default registry is the `is_default` of the relation between a project and a container registry namespace (`project_container_registry_relations`). A change is `update<Relation>`, implemented when the project moves to v2 | `migrations` (`uq_project_default_registry`) |
 | The relation between a domain and a container registry namespace has only the two id columns (`domain_id`, `namespace_id`). It has no enable, disable or update | `migrations` (`domain_container_registry_relations`) |
 | The primary key of an entity table is the UUID `id` and the name column is NOT NULL UNIQUE. A foreign key on the name refers to that constraint until the work of each area changes it to an id foreign key. The three policy tables (`user_resource_policies`, `project_resource_policies`, `keypair_resource_policies`) keep the name as their primary key, and `resource_policies` (UUID `id`) replaces the three. A user, a project and a domain refer to it by `resource_policy_id`, and the old tables stay until the last migration of the series drops them | `migrations/0013_uuid_primary_keys.sql`, `migrations/AGENTS.md` |
@@ -75,7 +87,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 
 | Decision | Where it is fixed |
 |---|---|
-| Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go` |
+| Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader, and `nodes` takes 1 to 100 ids. The loaders of the entities after the domain are added by `addNodeLoaders` in the file of the entity (`<entity>.go`) | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
 | `totalCount` is counted only when selected, and rows are read only when a row field is selected. When only `pageInfo` is selected, only the order columns of limit+1 rows are read | `proposals/BEP-1086/operations.md` |
 
 ## Scope and field mapping decided in the domain port
@@ -90,3 +102,11 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | `is_active` and `status` of main move to `state` and `deleted_at` | `proposals/BEP-1086-v2-api.md` |
 | `total_resource_slots` and `allowed_vfolder_hosts` move to the resource policy later. They stay in the DB and are not exposed in the API | `migrations/0001_initial_schema.sql` (`domains`) |
 | The comment of the `0003` migration is wrong about why `allowed_docker_registries` and `dotfiles` were dropped. The migration is not edited and this row is the record | `migrations/0003_domain_drop_legacy_columns.sql` |
+
+## Secret encryption config
+
+| Decision | Where it is fixed |
+|---|---|
+| The manager and the worker take the `secret-encryption` config (`write-provider-type`, `config-provider`) in one format, from one JSON file (`-secret-encryption-file`). It differs from the unified TOML config of BEP-1065, so the same key list is kept in the TOML and in the JSON | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.md` |
+| While the Python server and the Go server read the same DB, the key ids, the key values and the write provider of the two configs are kept equal. A value written under a key id that the other side lacks cannot be decrypted there | `internal/domain/secret/provider.go` |
+| At start the write provider and the key ids are logged at info and the key values are not | `internal/manager/app/main.go`, `internal/worker/app/main.go` |

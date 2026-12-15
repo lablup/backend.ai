@@ -166,7 +166,7 @@ func (w membershipWrite) join(ctx context.Context) ([]entity.UserID, error) {
 		}
 	}
 	ids := uuidsOf(joining)
-	if err := w.q.GrantAutoAssignRoles(ctx, w.tx, sqlgen.GrantAutoAssignRolesParams{UserIds: ids, ProjectID: w.req.Project.UUID()}); err != nil {
+	if err := w.q.GrantAutoAssignRoles(ctx, w.tx, sqlgen.GrantAutoAssignRolesParams{UserIds: ids, ScopeType: string(project.Type), ScopeID: project.UUID}); err != nil {
 		return nil, w.translate(err)
 	}
 	if w.req.Role != nil {
@@ -195,7 +195,7 @@ func (w membershipWrite) leave(ctx context.Context) ([]entity.UserID, error) {
 			left = append(left, u)
 		}
 	}
-	err = w.q.RevokeProjectRoles(ctx, w.tx, sqlgen.RevokeProjectRolesParams{UserIds: uuidsOf(w.admitted), ProjectID: w.req.Project.UUID()})
+	err = w.q.RevokeScopeRoles(ctx, w.tx, sqlgen.RevokeScopeRolesParams{UserIds: uuidsOf(w.admitted), ScopeType: string(project.Type), ScopeID: project.UUID})
 	if err != nil {
 		return nil, w.translate(err)
 	}

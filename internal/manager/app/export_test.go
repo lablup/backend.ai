@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 )
 
@@ -87,12 +88,15 @@ func SchemaWithout(s *Server, name string) error {
 	return err
 }
 
-// StoreNames returns the names of the fields of stores.
+// StoreNames returns the names of the fields of stores that the schema needs: the slots are
+// left out, as an empty list of slots builds a schema.
 func StoreNames() []string {
 	t := reflect.TypeFor[stores]()
-	out := make([]string, t.NumField())
-	for i := range out {
-		out[i] = t.Field(i).Name
+	var out []string
+	for i := range t.NumField() {
+		if t.Field(i).Name != "slots" {
+			out = append(out, t.Field(i).Name)
+		}
 	}
 	return out
 }
@@ -103,4 +107,42 @@ func NodeWait(s *Server) time.Duration { return s.nodeWait }
 // ParseOptions is parseOptions for the tests.
 func ParseOptions(args []string) (Options, error) {
 	return parseOptions(args, func(string) string { return "" }, io.Discard)
+}
+
+// SecretPool returns the secret pool of the completed options.
+func SecretPool(c Completed) *secret.Pool { return c.secrets }
+
+// SlotCount is the number of entity slots.
+func SlotCount() int { return len(newSlots()) }
+
+// SlotTypes returns the Go type name of every slot.
+func SlotTypes() []string {
+	var out []string
+	for _, s := range newSlots() {
+		out = append(out, reflect.TypeOf(s).String())
+	}
+	return out
+}
+
+// holdsStore reports whether the slot has a field besides the emptySlot it embeds.
+func holdsStore(sl slot) bool {
+	t := reflect.TypeOf(sl).Elem()
+	return t.NumField() != 1 || t.Field(0).Type != reflect.TypeFor[emptySlot]()
+}
+
+// SlotConnects connects, on a root resolver, a fresh instance and the built instance of each
+// slot that holds a store (every slot but an emptySlot), and returns the errors by the type
+// of the slot. The built instances are those of the stores s assembled at Start.
+func SlotConnects(s *Server) (unbuilt, built map[string]error) {
+	unbuilt, built = map[string]error{}, map[string]error{}
+	for _, sl := range s.stores.slots {
+		t := reflect.TypeOf(sl).Elem()
+		if !holdsStore(sl) {
+			continue
+		}
+		fresh := reflect.New(t).Interface().(slot)
+		unbuilt[t.String()] = fresh.connect(&resolver.Resolver{})
+		built[t.String()] = sl.connect(&resolver.Resolver{})
+	}
+	return unbuilt, built
 }

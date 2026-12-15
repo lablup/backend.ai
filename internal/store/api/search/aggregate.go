@@ -25,6 +25,7 @@ const (
 	textGroup groupKind = iota
 	timeGroup
 	uuidGroup
+	boolGroup
 )
 
 // Group is one group field of an aggregate: a column of the Spec table, or with ToManyGroup a
@@ -46,6 +47,10 @@ func TextGroup[T ~string](c schema.Col[T]) Group { return Group{col: c, kind: te
 
 // UUIDGroup groups by the value of a uuid column. A NULL value is the group with a null key.
 func UUIDGroup(c schema.Col[uuid.UUID]) Group { return Group{col: c, kind: uuidGroup} }
+
+// BoolGroup groups by the value of a boolean column: the groups are false and true, and a NULL
+// value is the group with a null key. An order by the key puts false before true.
+func BoolGroup(c schema.Col[bool]) Group { return Group{col: c, kind: boolGroup} }
 
 // IDGroup is UUIDGroup for a column of a typed id.
 func IDGroup[T TypedID](c schema.Col[T]) Group { return Group{col: c, kind: uuidGroup} }
@@ -533,6 +538,8 @@ func scanAggregate(rows pgx.Rows, q AggregateQuery) (aggregateRow, error) {
 			dest = append(dest, &keys[i].UUID)
 		case timeGroup:
 			dest = append(dest, &keys[i].Time)
+		case boolGroup:
+			dest = append(dest, &keys[i].Bool)
 		}
 	}
 	var vals query.AggregateValues

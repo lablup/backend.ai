@@ -16,6 +16,8 @@
 ## standard
 
 - An entity implements `standard.Rows`, `Lifetime`, `Edit` and `Searchable` with one unexported type, and a relation implements `Searchable` for its search. The statements are the entity's; `standard` runs them through `pipeline`.
+- An entity with no state implements `Immediate` (`Rows`, `Lock`, `PurgeRow`) for `PurgeNow` and `PartialBulkPurgeNow`, and sets `Env.Graph`. They lock the row, delete it and tear down its node in one transaction, return the row, and answer NotFound for an id that does not exist once the gate passed. Only an entity gated by its own id uses them, not one gated by its owner; the `Lock` of an entity is a `FOR UPDATE` read. They write no transition record and send no wake-up.
+- `GlobalSearch` calls `Fill(ctx, tx, items)` once with the items of a page that is not empty when the `Searchable` implements `Filler`: the read of the child rows of an entity that has child tables. `Rows.Read` fills them itself for Get, BulkGet and ReadNested.
 - `standard` maps `row.Missing` to NotFound, writes the transition record of a lifetime request that changed the row, and calls `Notify` of the wake-up after the commit of a purge request that changed `desired_state`.
 
 ## pipeline
@@ -29,6 +31,7 @@
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
+- The gate forms beyond the requirements below (any of several requirements, references, a superadmin gate of a field, field rows named by id alone, a read before the login) are in `pipeline/AGENTS.md`.
 - guard rejects an empty or repeated input before the transaction, with no entry. `Targets(item)` of a bulk item names one entity (`BulkEntities`) or the two ends of a relation (`BulkRelations`).
 
 | Requirement (`domain/rbac`) | Gate | Audit rows of a write (`action_kind`) |
@@ -55,5 +58,5 @@
 - A create, update and purge request of an entity store is an `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is the first store built this way.
 - `FieldRequirement` reads the field rows of the owners named by the request. The rows outlive the owner (`transition_history`), so an owner needs no node: the global read of the rows passes when the owner was purged. `store/api/history` uses it with one owner.
 - A project membership changes only through `Join` and `Leave`, as the roster writes of the Python manager do. The store implements `MembershipChange`: the requirement and `Admit`, which rejects what the project does not take and returns the members it takes. A join gives each admitted member the project does not reach a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role; a member already reached stays as it is, and a named role that is not an active role of the project is `NotFound`. A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project. A member named twice counts once; a join with no member returns nothing after the gate. It is not written as a relation.
-- A query that writes `role_user_relations` goes only in `pipeline/queries.sql`. `association_groups_users` is not written, as in the Python manager.
+- A query that writes `role_user_relations` goes only in `pipeline/queries.sql`. `pipeline.Roster` (`roster.go`) calls it for a user that joins a scope (`Enroll`), gets the auto_assign roles of an owning scope with no share (`GrantScopeRoles`) or changes its domain (`MoveUser`): the graph rows are `graph.Writer`'s, the roles are the roster's. `MoveUser` moves what the scopes hold of the user; the personal project and the owner role in the old domain, and the shares of and roles in its projects, stay and are the caller's. `association_groups_users` is not written, as in the Python manager.
 - Not here yet: the used_by check of a scope read, and an operation with no gate.

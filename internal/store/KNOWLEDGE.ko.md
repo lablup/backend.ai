@@ -5,8 +5,26 @@ description: store 패키지 배치(api, worker, common), pipeline 단계, capab
 scope: internal/store
 keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
 sources:
-  - internal/store
-  - internal/domain
+  - internal/store/api/audit
+  - internal/store/api/entityext
+  - internal/store/api/history
+  - internal/store/api/pipeline
+  - internal/store/api/rbac
+  - internal/store/api/search
+  - internal/store/api/standard
+  - internal/store/api/writepos
+  - internal/store/common
+  - internal/store/worker/history
+  - internal/store/worker/lease
+  - internal/store/worker/listen
+  - internal/domain/capability
+  - internal/domain/errcode
+  - internal/domain/lifecycle
+  - internal/domain/query
+  - internal/domain/rbac
+  - internal/domain/requestctx
+  - internal/domain/secret
+  - internal/domain/worker
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
 generated:
@@ -28,7 +46,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/api/<entity>` | entity store. entity 마다 패키지 하나 | `manager/app` |
 | `store/api/standard` | BEP-1086 표준 동작의 공통 구현 | `store/api/<entity>` |
 | `store/api/pipeline` | read, write middleware | `standard`, `store/api/<entity>` |
-| `store/api/search` | 조건 조회, 집계 | `standard`, `store/api/<entity>` |
+| `store/api/search` | 조건 조회, 집계. 조건은 `Int`, `Numeric`, `ArrayAny`, `NotOrNull` 등, scope 는 column 이나 다른 table 을 거치는 `ScopeLinks`, 집계 묶음은 `BoolGroup` 등. `Match` 는 enum column 에 쓰지 않고, NULL 허용 column 은 `MatchNullable` 을 쓴다 | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
 | `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기 | `manager/app` |
 | `store/worker/<entity>` | worker store | `worker/app` |
@@ -36,7 +54,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |
 | `store/common/graph`, `history`, `wakeup` | 권한 graph, 전이 기록, 깨우기 | 두 서버 |
 | `store/common/db`, `schema`, `migrate` | pool, 트랜잭션, LSN, 에러 변환, 테이블, migration | 두 서버 |
-| `store/common/secretcol` | `secret` column 을 `domain/secret`(BEP-1065 저장 형식)으로 암호화, 복호화 | `store/api/<entity>` |
+| `store/common/secretcol` | `secret` column 을 `domain/secret`(BEP-1065 저장 형식)으로 암호화, 복호화. `Config` 가 `secret-encryption` 설정 파일을 읽어 pool 을 만든다 | `store/api/<entity>` |
 
 - depguard 는 `store/api` 와 `store/worker` 사이의 import 를 금지하고, `store/common` 의 위쪽 import 를 금지합니다.
 - `api` 와 `worker` 는 BEP-1084 의 컴포넌트 이름(Manager api, Manager worker)입니다.
@@ -99,6 +117,7 @@ func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
+func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
@@ -114,10 +133,14 @@ type Writer[T any] interface {
 | `RelationRequirement` | relation 의 양 끝 |
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ |
+| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput` |
+| `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
+| `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음 |
 | `NestedRequirement` | 부모마다, 끝마다 |
 
+- `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없이 public scope 만 읽음)이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. 그 경로는 method 와 `/api` 를 붙인 전체 경로로 `middleware.Open("POST /api/...").Except(Authenticate)` 에 두며, 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
 ## API 는 capability 묶음으로 store 를 호출한다
@@ -174,6 +197,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다. Create 와 집계는 아직 entity store 가 `pipeline` 과 `row` 를 직접 호출합니다.
 - `row.Update` 는 `Updated[T]{Value, Change}` 를 돌려주고, `Change` 는 `Changed`, `Unchanged`, `Missing` 중 하나입니다.
+- 상태가 없는 entity 의 즉시 purge 는 `standard.PurgeNow`, `PartialBulkPurgeNow` 입니다. 자기 id 로 gate 를 결정하는 entity(`Ops().Purge`)만 씁니다. 소유자로 gate 를 결정하는 entity(entitylabel)는 쓰지 않습니다. entity 는 `Immediate`(`Rows` 에 `Lock`, `PurgeRow` 를 추가한 것)를 구현하고 `standard.Env.Graph` 를 채웁니다(비어 있으면 `Ops().Purge`, `PartialBulkPurge` 의 동작 이름을 가진 Internal 오류). `Lock` 은 `FOR UPDATE` 로 읽는 쿼리이므로 settings store 는 새로 만듭니다. `PurgeRow` 의 삭제 문은 `db.TranslateError(err, type, errcode.Purge)` 로 감싸야 FK 위반이 Conflict 가 됩니다. row 잠금, 삭제(`row.Purge`), graph teardown 이 한 트랜잭션이고 삭제한 row 를 반환합니다. gate 를 통과한 요청에서 없는 id 는 NotFound 이고, 권한 없는 사용자는 id 가 없어도 Forbidden 입니다.
+- 자식 table 이 있는 entity 의 `Searchable` 이 `Filler`(`Fill(ctx, tx, items)`)도 구현하면 `GlobalSearch` 가 빈 page 가 아닐 때 한 page 의 항목으로 한 번 호출합니다. `Fill` 은 자식 row 를 한 번 읽어 항목에 채우고 항목의 순서와 개수를 변경하지 않습니다. Get, BulkGet, ReadNested 의 `Rows.Read` 는 `Fill` 을 호출하지 않으므로 스스로 자식을 채웁니다. 테스트 함수 안의 지역 `var _ standard.Filler[T] = ...` 로 구현을 단언합니다(package 수준 var 는 lint 규칙이 금지합니다).
 - standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 커밋 후 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
 - entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).

@@ -46,6 +46,16 @@ func NullableCol(c schema.AnyCol) Ref {
 	return Ref{Table: c.Table(), Column: c.Name(), Nullable: true}
 }
 
+// ScopeLink scopes the rows of a Spec through the rows of another table: a row is in the scope
+// when the table has a row whose Key equals the id of the row and whose Scope is the scope id,
+// as the users of a project are the users with a membership row of the project. Where limits
+// the rows of the link table (a link that is not enabled); it names columns of that table.
+type ScopeLink struct {
+	Key   schema.AnyCol
+	Scope schema.AnyCol
+	Where Cond
+}
+
 // Join reaches a to-one relation for ordering: the rows of the table of Remote whose Remote
 // column equals the Local column of the Spec table, joined with LEFT JOIN. Remote must be
 // unique.
@@ -67,6 +77,7 @@ type Spec struct {
 	maxGroupBy int
 	settle     time.Duration
 	scopes     map[entity.Type]schema.AnyCol
+	scopeLinks map[entity.Type]ScopeLink
 	joins      []Join
 	exclude    Cond
 }
@@ -96,6 +107,9 @@ type SpecOptions struct {
 	Settle time.Duration
 	// Scopes maps a scope entity type to the column that holds the id of that scope.
 	Scopes map[entity.Type]schema.AnyCol
+	// ScopeLinks maps a scope entity type to the link table that scopes the rows. A type is in
+	// Scopes or in ScopeLinks, not both. The Spec needs one id or key column.
+	ScopeLinks map[entity.Type]ScopeLink
 	// Joins are the to-one relations that an order may reach.
 	Joins []Join
 	// Exclude is a condition every search applies, such as the exclusion of a soft-deleted row.
@@ -108,7 +122,7 @@ func NewSpec(o SpecOptions) (*Spec, error) {
 	s := &Spec{
 		table: table, entity: o.Entity, id: o.ID, createdAt: o.CreatedAt,
 		maxLimit: o.MaxLimit, maxGroupBy: o.MaxGroupBy, settle: o.Settle,
-		scopes: maps.Clone(o.Scopes), joins: slices.Clone(o.Joins), exclude: o.Exclude,
+		scopes: maps.Clone(o.Scopes), scopeLinks: maps.Clone(o.ScopeLinks), joins: slices.Clone(o.Joins), exclude: o.Exclude,
 	}
 	if len(o.Key) > 0 {
 		s.key = slices.Clone(o.Key)
@@ -141,6 +155,11 @@ func NewSpec(o SpecOptions) (*Spec, error) {
 	for _, c := range s.scopes {
 		own = append(own, c)
 	}
+	for t, l := range s.scopeLinks {
+		if err := s.checkScopeLink(t, l); err != nil {
+			return nil, fmt.Errorf("search spec: %w", err)
+		}
+	}
 	seen := map[schema.Table]bool{table: true}
 	for _, j := range s.joins {
 		if j.Local == nil || j.Remote == nil {
@@ -161,6 +180,25 @@ func NewSpec(o SpecOptions) (*Spec, error) {
 		return nil, fmt.Errorf("search spec: exclude: %s", s.exclude.msg)
 	}
 	return s, nil
+}
+
+func (s *Spec) checkScopeLink(t entity.Type, l ScopeLink) error {
+	switch {
+	case l.Key == nil || l.Scope == nil:
+		return fmt.Errorf("scope link %s needs key and scope", t)
+	case l.Key.Table() == s.table:
+		return fmt.Errorf("scope link %s: the key is a column of the table of the Spec: give a column of the link table", t)
+	case l.Scope.Table() != l.Key.Table():
+		return fmt.Errorf("scope link %s: %w", t, foreignColumn(l.Scope.Table(), l.Scope.Name(), l.Key.Table()))
+	case l.Where.msg != "":
+		return fmt.Errorf("scope link %s: where: %s", t, l.Where.msg)
+	case s.rootKey() == "":
+		return fmt.Errorf("scope link %s needs a Spec with one id or key column", t)
+	}
+	if _, ok := s.scopes[t]; ok {
+		return fmt.Errorf("scope %s is in Scopes and in ScopeLinks", t)
+	}
+	return nil
 }
 
 // Table returns the table of the Spec.

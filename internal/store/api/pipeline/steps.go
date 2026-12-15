@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -19,7 +20,9 @@ type call struct {
 	env  Env
 	op   rbac.Operation
 	kind audit.ActionKind
-	run  run
+	// bulkKind is what an item of a bulk call names.
+	bulkKind rbac.BulkKind
+	run      run
 	// tx is the transaction the next step runs in: the savepoint inside the audit step.
 	tx      pgx.Tx
 	granted Granted
@@ -33,6 +36,20 @@ type call struct {
 	changed bool
 	// detail is added to the description of the audit entry (AuditDetailer).
 	detail string
+	// owners resolves the owners of a rbac.FieldOwnerRequirement.
+	owners FieldOwnerResolver
+	// reference is true while a reference is decided: an option of an AnyOf that passes does
+	// not change the audit shape, which is the one of the main requirement.
+	reference bool
+}
+
+// entry builds the audit entry of an outcome, with the detail of the call.
+func (c *call) entry(o outcome, targets, scopes []entity.RuntimeID) audit.Entry {
+	e := c.run.entry(o, targets, scopes)
+	if c.detail != "" {
+		e.Description += " (" + c.detail + ")"
+	}
+	return e
 }
 
 // step runs around the rest of the chain.
@@ -119,11 +136,20 @@ func (writeTx) around(ctx context.Context, c *call, next chain) error {
 // target, so the decision and the data come from one snapshot.
 type readTx struct {
 	target db.ReadTarget
+	// anonymous is a read of a caller with no identity: it needs no write position, so the
+	// standby serves it whenever it is up to date.
+	anonymous bool
 }
 
 func (s readTx) around(ctx context.Context, c *call, next chain) error {
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	return pgx.BeginTxFunc(ctx, c.env.readPool(ctx, s.target), opts, func(tx pgx.Tx) error {
+	var pool *pgxpool.Pool
+	if s.anonymous {
+		pool = c.env.Pools.Pick(s.target, db.Positions{})
+	} else {
+		pool = c.env.readPool(ctx, s.target)
+	}
+	return pgx.BeginTxFunc(ctx, pool, opts, func(tx pgx.Tx) error {
 		c.tx = tx
 		return next.run(ctx, c)
 	})
@@ -160,10 +186,7 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 		c.changed = c.changed || mark.Changed()
 		targets = append(append([]entity.RuntimeID{}, targets...), c.learned...)
 	}
-	e := c.run.entry(o, targets, c.scopes)
-	if c.detail != "" {
-		e.Description += " (" + c.detail + ")"
-	}
+	e := c.entry(o, targets, c.scopes)
 	if rerr := c.env.Audit.Record(ctx, outer, e); rerr != nil {
 		return rerr
 	}
@@ -171,14 +194,26 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 	return nil
 }
 
-// gateStep decides the requirement. Only Forbidden is a refusal; any other error of the
-// decision is a failure.
+// gateStep decides the requirement, then each reference in order. Only Forbidden is a
+// refusal; any other error of the decision is a failure.
 type gateStep struct {
-	req rbac.Requirement
+	req  rbac.Requirement
+	refs []rbac.Requirement
+}
+
+// decideReferences decides each reference after a main requirement that passed (err is nil).
+func (s gateStep) decideReferences(ctx context.Context, c *call, err error) error {
+	c.reference = true
+	defer func() { c.reference = false }()
+	for i := 0; err == nil && i < len(s.refs); i++ {
+		_, err = c.decide(ctx, s.refs[i])
+	}
+	return err
 }
 
 func (s gateStep) around(ctx context.Context, c *call, next chain) error {
 	g, err := c.decide(ctx, s.req)
+	err = s.decideReferences(ctx, c, err)
 	if err != nil {
 		c.result = resultOfGate(err)
 		return err

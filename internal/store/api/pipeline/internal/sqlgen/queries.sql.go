@@ -17,18 +17,28 @@ INSERT INTO role_user_relations (user_id, role_id)
 SELECT u, r.id
 FROM unnest($1::uuid[]) AS u
 CROSS JOIN roles AS r
-WHERE r.scope_type = 'project' AND r.scope_id = $2 AND r.state = 'ready' AND r.auto_assign
+LEFT JOIN role_presets AS p ON p.id = r.role_preset_id
+WHERE r.scope_type = $2 AND r.scope_id = $3 AND r.state = 'ready'
+    AND (r.auto_assign OR ($4::boolean AND COALESCE(p.auto_assign_to_owner, false)))
 ORDER BY u, r.id
 ON CONFLICT (user_id, role_id) DO NOTHING
 `
 
 type GrantAutoAssignRolesParams struct {
 	UserIds   []uuid.UUID
-	ProjectID uuid.UUID
+	ScopeType string
+	ScopeID   uuid.UUID
+	Owner     bool
 }
 
+// The auto_assign roles of the scope, and with owner the roles of the presets that auto_assign_to_owner.
 func (q *Queries) GrantAutoAssignRoles(ctx context.Context, db DBTX, arg GrantAutoAssignRolesParams) error {
-	_, err := db.Exec(ctx, grantAutoAssignRoles, arg.UserIds, arg.ProjectID)
+	_, err := db.Exec(ctx, grantAutoAssignRoles,
+		arg.UserIds,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.Owner,
+	)
 	return err
 }
 
@@ -49,19 +59,20 @@ func (q *Queries) GrantRole(ctx context.Context, db DBTX, arg GrantRoleParams) e
 	return err
 }
 
-const revokeProjectRoles = `-- name: RevokeProjectRoles :exec
+const revokeScopeRoles = `-- name: RevokeScopeRoles :exec
 DELETE FROM role_user_relations
 WHERE user_id = ANY($1::uuid[])
-  AND role_id IN (SELECT id FROM roles WHERE scope_type = 'project' AND scope_id = $2)
+  AND role_id IN (SELECT id FROM roles WHERE scope_type = $2 AND scope_id = $3)
 `
 
-type RevokeProjectRolesParams struct {
+type RevokeScopeRolesParams struct {
 	UserIds   []uuid.UUID
-	ProjectID uuid.UUID
+	ScopeType string
+	ScopeID   uuid.UUID
 }
 
-func (q *Queries) RevokeProjectRoles(ctx context.Context, db DBTX, arg RevokeProjectRolesParams) error {
-	_, err := db.Exec(ctx, revokeProjectRoles, arg.UserIds, arg.ProjectID)
+func (q *Queries) RevokeScopeRoles(ctx context.Context, db DBTX, arg RevokeScopeRolesParams) error {
+	_, err := db.Exec(ctx, revokeScopeRoles, arg.UserIds, arg.ScopeType, arg.ScopeID)
 	return err
 }
 

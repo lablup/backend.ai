@@ -14,7 +14,8 @@ import (
 )
 
 // Write runs one write as one transaction: caller, guard, position, tx, audit, gate, body. The
-// error of the gate or the body is returned after the commit, with its audit entry.
+// error of the gate or the body is returned after the commit, with its audit entry. The gate
+// decides the requirement, then the References of the writer when it has them.
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error) {
 	var zero T
 	req := w.Requirement()
@@ -26,8 +27,13 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error) {
 	if d, ok := w.(AuditDetailer); ok {
 		c.detail = d.AuditDetail()
 	}
+	c.owners, _ = w.(FieldOwnerResolver)
+	if _, only := req.(rbac.SuperadminRequirement); only && c.detail == "" {
+		c.detail = "superadmin only"
+	}
+	refs := referencesOf(w)
 	body := &writeBody[T]{w: w}
-	steps := chain{writeCaller{}, guard{err: validate(req)}, position{}, writeTx{}, auditStep{}, gateStep{req: req}, body}
+	steps := chain{writeCaller{}, guard{err: validateAll(req, refs)}, position{}, writeTx{}, auditStep{}, gateStep{req: req, refs: refs}, body}
 	if err := steps.run(ctx, c); err != nil {
 		return zero, err
 	}
@@ -38,13 +44,39 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error) {
 }
 
 // Read runs one read as one transaction on the pool of its read target: caller, guard, tx,
-// gate, body. It records no audit entry and no write position.
+// gate, body. It records no audit entry and no write position. The gate decides the
+// requirement, then the References of the reader when it has them. A read whose requirement
+// is a write permission, as the send of a test message is, is the gate of an operation whose
+// work runs after the read returns; it records nothing either.
 func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error) {
 	var zero T
 	req := r.Requirement()
 	c := &call{env: env, op: req.Operation()}
+	c.owners, _ = r.(FieldOwnerResolver)
+	refs := referencesOf(r)
 	body := &readBody[T]{r: r}
-	steps := chain{readCaller{}, guard{err: validate(req)}, readTx{target: r.ReadTarget()}, gateStep{req: req}, body}
+	steps := chain{readCaller{}, guard{err: validateAll(req, refs)}, readTx{target: r.ReadTarget()}, gateStep{req: req, refs: refs}, body}
+	if err := steps.run(ctx, c); err != nil {
+		return zero, err
+	}
+	return body.value, nil
+}
+
+// ReadPublic runs a read of the public scope as one transaction on the pool of its read target
+// for a caller that has no identity: guard, tx, body. It needs no actor, makes no gate
+// decision and records no audit entry. The pool is picked without write positions, so the
+// standby serves it whenever it is up to date. Only a READ is public; any other permission is
+// an error.
+func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error) {
+	var zero T
+	op := r.Operation()
+	c := &call{env: env, op: op}
+	var g guard
+	if op.Permission != rbac.PermissionRead {
+		g.err = auditError("a public read is a READ")
+	}
+	body := &publicBody[T]{r: r}
+	steps := chain{g, readTx{target: r.ReadTarget(), anonymous: true}, body}
 	if err := steps.run(ctx, c); err != nil {
 		return zero, err
 	}
@@ -55,14 +87,18 @@ func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error) {
 // every item first; an item with a denied end is a failure with a Forbidden error and its
 // body does not run. Each other item runs the audit and body steps in its own savepoint,
 // so its failure undoes only its own writes. Every item gets an entry, and the entries
-// share the action id. A failure of an item is not an error of the call. No item is an
+// share the action id. The description of an entry ends with the AuditDetail of the writer
+// and the AuditItemDetail of its item, when it has them. A failure of an item is not an error of the call. No item is an
 // empty result with no entry; an item named twice is InvalidInput with no entry.
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error) {
 	req := w.Requirement()
 	items := w.Items()
-	c := &call{env: env, op: req.Op.Operation, kind: bulkActionKind(req.Kind)}
+	c := &call{env: env, op: req.Op.Operation, kind: bulkActionKind(req.Kind), bulkKind: req.Kind}
+	if d, ok := w.(AuditDetailer); ok {
+		c.detail = d.AuditDetail()
+	}
 	body := &bulkWrite[K, T]{w: w, req: req}
-	steps := chain{writeCaller{}, bulkGuard(req, items, targetCounts(w, items), false), position{}, writeTx{}, body}
+	steps := chain{writeCaller{}, bulkGuard(req, items, targetCounts(req.Kind, w, items), false), position{}, writeTx{}, body}
 	if err := steps.run(ctx, c); err != nil {
 		return query.Partial[K, T]{}, err
 	}
@@ -75,9 +111,9 @@ func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error) {
 	req := r.Requirement()
 	items := r.Items()
-	c := &call{env: env, op: req.Op.Operation}
+	c := &call{env: env, op: req.Op.Operation, bulkKind: req.Kind}
 	body := &bulkRead[K, T]{r: r, req: req}
-	steps := chain{readCaller{}, bulkGuard(req, items, targetCounts(r, items), true), readTx{target: r.ReadTarget()}, body}
+	steps := chain{readCaller{}, bulkGuard(req, items, targetCounts(req.Kind, r, items), true), readTx{target: r.ReadTarget()}, body}
 	if err := steps.run(ctx, c); err != nil {
 		return query.Partial[K, T]{}, err
 	}
@@ -132,9 +168,13 @@ type targetsOf[K comparable] interface {
 	Targets(item K) []entity.RuntimeID
 }
 
-// targetCounts is the number of targets of each item.
-func targetCounts[K comparable](e targetsOf[K], items []K) []int {
+// targetCounts is the number of targets of each item. An item of field owners names none: its
+// owner is read in the transaction.
+func targetCounts[K comparable](kind rbac.BulkKind, e targetsOf[K], items []K) []int {
 	counts := make([]int, len(items))
+	if kind == rbac.BulkFieldOwners {
+		return counts
+	}
 	for i, item := range items {
 		counts[i] = len(e.Targets(item))
 	}
@@ -165,12 +205,69 @@ func bulkGuard[K comparable](req rbac.BulkRequirement, items []K, targets []int,
 	if req.Kind == rbac.BulkRelations {
 		want = 2
 	}
+	if req.Kind == rbac.BulkFieldOwners {
+		return guard{}
+	}
 	for _, n := range targets {
 		if n != want {
 			return guard{err: invalidInput(req.Op.Operation, noun+" does not name its entities")}
 		}
 	}
 	return guard{}
+}
+
+// bulkTargets is the targets of every item: what Targets names, or the owners the resolver
+// reads for the items of field owners.
+func bulkTargets[K comparable](ctx context.Context, c *call, e targetsOf[K], items []K) ([][]entity.RuntimeID, error) {
+	targets := make([][]entity.RuntimeID, len(items))
+	if c.bulkKind != rbac.BulkFieldOwners {
+		for i, item := range items {
+			targets[i] = e.Targets(item)
+		}
+		return targets, nil
+	}
+	resolver, ok := e.(BulkFieldOwnerResolver[K])
+	if !ok {
+		return nil, auditError("the " + string(c.op.EntityType) + " bulk operation does not resolve the owners of its field rows")
+	}
+	owners, err := resolver.FieldOwners(ctx, c.tx, items)
+	if err != nil {
+		return nil, err
+	}
+	if len(owners) != len(items) {
+		return nil, auditError(fmt.Sprintf("field owners of %s: %d owners for %d items", c.op.EntityType, len(owners), len(items)))
+	}
+	for i, owner := range owners {
+		targets[i] = []entity.RuntimeID{owner}
+	}
+	return targets, nil
+}
+
+// joinDetail joins the details of a run and of an item.
+func joinDetail(run, item string) string {
+	switch {
+	case run == "":
+		return item
+	case item == "":
+		return run
+	}
+	return run + ", " + item
+}
+
+// referencesOf is the References of an operation, or none.
+func referencesOf(op interface{ Requirement() rbac.Requirement }) []rbac.Requirement {
+	if r, ok := op.(Referencer); ok {
+		return r.References()
+	}
+	return nil
+}
+
+// validateAll rejects an invalid requirement or reference before the transaction.
+func validateAll(req rbac.Requirement, refs []rbac.Requirement) error {
+	if err := validate(req); err != nil {
+		return err
+	}
+	return validateReferences(refs)
 }
 
 // bulkWrite decides every item and runs the audit and body steps of each allowed item.
@@ -182,22 +279,28 @@ type bulkWrite[K comparable, T any] struct {
 
 func (s *bulkWrite[K, T]) around(ctx context.Context, c *call, _ chain) error {
 	items := s.w.Items()
-	targets := make([][]entity.RuntimeID, len(items))
-	for i, item := range items {
-		targets[i] = s.w.Targets(item)
+	targets, err := bulkTargets(ctx, c, s.w, items)
+	if err != nil {
+		return err
 	}
 	denied, err := c.denied(ctx, s.req.Op, bulkKeys(s.req.Kind, targets))
 	if err != nil {
 		return err
 	}
+	runDetail := c.detail
+	itemDetailer, _ := s.w.(ItemAuditDetailer[K])
 	for i, item := range items {
 		shape := itemShape(s.req.Kind, targets[i])
 		c.targets, c.scopes, c.failed = shape.targets, shape.scopes, nil
+		c.detail = runDetail
+		if itemDetailer != nil {
+			c.detail = joinDetail(runDetail, itemDetailer.AuditItemDetail(item))
+		}
 		body := &itemWrite[K, T]{w: s.w, item: item}
 		if anyDenied(denied, targets[i]) {
 			c.failed = forbidden(s.req.Op.Operation)
 			o := outcome{result: audit.Refused, err: c.failed, started: time.Now()}
-			if err := c.env.Audit.Record(ctx, c.tx, c.run.entry(o, c.targets, c.scopes)); err != nil {
+			if err := c.env.Audit.Record(ctx, c.tx, c.entry(o, c.targets, c.scopes)); err != nil {
 				return err
 			}
 		} else if err := (chain{auditStep{}, body}).run(ctx, c); err != nil {
@@ -237,9 +340,9 @@ type bulkRead[K comparable, T any] struct {
 
 func (s *bulkRead[K, T]) around(ctx context.Context, c *call, _ chain) error {
 	items := s.r.Items()
-	targets := make([][]entity.RuntimeID, len(items))
-	for i, item := range items {
-		targets[i] = s.r.Targets(item)
+	targets, err := bulkTargets(ctx, c, s.r, items)
+	if err != nil {
+		return err
 	}
 	denied, err := c.denied(ctx, s.req.Op, bulkKeys(s.req.Kind, targets))
 	if err != nil {
@@ -263,6 +366,21 @@ func (s *bulkRead[K, T]) around(ctx context.Context, c *call, _ chain) error {
 		s.out.Successes = append(s.out.Successes, value)
 	}
 	return nil
+}
+
+// publicBody runs the body of a PublicReader.
+type publicBody[T any] struct {
+	r     PublicReader[T]
+	value T
+}
+
+func (s *publicBody[T]) around(ctx context.Context, c *call, next chain) error {
+	v, err := s.r.Read(ctx, c.tx, Public{Scope: c.env.Gate.PublicID()})
+	if err != nil {
+		return err
+	}
+	s.value = v
+	return next.run(ctx, c)
 }
 
 // nestedRead decides the parents and the targets of their rows, then reads once.

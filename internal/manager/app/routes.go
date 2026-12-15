@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
 
@@ -28,10 +29,10 @@ const (
 // restMount registers the routes of one REST tag on mux below baseURL.
 type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 
-// restMounts lists the REST tags that moved, each mounted on the store of its entity. A tag
-// adds one line.
+// restMounts lists the REST tags that moved, each mounted on the store of its entity: the
+// domain and the history here, every other entity through its slot.
 func restMounts(st stores) []restMount {
-	return []restMount{
+	mounts := []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, v)
 		},
@@ -39,10 +40,13 @@ func restMounts(st stores) []restMount {
 			historyrest.Mount(mux, baseURL, st.history, v)
 		},
 	}
+	for _, sl := range st.slots {
+		mounts = append(mounts, sl.mount)
+	}
+	return mounts
 }
 
-// executableSchema returns the GraphQL schema with its root resolver. An entity that
-// moved adds its store to the Resolver here.
+// executableSchema returns the GraphQL schema with its root resolver.
 func executableSchema(st stores, opts resolver.Options) (graphql.ExecutableSchema, error) {
 	root, err := rootResolver(st, opts)
 	if err != nil {
@@ -61,6 +65,11 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 		return nil, err
 	}
 	root.Options = opts
+	for _, sl := range st.slots {
+		if err := sl.connect(root); err != nil {
+			return nil, err
+		}
+	}
 	return root, nil
 }
 
@@ -74,18 +83,74 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
 	}
-	api := apiHandler(apiParts{
+	if auth == nil {
+		auth = noAuthenticator{}
+	}
+	parts := apiParts{
 		mounts:    restMounts(st),
 		schema:    gen.NewExecutableSchema(gen.Config{Resolvers: root}),
 		resolver:  root,
 		auth:      auth,
 		validator: validate.New(),
 		positions: positions,
-	})
+		open:      openPaths(st.slots),
+		authenticate: func(open []string) middleware.Middleware {
+			return middleware.Open(open...).Except(middleware.Authenticate(auth))
+		},
+	}
+	if err := parts.check(); err != nil {
+		return nil, fmt.Errorf("build the routes: %w", err)
+	}
+	api := apiHandler(parts)
 	mux := http.NewServeMux()
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return mux, nil
+}
+
+// check fails when open paths have no authenticate to honor them: they would be dropped and
+// the paths would stay authenticated. It fails too for an open path that is the GraphQL
+// endpoint, is not "<METHOD> /api/...", or is not the exact pattern a mount registers: an
+// open path that no route answers would leave a typo unnoticed.
+func (p apiParts) check() error {
+	if len(p.open) == 0 {
+		return nil
+	}
+	if p.authenticate == nil {
+		return fmt.Errorf("the slots list open paths %v but no authenticate honors them", p.open)
+	}
+	mux := http.NewServeMux()
+	for _, mount := range p.mounts {
+		mount(mux, apiPrefix, p.validator)
+	}
+	for _, open := range p.open {
+		method, path, ok := strings.Cut(open, " ")
+		if !ok || method == "" || !strings.HasPrefix(path, apiPrefix+"/") {
+			return fmt.Errorf("open path %q is not \"<METHOD> /api/...\"", open)
+		}
+		if strings.Contains(path, "{") {
+			return fmt.Errorf("open paths cannot have path variables: %q", open)
+		}
+		if path == graphQLPath {
+			return fmt.Errorf("open path %q is the GraphQL endpoint", open)
+		}
+		req, err := http.NewRequest(method, path, nil)
+		if err != nil {
+			return fmt.Errorf("open path %q: %w", open, err)
+		}
+		if _, pattern := mux.Handler(req); pattern != open {
+			return fmt.Errorf("open path %q is not a route a mount registers (matched %q)", open, pattern)
+		}
+	}
+	return nil
+}
+
+// authentication returns the authentication middleware of the handler.
+func (p apiParts) authentication() middleware.Middleware {
+	if p.authenticate == nil {
+		return middleware.Authenticate(p.auth)
+	}
+	return p.authenticate(p.open)
 }
 
 // noAuthenticator rejects every request: the manager has no Authenticator configured.
@@ -107,12 +172,18 @@ type apiParts struct {
 	// positions reads the write positions of the acting user; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
+	// open lists the requests that skip authentication, each "<METHOD> /api/...".
+	open []string
+	// authenticate returns the authentication middleware given open. Nil means
+	// middleware.Authenticate(auth) for every path.
+	authenticate func(open []string) middleware.Middleware
 }
 
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
 // p.mounts and the GraphQL endpoint of p.schema, behind the request id, client address,
 // log, panic recovery, authentication and write positions middleware. A nil p.auth rejects
-// every request with 401. A path no tag registered answers 404 to an authenticated caller.
+// every request with 401, except the open paths. A path no tag registered answers 404 to an
+// authenticated caller.
 func apiHandler(p apiParts) http.Handler {
 	if p.auth == nil {
 		p.auth = noAuthenticator{}
@@ -125,7 +196,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.Authenticate(p.auth)}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

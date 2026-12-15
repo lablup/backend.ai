@@ -57,7 +57,8 @@ type requestLoaders struct {
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
 // long as the request. This is the one place that maps a type to its loader: a type that
-// implements Node adds one entry to nodes, whether it is an entity, a relation or a field, and a
+// implements Node adds one entry to nodes, whether it is an entity, a relation or a field (the
+// domain here, the other entities in addNodeLoaders of their own file), and a
 // to-many field under a parent adds one loader keyed by the parent and the arguments of the
 // field. A type not listed resolves to null.
 func (r *Resolver) newLoaders() *requestLoaders {
@@ -66,13 +67,12 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		wait = DefaultNodeWait
 	}
 	opts := []dataloadgen.Option{dataloadgen.WithWait(wait), dataloadgen.WithBatchCapacity(domain.MaxBulkItems)}
-	return &requestLoaders{
-		nodes: map[string]*nodeLoader{
-			domainTypeName:         dataloadgen.NewLoader(r.domainNodes, opts...),
-			domainRegistryTypeName: dataloadgen.NewLoader(r.domainRegistryNodes, opts...),
-		},
-		registries: newRegistryListLoader(r, opts...),
+	nodes := map[string]*nodeLoader{
+		domainTypeName:         dataloadgen.NewLoader(r.domainNodes, opts...),
+		domainRegistryTypeName: dataloadgen.NewLoader(r.domainRegistryNodes, opts...),
 	}
+	r.addNodeLoaders(r, opts, nodes)
+	return &requestLoaders{nodes: nodes, registries: newRegistryListLoader(r, opts...)}
 }
 
 // operationLoaders is the extension that puts the loaders of a request in its context.

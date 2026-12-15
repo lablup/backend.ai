@@ -5,13 +5,34 @@ description: The store layout (api, worker, common), the pipeline steps, the cap
 scope: internal/store
 keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
 sources:
-  - internal/store
-  - internal/domain
+  - internal/store/api/audit
+  - internal/store/api/entityext
+  - internal/store/api/history
+  - internal/store/api/pipeline
+  - internal/store/api/rbac
+  - internal/store/api/search
+  - internal/store/api/standard
+  - internal/store/api/writepos
+  - internal/store/common
+  - internal/store/worker/history
+  - internal/store/worker/lease
+  - internal/store/worker/listen
+  - internal/domain/capability
+  - internal/domain/errcode
+  - internal/domain/lifecycle
+  - internal/domain/query
+  - internal/domain/rbac
+  - internal/domain/requestctx
+  - internal/domain/secret
+  - internal/domain/worker
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
 generated:
   by: claude-code/opus-5.5
   at: 2026-12-13
+updated:
+  by: claude-code/opus-5.5
+  at: 2026-12-15
 status: draft
 ---
 
@@ -28,7 +49,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/api/<entity>` | Entity store, one package per entity | `manager/app` |
 | `store/api/standard` | Common implementation of the BEP-1086 standard operations | `store/api/<entity>` |
 | `store/api/pipeline` | Read and write middleware | `standard`, `store/api/<entity>` |
-| `store/api/search` | Search by condition, aggregate | `standard`, `store/api/<entity>` |
+| `store/api/search` | Search by condition, aggregate. Conditions such as `Int`, `Numeric`, `ArrayAny`, `NotOrNull`; a scope is a column or `ScopeLinks` through another table; aggregate groups such as `BoolGroup`. `Match` is not used on an enum column, and a nullable column takes `MatchNullable` | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
 | `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
 | `store/worker/<entity>` | Worker store | `worker/app` |
@@ -36,7 +57,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |
 | `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
 | `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
-| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065) | `store/api/<entity>` |
+| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065). `Config` reads the `secret-encryption` config file and builds the pool | `store/api/<entity>` |
 
 - depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).
@@ -99,6 +120,7 @@ func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
+func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
@@ -114,10 +136,14 @@ type Writer[T any] interface {
 | `RelationRequirement` | Both ends of a relation |
 | `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
+| `FieldOwnerRequirement` | The bit on the owner of a field row named by id alone. `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput` |
+| `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry; the references are decided after the main requirement, and the flag that says so is reset on any exit |
+| `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list and the others are read |
 | `NestedRequirement` | Each parent, each end |
 
+- `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate, the public scope only), and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. Its route is put outside authentication with `middleware.Open("POST /api/...").Except(Authenticate)`, by method and full path with the `/api` prefix; an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
 
 ## The API calls a store through capability bundles
@@ -174,6 +200,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - A public method of an entity store is one line that calls standard. Create and the aggregate still call `pipeline` and `row` from the entity store.
 - `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
+- The immediate purge of an entity with no state is `standard.PurgeNow` and `PartialBulkPurgeNow`. Only an entity whose gate is decided by its own id (`Ops().Purge`) uses it; an entity decided by its owner (entitylabel) does not. The entity implements `Immediate` (`Rows` with `Lock` and `PurgeRow`) and sets `standard.Env.Graph` (when it is nil, an Internal error that carries the operation of `Ops().Purge` or `PartialBulkPurge`). `Lock` is a query that reads with `FOR UPDATE`, so the settings stores add one. The delete statement of `PurgeRow` is wrapped with `db.TranslateError(err, type, errcode.Purge)` so a foreign key violation is a Conflict. The row lock, the delete (`row.Purge`) and the graph teardown run in one transaction and the deleted row is returned. An id that does not exist is NotFound for a request the gate passed, and a user without permission gets Forbidden whether or not the id exists.
+- When the `Searchable` of an entity that has child tables implements `Filler` (`Fill(ctx, tx, items)`) too, `GlobalSearch` calls it once with the items of a page that is not empty. `Fill` reads the child rows once, sets them on the items and changes neither their order nor their count. The `Rows.Read` of Get, BulkGet and ReadNested does not call `Fill`, so it fills the children itself. Assert the implementation in a test with a local `var _ standard.Filler[T] = ...` (the lint rule bans a package-level var).
 - standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).

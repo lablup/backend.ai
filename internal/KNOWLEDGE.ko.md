@@ -9,7 +9,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |
 | main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.ko.md` |
 | monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Membership`, `Gate.Relation`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/api/rbac/gate.go`(`passesAll`), `internal/store/api/rbac/AGENTS.md` |
-| public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 따로 둔 public 형태는 없다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
+| 요청자가 있는 public 동작은 public singleton 을 scope 로 둔 `Scope` 판정이다. 로그인 전 읽기는 요청자도 판정도 없는 `pipeline.ReadPublic` 이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다 | `internal/store/api/rbac/global.go` (`Singletons`), `internal/store/api/rbac/AGENTS.md` |
 | 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/common/row/write.go`(`Recorder`), `internal/store/api/AGENTS.md` |
 | 이미 요청한 값인 entity 에 대한 반복 요청은 쓰지도 기록하지도 않는다. update 는 `Unchanged` 를 돌려주고, history 는 `Changed` 일 때만 기록한다 | `internal/store/common/row/write.go`(`Updated`), `internal/store/api/standard/write.go`(`applyMove`) |
 
@@ -27,12 +27,15 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 동작 이름은 link, unlink, enable, disable 이고 bulk 는 `partialBulk` 접두사를 붙인다. assign, revoke 같은 업무 동사는 쓰지 않는다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 권한은 양 끝 모두에 요구한다. link 는 CREATE, unlink 는 SOFT_DELETE, enable 과 disable 은 SOFT_DELETE(relation 의 restore 와 soft delete)다 | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.ko.md` |
 | relation 하나의 link, unlink 는 `rbac.RelationRequirement` 로, partialBulk 는 `rbac.BulkRequirement`(`BulkRelations`)로 pipeline 에 전달한다. bulk 항목의 `Targets` 는 양 끝 두 개다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline`, `internal/store/api/domain/relations.go` |
-| project ↔ user 는 relation 이 아니라 membership 이고 main 의 roster 쓰기와 같이 동작한다. join 은 권한 graph 에서 프로젝트가 사용자를 READ 로 제한한 share 로 갖게 하고, 프로젝트의 `ready` 상태 auto_assign 역할과 지정한 역할을 준다. leave 는 사용자를 disown 하고 그 프로젝트의 역할을 모두 회수한다. `association_groups_users` 는 쓰지 않는다. 판정은 프로젝트의 `user` 타입 비트다 | `internal/store/api/pipeline/membership.go`, `internal/store/common/graph/membership.go` |
+| project ↔ user 는 relation 이 아니라 membership 이고 main 의 roster 쓰기와 같이 동작한다. join 은 권한 graph 에서 프로젝트가 사용자를 READ 로 제한한 share 로 갖게 하고, 프로젝트의 `ready` 상태 auto_assign 역할과 지정한 역할을 준다. leave 는 사용자를 disown 하고 그 프로젝트의 역할을 모두 회수한다. `association_groups_users` 는 쓰지 않는다. 판정은 프로젝트의 `user` 타입 비트다. 같은 role 쓰기를 `pipeline.Roster`(`roster.go`)가 사용자 생성에서 scope 에 가입하는 `Enroll`, 소유 scope 의 auto_assign 역할만 주는 `GrantScopeRoles`, 사용자 domain 변경의 `MoveUser` 에도 제공한다. | `internal/store/api/pipeline/membership.go`, `internal/store/api/pipeline/roster.go`, `internal/store/common/graph/membership.go` |
 | relation 의 값 변경은 `update<관계>` 이고 양 끝 UPDATE 를 요구한다. 규칙만 있고 구현은 없다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/api/domain/relations.go` |
 | relation 의 동작은 relation 마다 따로 둔 store 가 맡는다. entity store 가 relation store 를 돌려주고(`Store.Registries`), API 는 entity 와 relation 의 interface 를 따로 받는다(`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | 대상이 entity id 가 아니라 이름인 쓰기(entity extension 의 enable, disable)는 `pipeline.AuditDetailer` 로 이름을 audit 기록의 설명에 붙인다 | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
+| id 만 받는 field row 의 gate 는 소유 entity 의 비트다. `FieldOwnerRequirement` 는 요구를 DB 읽기 전에 정하고, 소유 entity 는 `FieldOwnerResolver` 가 gate 전에 읽는다. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput` 이다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/gate.go` (`decideFieldOwner`), `internal/store/api/pipeline/AGENTS.md` |
+| 여러 요구 중 하나면 통과(`AnyOfRequirement`), 참조하는 entity 의 READ 와 입력 field 별 superadmin 은 `Referencer.References()` 로 선언한다. 저장소가 `Gate` 를 직접 호출하지 않는다. 로그인 전에 읽는 경로는 slot 의 `openPaths()`(`"<METHOD> /api/..."`)에 적고 `newHandler` 가 인증 없이 연다. method 가 있고 path 변수가 없는 route 만 열 수 있다 | `internal/store/api/pipeline/env.go`, `internal/store/api/pipeline/AGENTS.md` |
+| 로그인 전 읽기는 `pipeline.ReadPublic`(actor, gate, audit 없이 public scope 만)이고, 그 경로는 `middleware.Open(...).Except(Authenticate)` 로 인증 밖에 둔다 | `internal/store/api/pipeline/operation.go`, `internal/api/middleware/middleware.go` |
 | 기본 registry 는 project 와 container registry namespace relation(`project_container_registry_relations`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 이관할 때 구현한다 | `migrations`(`uq_project_default_registry`) |
 | domain 과 container registry namespace relation 은 id column 둘(`domain_id`, `namespace_id`)뿐이다. enable, disable, update 를 두지 않는다 | `migrations`(`domain_container_registry_relations`) |
 | entity table 의 PK 는 UUID `id` 이고 이름 column 은 NOT NULL UNIQUE 다. 이름 FK 는 그 UNIQUE 제약에 걸고 이후 영역별 작업이 id FK 로 변경한다. policy table 3개(`user_resource_policies`, `project_resource_policies`, `keypair_resource_policies`)는 이름이 PK 로 남고, `resource_policies`(UUID `id`)가 3개를 대신한다. 사용자, project, domain 은 `resource_policy_id` 로 참조하고 이전 table 은 마지막 migration 이 삭제할 때까지 남는다 | `migrations/0013_uuid_primary_keys.sql`, `migrations/AGENTS.md` |
@@ -52,7 +55,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 
 | 결정 | 고정된 위치 |
 |---|---|
-| Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go` |
+| Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다. domain 이후 entity 의 로더는 그 entity 의 파일(`<entity>.go`)의 `addNodeLoaders` 가 추가한다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응
@@ -67,3 +70,11 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | main 의 `is_active` 와 `status` 는 `state` 와 `deleted_at` 으로 옮긴다 | `proposals/BEP-1086-v2-api.ko.md` |
 | `total_resource_slots` 와 `allowed_vfolder_hosts` 는 나중에 resource policy 로 옮긴다. DB 에는 두고 API 로 노출하지 않는다 | `migrations/0001_initial_schema.sql`(`domains`) |
 | `0003` migration 의 주석이 적은 `allowed_docker_registries`, `dotfiles` 제거 이유는 틀렸다. migration 은 수정하지 않고 이 행이 기록이다 | `migrations/0003_domain_drop_legacy_columns.sql` |
+
+## secret 암호화 설정
+
+| 결정 | 정해진 곳 |
+|---|---|
+| manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
+| Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
+| 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |

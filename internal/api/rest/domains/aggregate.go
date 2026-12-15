@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/rest/domains/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -102,7 +103,7 @@ func aggregateOrders(keys []gen.DomainAggregateOrderBy) ([]query.Order[domain.Ag
 			{domain.PartIsDefaultTrueCount, k.IsDefaultTrueCount}, {domain.PartIsDefaultFalseCount, k.IsDefaultFalseCount},
 		} {
 			if e.dir != nil {
-				d, err := direction(*e.dir)
+				d, err := restfilter.Direction(domainapi.InvalidFilter, *e.dir)
 				if err != nil {
 					return nil, err
 				}
