@@ -284,6 +284,32 @@ func (q *Queries) DeleteUserErrorLogs(ctx context.Context, db DBTX, userID *enti
 	return result.RowsAffected(), nil
 }
 
+const deleteUserFragments = `-- name: DeleteUserFragments :many
+DELETE FROM app_config_fragments
+WHERE scope_type = 'user' AND scope_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteUserFragments(ctx context.Context, db DBTX, userID uuid.NullUUID) ([]entity.AppConfigFragmentID, error) {
+	rows, err := db.Query(ctx, deleteUserFragments, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AppConfigFragmentID{}
+	for rows.Next() {
+		var id entity.AppConfigFragmentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteUserKeypairs = `-- name: DeleteUserKeypairs :execrows
 DELETE FROM keypairs
 WHERE "user" = $1

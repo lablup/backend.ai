@@ -160,3 +160,34 @@ func notifier(t *testing.T, pool *pgxpool.Pool) *wakeup.Notifier {
 	t.Cleanup(func() { <-done })
 	return n
 }
+
+func TestPurgeDeletesTheAppConfigFragmentsOfTheUser(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := workeruser.New(pool, notifier(t, pool))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	id := newUser(t, pool, newDomain(t, pool))
+	exec(t, pool, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('user', $1)`, id)
+	exec(t, pool, `INSERT INTO app_config_definitions (name) VALUES ('theme')`)
+	exec(t, pool, `INSERT INTO app_config_allow_list (definition_id, scope_type, rank) SELECT id, 'user', 0 FROM app_config_definitions WHERE name = 'theme'`)
+	exec(t, pool, `INSERT INTO app_config_fragments (definition_id, scope_type, scope_id, settings) SELECT id, 'user', $1, '{}' FROM app_config_definitions WHERE name = 'theme'`, id)
+	exec(t, pool, `INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'app_config_fragment', id FROM app_config_fragments`)
+	res, err := s.Purge(ctx, []entity.UserID{entity.NewID[entity.UserKind](id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Purged) != 1 {
+		t.Fatalf("purged = %v, with children = %v", res.Purged, res.WithChildren)
+	}
+	var users, fragments, nodes int
+	err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM users WHERE id = $1), (SELECT count(*) FROM app_config_fragments),
+		(SELECT count(*) FROM virtual_entities WHERE entity_id = $1 OR entity_type = 'app_config_fragment')`, id).Scan(&users, &fragments, &nodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if users != 0 || fragments != 0 || nodes != 0 {
+		t.Fatalf("user rows = %d, fragments = %d, nodes = %d, want 0 each", users, fragments, nodes)
+	}
+}
