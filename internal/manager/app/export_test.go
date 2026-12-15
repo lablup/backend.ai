@@ -124,16 +124,19 @@ func SlotTypes() []string {
 	return out
 }
 
-// ConnectEmptySlots builds, mounts and connects every slot on a root resolver.
-func ConnectEmptySlots(r *resolver.Resolver) error {
-	for _, s := range newSlots() {
-		if err := s.build(storeDeps{}); err != nil {
-			return err
+// SlotConnects connects, on a root resolver, a fresh instance and the built instance of each
+// slot that holds a store (every slot but an emptySlot), and returns the errors by the type
+// of the slot. The built instances are those of the stores s assembled at Start.
+func SlotConnects(s *Server) (unbuilt, built map[string]error) {
+	unbuilt, built = map[string]error{}, map[string]error{}
+	for _, sl := range s.stores.slots {
+		t := reflect.TypeOf(sl).Elem()
+		if t.NumField() == 1 && t.Field(0).Type == reflect.TypeFor[emptySlot]() {
+			continue
 		}
-		s.mount(http.NewServeMux(), apiPrefix, nil)
-		if err := s.connect(r); err != nil {
-			return err
-		}
+		fresh := reflect.New(t).Interface().(slot)
+		unbuilt[t.String()] = fresh.connect(&resolver.Resolver{})
+		built[t.String()] = sl.connect(&resolver.Resolver{})
 	}
-	return nil
+	return unbuilt, built
 }

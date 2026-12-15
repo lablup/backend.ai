@@ -52,6 +52,8 @@ func TestNewHandlerServesAnOpenPathWithoutAuthentication(t *testing.T) {
 		{http.MethodGet, "/api/open/x", http.StatusNoContent},
 		{http.MethodPost, "/api/open/x", http.StatusUnauthorized},
 		{http.MethodGet, "/api/closed/x", http.StatusUnauthorized},
+		{http.MethodHead, "/api/open/x", http.StatusUnauthorized},
+		{http.MethodGet, "/api/open/x/", http.StatusUnauthorized},
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))

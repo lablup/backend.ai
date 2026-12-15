@@ -137,7 +137,7 @@ type Writer[T any] interface {
 | `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
 | `FieldOwnerRequirement` | The bit on the owner of a field row named by id alone. `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput` |
-| `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first |
+| `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry |
 | `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list and the others are read |

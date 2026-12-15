@@ -236,6 +236,21 @@ func TestReferences(t *testing.T) {
 		wantWrites(t, h, v)
 		wantResults(t, h, audit.Refused, audit.Succeeded)
 	})
+	t.Run("an AnyOf reference that passes leaves the audit targets of the main requirement", func(t *testing.T) {
+		h, main, ref := newHarness(t), newID(), newID()
+		h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
+		h.grants.owned[ref.Runtime()] = rbac.PermissionRead
+		h.grants.governed[h.global] = rbac.PermissionFull()
+		anyOf := rbac.AnyOfRequirement{Op: readOp(), Options: []rbac.Requirement{singleRead(newID()), globalRead()}}
+		w := refWriter{testWriter: testWriter[string]{req: singleReq(main), body: write(newV7String(), false)}, refs: []rbac.Requirement{anyOf}}
+		if _, err := pipeline.Write(ctxOf(rbac.User), h.env, w); err != nil {
+			t.Fatal(err)
+		}
+		if e := h.rec.entries[0]; e.Kind != audit.KindSingleEntity {
+			t.Fatalf("kind = %s, want single_entity of the main requirement", e.Kind)
+		}
+		wantTargets(t, h.rec.entries[0], main.Runtime())
+	})
 	t.Run("a superadmin reference admits a superadmin and no other role", func(t *testing.T) {
 		for _, tc := range []struct {
 			role    rbac.SystemRole

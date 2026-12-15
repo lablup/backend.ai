@@ -45,7 +45,9 @@ func (c *call) decideAnyOf(ctx context.Context, r rbac.AnyOfRequirement) (Grante
 	for _, option := range r.Options {
 		granted, err := c.decide(ctx, option)
 		if err == nil {
-			c.adopt(option)
+			if !c.reference {
+				c.adopt(option)
+			}
 			return granted, nil
 		}
 		if !errors.Is(err, errcode.Forbidden) {
@@ -59,7 +61,7 @@ func (c *call) decideAnyOf(ctx context.Context, r rbac.AnyOfRequirement) (Grante
 }
 
 // adopt makes the audit shape of the entry the one of the option that passed. When no option
-// passes the shape stays the one of the first.
+// passes the shape stays the one of the first. A reference never adopts.
 func (c *call) adopt(option rbac.Requirement) {
 	shape, err := shapeOf(option)
 	if err != nil {

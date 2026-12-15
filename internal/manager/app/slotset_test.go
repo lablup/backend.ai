@@ -95,13 +95,44 @@ func TestOpenPathsAreCollectedAndHandedToTheAuthentication(t *testing.T) {
 }
 
 func TestOpenPathsWithoutAuthenticateAreRejected(t *testing.T) {
-	p := apiParts{open: openPaths([]slot{&firstSlot{}})}
+	p := apiParts{open: openPaths([]slot{&firstSlot{}}), mounts: []restMount{func(mux *http.ServeMux, _ string, _ *validate.Validator) {
+		mux.HandleFunc("GET /api/first/open", func(http.ResponseWriter, *http.Request) {})
+	}}}
 	if err := p.check(); err == nil {
 		t.Fatal("open paths without authenticate were accepted")
 	}
 	p.authenticate = func([]string) middleware.Middleware { return nil }
 	if err := p.check(); err != nil {
 		t.Fatalf("check = %v, want nil with authenticate", err)
+	}
+}
+
+func TestOpenPathsMustBeRoutesOfAMount(t *testing.T) {
+	mount := func(mux *http.ServeMux, _ string, _ *validate.Validator) {
+		mux.HandleFunc("GET /api/open/x", func(http.ResponseWriter, *http.Request) {})
+		mux.HandleFunc("POST "+graphQLPath, func(http.ResponseWriter, *http.Request) {})
+	}
+	for _, c := range []struct {
+		open string
+		ok   bool
+	}{
+		{"GET /api/open/x", true},
+		{"POST /api/open/x", false},
+		{"GET /api/open/y", false},
+		{"GET /api/open/x/", false},
+		{"/api/open/x", false},
+		{"GET /open/x", false},
+		{"POST " + graphQLPath, false},
+	} {
+		p := apiParts{
+			open:         []string{c.open},
+			mounts:       []restMount{mount},
+			validator:    validate.New(),
+			authenticate: func([]string) middleware.Middleware { return nil },
+		}
+		if err := p.check(); (err == nil) != c.ok {
+			t.Errorf("check with open %q = %v, want ok=%v", c.open, err, c.ok)
+		}
 	}
 }
 

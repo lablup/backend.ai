@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
 
@@ -108,10 +110,32 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 }
 
 // check fails when open paths have no authenticate to honor them: they would be dropped and
-// the paths would stay authenticated.
+// the paths would stay authenticated. It fails too for an open path that is the GraphQL
+// endpoint, is not "<METHOD> /api/...", or is not the exact pattern a mount registers: an
+// open path that no route answers would leave a typo unnoticed.
 func (p apiParts) check() error {
-	if len(p.open) > 0 && p.authenticate == nil {
+	if len(p.open) == 0 {
+		return nil
+	}
+	if p.authenticate == nil {
 		return fmt.Errorf("the slots list open paths %v but no authenticate honors them", p.open)
+	}
+	mux := http.NewServeMux()
+	for _, mount := range p.mounts {
+		mount(mux, apiPrefix, p.validator)
+	}
+	for _, open := range p.open {
+		method, path, ok := strings.Cut(open, " ")
+		if !ok || method == "" || !strings.HasPrefix(path, apiPrefix+"/") {
+			return fmt.Errorf("open path %q is not \"<METHOD> /api/...\"", open)
+		}
+		if path == graphQLPath {
+			return fmt.Errorf("open path %q is the GraphQL endpoint", open)
+		}
+		req := httptest.NewRequest(method, path, nil)
+		if _, pattern := mux.Handler(req); pattern != open {
+			return fmt.Errorf("open path %q is not a route a mount registers (matched %q)", open, pattern)
+		}
 	}
 	return nil
 }
@@ -153,7 +177,8 @@ type apiParts struct {
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
 // p.mounts and the GraphQL endpoint of p.schema, behind the request id, client address,
 // log, panic recovery, authentication and write positions middleware. A nil p.auth rejects
-// every request with 401. A path no tag registered answers 404 to an authenticated caller.
+// every request with 401, except the open paths. A path no tag registered answers 404 to an
+// authenticated caller.
 func apiHandler(p apiParts) http.Handler {
 	if p.auth == nil {
 		p.auth = noAuthenticator{}

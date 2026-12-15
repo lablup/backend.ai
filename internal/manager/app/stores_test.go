@@ -164,8 +164,9 @@ func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
 }
 
 // Every store the server assembles is built at Start, and the GraphQL schema of the
-// assembly refuses to build without any one of them. A store added to stores is checked
-// without a change here.
+// assembly refuses to build without any one of them. A store added to the fields of stores
+// is checked without a change here; the store of a slot is checked by
+// TestSlotsConnectOnlyWhenBuilt.
 func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
 	pool := dbtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
@@ -182,6 +183,32 @@ func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
 	for _, name := range app.StoreNames() {
 		if err := app.SchemaWithout(s, name); err == nil {
 			t.Errorf("the GraphQL schema builds without the %s store", name)
+		}
+	}
+}
+
+// A slot that holds a store fails to connect before its build and connects after it. A slot
+// that holds no store (an emptySlot) is left out. A slot added to newSlots is checked without
+// a change here.
+func TestSlotsConnectOnlyWhenBuilt(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop(t.Context()) }()
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	unbuilt, built := app.SlotConnects(s)
+	for name, err := range unbuilt {
+		if err == nil {
+			t.Errorf("slot %s connects without a build", name)
+		}
+	}
+	for name, err := range built {
+		if err != nil {
+			t.Errorf("built slot %s does not connect: %v", name, err)
 		}
 	}
 }

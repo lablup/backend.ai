@@ -38,6 +38,9 @@ type call struct {
 	detail string
 	// owners resolves the owners of a rbac.FieldOwnerRequirement.
 	owners FieldOwnerResolver
+	// reference is true while a reference is decided: an option of an AnyOf that passes does
+	// not change the audit shape, which is the one of the main requirement.
+	reference bool
 }
 
 // entry builds the audit entry of an outcome, with the detail of the call.
@@ -200,9 +203,11 @@ type gateStep struct {
 
 func (s gateStep) around(ctx context.Context, c *call, next chain) error {
 	g, err := c.decide(ctx, s.req)
+	c.reference = true
 	for i := 0; err == nil && i < len(s.refs); i++ {
 		_, err = c.decide(ctx, s.refs[i])
 	}
+	c.reference = false
 	if err != nil {
 		c.result = resultOfGate(err)
 		return err

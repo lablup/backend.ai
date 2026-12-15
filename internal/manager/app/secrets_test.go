@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -112,8 +111,5 @@ func TestEverySlotIsDistinctAndEmptySlotsDoNothing(t *testing.T) {
 	slices.Sort(sorted)
 	if len(slices.Compact(sorted)) != len(types) {
 		t.Fatalf("two slots share a type: %v", types)
-	}
-	if err := app.ConnectEmptySlots(&resolver.Resolver{}); err != nil {
-		t.Fatal(err)
 	}
 }

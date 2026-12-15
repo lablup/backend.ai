@@ -47,7 +47,7 @@ type Options struct {
 	// states that does not wait for a notification. Zero means 30s.
 	EntityExtensionReloadInterval time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
-	// /api request with 401.
+	// /api request with 401, except the paths the slots list as open.
 	Authenticator middleware.Authenticator
 	// SecretEncryption configures the encryption of the secret columns. The zero value
 	// stores plaintext.
