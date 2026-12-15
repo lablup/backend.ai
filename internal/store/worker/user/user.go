@@ -6,7 +6,7 @@
 //     BeginPurgeOwnedCandidates the ready ones, which an owner (the purge of the domain or the purge of the user's owner)
 //     requested. Each leaves out a row whose last failure row of the phase begin_purge
 //     is within the backoff.
-//   - PurgeCandidates returns the purging users that no child names: a deployment the user owns, a session that is not finished, a session group, a session template, an auto generated file or a personal project of the user.
+//   - PurgeCandidates returns the purging users that no child names: a deployment the user owns, a session that is not finished, a personal project of the user, or a session group of the user that a replica group of another deployment names. The purge deletes the session groups, session templates, vfolder auto mounts and auto generated files of the user itself.
 //   - BeginPurge and BeginPurgeOwned move the rows with one conditional UPDATE each and
 //     return the moved ids. BeginPurgeOwned writes deleted_at too.
 //   - Purge locks the purging rows of the batch, then reads which still have children, so a

@@ -76,9 +76,12 @@ type domainReady struct {
 }
 
 func (p domainReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
-	state, err := p.q.DomainState(ctx, tx, p.id)
+	state, found, err := db.Optional(p.q.DomainState(ctx, tx, p.id))
 	if err != nil {
 		return false, db.TranslateError(err, project.Type(), errcode.Create)
+	}
+	if !found {
+		return false, errcode.NewEntity(project.Type(), errcode.Create, errcode.NotFound).WithMsg("the domain does not exist")
 	}
 	return lifecycle.State(state) != lifecycle.StateReady, nil
 }

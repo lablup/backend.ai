@@ -413,8 +413,6 @@ type PurgeCandidatesParams struct {
 	Lim         int32
 }
 
-// The mark is removed when `replica_groups(session_group_id)` has an index.
-// @sqlc-vet-disable
 func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandidatesParams) ([]entity.UserID, error) {
 	rows, err := db.Query(ctx, purgeCandidates,
 		arg.BaseSeconds,
@@ -538,8 +536,6 @@ WHERE u.id = ANY($1::uuid[])
     )
 `
 
-// The mark is removed when `replica_groups(session_group_id)` has an index.
-// @sqlc-vet-disable
 func (q *Queries) WithChildren(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserID, error) {
 	rows, err := db.Query(ctx, withChildren, ids)
 	if err != nil {

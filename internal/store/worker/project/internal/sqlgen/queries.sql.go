@@ -374,6 +374,7 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
+        OR EXISTS (SELECT 1 FROM session_groups g JOIN replica_groups r ON r.session_group_id = g.id WHERE g.project_id = p.id)
     )
 ORDER BY p.id
 LIMIT $4
@@ -421,6 +422,7 @@ WHERE p.id = ANY($1::uuid[])
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM networks c WHERE c.project_id = p.id)
+        OR EXISTS (SELECT 1 FROM session_groups g JOIN replica_groups r ON r.session_group_id = g.id WHERE g.project_id = p.id)
     )
 `
 

@@ -4,12 +4,60 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	workeruser "github.com/lablup/backend.ai/internal/store/worker/user"
 )
+
+func tail() string {
+	s := uuid.Must(uuid.NewV7()).String()
+	return s[len(s)-8:]
+}
+
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func scan(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := pool.QueryRow(t.Context(), sql, args...).Scan(&id); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return id
+}
+
+func newDomain(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
+	t.Helper()
+	return scan(t, pool, `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+tail())
+}
+
+// newUser makes a user of the domain in the state purging with its purge requested.
+func newUser(t *testing.T, pool *pgxpool.Pool, domain uuid.UUID) uuid.UUID {
+	t.Helper()
+	name := "u" + tail()
+	exec(t, pool, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name)
+	return scan(t, pool, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state, deleted_at)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'purging', 'purged', now() FROM rp, sp
+		RETURNING id`, name, domain)
+}
+
+func newProject(t *testing.T, pool *pgxpool.Pool, domain uuid.UUID) uuid.UUID {
+	t.Helper()
+	policy := "pp" + tail()
+	exec(t, pool, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy)
+	return scan(t, pool, `INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
+		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, "p"+tail(), policy, domain)
+}
 
 func TestPurgeDeletesAUserThatHasAKeypair(t *testing.T) {
 	pool := dbtest.New(t)
@@ -18,19 +66,11 @@ func TestPurgeDeletesAUserThatHasAKeypair(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	name := "u" + tail()
-	var id uuid.UUID
-	err = pool.QueryRow(ctx, `WITH d AS (INSERT INTO domains (name) VALUES ($1::text) RETURNING id)
-		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state)
-		SELECT $1::text, $1::text||'@example.com', d.id, 'user', $1::text, false,
-			(SELECT id FROM resource_policies WHERE is_user_default), (SELECT id FROM storage_policies WHERE is_user_default), 'purging', 'purged'
-		FROM d RETURNING id`, name).Scan(&id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO keypairs (access_key, secret_key, is_active, "user", resource_policy) VALUES ($1, 'secret', true, $2, 'default')`, "AK"+name, id); err != nil {
-		t.Fatal(err)
-	}
+	id := newUser(t, pool, newDomain(t, pool))
+	policy := "kp" + tail()
+	exec(t, pool, `INSERT INTO keypair_resource_policies (name, default_for_unspecified, total_resource_slots, max_concurrent_sessions, max_containers_per_session, idle_timeout, allowed_vfolder_hosts)
+		VALUES ($1, 'UNLIMITED', '{}', 1, 1, 1, '{}')`, policy)
+	exec(t, pool, `INSERT INTO keypairs (access_key, secret_key, is_active, "user", resource_policy) VALUES ($1, 'secret', true, $2, $3)`, "AK"+tail(), id, policy)
 	res, err := s.Purge(ctx, []entity.UserID{entity.NewID[entity.UserKind](id)})
 	if err != nil {
 		t.Fatal(err)
@@ -44,11 +84,6 @@ func TestPurgeDeletesAUserThatHasAKeypair(t *testing.T) {
 	}
 }
 
-func tail() string {
-	s := uuid.Must(uuid.NewV7()).String()
-	return s[len(s)-8:]
-}
-
 func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 	pool := dbtest.New(t)
 	s, err := workeruser.New(pool)
@@ -56,35 +91,16 @@ func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	name := "u" + tail()
-	var id uuid.UUID
-	err = pool.QueryRow(ctx, `WITH d AS (INSERT INTO domains (name) VALUES ($1::text) RETURNING id)
-		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state)
-		SELECT $1::text, $1::text||'@example.com', d.id, 'user', $1::text, false,
-			(SELECT id FROM resource_policies WHERE is_user_default), (SELECT id FROM storage_policies WHERE is_user_default), 'purging', 'purged'
-		FROM d RETURNING id`, name).Scan(&id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, `SET session_replication_role = replica`); err != nil {
-		t.Fatal(err)
-	}
-	group := uuid.Must(uuid.NewV7())
-	if _, err := conn.Exec(ctx, `INSERT INTO session_groups (id, project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, $3, 'spread', 'preferred')`, group, uuid.Must(uuid.NewV7()), id); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(ctx, `INSERT INTO replica_groups (deployment_id, session_group_id, rollout) VALUES ($1, $2, '{}')`, uuid.Must(uuid.NewV7()), group); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(ctx, `SET session_replication_role = DEFAULT`); err != nil {
-		t.Fatal(err)
-	}
-	res, err := s.Purge(ctx, []entity.UserID{entity.NewID[entity.UserKind](id)})
+	domain := newDomain(t, pool)
+	owner, other := newUser(t, pool, domain), newUser(t, pool, domain)
+	project := newProject(t, pool, domain)
+	group := scan(t, pool, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, project, owner)
+	profile := scan(t, pool, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+tail())
+	resourceGroup := scan(t, pool, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+tail(), profile)
+	deployment := scan(t, pool, `INSERT INTO deployments (name, owner_id, project_id, open_to_public, domain_id, resource_group_id, state, state_changed_at, updated_at)
+		VALUES ($1, $2, $3, false, $4, $5, 'ready', now(), now()) RETURNING id`, "d"+tail(), other, project, domain, resourceGroup)
+	exec(t, pool, `INSERT INTO replica_groups (deployment_id, session_group_id, state, state_changed_at) VALUES ($1, $2, 'ready', now())`, deployment, group)
+	res, err := s.Purge(ctx, []entity.UserID{entity.NewID[entity.UserKind](owner)})
 	if err != nil {
 		t.Fatal(err)
 	}

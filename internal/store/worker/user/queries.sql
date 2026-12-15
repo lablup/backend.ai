@@ -46,8 +46,6 @@ ORDER BY u.id
 LIMIT @lim;
 
 -- name: PurgeCandidates :many
--- The mark is removed when `replica_groups(session_group_id)` has an index.
-/* @sqlc-vet-disable */
 SELECT u.id
 FROM users u
 WHERE u.desired_state = 'purged' AND u.state = 'purging'
@@ -93,8 +91,6 @@ ORDER BY u.id
 FOR UPDATE;
 
 -- name: WithChildren :many
--- The mark is removed when `replica_groups(session_group_id)` has an index.
-/* @sqlc-vet-disable */
 SELECT u.id
 FROM users u
 WHERE u.id = ANY(@ids::uuid[])

@@ -36,7 +36,7 @@ func suffix() string {
 func newDomain(t *testing.T, pool *pgxpool.Pool) entity.DomainID {
 	t.Helper()
 	var id uuid.UUID
-	if err := pool.QueryRow(t.Context(), `INSERT INTO domains (name) VALUES ($1) RETURNING id`, "home-"+suffix()).Scan(&id); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix()).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	d := entity.NewID[entity.DomainKind](id)
@@ -81,10 +81,13 @@ func TestSoftDeleteOfAPersonalProjectIsAConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := newDomain(t, pool)
+	policy := "pp" + suffix()
+	if _, err := pool.Exec(t.Context(), `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
 	var id uuid.UUID
-	err = pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, resource_policy_id, storage_policy_id)
-		SELECT $1, 'personal-'||$2::text, 'personal', 'ready', (SELECT id FROM resource_policies WHERE is_project_default), (SELECT id FROM storage_policies WHERE is_project_default) RETURNING id`,
-		d.UUID(), suffix()).Scan(&id)
+	err = pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy)
+		VALUES ($1, 'personal-'||$2::text, 'personal', 'ready', '{}', '{}', $3) RETURNING id`, d.UUID(), suffix(), policy).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
