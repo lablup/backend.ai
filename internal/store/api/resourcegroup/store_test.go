@@ -32,7 +32,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
-// discard is an audit.Recorder that records nothing: the audit entries are the pipeline's.
 // recorder keeps the audit entries in memory.
 type recorder struct {
 	mu      sync.Mutex
@@ -493,6 +492,7 @@ func TestProfileChangeNeedsTheSuperadmin(t *testing.T) {
 	e := newEnv(t)
 	rg := e.create(t, "gated")
 	user := e.userWithUpdate(t)
+	other := e.addProfile(t)
 
 	// A user with UPDATE changes the other fields.
 	off := false
@@ -501,7 +501,7 @@ func TestProfileChangeNeedsTheSuperadmin(t *testing.T) {
 	}
 	// The scheduling profile and the session profile are the superadmin's.
 	for name, in := range map[string]resourcegroup.UpdateInput{
-		"scheduling profile": {SchedulingProfileID: &e.profile},
+		"scheduling profile": {SchedulingProfileID: &other},
 		"session profile":    {SessionProfileID: patch.Null[entity.SessionProfileID]()},
 	} {
 		if _, err := e.store.Update(user, rg.ID, in); !errors.Is(err, errcode.Forbidden) {
@@ -511,8 +511,11 @@ func TestProfileChangeNeedsTheSuperadmin(t *testing.T) {
 			t.Errorf("%s audit = %v, want a refusal", name, r)
 		}
 	}
-	if _, err := e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{SchedulingProfileID: &e.profile}); err != nil {
-		t.Errorf("update by the superadmin: %v", err)
+	if got, err := e.store.Get(e.admin, rg.ID); err != nil || got.SchedulingProfileID != e.profile {
+		t.Errorf("after the refusals the profile = %v, %v, want the default %v", got.SchedulingProfileID, err, e.profile)
+	}
+	if got, err := e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{SchedulingProfileID: &other}); err != nil || got.SchedulingProfileID != other {
+		t.Errorf("update by the superadmin: %+v, %v", got, err)
 	}
 }
 
@@ -521,8 +524,9 @@ func TestBulkProfileChangeNeedsTheSuperadmin(t *testing.T) {
 	plain, gated := e.create(t, "bulk-plain"), e.create(t, "bulk-gated")
 	user := e.userWithUpdate(t)
 	off := false
+	other := e.addProfile(t)
 	items := []resourcegroup.UpdateItem{
-		{ID: gated.ID, Input: resourcegroup.UpdateInput{SchedulingProfileID: &e.profile}},
+		{ID: gated.ID, Input: resourcegroup.UpdateInput{SchedulingProfileID: &other}},
 		{ID: plain.ID, Input: resourcegroup.UpdateInput{IsPublic: &off}},
 	}
 	res, err := e.store.PartialBulkUpdate(user, items)
@@ -533,8 +537,27 @@ func TestBulkProfileChangeNeedsTheSuperadmin(t *testing.T) {
 		res.Failed[0].ID != gated.ID || !errors.Is(res.Failed[0].Err, errcode.Forbidden) {
 		t.Errorf("by a user: %+v", res)
 	}
+	if got, err := e.store.Get(e.admin, gated.ID); err != nil || got.SchedulingProfileID != e.profile {
+		t.Errorf("after the refusal the profile = %v, %v, want the default", got.SchedulingProfileID, err)
+	}
 	res, err = e.store.PartialBulkUpdate(e.admin, items)
 	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 || res.Successes[0].ID != gated.ID {
 		t.Errorf("by the superadmin: %+v, %v", res, err)
 	}
+	// The same group in a profile item and in a plain item is invalid input.
+	twice := []resourcegroup.UpdateItem{items[0], {ID: gated.ID, Input: resourcegroup.UpdateInput{IsPublic: &off}}}
+	if _, err := e.store.PartialBulkUpdate(e.admin, twice); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a group named twice: %v, want invalid input", err)
+	}
+}
+
+// addProfile inserts a scheduling profile that is not the default one.
+func (e *env) addProfile(t *testing.T) entity.SchedulingProfileID {
+	t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, is_default, scheduler, handler_options)
+		VALUES ('other-'||gen_random_uuid()::text, false, 'fifo', '{}') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.SchedulingProfileKind](id)
 }

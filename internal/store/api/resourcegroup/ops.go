@@ -88,7 +88,11 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID
 		return resourcegroup.ResourceGroup{}, err
 	}
 	if in.IsEmpty() {
-		return s.rows.Read(ctx, tx, id, errcode.Update)
+		cur, err := s.rows.Read(ctx, tx, id, errcode.Update)
+		if err != nil {
+			return resourcegroup.ResourceGroup{}, err
+		}
+		return cur, s.rows.Updatable(cur)
 	}
 	u, err := row.Update(ctx, tx, s.rows.UpdateRow(id, in))
 	if err != nil {
@@ -102,7 +106,10 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID
 
 // PartialBulkUpdate updates each resource group of items. An item that fails is in Failed and
 // does not undo the others. A bulk write has no References, so an item that sets a profile
-// field runs as an Update of its own, and the other items run as one bulk write.
+// field runs as an Update of its own, and the other items run as one bulk write. An error of
+// an item that is not an entity error (a failed audit record, no acting user, a canceled
+// context) is returned as the error of the call; the items done before it stay committed.
+// The same resource group named by a profile item and a plain item is invalid input.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcegroup.UpdateItem) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
 	var plain, profile []resourcegroup.UpdateItem
 	for _, it := range items {
@@ -139,6 +146,9 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcegroup.Upd
 	for _, it := range profile {
 		rg, err := s.Update(ctx, it.ID, it.Input)
 		if err != nil {
+			if _, ok := err.(*errcode.Error); !ok {
+				return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{}, err
+			}
 			failed[it.ID] = query.Failure[entity.ResourceGroupID]{ID: it.ID, Err: err}
 			continue
 		}
