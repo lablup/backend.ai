@@ -236,7 +236,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - allow list item 을 없는 definition id 로 생성하면 외래 키 위반이 `InvalidInput`(400)이 된다.
 - allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.
 - app config 의 병합 읽기(`ReadMerged`)는 `pipeline.Read` 로 요청자의 user scope 안에서 gate 를 묻고 standby 에서 읽는다. 로그인 없는 읽기(`ReadPublic`)는 `pipeline.ReadPublic` 의 `PublicReader` 를 직접 구현한다. public row 는 scope id 가 NULL 이라 `PublicSearch` 의 문장(scope id 가 public singleton)이 맞지 않아서, public fragment 만 읽는 병합 조회를 쓴다.
-- fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다.
+- fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다. fragment 의 scope 검색은 gate 가 통과시킨 `Granted.Scopes` 로 조건을 만든다. error log 의 요구(`FieldRequirement`)는 `Granted` 에 scope 를 싣지 않으므로 요구에 쓴 owner 가 검색 조건이다.
 
 ## worker 도 전이 기록을 남긴다
 

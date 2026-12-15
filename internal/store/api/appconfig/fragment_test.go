@@ -110,6 +110,19 @@ func (e *env) scopedFragment(t *testing.T, def entity.AppConfigDefinitionID, typ
 	}
 }
 
+func TestScopedSearchOfAScopeWithoutPermissionIsForbidden(t *testing.T) {
+	e := newEnv(t)
+	e.publicFragment(t, "ui", `{}`)
+	ctx := userCtx(rbac.User)
+	for _, typ := range []appconfig.ScopeType{appconfig.ScopeDomain, appconfig.ScopeUser} {
+		in := appconfig.FragmentScopedSearchInput{Scope: appconfig.FragmentScope{Type: typ, ID: uuid.Must(uuid.NewV7())}}
+		_, err := e.fragments.ScopedSearch(ctx, in)
+		if kind, _ := errcode.KindOf(err); kind != errcode.Forbidden {
+			t.Fatalf("ScopedSearch of a %s scope without permission = %v, want Forbidden", typ, err)
+		}
+	}
+}
+
 func TestUpdateKeepsTheKeysOfAnotherUpdate(t *testing.T) {
 	e := newEnv(t)
 	f := e.publicFragment(t, "ui", `{"a":1,"b":2}`)

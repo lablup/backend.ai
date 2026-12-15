@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	errorlogstore "github.com/lablup/backend.ai/internal/store/api/errorlog"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -68,6 +69,31 @@ func TestScopedSearchLeavesOutClearedLogsByDefault(t *testing.T) {
 	}
 	if len(res.Items) != 1 || res.Items[0].ID != kept.ID {
 		t.Fatalf("ScopedSearch = %+v, want only the log that is not cleared", res.Items)
+	}
+	spec, orders := errorlogstore.SpecOf(s)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+func TestScopedSearchOfAnotherUserIsRefused(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := errorlogstore.New(errorlogstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := insertUser(t, pool, "error-log-owner")
+	other := insertUser(t, pool, "error-log-other")
+	u := requestctx.ActorUser{ID: other, Role: rbac.User}
+	ctx := requestctx.WithActor(context.Background(), requestctx.UserActor(u, u))
+	_, err = s.ScopedSearch(ctx, errorlog.ScopedSearchInput{UserID: owner})
+	if err == nil {
+		t.Fatal("ScopedSearch of the error logs of another user succeeded")
 	}
 }
 

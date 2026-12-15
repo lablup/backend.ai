@@ -427,13 +427,13 @@ func (r fragmentSearch) Requirement() rbac.Requirement {
 
 func (fragmentSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r fragmentSearch) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[appconfig.Fragment], error) {
+func (r fragmentSearch) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[appconfig.Fragment], error) {
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[appconfig.Fragment]{}, err
 	}
 	q.Where = search.And(q.Where, search.Eq(schema.AppConfigFragmentsScopeType, string(r.scope.Type)))
-	res, err := r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{r.scope.Runtime()}, q)
+	res, err := r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 	if err != nil {
 		return res, err
 	}

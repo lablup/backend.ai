@@ -2,7 +2,7 @@
 // api/openapi/app-configs.yaml; go generate bundles it with the shared schemas of
 // api/openapi/components into gen/openapi.yaml and generates gen/. Mount registers the
 // routes and Handler implements the operations of the tag: it calls an
-// appconfigapi.MergedOps; the public read answers not implemented.
+// appconfigapi.MergedOps for the merged read of the acting user and the public read.
 package appconfigsrest
 
 //go:generate go run github.com/lablup/backend.ai/tools/apischema bundle --root ../../../.. --tag app-configs --out gen/openapi.yaml
