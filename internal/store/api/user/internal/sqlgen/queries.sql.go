@@ -14,6 +14,28 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const createPersonalProject = `-- name: CreatePersonalProject :one
+INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state)
+VALUES (
+    $1, $2, 'personal', $3,
+    (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default),
+    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready')
+RETURNING id
+`
+
+type CreatePersonalProjectParams struct {
+	DomainID  entity.DomainID
+	Name      string
+	CreatorID *entity.UserID
+}
+
+func (q *Queries) CreatePersonalProject(ctx context.Context, db DBTX, arg CreatePersonalProjectParams) (entity.ProjectID, error) {
+	row := db.QueryRow(ctx, createPersonalProject, arg.DomainID, arg.Name, arg.CreatorID)
+	var id entity.ProjectID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (domain_id, username, email, password, need_password_change, role, is_active, email_verified,
                    full_name, description, integration_name, allowed_client_ips,

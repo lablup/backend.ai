@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -18,7 +19,7 @@ import (
 )
 
 // Create makes a user in a domain with its permission graph node and the preset roles of its
-// entity type. The gate is the CREATE of the user type in the domain. A password is hashed
+// entity type, and the personal project of the user with the default policies. The gate is the CREATE of the user type in the domain. A password is hashed
 // with the Hasher; a create with no password stores NULL. A policy, a profile or the
 // container account is set by a superadmin only, and so is a role superadmin or monitor; a
 // policy left out is the default policy of its kind.
@@ -54,7 +55,15 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return user.User{}, err
 	}
-	return row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, password: hash, global: w.s.global, history: w.s.history})
+	u, err := row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, password: hash, global: w.s.global, history: w.s.history})
+	if err != nil {
+		return user.User{}, err
+	}
+	personal := personalSpec{q: w.s.q, owner: u.ID, domain: u.DomainID, name: project.PersonalName(u.Username, 0), global: w.s.global, history: w.s.history}
+	if _, err := row.CreateWithRoles(ctx, w.s.graph, tx, personal); err != nil {
+		return user.User{}, err
+	}
+	return u, nil
 }
 
 func (createWrite) AuditTargets(u user.User) []entity.RuntimeID {

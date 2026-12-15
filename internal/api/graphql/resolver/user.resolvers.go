@@ -10,12 +10,23 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/user"
 )
 
 // CreateUser is the resolver for the createUser field.
 func (r *mutationResolver) CreateUser(ctx context.Context, input gen.CreateUserInput) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "createUser", "User")
+	in, err := userCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	u, err := r.Users.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // PartialBulkCreateUser is the resolver for the partialBulkCreateUser field.
@@ -26,14 +37,32 @@ func (r *mutationResolver) PartialBulkCreateUser(ctx context.Context, input gen.
 
 // UpdateUser is the resolver for the updateUser field.
 func (r *mutationResolver) UpdateUser(ctx context.Context, id uuid.UUID, input gen.UpdateUserInput) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "updateUser", "User")
+	in, err := userUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	u, err := r.Users.Update(ctx, userID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // PartialBulkUpdateUser is the resolver for the partialBulkUpdateUser field.
 func (r *mutationResolver) PartialBulkUpdateUser(ctx context.Context, input gen.PartialBulkUpdateUserInput) (*gen.PartialBulkUserPayload, error) {
-	var zero *gen.PartialBulkUserPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateUser", "PartialBulkUserPayload")
+	items := make([]user.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := userUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = user.UpdateItem{ID: userID(it.ID), Input: in}
+	}
+	res, err := r.Users.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return userPayload(res), nil
 }
 
 // UpdateMyUser is the resolver for the updateMyUser field.
@@ -44,50 +73,78 @@ func (r *mutationResolver) UpdateMyUser(ctx context.Context, input gen.UpdateMyU
 
 // DeleteUser is the resolver for the deleteUser field.
 func (r *mutationResolver) DeleteUser(ctx context.Context, id uuid.UUID) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "deleteUser", "User")
+	u, err := r.Users.SoftDelete(ctx, userID(id))
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // RestoreUser is the resolver for the restoreUser field.
 func (r *mutationResolver) RestoreUser(ctx context.Context, id uuid.UUID) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "restoreUser", "User")
+	u, err := r.Users.Restore(ctx, userID(id))
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // PurgeUser is the resolver for the purgeUser field.
 func (r *mutationResolver) PurgeUser(ctx context.Context, id uuid.UUID) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "purgeUser", "User")
+	u, err := r.Users.Purge(ctx, userID(id))
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // PartialBulkDeleteUser is the resolver for the partialBulkDeleteUser field.
 func (r *mutationResolver) PartialBulkDeleteUser(ctx context.Context, input gen.PartialBulkDeleteUserInput) (*gen.PartialBulkUserPayload, error) {
-	var zero *gen.PartialBulkUserPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteUser", "PartialBulkUserPayload")
+	res, err := r.Users.PartialBulkSoftDelete(ctx, userIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return userPayload(res), nil
 }
 
 // PartialBulkRestoreUser is the resolver for the partialBulkRestoreUser field.
 func (r *mutationResolver) PartialBulkRestoreUser(ctx context.Context, input gen.PartialBulkRestoreUserInput) (*gen.PartialBulkUserPayload, error) {
-	var zero *gen.PartialBulkUserPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreUser", "PartialBulkUserPayload")
+	res, err := r.Users.PartialBulkRestore(ctx, userIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return userPayload(res), nil
 }
 
 // PartialBulkPurgeUser is the resolver for the partialBulkPurgeUser field.
 func (r *mutationResolver) PartialBulkPurgeUser(ctx context.Context, input gen.PartialBulkPurgeUserInput) (*gen.PartialBulkUserPayload, error) {
-	var zero *gen.PartialBulkUserPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeUser", "PartialBulkUserPayload")
+	res, err := r.Users.PartialBulkPurge(ctx, userIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return userPayload(res), nil
 }
 
 // User is the resolver for the user field.
 func (r *queryResolver) User(ctx context.Context, id uuid.UUID) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Query", "user", "User")
+	u, err := r.Users.Get(ctx, userID(id))
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // MyUser is the resolver for the myUser field.
 func (r *queryResolver) MyUser(ctx context.Context) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Query", "myUser", "User")
+	acting, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Unauthorized)
+	}
+	u, err := r.Users.Get(ctx, acting.ID)
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // MyClientIP is the resolver for the myClientIp field.
@@ -98,8 +155,28 @@ func (r *queryResolver) MyClientIP(ctx context.Context) (*gen.MyClientIP, error)
 
 // AdminUsers is the resolver for the adminUsers field.
 func (r *queryResolver) AdminUsers(ctx context.Context, filter *gen.AdminUserFilter, orderBy []*gen.UserOrderBy, limit *int, offset *int) (*gen.UserPage, error) {
-	var zero *gen.UserPage
-	return zero, notImplemented("Query", "adminUsers", "UserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := user.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = globalUserFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = userOrders(orderBy)
+	}
+	res, err := r.Users.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.UserPage{Items: make([]*gen.User, 0, len(res.Items)), TotalCount: res.Total}
+	for _, u := range res.Items {
+		out.Items = append(out.Items, userNode(u))
+	}
+	return out, nil
 }
 
 // AdminUsersConnection is the resolver for the adminUsersConnection field.

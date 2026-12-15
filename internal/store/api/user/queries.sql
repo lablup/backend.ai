@@ -68,3 +68,11 @@ RETURNING id, username, email, password, need_password_change, password_changed_
 
 -- name: DomainIsReady :one
 SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id AND state = 'ready');
+
+-- name: CreatePersonalProject :one
+INSERT INTO projects (domain_id, name, type, creator_id, resource_policy_id, storage_policy_id, state)
+VALUES (
+    @domain_id, @name, 'personal', @creator_id,
+    (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default),
+    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), 'ready')
+RETURNING id;
