@@ -157,4 +157,6 @@ func kernelPage(res query.Result[session.Kernel]) *gen.KernelPage {
 // Ops of its own: its resolvers read the session Ops.
 type kernelResolvers struct{}
 
-func (*kernelResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[string]*nodeLoader) {}
+func (*kernelResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[kernelTypeName] = dataloadgen.NewLoader(r.kernelNodeBatch, opts...)
+}

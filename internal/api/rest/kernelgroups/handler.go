@@ -7,12 +7,12 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/kernelgroups/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// Handler implements the generated strict server interface of the tag. No store reads the
-// rows of the tag yet, so every operation answers not implemented.
+// Handler implements the generated strict server interface of the tag. Every operation answers
+// not implemented: no store reads the rows under a kernel group.
 type Handler struct{}
 
 // Mount registers the routes of the tag on mux below baseURL. It is the line the routes of
@@ -30,20 +30,20 @@ func Mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 }
 
 func unsupported() error {
-	return session.NotSupported(errcode.Read, "the nested reads of a kernel group")
+	return errcode.NewEntity(entity.KernelGroupKind{}.FieldType(), errcode.Search, errcode.NotImplemented).WithMsg("the nested reads of a kernel group are not implemented")
 }
 
-// SearchKernelGroupEnvironsOfKernelGroup is not supported yet.
+// SearchKernelGroupEnvironsOfKernelGroup is not implemented.
 func (h *Handler) SearchKernelGroupEnvironsOfKernelGroup(context.Context, gen.SearchKernelGroupEnvironsOfKernelGroupRequestObject) (gen.SearchKernelGroupEnvironsOfKernelGroupResponseObject, error) {
 	return nil, unsupported()
 }
 
-// SearchKernelGroupResourceSlotsOfKernelGroup is not supported yet.
+// SearchKernelGroupResourceSlotsOfKernelGroup is not implemented.
 func (h *Handler) SearchKernelGroupResourceSlotsOfKernelGroup(context.Context, gen.SearchKernelGroupResourceSlotsOfKernelGroupRequestObject) (gen.SearchKernelGroupResourceSlotsOfKernelGroupResponseObject, error) {
 	return nil, unsupported()
 }
 
-// SearchKernelGroupVFolderMountsOfKernelGroup is not supported yet.
+// SearchKernelGroupVFolderMountsOfKernelGroup is not implemented.
 func (h *Handler) SearchKernelGroupVFolderMountsOfKernelGroup(context.Context, gen.SearchKernelGroupVFolderMountsOfKernelGroupRequestObject) (gen.SearchKernelGroupVFolderMountsOfKernelGroupResponseObject, error) {
 	return nil, unsupported()
 }

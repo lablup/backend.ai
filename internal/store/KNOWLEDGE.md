@@ -112,7 +112,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - Of the session order fields, `tier`, `priority`, `state` and `requested_starts_at` have no index on `sessions`; the others are served by an index (`TestSearchOrdersAreServedByAnIndex`). The `sessionId` of a kernel list filter applies to the kernels of the parent session.
 - A kernel of a session create has `cluster_idx` from 1 in its role and the hostname `<role><cluster_idx>`, as in the `expand_kernel_groups_rule` of main. A mount with no destination is mounted at `/home/work/<vfolder name>`.
 - The kernel list of a session reads the kernels a rerun ended too, and keeps only the current kernels when the query has no condition on `state` (`SelectKernels`).
-- There is no store operation that reads a kernel or a kernel group by id. The `Kernel` and `KernelGroup` node loaders wait for a pipeline read form that resolves the owner session from a field id inside the transaction before the gate.
+- `BulkGetKernels` and `BulkGetKernelGroups` read kernels and kernel groups by id. They find the owner session inside the transaction with `rbac.BulkFieldOwners` and `FieldOwners` and gate on the READ of that session. An id of another user's session and an id that does not exist are the same failure. The `Kernel` and `KernelGroup` node loaders and the REST `GetKernel` use them.
 
 ## pipeline runs steps before and after the body
 

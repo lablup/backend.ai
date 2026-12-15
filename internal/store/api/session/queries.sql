@@ -273,6 +273,16 @@ JOIN kernel_groups g ON g.id = k.kernel_group_id
 WHERE k.session_id = ANY(@session_ids::uuid[])
 ORDER BY k.session_id, k.local_rank, k.created_at, k.id;
 
+-- name: ListKernelOwners :many
+SELECT id, session_id
+FROM kernels
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListKernelGroupOwners :many
+SELECT id, session_id
+FROM kernel_groups
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: SumCurrentAllocations :many
 SELECT t.slot_name, sum(ra.requested)::text AS requested, coalesce(sum(ra.used)::text, '')::text AS used
 FROM kernels k

@@ -7,7 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 )
 
-// resourceAllocationSlot is the slot of the ResourceAllocation (REST tag resourceallocations). It mounts the REST tag; its Ops are the session Ops.
+// resourceAllocationSlot is the slot of the ResourceAllocation (REST tag resourceallocations). REST answers 501 (not implemented).
 type resourceAllocationSlot struct{ emptySlot }
 
 func (resourceAllocationSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {

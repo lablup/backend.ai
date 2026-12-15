@@ -140,18 +140,24 @@ func (o *detailsFailOps) Details(ctx context.Context, ids []entity.SessionID) (q
 	return out, nil
 }
 
-// A session whose details failed to read is the error of its key only.
-func TestSessionReferenceFailsOnlyTheSessionWhoseDetailsFailed(t *testing.T) {
+// A session whose details failed to read is nil and the other sessions of the request are read.
+func TestSessionReferenceIsNilWhenItsDetailsFailed(t *testing.T) {
 	good, bad := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	ops := &detailsFailOps{bad: sessionID(bad)}
 	r := &Resolver{Options: Options{NodeWait: 100 * time.Millisecond}}
 	r.UseSessions(ops)
-	out, errs := r.sessionsByID(t.Context(), []uuid.UUID{good, bad})
-	if errs[0] != nil || out[0] == nil || out[0].EntityID != good {
-		t.Errorf("good session = %v, %v", out[0], errs[0])
+	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+	nodes, err := r.resolveNodes(ctx, []string{
+		compat.EncodeID(sessionTypeName, sessionID(good)), compat.EncodeID(sessionTypeName, sessionID(bad)),
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if errs[1] == nil || out[1] != nil {
-		t.Errorf("bad session = %v, %v, want the error", out[1], errs[1])
+	if n, ok := nodes[0].(*gen.Session); !ok || n.EntityID != good {
+		t.Errorf("good session = %v", nodes[0])
+	}
+	if nodes[1] != nil {
+		t.Errorf("bad session = %v, want nil", nodes[1])
 	}
 }
 
@@ -166,7 +172,7 @@ func TestSessionReferencesAreOneRead(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			n, err := r.loadersOf(ctx).sessions.refs.Load(ctx, id)
+			n, err := r.sessionOf(ctx, id)
 			if err != nil || n == nil || n.EntityID != id {
 				t.Errorf("session = %v, %v", n, err)
 			}

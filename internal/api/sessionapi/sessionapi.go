@@ -33,15 +33,15 @@ type Ops interface {
 	KernelGroupsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelGroupList], error)
 	// KernelsOf reads the kernels of each session of ids in one read.
 	KernelsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.KernelList], error)
+	// BulkGetKernels reads kernels by id under the READ of the session of each kernel.
+	BulkGetKernels(ctx context.Context, ids []entity.KernelID) (query.Partial[entity.KernelID, session.Kernel], error)
+	// BulkGetKernelGroups reads kernel groups by id under the READ of the session of each group.
+	BulkGetKernelGroups(ctx context.Context, ids []entity.KernelGroupID) (query.Partial[entity.KernelGroupID, session.KernelGroup], error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// Kernels reads the kernels of a session.
 	Kernels(ctx context.Context, id entity.SessionID) ([]session.Kernel, error)
 }
-
-// UnsupportedStringOperators is the message of a string filter that sets a list operator
-// (in, not_in and the case-insensitive ones): query.StringFilter has none.
-const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
 
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {

@@ -865,6 +865,37 @@ func (q *Queries) ListExistingVFolders(ctx context.Context, db DBTX, ids []uuid.
 	return items, nil
 }
 
+const listKernelGroupOwners = `-- name: ListKernelGroupOwners :many
+SELECT id, session_id
+FROM kernel_groups
+WHERE id = ANY($1::uuid[])
+`
+
+type ListKernelGroupOwnersRow struct {
+	ID        uuid.UUID
+	SessionID entity.SessionID
+}
+
+func (q *Queries) ListKernelGroupOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListKernelGroupOwnersRow, error) {
+	rows, err := db.Query(ctx, listKernelGroupOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelGroupOwnersRow{}
+	for rows.Next() {
+		var i ListKernelGroupOwnersRow
+		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKernelGroups = `-- name: ListKernelGroups :many
 SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
 FROM kernel_groups
@@ -910,6 +941,37 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uu
 			&i.PreopenPorts,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKernelOwners = `-- name: ListKernelOwners :many
+SELECT id, session_id
+FROM kernels
+WHERE id = ANY($1::uuid[])
+`
+
+type ListKernelOwnersRow struct {
+	ID        uuid.UUID
+	SessionID entity.SessionID
+}
+
+func (q *Queries) ListKernelOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListKernelOwnersRow, error) {
+	rows, err := db.Query(ctx, listKernelOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelOwnersRow{}
+	for rows.Next() {
+		var i ListKernelOwnersRow
+		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

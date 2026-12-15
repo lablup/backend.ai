@@ -24,6 +24,18 @@ func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_sessions", errcode.Read)}
 }
 
+// BulkGetKernelsOperation is the partial bulk get of kernels by id. A kernel is read under the
+// READ of its session.
+func BulkGetKernelsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_kernels", errcode.Read)}
+}
+
+// BulkGetKernelGroupsOperation is the partial bulk get of kernel groups by id. A kernel group
+// is read under the READ of its session.
+func BulkGetKernelGroupsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_kernel_groups", errcode.Read)}
+}
+
 // SearchOperation is the search of every session.
 func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_sessions", errcode.Search)}

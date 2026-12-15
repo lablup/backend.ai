@@ -112,7 +112,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - session 목록 정렬 field 중 `tier`, `priority`, `state`, `requested_starts_at` 는 `sessions` 에 index 가 없다. 나머지는 index 를 탄다(`TestSearchOrdersAreServedByAnIndex`). kernel 목록 필터의 `sessionId` 는 부모 session 의 kernel 에 적용한다.
 - session create 의 kernel 은 `cluster_idx` 를 role 안에서 1 부터 매기고 hostname 은 `<role><cluster_idx>` 이다(main 의 `expand_kernel_groups_rule` 과 같다). 이름 없는 mount 의 도착 경로는 `/home/work/<vfolder 이름>` 이다.
 - session 의 kernel 목록은 rerun 으로 끝난 kernel 까지 읽고, `state` 조건이 없으면 현재 kernel 만 남긴다(`SelectKernels`).
-- kernel 과 kernel group 을 id 로 읽는 store 동작은 없다. field id 로 소유 session 을 transaction 안에서 찾은 뒤 gate 하는 pipeline 읽기 형태가 생길 때까지 `Kernel`, `KernelGroup` node 로더를 두지 않는다.
+- kernel 과 kernel group 은 `BulkGetKernels`, `BulkGetKernelGroups` 가 id 로 읽는다. `rbac.BulkFieldOwners` 와 `FieldOwners` 로 소유 session 을 transaction 안에서 찾아 그 session 의 READ 로 gate 한다. 다른 사용자의 session 에 속한 id 와 없는 id 는 같은 실패다. `Kernel`, `KernelGroup` node 로더와 REST `GetKernel` 이 이것을 쓴다.
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 

@@ -15,7 +15,7 @@ import (
 
 // Session is the resolver for the session field.
 func (r *kernelGroupResolver) Session(ctx context.Context, obj *gen.KernelGroup) (*gen.Session, error) {
-	return r.loadersOf(ctx).sessions.refs.Load(ctx, obj.SessionID)
+	return r.sessionOf(ctx, obj.SessionID)
 }
 
 // Image is the resolver for the image field.
