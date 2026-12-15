@@ -403,6 +403,18 @@ sql:
         <<: *go
         out: internal/store/api/metricpreset/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/containerregistry/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/containerregistry/internal/sqlgen
+  - <<: *store
+    queries: internal/store/api/containerregistrynamespace/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/containerregistrynamespace/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/wakeup/queries.sql
     gen:
       go:

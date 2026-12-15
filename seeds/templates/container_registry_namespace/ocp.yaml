@@ -1,0 +1,8 @@
+kind: container_registry_namespace
+version: 1
+items:
+- id: 7a92d3c1-5f4e-4829-b8e6-2d9c1a3f7e56
+  registry_id: 3b7c4b8c-63b7-4a3e-9f5d-260acada0b61  # default-route-openshift-image-registry.apps-crc.testing
+  namespace: openshift
+  settings: {}
+  is_global: true

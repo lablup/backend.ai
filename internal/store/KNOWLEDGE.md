@@ -217,6 +217,11 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - The store test of an entity calls `searchtest.CheckOrderIndexes` with `SpecOf` of `export_test.go`, so each order field has an index.
 - A test that puts a namespace in `purging` also sets `desired_state = 'purged'`: `ck_container_registry_namespaces_purge_request` rejects a `purging` row without it.
 - A scoped search checks the permission first and then that every namespace of the request exists (not found otherwise), so a rejected request does not tell whether a namespace exists.
+- An entity with no soft delete (the container registry server) implements `Rows`, `Edit` and `Searchable` and not `Lifetime`. Its purge request has no `standard` function, so the store does not provide it yet.
+- A create of a child row whose parent has a state (a container registry namespace under a server) reads the parent under a share lock in a `row.Precondition`: a missing parent is not found, and one whose purge is requested or under way is a conflict.
+- A check that needs a value of another row (the type of the server for a namespace) runs in the `row.Precondition` of the create, and in `Update` of the `row.Updater` for an update, which reads that row in the same transaction.
+- `searchtest.CheckOrderIndexes` checks the order fields of an entity store. A field no index serves (the order by `url` of the container registry server) is left out of the checked map until a migration adds the index `container_registries(url, id)`.
+- The default search of an entity with a purge request (`state = ready` when the filter names no state) still returns a row whose `desired_state` is `purged` and whose `state` is `ready`. It drops out of the result when the worker sets `purging`.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## The worker records transitions too

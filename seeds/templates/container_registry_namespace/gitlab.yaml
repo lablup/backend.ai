@@ -1,0 +1,8 @@
+kind: container_registry_namespace
+version: 1
+items:
+- id: abc42a05-4471-41fa-8772-10bf6452c7d2
+  registry_id: e05c9891-6003-4d35-9ce1-f43b31f507c3  # registry.gitlab.com
+  namespace: <username>
+  settings: {}
+  is_global: true

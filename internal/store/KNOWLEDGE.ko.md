@@ -217,6 +217,11 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - entity store 테스트는 `export_test.go` 의 `SpecOf` 로 `searchtest.CheckOrderIndexes` 를 호출해 정렬 field 마다 index 가 있는지 확인합니다.
 - namespace 를 `purging` 으로 두는 테스트는 `desired_state = 'purged'` 도 함께 둡니다. `ck_container_registry_namespaces_purge_request` 가 그것 없는 `purging` 행을 거부합니다.
 - scoped search 는 권한을 먼저 확인한 뒤 요청의 namespace 가 모두 있는지 확인합니다(없으면 not found). 거부된 요청은 namespace 가 있는지 드러내지 않습니다.
+- soft delete 가 없는 entity(container registry 서버)는 `Lifetime` 없이 `Rows`, `Edit`, `Searchable` 만 구현합니다. 이 entity 의 purge 요청은 `standard` 에 함수가 없어 store 가 아직 제공하지 않습니다.
+- 상태가 있는 부모 아래의 자식 row(서버 아래의 container registry namespace)를 생성할 때는 `row.Precondition` 이 부모를 공유 잠금으로 읽는다. 부모가 없으면 not found 이고, purge 가 요청되었거나 진행 중이면 conflict 다.
+- 다른 row 의 값(namespace 의 서버 종류)이 필요한 검사는 생성에서는 `row.Precondition` 에서, 수정에서는 `row.Updater` 의 `Update` 에서 같은 트랜잭션으로 그 row 를 읽어 실행한다.
+- `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. index 가 없는 field(container registry 서버의 `url` 정렬)는 migration 이 index 를 추가할 때까지 검사하는 map 에서 뺀다. 뺀 것은 `container_registries(url, id)` index 를 추가하면 되돌린다.
+- purge 요청이 있는 entity 의 기본 검색(filter 에 state 가 없으면 `state = ready`)은 `desired_state` 가 `purged` 이고 `state` 가 `ready` 인 row 도 반환한다. worker 가 `purging` 으로 변경하면 결과에서 빠진다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
 
 ## worker 도 전이 기록을 남긴다

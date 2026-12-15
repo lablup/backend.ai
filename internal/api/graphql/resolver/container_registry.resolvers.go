@@ -10,6 +10,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Namespaces is the resolver for the namespaces field.
@@ -32,14 +35,30 @@ func (r *containerRegistryResolver) EntityLabels(ctx context.Context, obj *gen.C
 
 // AdminCreateContainerRegistry is the resolver for the adminCreateContainerRegistry field.
 func (r *mutationResolver) AdminCreateContainerRegistry(ctx context.Context, input gen.CreateContainerRegistryInput) (*gen.ContainerRegistry, error) {
-	var zero *gen.ContainerRegistry
-	return zero, notImplemented("Mutation", "adminCreateContainerRegistry", "ContainerRegistry")
+	settings, err := settingsOf(containerregistry.Type(), errcode.Create, input.Settings)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.ContainerRegistries.Create(ctx, containerregistry.CreateInput{
+		RegistryName: input.RegistryName, URL: input.URL, Type: input.Type, Settings: settings, SslVerify: input.SslVerify,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNode(v), nil
 }
 
 // UpdateContainerRegistry is the resolver for the updateContainerRegistry field.
 func (r *mutationResolver) UpdateContainerRegistry(ctx context.Context, id uuid.UUID, input gen.UpdateContainerRegistryInput) (*gen.ContainerRegistry, error) {
-	var zero *gen.ContainerRegistry
-	return zero, notImplemented("Mutation", "updateContainerRegistry", "ContainerRegistry")
+	in, err := containerRegistryUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.ContainerRegistries.Update(ctx, containerRegistryID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNode(v), nil
 }
 
 // PurgeContainerRegistry is the resolver for the purgeContainerRegistry field.
@@ -56,20 +75,54 @@ func (r *mutationResolver) PartialBulkPurgeContainerRegistry(ctx context.Context
 
 // ContainerRegistry is the resolver for the containerRegistry field.
 func (r *queryResolver) ContainerRegistry(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistry, error) {
-	var zero *gen.ContainerRegistry
-	return zero, notImplemented("Query", "containerRegistry", "ContainerRegistry")
+	v, err := r.ContainerRegistries.Get(ctx, containerRegistryID(id))
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNode(v), nil
 }
 
 // AdminContainerRegistries is the resolver for the adminContainerRegistries field.
 func (r *queryResolver) AdminContainerRegistries(ctx context.Context, filter *gen.AdminContainerRegistryFilter, orderBy []*gen.ContainerRegistryOrderBy, limit *int, offset *int) (*gen.ContainerRegistryPage, error) {
-	var zero *gen.ContainerRegistryPage
-	return zero, notImplemented("Query", "adminContainerRegistries", "ContainerRegistryPage")
+	in := containerregistry.SearchInput{Order: containerRegistryOrders(orderBy), Page: query.Page{Limit: limit, Offset: offset}, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := adminContainerRegistryFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.ContainerRegistries.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ContainerRegistryPage{Items: make([]*gen.ContainerRegistry, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, containerRegistryNode(v))
+	}
+	return out, nil
 }
 
 // AdminContainerRegistryAggregate is the resolver for the adminContainerRegistryAggregate field.
 func (r *queryResolver) AdminContainerRegistryAggregate(ctx context.Context, filter *gen.AdminContainerRegistryFilter, groupBy *gen.ContainerRegistryGroupBy, orderBy []*gen.ContainerRegistryAggregateOrderBy, limit *int) (*gen.ContainerRegistryAggregate, error) {
-	var zero *gen.ContainerRegistryAggregate
-	return zero, notImplemented("Query", "adminContainerRegistryAggregate", "ContainerRegistryAggregate")
+	in := containerregistry.AggregateInput{Order: containerRegistryAggregateOrders(orderBy), Limit: limit}
+	if filter != nil {
+		f, err := adminContainerRegistryFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	groups, err := containerRegistryGroups(groupBy)
+	if err != nil {
+		return nil, err
+	}
+	in.GroupBy = groups
+	res, err := r.ContainerRegistries.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryAggregate(groups, res), nil
 }
 
 // ContainerRegistryTypes is the resolver for the containerRegistryTypes field.
