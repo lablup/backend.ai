@@ -595,7 +595,7 @@ class TheNewRegistryNode(Then[AProjectAndACaller, ContainerRegistryNode]):
     project: str | None = None
     username: str | None = None
     ssl_verify: bool | None = True
-    is_global: bool | None = False
+    is_global: bool | None = True
     extra: dict[str, Any] | None = None
 
     @override
