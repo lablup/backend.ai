@@ -152,7 +152,7 @@ func (bulkGetRegistries) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r bulkGetRegistries) Read(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
 	code := domain.BulkGetRegistriesOperation().CodeOperation
-	related, err := r.s.q.DomainRegistryRelationExists(ctx, tx, sqlgen.DomainRegistryRelationExistsParams{DomainID: item.DomainID, ContainerRegistryID: item.RegistryID})
+	related, err := r.s.q.DomainRegistryRelationExists(ctx, tx, sqlgen.DomainRegistryRelationExistsParams{DomainID: item.DomainID, NamespaceID: item.RegistryID})
 	if err != nil {
 		return item, db.TranslateError(err, domain.Type(), code)
 	}
@@ -239,7 +239,7 @@ type registryRelationCreate struct {
 }
 
 func (c registryRelationCreate) InsertRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
-	n, err := c.q.InsertDomainRegistryRelation(ctx, tx, sqlgen.InsertDomainRegistryRelationParams{DomainID: c.item.DomainID, ContainerRegistryID: c.item.RegistryID})
+	n, err := c.q.InsertDomainRegistryRelation(ctx, tx, sqlgen.InsertDomainRegistryRelationParams{DomainID: c.item.DomainID, NamespaceID: c.item.RegistryID})
 	if err != nil {
 		return false, db.TranslateError(err, domain.Type(), c.code)
 	}
@@ -260,7 +260,7 @@ type registryRelationPurge struct {
 }
 
 func (p registryRelationPurge) PurgeRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
-	n, err := p.q.DeleteDomainRegistryRelation(ctx, tx, sqlgen.DeleteDomainRegistryRelationParams{DomainID: p.item.DomainID, ContainerRegistryID: p.item.RegistryID})
+	n, err := p.q.DeleteDomainRegistryRelation(ctx, tx, sqlgen.DeleteDomainRegistryRelationParams{DomainID: p.item.DomainID, NamespaceID: p.item.RegistryID})
 	if err != nil {
 		return false, db.TranslateError(err, domain.Type(), p.code)
 	}

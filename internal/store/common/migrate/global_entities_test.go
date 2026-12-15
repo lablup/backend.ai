@@ -48,6 +48,7 @@ func upTo0004(t *testing.T) fs.FS {
 }
 
 func TestGlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {
@@ -68,11 +69,9 @@ func TestGlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
 }
 
 func TestGlobalEntitiesMigrationChangesNothingOnAnExistingGraph(t *testing.T) {
-	db := openEmpty(t)
+	t.Parallel()
+	db := openFrom(t, upTo0004(t))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, upTo0004(t)); err != nil {
-		t.Fatal(err)
-	}
 	// The graph alembic left: the rows and their nodes and edges, with ids of their own.
 	seed := []string{
 		`INSERT INTO public.global_entities (name) VALUES ('global'), ('public')`,

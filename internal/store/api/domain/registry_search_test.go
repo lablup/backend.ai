@@ -28,7 +28,7 @@ import (
 //	d1: a b c    d2: a c    d3: (none)
 type relationFixture struct {
 	d1, d2, d3 domain.Domain
-	a, b, c    entity.ContainerRegistryID
+	a, b, c    entity.ContainerRegistryNamespaceID
 }
 
 func seedRelations(t *testing.T, e *env) relationFixture {
@@ -39,16 +39,16 @@ func seedRelations(t *testing.T, e *env) relationFixture {
 	return f
 }
 
-func registriesOf(items []domain.RegistryRelation) []entity.ContainerRegistryID {
-	out := make([]entity.ContainerRegistryID, len(items))
+func registriesOf(items []domain.RegistryRelation) []entity.ContainerRegistryNamespaceID {
+	out := make([]entity.ContainerRegistryNamespaceID, len(items))
 	for i, r := range items {
 		out[i] = r.RegistryID
 	}
 	return out
 }
 
-func sortedRegistries(ids ...entity.ContainerRegistryID) []entity.ContainerRegistryID {
-	slices.SortFunc(ids, func(a, b entity.ContainerRegistryID) int { return strings.Compare(a.String(), b.String()) })
+func sortedRegistries(ids ...entity.ContainerRegistryNamespaceID) []entity.ContainerRegistryNamespaceID {
+	slices.SortFunc(ids, func(a, b entity.ContainerRegistryNamespaceID) int { return strings.Compare(a.String(), b.String()) })
 	return ids
 }
 
@@ -85,7 +85,7 @@ func TestGlobalSearchRegistries(t *testing.T) {
 		}
 	})
 	t.Run("filter by the registry and the operators of a UUID filter", func(t *testing.T) {
-		in := func(ids ...entity.ContainerRegistryID) *query.UUIDFilter {
+		in := func(ids ...entity.ContainerRegistryNamespaceID) *query.UUIDFilter {
 			out := &query.UUIDFilter{}
 			for _, id := range ids {
 				out.In = append(out.In, id.UUID())
@@ -204,10 +204,10 @@ func TestListRegistries(t *testing.T) {
 	})
 	t.Run("the filter applies to each domain and to its total", func(t *testing.T) {
 		res := list(domain.RegistryListInput{Domains: domains, Filter: domain.RegistryFilter{RegistryID: uuidIs(f.c)}})
-		if got := registriesOf(res[f.d1.ID].Items); !slices.Equal(got, []entity.ContainerRegistryID{f.c}) || res[f.d1.ID].Total != 1 {
+		if got := registriesOf(res[f.d1.ID].Items); !slices.Equal(got, []entity.ContainerRegistryNamespaceID{f.c}) || res[f.d1.ID].Total != 1 {
 			t.Errorf("d1 = %+v", res[f.d1.ID])
 		}
-		if got := registriesOf(res[f.d2.ID].Items); !slices.Equal(got, []entity.ContainerRegistryID{f.c}) || res[f.d2.ID].Total != 1 {
+		if got := registriesOf(res[f.d2.ID].Items); !slices.Equal(got, []entity.ContainerRegistryNamespaceID{f.c}) || res[f.d2.ID].Total != 1 {
 			t.Errorf("d2 = %+v", res[f.d2.ID])
 		}
 	})
@@ -381,7 +381,7 @@ func TestSearchDomainsByTheRelationsToRegistries(t *testing.T) {
 		}
 		return names(res.Items)
 	}
-	only := func(id entity.ContainerRegistryID) *domain.RegistryFilter {
+	only := func(id entity.ContainerRegistryNamespaceID) *domain.RegistryFilter {
 		return &domain.RegistryFilter{RegistryID: uuidIs(id)}
 	}
 	relation := func(r domain.RegistryRelationFilter) domain.Filter {

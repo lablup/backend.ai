@@ -64,27 +64,25 @@ INSERT INTO public.audit_logs (entity_type, operation, action_name, entity_id, a
 `
 
 func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	upOK(t, db)
 
-	rows := column(t, db, `SELECT id || ' ' || name || ' ' || type || ' ' || storage_proxy_name || ' ' || settings::text || ' ' || coalesce(credential_id::text, 'no credential')
+	rows := column(t, db, `SELECT id || ' ' || name || ' ' || type || ' ' || storage_proxy_name || ' ' || settings::text || ' ' || CASE WHEN credential_id IS NULL THEN 'no credential' ELSE 'credential' END
 		FROM public.artifact_storages ORDER BY name`)
 	want := []string{
-		idObj1 + ` os1 object_storage minio-proxy {"region": "us-east-1", "endpoint": "http://127.0.0.1:9000"} no credential`,
-		idObj2 + ` os2 object_storage minio-proxy {"endpoint": "https://s3.example.com"} no credential`,
+		idObj1 + ` os1 object_storage minio-proxy {"region": "us-east-1", "endpoint": "http://127.0.0.1:9000"} credential`,
+		idObj2 + ` os2 object_storage minio-proxy {"endpoint": "https://s3.example.com"} credential`,
 		idObj3 + ` os3 object_storage other-proxy {"endpoint": "https://s3.example.org"} no credential`,
 		idVfs1 + ` vfs1 vfs_storage local {"base_path": "/data/vfs"} no credential`,
 	}
 	if !slices.Equal(rows, want) {
 		t.Errorf("artifact_storages =\n%q\nwant\n%q", rows, want)
 	}
-	// The keys wait in object_storages for the credentials; nothing else of the table is left.
-	if got := column(t, db, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'object_storages' ORDER BY column_name`); !slices.Equal(got, []string{"access_key", "id", "secret_key"}) {
-		t.Errorf("object_storages columns = %v", got)
-	}
-	if got := text(t, db, `SELECT access_key || '/' || secret_key FROM public.object_storages WHERE id = $1`, idObj1); got != "AK1/SK1" {
-		t.Errorf("keys = %s", got)
+	// The keys are in the credential of the storage (artifact_credentials.sql) and the table is gone.
+	if got := text(t, db, `SELECT c.settings::text || c.secret FROM public.credentials c JOIN public.artifact_storages s ON s.credential_id = c.id WHERE s.id = $1`, idObj1); got != `{"access_key_id": "AK1"}{"secret_access_key": "SK1"}` {
+		t.Errorf("credential = %s", got)
 	}
 	if n := count(t, db, `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vfs_storages'`); n != 0 {
 		t.Errorf("vfs_storages tables = %d, want 0", n)
@@ -92,6 +90,7 @@ func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
 }
 
 func TestArtifactStorageConstraints(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	upOK(t, db)
 
@@ -103,6 +102,7 @@ func TestArtifactStorageConstraints(t *testing.T) {
 }
 
 func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup string
 		want  []string
@@ -139,6 +139,7 @@ func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) 
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
 			upFails(t, db, c.want...)
@@ -149,6 +150,7 @@ func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) 
 // The graph rows of the two types are the rows of artifact_storage: the nodes keep their edges, the
 // share and the role of a node follow it, a permission both types held is one, and the audit log stays.
 func TestArtifactStorageTypesMoveInThePermissionGraph(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, graphRows)

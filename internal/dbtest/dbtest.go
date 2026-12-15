@@ -1,10 +1,13 @@
 // Package dbtest gives a test an isolated PostgreSQL database with the migrations applied.
+// A template database per set of migration files is kept as `tmpl_*`; drop the stale ones with
+// `DROP DATABASE`.
 package dbtest
 
 import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -28,16 +31,24 @@ const (
 	ciEnv   = "CI"
 	timeout = 30 * time.Second
 
-	// lockKey serializes template creation and CREATE DATABASE across the test processes.
-	lockKey = 0x62616931313133
+	// templateTimeout bounds the wait for the lock of a template and its build, which a test of a
+	// database that is created at the same time waits for. It is not the timeout of a test.
+	templateTimeout = 10 * time.Minute
+
+	// builderVersion is part of the name of a template: raise it when the way the migrations are
+	// applied (`migrate`) changes, so the templates built before are not used.
+	builderVersion = 1
 )
+
+// emptyLockName is the lock of CREATE DATABASE without a template.
+const emptyLockName = "empty"
 
 // New returns a pool on a new database with the migrations applied. The test is skipped
 // under `-short` or without TEST_DATABASE_URL (a failure when CI is set). The pool is
 // closed and the database dropped on test cleanup; it can be called from a t.Parallel test.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return open(t, false)
+	return open(t, source{files: migrations.Files})
 }
 
 // InTx runs fn in a transaction on pool. It commits when fn returns nil and rolls back
@@ -64,10 +75,18 @@ func InTxValue[T any](t *testing.T, pool *pgxpool.Pool, fn func(pgx.Tx) (T, erro
 	return out, nil
 }
 
+// NewFrom is New with the migration files of files in place of the embedded ones: the database
+// is copied from a template of those files, which is built once per content. The files are
+// goose migrations in the root of files.
+func NewFrom(t *testing.T, files fs.FS) *pgxpool.Pool {
+	t.Helper()
+	return open(t, source{files: files})
+}
+
 // NewEmpty is New without the migrations: the database has no tables.
 func NewEmpty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return open(t, true)
+	return open(t, source{})
 }
 
 // URL returns the connection URL of the database of pool, which New or NewEmpty returned.
@@ -81,7 +100,12 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 	return u.String()
 }
 
-func open(t *testing.T, empty bool) *pgxpool.Pool {
+// source is where a new database comes from: the migration files of its template, or none for an empty one.
+type source struct {
+	files fs.FS
+}
+
+func open(t *testing.T, src source) *pgxpool.Pool {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipped by -short")
@@ -94,10 +118,9 @@ func open(t *testing.T, empty bool) *pgxpool.Pool {
 		t.Skipf("%s is not set", urlEnv)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), timeout)
-	defer cancel()
-
-	name, err := createDatabase(ctx, adminURL, empty)
+	createCtx, createCancel := context.WithTimeout(t.Context(), templateTimeout)
+	defer createCancel()
+	name, err := createDatabase(createCtx, adminURL, src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +136,8 @@ func open(t *testing.T, empty bool) *pgxpool.Pool {
 		t.Fatalf("parse %s: %v", urlEnv, err)
 	}
 	poolCfg.ConnConfig.Database = name
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		t.Fatalf("open pool: %v", err)
@@ -124,14 +149,24 @@ func open(t *testing.T, empty bool) *pgxpool.Pool {
 	return pool
 }
 
-// createDatabase creates a random database from the template of the current migrations,
-// or an empty one.
-func createDatabase(ctx context.Context, adminURL string, empty bool) (string, error) {
+// createDatabase creates a random database from the template of the files of src, or an empty one.
+func createDatabase(ctx context.Context, adminURL string, src source) (string, error) {
 	cfg, err := pgx.ParseConfig(adminURL)
 	if err != nil {
 		return "", fmt.Errorf("parse %s: %w", urlEnv, err)
 	}
 	name := "test_" + strings.ToLower(rand.Text())
+
+	var tmpl templateDB
+	lockName := emptyLockName
+	if src.files != nil {
+		files, err := readMigrations(src.files)
+		if err != nil {
+			return "", err
+		}
+		tmpl = templateDB{name: templateName(files), files: src.files}
+		lockName = tmpl.name
+	}
 
 	admin, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
@@ -142,20 +177,17 @@ func createDatabase(ctx context.Context, adminURL string, empty bool) (string, e
 		defer closeCancel()
 		_ = admin.Close(closeCtx)
 	}()
-	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", int64(lockKey)); err != nil {
+	// The lock serializes the build of a template and CREATE DATABASE from it, which fails while
+	// another session copies the same template. One lock per template.
+	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", lockKey(lockName)); err != nil {
 		return "", fmt.Errorf("lock: %w", err)
 	}
 	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
-	if !empty {
-		files, err := readMigrations()
-		if err != nil {
+	if src.files != nil {
+		if err := ensureTemplate(ctx, admin, cfg, tmpl); err != nil {
 			return "", err
 		}
-		template := templateName(files)
-		if err := ensureTemplate(ctx, admin, cfg, template); err != nil {
-			return "", err
-		}
-		query += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+		query += " TEMPLATE " + pgx.Identifier{tmpl.name}.Sanitize()
 	}
 	if _, err := admin.Exec(ctx, query); err != nil {
 		return "", fmt.Errorf("create database: %w", err)
@@ -164,16 +196,22 @@ func createDatabase(ctx context.Context, adminURL string, empty bool) (string, e
 }
 
 // ensureTemplate builds the template database when it does not exist. The caller holds the lock.
-func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, template string) error {
+// templateDB is a template database and the migration files it is built from.
+type templateDB struct {
+	name  string
+	files fs.FS
+}
+
+func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, tmpl templateDB) error {
 	var isTemplate bool
-	err := admin.QueryRow(ctx, "SELECT datistemplate FROM pg_database WHERE datname = $1", template).Scan(&isTemplate)
+	err := admin.QueryRow(ctx, "SELECT datistemplate FROM pg_database WHERE datname = $1", tmpl.name).Scan(&isTemplate)
 	if err == nil && isTemplate {
 		return nil
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("look up the template: %w", err)
 	}
-	quoted := pgx.Identifier{template}.Sanitize()
+	quoted := pgx.Identifier{tmpl.name}.Sanitize()
 	if err == nil {
 		// A previous run stopped before it marked the database as a template.
 		if _, err := admin.Exec(ctx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
@@ -183,7 +221,7 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
 		return fmt.Errorf("create the template: %w", err)
 	}
-	if err := applyMigrations(ctx, cfg, template); err != nil {
+	if err := applyMigrations(ctx, cfg, tmpl.name, tmpl.files); err != nil {
 		return err
 	}
 	if _, err := admin.Exec(ctx, "ALTER DATABASE "+quoted+" IS_TEMPLATE true"); err != nil {
@@ -193,12 +231,12 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 }
 
 // applyMigrations uses its own connection: the dump sets an empty search_path on the session.
-func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string) error {
+func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string, files fs.FS) error {
 	cfg = cfg.Copy()
 	cfg.Database = database
 	db := migrate.Open(cfg)
 	defer func() { _ = db.Close() }()
-	if err := migrate.Up(ctx, db); err != nil {
+	if err := migrate.UpFS(ctx, db, files); err != nil {
 		return fmt.Errorf("migrate the template: %w", err)
 	}
 	return nil
@@ -229,15 +267,15 @@ type file struct {
 	sql  []byte
 }
 
-func readMigrations() ([]file, error) {
-	names, err := fs.Glob(migrations.Files, "*.sql")
+func readMigrations(fsys fs.FS) ([]file, error) {
+	names, err := fs.Glob(fsys, "*.sql")
 	if err != nil {
 		return nil, fmt.Errorf("list migrations: %w", err)
 	}
 	slices.Sort(names)
 	files := make([]file, 0, len(names))
 	for _, name := range names {
-		sql, err := fs.ReadFile(migrations.Files, name)
+		sql, err := fs.ReadFile(fsys, name)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
@@ -246,9 +284,17 @@ func readMigrations() ([]file, error) {
 	return files, nil
 }
 
-// templateName changes with the names and contents of the migration files.
+// lockKey is the advisory lock key of a lock name.
+func lockKey(name string) int64 {
+	sum := sha256.Sum256([]byte(name))
+	return int64(binary.BigEndian.Uint64(sum[:8]))
+}
+
+// templateName changes with the names and contents of the migration files and with builderVersion.
 func templateName(files []file) string {
 	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "builder %d", builderVersion)
+	h.Write([]byte{0})
 	for _, f := range files {
 		h.Write([]byte(f.name))
 		h.Write([]byte{0})

@@ -106,15 +106,15 @@ func (s *Store) listCond(f domain.RegistryFilter, readable pipeline.Readable) (s
 	if readable.All {
 		return where, nil
 	}
-	ids := make([]entity.ContainerRegistryID, 0, len(readable.IDs))
+	ids := make([]entity.ContainerRegistryNamespaceID, 0, len(readable.IDs))
 	for _, r := range readable.IDs {
-		id, err := entity.As[entity.ContainerRegistryKind](r)
+		id, err := entity.As[entity.ContainerRegistryNamespaceKind](r)
 		if err != nil {
 			return search.Cond{}, err
 		}
 		ids = append(ids, id)
 	}
-	return search.And(where, search.In(schema.DomainContainerRegistryRelationsContainerRegistryID, ids)), nil
+	return search.And(where, search.In(schema.DomainContainerRegistryRelationsNamespaceID, ids)), nil
 }
 
 // registryNarrowing returns the registry ids a registry id filter of the list names, so the
@@ -138,7 +138,7 @@ func registryNarrowing(f *query.UUIDFilter) (only, except []uuid.UUID) {
 }
 
 func registryColumns() []schema.AnyCol {
-	return []schema.AnyCol{schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsContainerRegistryID}
+	return []schema.AnyCol{schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsNamespaceID}
 }
 
 // registryScanner reads a row of the domain and registry relations.
@@ -158,7 +158,7 @@ func registryFilterCond(f domain.RegistryFilter) search.Cond {
 		cs = append(cs, uuidCond(schema.DomainContainerRegistryRelationsDomainID, *f.DomainID))
 	}
 	if f.RegistryID != nil {
-		cs = append(cs, uuidCond(schema.DomainContainerRegistryRelationsContainerRegistryID, *f.RegistryID))
+		cs = append(cs, uuidCond(schema.DomainContainerRegistryRelationsNamespaceID, *f.RegistryID))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(registryFilterConds(f.And)...))

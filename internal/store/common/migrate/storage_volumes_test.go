@@ -27,6 +27,7 @@ const insertManagedFolder = `INSERT INTO public.vfolders (host, domain_name, quo
 	VALUES ($1, 'd1', 'q', $2, 'general', 'rw', 'group', NULL, '` + stTeam + `', false, $3)`
 
 func TestStorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	upOK(t, db)
@@ -47,6 +48,7 @@ func TestStorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
 }
 
 func TestStorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing.T) {
+	t.Parallel()
 	for name, caps := range map[string]string{
 		"not an array":  `{"supported": "vfolder"}`,
 		"another key":   `{"supported": ["a"], "extra": 1}`,
@@ -54,6 +56,7 @@ func TestStorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing
 		"not an object": `["a"]`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, `INSERT INTO public.storage_backend_types (name, capabilities) VALUES ('odd', $1::jsonb)`, caps)
 			upFails(t, db, "capabilities of a storage backend type", "odd")
@@ -62,6 +65,7 @@ func TestStorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing
 }
 
 func TestStorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	upOK(t, db)
@@ -87,6 +91,7 @@ func TestStorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T)
 }
 
 func TestStorageVolumeConstraints(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	upOK(t, db)
 
@@ -100,6 +105,7 @@ func TestStorageVolumeConstraints(t *testing.T) {
 // The hosts of the vfolders and of the allowed host maps name volumes; a volume that no service declared
 // is a row without a backend, and its node is a global entity.
 func TestStorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	exec(t, db, insertManagedFolder, "local:vol1", "declared", "ready")
@@ -135,6 +141,7 @@ func TestStorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
 }
 
 func TestStorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup string
 		args  []any
@@ -168,6 +175,7 @@ func TestStorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup, c.args...)
 			upFails(t, db, c.want...)
@@ -178,6 +186,7 @@ func TestStorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
 // A volume that main knows and one that the migration creates are created in the global scope: the
 // global node owns and governs them.
 func TestStorageVolumesAreOwnedByTheGlobalScope(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	exec(t, db, insertManagedFolder, "local:from-folder", "undeclared", "ready")
@@ -202,6 +211,7 @@ INSERT INTO public.storage_volume_service_holdings (service_catalog_id, storage_
 `
 
 func TestServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	exec(t, db, serviceRows)
@@ -236,6 +246,7 @@ func TestServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
 }
 
 func TestServiceLinkWithAStatusOfNoCounterpartStopsTheMigration(t *testing.T) {
+	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	exec(t, db, serviceRows)

@@ -43,11 +43,7 @@ INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES
 // storageDB is a database in the shape of main with the fixture rows.
 func storageDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := openEmpty(t)
-	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, migrationsBefore(t, firstSessionMigration)); err != nil {
-		t.Fatal(err)
-	}
+	db := openFrom(t, migrationsBefore(t, firstSessionMigration))
 	exec(t, db, storageFixture)
 	return db
 }

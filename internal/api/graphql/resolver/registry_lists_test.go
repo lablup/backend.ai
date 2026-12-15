@@ -80,7 +80,7 @@ type listFixture struct {
 	a          *api
 	ops        *listOps
 	d1, d2, d3 domain.Domain
-	regs       map[string]entity.ContainerRegistryID
+	regs       map[string]entity.ContainerRegistryNamespaceID
 }
 
 func newListFixture(t *testing.T) *listFixture {
@@ -95,7 +95,7 @@ func newListFixture(t *testing.T) *listFixture {
 	f := &listFixture{
 		a:    &api{env: env, h: resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)},
 		ops:  ops,
-		regs: map[string]entity.ContainerRegistryID{},
+		regs: map[string]entity.ContainerRegistryNamespaceID{},
 	}
 	f.d1, f.d2, f.d3 = env.Create(t, "d1"), env.Create(t, "d2"), env.Create(t, "d3")
 	for _, n := range []string{"a", "b", "c"} {

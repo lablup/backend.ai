@@ -16,7 +16,7 @@
 - Qualify every name with its schema (`public.`). `0001_initial_schema.sql` sets an empty `search_path` on the session.
 - `migrations.go` binds the files into `migrations.Files` (`embed.FS`) with `//go:embed *.sql`. Do not put a migration file outside this directory.
 - `internal/store/common/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
-- `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
+- `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes. `dbtest.NewFrom` does the same for a set of files, with a template per set: a migration test that needs the schema before a file starts from it and applies the rest. The name of a template holds `builderVersion` of `dbtest`: raise it when the way `migrate` applies the files changes. Drop the piled up `tmpl_*` databases with `DROP DATABASE`.
 
 ## Primary keys and names
 
@@ -29,7 +29,7 @@
   - `object_storage` and `vfs_storage` become `artifact_storage` in the graph, in the permissions and in the presets; the audit log keeps what it wrote. The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry.
   - `service_storage_backend_status` and `storage_volume_service_holdings` become `service_catalog_storage_backend_relations` and `service_catalog_storage_volume_relations`; a link that was never checked has no anomaly.
   - A vfolder that is `delete-complete` is removed with its auto mounts, mount policies, shares, the roles scoped to it and their graph rows. A Reservoir revision that main stored with the id of the remote artifact has no artifact here and stops the migration: delete it and scan the registry again.
-  - The secrets (`object_storages`, `huggingface_registries`, `reservoir_registries`), `artifact_registries.registry_id` and the three `allowed_vfolder_hosts` columns stay until the credential and storage policy migrations of the other areas move them. The storage group of a volume is theirs too.
+  - The three `allowed_vfolder_hosts` columns stay until the storage policy migration of the other area moves them. The storage group of a volume is theirs too. The secrets of the storages and registries move to `credentials` in `artifact_credentials.sql` (below).
 
 ## Sessions, kernels and their settings
 
@@ -41,6 +41,13 @@
 - A partial unique index that tests a status value is dropped before the `UPDATE` that changes the value.
 - The `keypair_resource_policies`, `keypairs` and `allowed_vfolder_hosts` are read and kept: another area deletes them.
 - A table with `state` and `desired_state` and no Machine goes in `withoutMachineYet` of `internal/worker/app/reconcile_test.go`.
+
+## Container registries and images
+
+- Apply `container_registry_split.sql`, `image_lifecycle_and_limits.sql` and `artifact_credentials.sql` with the manager and the worker stopped: table names, columns and the permission graph entity types change.
+- `container_registry_split.sql` splits `container_registries` into three tables. The row of main becomes a row of `container_registry_namespaces` and keeps its id, so `images.namespace_id`, `domain_container_registry_relations.namespace_id` and `project_container_registry_relations.namespace_id` keep their values. Rows with one `registry_name` become one `container_registries` row (a new id), and each login becomes a `credentials` row (an ecr row with both a password and AWS keys gets a basic and an aws_key credential; the `access_token` and `secret_access_token` of the ecr template are dropped, main reads neither) that `container_registry_credentials` ties to the server (one server per credential) and `container_registry_credential_namespaces` ties to the namespaces it came from. It fails naming the row when a login is over the size of the credential settings, when a row points at a registry node by a foreign key that cannot be deferred (the table and the row count), when the rows of one server differ in `url`, `type`, `ssl_verify` or server settings, when `(registry_name, namespace)` repeats, when a `type` is not one of main's, or when an `extra` key or a login has no place in v2. The graph rows of `container_registry` move to `container_registry_namespace`, and so do the shares that name a registry (the foreign keys of `entity_shares` to the node are dropped for the move and added back). The READ permission rows on registries of the roles and presets of the public scope are deleted: a server, a namespace and a credential have no public read, and the public edge of a namespace stays for the public read of its images. A new server and credential get a node, the self own and govern rows and the global scope's own and govern rows. The default registry that `projects.container_registry` names becomes `is_default` of the relation, and the column stays until the project moves.
+- `image_lifecycle_and_limits.sql` replaces `images.status` with `state`, `desired_state` and `deleted_at`, moves `images.resources` to `image_resource_limits` (a size in bytes, a disabled slot type for a name `resource_slot_types` lacks), adds `images.label_overrides`, and makes `image_aliases.alias` NOT NULL and 256 characters at most. A slot name that `resource_slot_types` lacks gets a row with the node and edges of a slot type created in the public scope.
+- `artifact_credentials.sql` moves the key pair of an object storage, the token of a Hugging Face registry and the key pair of a Reservoir registry to `credentials` (`aws_key`, `token`, `keypair`) and sets `artifact_storages.credential_id` and `artifact_registries.credential_id` with a foreign key. Storages with the same key pair share a credential. A row with no key or token gets none; a Reservoir registry with one of its two keys is named in a notice that holds no value. The credentials get the node and edges of a global entity. It drops `object_storages`, `huggingface_registries`, `reservoir_registries` and `artifact_registries.registry_id`.
 
 ## Entity extension settings
 

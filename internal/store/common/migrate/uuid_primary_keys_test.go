@@ -164,11 +164,9 @@ func followRenames(line string) string {
 }
 
 func TestUUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
-	db := openEmpty(t)
+	t.Parallel()
+	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, migrationsBefore(t, "0013")); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, seedBeforePrimaryKeys); err != nil {
 		t.Fatal(err)
 	}
@@ -194,11 +192,9 @@ func TestUUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
 }
 
 func TestUUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
-	db := openEmpty(t)
+	t.Parallel()
+	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, migrationsBefore(t, "0013")); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, seedBeforePrimaryKeys); err != nil {
 		t.Fatal(err)
 	}
@@ -238,6 +234,7 @@ func TestUUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
 }
 
 func TestUUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	if err := migrate.Up(t.Context(), db); err != nil {
 		t.Fatal(err)
@@ -261,11 +258,9 @@ func TestUUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
 
 // The name stays unique: a second row of the same name is refused by a unique constraint.
 func TestUUIDPrimaryKeysKeepTheNamesUnique(t *testing.T) {
-	db := openEmpty(t)
+	t.Parallel()
+	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
-	if err := migrate.UpFS(ctx, db, migrationsBefore(t, "0013")); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, seedBeforePrimaryKeys+finishSeedSessions); err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +290,7 @@ const insertRuntimeObject = `INSERT INTO public.runtime_objects (id, external_ki
 	VALUES ('` + idKernel + `', 'pod', 'kernel-1', 'kernel', '` + idSession + `')`
 
 func TestRuntimeObjectsTables(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 	if err := migrate.Up(ctx, db); err != nil {
@@ -409,16 +405,11 @@ SELECT 'index ' || tablename || ' ' || indexname || ' ' || indexdef FROM pg_inde
 
 // A database with the names alembic gives ends up with the names of a database built from 0001.
 func TestAlembicNamesAreAlignedBeforeTheKeysChange(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	fresh := openEmpty(t)
-	if err := migrate.Up(ctx, fresh); err != nil {
-		t.Fatal(err)
-	}
+	fresh := openFrom(t, migrations.Files)
 
-	db := openEmpty(t)
-	if err := migrate.UpFS(ctx, db, migrationsBefore(t, "0012")); err != nil {
-		t.Fatal(err)
-	}
+	db := openFrom(t, migrationsBefore(t, "0012"))
 	if _, err := db.ExecContext(ctx, alembicShape); err != nil {
 		t.Fatal(err)
 	}

@@ -229,7 +229,7 @@ func (h *Handler) PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, 
 }
 
 func relation(it gen.DomainContainerRegistryPairInput) domain.RegistryRelation {
-	return domain.RegistryRelation{DomainID: domainID(it.DomainId), RegistryID: entity.NewID[entity.ContainerRegistryKind](it.ContainerRegistryId)}
+	return domain.RegistryRelation{DomainID: domainID(it.DomainId), RegistryID: entity.NewID[entity.ContainerRegistryNamespaceKind](it.ContainerRegistryId)}
 }
 
 func relations(items []gen.DomainContainerRegistryPairInput) []domain.RegistryRelation {

@@ -79,7 +79,7 @@ func New(d Deps) (*Store, error) {
 	registrySpec, err := search.NewSpec(search.SpecOptions{
 		Table:  schema.DomainContainerRegistryRelations,
 		Entity: domain.Type(),
-		Key:    []schema.AnyCol{schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsContainerRegistryID},
+		Key:    []schema.AnyCol{schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsNamespaceID},
 	})
 	if err != nil {
 		return nil, err

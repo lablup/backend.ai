@@ -21,7 +21,17 @@ func openEmpty(t *testing.T) *sql.DB {
 	return db
 }
 
+// openFrom opens a new database with the migrations of files applied, copied from a template.
+func openFrom(t *testing.T, files fs.FS) *sql.DB {
+	t.Helper()
+	pool := dbtest.NewFrom(t, files)
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
 func TestUpAppliesEmbeddedMigrations(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 
@@ -45,6 +55,7 @@ func TestUpAppliesEmbeddedMigrations(t *testing.T) {
 }
 
 func TestUpIsIdempotent(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 
@@ -63,6 +74,7 @@ func TestUpIsIdempotent(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 
@@ -117,6 +129,7 @@ func count(t *testing.T, db *sql.DB, query string) int {
 }
 
 func TestUpFailingMigrationLeavesNothingApplied(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 
@@ -136,6 +149,7 @@ func TestUpFailingMigrationLeavesNothingApplied(t *testing.T) {
 }
 
 func TestUpAppliesFixedMigrationAfterFailure(t *testing.T) {
+	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
 

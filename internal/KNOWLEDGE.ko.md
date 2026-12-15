@@ -33,8 +33,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | relation 의 동작은 relation 마다 따로 둔 store 가 맡는다. entity store 가 relation store 를 돌려주고(`Store.Registries`), API 는 entity 와 relation 의 interface 를 따로 받는다(`domainapi.Stores`) | `internal/store/api/domain/relations.go`, `internal/api/domainapi/domainapi.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | 대상이 entity id 가 아니라 이름인 쓰기(entity extension 의 enable, disable)는 `pipeline.AuditDetailer` 로 이름을 audit 기록의 설명에 붙인다 | `internal/store/api/pipeline/env.go`, `internal/store/api/entityext/store.go` |
-| 기본 registry 는 main 처럼 project 와 registry relation(`association_container_registries_groups`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 옮길 때 구현한다 | `migrations/0001_initial_schema.sql`(`uq_project_default_registry`) |
-| domain 과 registry relation 은 id column 둘뿐이다. enable, disable, update 를 두지 않는다 | `migrations/0001_initial_schema.sql`(`domain_container_registry_relations`) |
+| 기본 registry 는 project 와 container registry namespace relation(`project_container_registry_relations`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 이관할 때 구현한다 | `migrations`(`uq_project_default_registry`) |
+| domain 과 container registry namespace relation 은 id column 둘(`domain_id`, `namespace_id`)뿐이다. enable, disable, update 를 두지 않는다 | `migrations`(`domain_container_registry_relations`) |
 | entity table 의 PK 는 UUID `id` 이고 이름 column 은 NOT NULL UNIQUE 다. 이름 FK 는 그 UNIQUE 제약에 걸고 이후 영역별 작업이 id FK 로 변경한다. policy table 3개(`user_resource_policies`, `project_resource_policies`, `keypair_resource_policies`)는 이름이 PK 로 남는다 | `migrations/0013_uuid_primary_keys.sql` |
 | 여러 영역이 함께 참조하는 table 은 v2 이름이다: `projects`, `resource_groups`, `deployments`, `replicas`, `metric_presets`. 다른 table 의 column 이름은 그 entity 를 이관할 때 변경한다 | `migrations/0013_uuid_primary_keys.sql` |
 | entity table 의 id 와 그 id 를 참조하는 FK column 은 생성된 schema 상수와 sqlc 코드에서 Go 타입 `entity.<Name>ID` 를 가진다 | `sqlc.yaml` |

@@ -16,16 +16,16 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// registry makes a container registry row.
-func (e *env) registry(t *testing.T, name string) entity.ContainerRegistryID {
+// registry makes a container registry server with a namespace and returns the namespace.
+func (e *env) registry(t *testing.T, name string) entity.ContainerRegistryNamespaceID {
 	t.Helper()
 	var id uuid.UUID
 	err := e.pool.QueryRow(t.Context(),
-		`INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id)
+		`WITH s AS (INSERT INTO container_registries (registry_name, url, type) VALUES ($1, $2, 'docker') RETURNING id) INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM s RETURNING id`, name, "https://"+name+".example.com").Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := entity.NewID[entity.ContainerRegistryKind](id)
+	reg := entity.NewID[entity.ContainerRegistryNamespaceKind](id)
 	tx, err := e.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -40,14 +40,14 @@ func (e *env) registry(t *testing.T, name string) entity.ContainerRegistryID {
 	return reg
 }
 
-func rel(d domain.Domain, r entity.ContainerRegistryID) domain.RegistryRelation {
+func rel(d domain.Domain, r entity.ContainerRegistryNamespaceID) domain.RegistryRelation {
 	return domain.RegistryRelation{DomainID: d.ID, RegistryID: r}
 }
 
 // stored reads every relation row, sorted.
 func (e *env) allRelations(t *testing.T) []domain.RegistryRelation {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(), `SELECT domain_id, container_registry_id FROM domain_container_registry_relations`)
+	rows, err := e.pool.Query(t.Context(), `SELECT domain_id, namespace_id FROM domain_container_registry_relations`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestPartialBulkLinkRegistries(t *testing.T) {
 	e.setLife(t, deleted.ID, lifeDeleted)
 	e.setLife(t, purged.ID, lifePurged)
 	e.seed(t, rel(ready, a))
-	missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
+	missingRegistry := entity.NewID[entity.ContainerRegistryNamespaceKind](uuid.Must(uuid.NewV7()))
 	missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
 
 	res, err := e.store.Registries().PartialBulkLink(e.admin, []domain.RegistryRelation{
@@ -171,7 +171,7 @@ func TestPartialBulkUnlinkRegistries(t *testing.T) {
 	a, b := e.registry(t, "a"), e.registry(t, "b")
 	e.seed(t, rel(ready, a), rel(ready, b), rel(other, a), rel(purged, a))
 	e.setLife(t, purged.ID, lifePurged)
-	missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
+	missingRegistry := entity.NewID[entity.ContainerRegistryNamespaceKind](uuid.Must(uuid.NewV7()))
 	missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
 
 	res, err := e.store.Registries().PartialBulkUnlink(e.admin, []domain.RegistryRelation{
