@@ -150,6 +150,11 @@ func (c fieldCreator) InsertField(ctx context.Context, tx pgx.Tx, _ entity.Runti
 	if err != nil {
 		return errorlog.ErrorLog{}, db.TranslateError(err, errorlog.Type(), errcode.Create)
 	}
+	return logOf(got), nil
+}
+
+// logOf converts a row of error_logs.
+func logOf(got sqlgen.CreateErrorLogRow) errorlog.ErrorLog {
 	l := errorlog.ErrorLog{
 		ID: entity.NewFieldID[entity.ErrorLogKind](got.ID), UserID: got.UserID, Severity: errorlog.Severity(got.Severity),
 		Source: got.Source, Message: got.Message, ContextLang: got.ContextLang, ContextEnv: got.ContextEnv,
@@ -164,7 +169,7 @@ func (c fieldCreator) InsertField(ctx context.Context, tx pgx.Tx, _ entity.Runti
 	if got.Traceback.Valid {
 		l.Traceback = &got.Traceback.String
 	}
-	return l, nil
+	return l
 }
 
 func (fieldCreator) Preconditions() []row.Precondition { return nil }

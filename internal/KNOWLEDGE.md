@@ -125,7 +125,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | An error log is a field of a user: the create asks the update of the requester, and the search asks the read of the owner user or the global read. A get or update by id alone is not implemented because the request does not name the owner the gate needs | `internal/store/api/errorlog/store.go` |
 | The settings of a fragment are a JSON object, and an update computes `(settings || set) - unset` in one statement so a key changed at the same time is kept | `internal/store/api/appconfig/queries.sql` |
 | A negation (`notEquals`, `notIn`) on a nullable column includes the rows with NULL | `internal/store/api/appconfig/search.go` |
-| An integer input (`rank`) is range checked to 32 bits by the API conversion layer and a value outside is 400. The scope type of a REST response is the declared lower case enum value; GraphQL uses the upper case enum | `internal/api/appconfigapi/appconfigapi.go` |
+| An integer input (`rank` of an allow list item, `requestStatus` of an error log) is range checked to 32 bits by the API conversion layer and a value outside is 400. The scope type of a REST response is the declared lower case enum value; GraphQL uses the upper case enum | `internal/api/appconfigapi/appconfigapi.go` |
 
 ## Resource group moved with gaps
 
@@ -155,5 +155,3 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | An alias add and remove are writes on the image entity type as a whole (UPDATE, superadmin), and the audit entry names the image | `internal/store/api/image/alias.go` |
 | The worker purge deletes the row with its aliases, limits and graph node. It does not delete the tag in the registry (UntagImage is a follow-up), and the purge of the namespace (`owner_purge`) is not handled in this Machine | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
 | `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions` and `Image.entityLabels` wait for the scan, the agent, the session and the label stories and keep the not implemented answer | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
-
-| An integer input (`rank` of an allow list item, `requestStatus` of an error log) is range checked to 32 bits by the API conversion layer and a value outside is 400. The scope type of a REST response is the declared lower case enum value; GraphQL uses the upper case enum | `internal/api/appconfigapi/appconfigapi.go` |

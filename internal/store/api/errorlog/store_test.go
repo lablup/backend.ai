@@ -197,6 +197,33 @@ func TestScopedSearchAsksTheGateAboutTheOwner(t *testing.T) {
 			t.Fatalf("read = %+v, %v; want the log of the owner", res.Items, err)
 		}
 	})
+
+	bulk := func(ctx context.Context) query.Partial[entity.ErrorLogID, errorlog.ErrorLog] {
+		missing := entity.NewFieldID[entity.ErrorLogKind](uuid.Must(uuid.NewV7()))
+		res, err := s.BulkGet(ctx, []entity.ErrorLogID{created.ID, missing})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	t.Run("the owner gets its own log by id", func(t *testing.T) {
+		res := bulk(actorCtx(owner, rbac.User))
+		if len(res.Successes) != 1 || res.Successes[0].ID != created.ID || len(res.Failed) != 1 {
+			t.Fatalf("BulkGet = %+v, want the log of the owner and the miss failed", res)
+		}
+	})
+	t.Run("another user does not get the log by id", func(t *testing.T) {
+		res := bulk(actorCtx(other, rbac.User))
+		if len(res.Successes) != 0 || len(res.Failed) != 2 {
+			t.Fatalf("BulkGet = %+v, want both ids failed", res)
+		}
+	})
+	t.Run("a superadmin gets the log by id", func(t *testing.T) {
+		res := bulk(actorCtx(other, rbac.Superadmin))
+		if len(res.Successes) != 1 || res.Successes[0].ID != created.ID {
+			t.Fatalf("BulkGet = %+v, want the log", res)
+		}
+	})
 }
 
 func insertUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {

@@ -153,6 +153,12 @@ func ScopedSearchOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionRead, "search_error_logs", errcode.Search)}
 }
 
+// BulkGetOperation is the partial bulk get of error logs by id: a read of the owner user of
+// each log.
+func BulkGetOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionRead, "bulk_get_error_logs", errcode.Read)}
+}
+
 // SearchOperation is the global read of the error logs.
 func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(Type(), rbac.PermissionRead, "search_error_logs", errcode.Search)}

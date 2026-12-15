@@ -75,3 +75,57 @@ func (q *Queries) CreateErrorLog(ctx context.Context, db DBTX, arg CreateErrorLo
 	)
 	return i, err
 }
+
+const listErrorLogsByID = `-- name: ListErrorLogsByID :many
+SELECT id, user_id, severity, source, message, context_lang, context_env, request_url, request_status, traceback, is_cleared, created_at
+FROM error_logs
+WHERE id = ANY($1::uuid[])
+`
+
+type ListErrorLogsByIDRow struct {
+	ID            uuid.UUID
+	UserID        *entity.UserID
+	Severity      string
+	Source        string
+	Message       string
+	ContextLang   string
+	ContextEnv    []byte
+	RequestUrl    pgtype.Text
+	RequestStatus pgtype.Int4
+	Traceback     pgtype.Text
+	IsCleared     bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListErrorLogsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListErrorLogsByIDRow, error) {
+	rows, err := db.Query(ctx, listErrorLogsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListErrorLogsByIDRow{}
+	for rows.Next() {
+		var i ListErrorLogsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Severity,
+			&i.Source,
+			&i.Message,
+			&i.ContextLang,
+			&i.ContextEnv,
+			&i.RequestUrl,
+			&i.RequestStatus,
+			&i.Traceback,
+			&i.IsCleared,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"math"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -18,6 +19,8 @@ type Ops interface {
 	Create(ctx context.Context, in errorlog.CreateInput) (errorlog.ErrorLog, error)
 	GlobalSearch(ctx context.Context, in errorlog.SearchInput) (query.Result[errorlog.ErrorLog], error)
 	ScopedSearch(ctx context.Context, in errorlog.ScopedSearchInput) (query.Result[errorlog.ErrorLog], error)
+	// BulkGet reads error logs by id under the READ of the owner user of each log.
+	BulkGet(ctx context.Context, ids []entity.ErrorLogID) (query.Partial[entity.ErrorLogID, errorlog.ErrorLog], error)
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

@@ -1,14 +1,17 @@
 package resolver
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/vikstrous/dataloadgen"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/errorlogapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -158,7 +161,38 @@ type errorLogResolvers struct {
 	ErrorLogs errorlogapi.Ops
 }
 
-func (*errorLogResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[string]*nodeLoader) {}
+func (*errorLogResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[errorLogTypeName] = dataloadgen.NewLoader(r.errorLogNodes, opts...)
+}
+
+// errorLogNodes is the batch function of the ErrorLog node loader: one BulkGet for all the keys.
+// A log that is missing or unreadable, and a key that is not of a row, is a nil node and no error.
+func (r *Resolver) errorLogNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []entity.ErrorLogID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, entity.NewFieldID[entity.ErrorLogKind](k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	res, err := r.ErrorLogs.BulkGet(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.ErrorLog, len(res.Successes))
+	for _, l := range res.Successes {
+		found[l.ID.UUID()] = errorLogNode(l)
+	}
+	for i, k := range keys {
+		if l, ok := found[k.First]; ok && k.isRow() {
+			out[i] = l
+		}
+	}
+	return out, nil
+}
 
 // UseErrorLogs sets the Ops of the resolvers; the slot calls it in connect.
 func (r *Resolver) UseErrorLogs(ops errorlogapi.Ops) { r.ErrorLogs = ops }
