@@ -48,7 +48,7 @@ RETURNING f.id;
 DELETE FROM app_config_allow_list
 WHERE id = @id;
 
--- name: LookupAppConfigDefinitionIDByName :one
+-- name: LookupAppConfigDefinitionIDByName :many
 SELECT id
 FROM app_config_definitions
 WHERE name = @name;

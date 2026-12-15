@@ -278,11 +278,14 @@ func (s *FragmentStore) definitionID(ctx context.Context, tx pgx.Tx, in appconfi
 	if in.DefinitionID != nil {
 		return *in.DefinitionID, nil
 	}
-	id, err := s.q.LookupAppConfigDefinitionIDByName(ctx, tx, *in.Name)
+	ids, err := s.q.LookupAppConfigDefinitionIDByName(ctx, tx, *in.Name)
 	if err != nil {
 		return entity.AppConfigDefinitionID{}, db.TranslateError(err, appconfig.DefinitionType(), errcode.Create)
 	}
-	return id, nil
+	if len(ids) == 0 {
+		return entity.AppConfigDefinitionID{}, errcode.NewEntity(appconfig.FragmentType(), errcode.Create, errcode.InvalidInput).WithMsg("no app config definition has the name")
+	}
+	return ids[0], nil
 }
 
 // fragmentCreator is the row.EntityCreator of a fragment.

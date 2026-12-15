@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	appconfigstore "github.com/lablup/backend.ai/internal/store/api/appconfig"
@@ -136,6 +137,15 @@ func TestCreateWithoutAllowListItemIsInvalid(t *testing.T) {
 	}
 	if _, err := e.fragments.Create(e.admin, appconfig.FragmentCreateInput{DefinitionID: &def.ID, Settings: []byte(`{}`)}); err == nil {
 		t.Fatal("create without an allow list item succeeded")
+	}
+}
+
+func TestCreateWithUnknownDefinitionNameIsInvalidInput(t *testing.T) {
+	e := newEnv(t)
+	name := "no-such-definition"
+	_, err := e.fragments.Create(e.admin, appconfig.FragmentCreateInput{Name: &name, Settings: []byte(`{}`)})
+	if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+		t.Fatalf("create by an unknown name = %v, want InvalidInput", err)
 	}
 }
 

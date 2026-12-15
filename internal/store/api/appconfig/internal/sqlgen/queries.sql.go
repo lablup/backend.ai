@@ -334,17 +334,30 @@ func (q *Queries) GetAppConfigFragment(ctx context.Context, db DBTX, id entity.A
 	return i, err
 }
 
-const lookupAppConfigDefinitionIDByName = `-- name: LookupAppConfigDefinitionIDByName :one
+const lookupAppConfigDefinitionIDByName = `-- name: LookupAppConfigDefinitionIDByName :many
 SELECT id
 FROM app_config_definitions
 WHERE name = $1
 `
 
-func (q *Queries) LookupAppConfigDefinitionIDByName(ctx context.Context, db DBTX, name string) (entity.AppConfigDefinitionID, error) {
-	row := db.QueryRow(ctx, lookupAppConfigDefinitionIDByName, name)
-	var id entity.AppConfigDefinitionID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) LookupAppConfigDefinitionIDByName(ctx context.Context, db DBTX, name string) ([]entity.AppConfigDefinitionID, error) {
+	rows, err := db.Query(ctx, lookupAppConfigDefinitionIDByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AppConfigDefinitionID{}
+	for rows.Next() {
+		var id entity.AppConfigDefinitionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const namesOfAppConfigDefinitions = `-- name: NamesOfAppConfigDefinitions :many
