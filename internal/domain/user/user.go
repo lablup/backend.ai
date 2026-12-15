@@ -77,3 +77,8 @@ type TOTP struct {
 
 // Type is the entity type of a user.
 func Type() entity.Type { return entity.UserKind{}.Type() }
+
+// PasswordHasher turns a password into the value `users.password` stores.
+type PasswordHasher interface {
+	Hash(plain string) (string, error)
+}

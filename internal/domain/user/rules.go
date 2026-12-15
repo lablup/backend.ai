@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
 // The limits of the text columns of `users`, in characters.
@@ -64,10 +65,10 @@ func (in CreateInput) Validate() error {
 	if in.Password == nil && in.NeedPasswordChg {
 		return invalid("needPasswordChange needs a password")
 	}
-	if err := checkText(errcode.Create, "username", &in.Username, MaxUsernameLength, true); err != nil {
+	if err := checkText(errcode.Create, textField{"username", MaxUsernameLength, true}, &in.Username); err != nil {
 		return err
 	}
-	if err := checkText(errcode.Create, "email", &in.Email, MaxEmailLength, true); err != nil {
+	if err := checkText(errcode.Create, textField{"email", MaxEmailLength, true}, &in.Email); err != nil {
 		return err
 	}
 	return checkOptional(errcode.Create, in.FullName, in.Description, in.IntegrationName)
@@ -138,7 +139,7 @@ func (in UpdateInput) Validate() error {
 		{"username", in.Username, MaxUsernameLength}, {"email", in.Email, MaxEmailLength},
 	} {
 		if s, ok := f.v.Get(); ok {
-			if err := checkText(errcode.Update, f.name, &s, f.max, true); err != nil {
+			if err := checkText(errcode.Update, textField{f.name, f.max, true}, &s); err != nil {
 				return err
 			}
 		}
@@ -152,7 +153,7 @@ func (in UpdateInput) Validate() error {
 		{"integrationName", in.IntegrationName, MaxIntegrationLength},
 	} {
 		if s, ok := f.v.Get(); ok {
-			if err := checkText(errcode.Update, f.name, &s, f.max, false); err != nil {
+			if err := checkText(errcode.Update, textField{f.name, f.max, false}, &s); err != nil {
 				return err
 			}
 		}
@@ -246,16 +247,24 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.UserID) error {
 }
 
 func checkOptional(op errcode.Operation, fullName, description, integration *string) error {
-	if err := checkText(op, "fullName", fullName, MaxFullNameLength, false); err != nil {
+	if err := checkText(op, textField{"fullName", MaxFullNameLength, false}, fullName); err != nil {
 		return err
 	}
-	if err := checkText(op, "description", description, MaxDescriptionLength, false); err != nil {
+	if err := checkText(op, textField{"description", MaxDescriptionLength, false}, description); err != nil {
 		return err
 	}
-	return checkText(op, "integrationName", integration, MaxIntegrationLength, false)
+	return checkText(op, textField{"integrationName", MaxIntegrationLength, false}, integration)
 }
 
-func checkText(op errcode.Operation, name string, s *string, limit int, required bool) error {
+// textField is the name, the character limit and the emptiness rule of a text field.
+type textField struct {
+	name     string
+	limit    int
+	required bool
+}
+
+func checkText(op errcode.Operation, f textField, s *string) error {
+	name, limit, required := f.name, f.limit, f.required
 	if s == nil {
 		return nil
 	}
@@ -266,6 +275,16 @@ func checkText(op errcode.Operation, name string, s *string, limit int, required
 	case n > limit:
 		return errcode.NewEntity(Type(), op, errcode.InvalidInput).
 			WithMsg(fmt.Sprintf("%s has %d characters, over the limit %d", name, n, limit))
+	}
+	return nil
+}
+
+// CheckPolicyAccess rejects the change of a policy, a profile or a container account by a
+// user who is not a superadmin. sets is SetsPolicy of the input.
+func CheckPolicyAccess(op errcode.Operation, role rbac.SystemRole, sets bool) error {
+	if sets && role != rbac.Superadmin {
+		return errcode.NewEntity(Type(), op, errcode.Forbidden).
+			WithMsg("only a superadmin sets the policies, the profiles and the container account")
 	}
 	return nil
 }

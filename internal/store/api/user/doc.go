@@ -1,0 +1,17 @@
+// Package userstore is the store of the user entity that the API server uses. A method runs
+// one operation as one transaction through internal/store/api/pipeline, as the store of the
+// domain does (internal/store/api/domain).
+//
+//   - Create is an row.CreateWithRoles spec in a domain: the row, the permission graph node,
+//     the preset roles and the domain and global scopes that own and govern the user, and the
+//     first state in the transition history. The gate is the CREATE of the user type in the
+//     domain. A password is hashed with Deps.Hasher; a user with no password stores NULL.
+//   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
+//     forms and GlobalSearch are one line each that calls internal/store/api/standard with
+//     userRows. GlobalSearch returns the ready users when the filter names no state.
+//   - An update by a user who is not a superadmin is refused when it sets a policy, a profile
+//     or the container account, changes a superadmin or a monitor, or gives one of those two
+//     roles (user.CheckRoleChange, user.CheckPolicyAccess).
+//
+// It imports internal/domain and internal/store/common and internal/store/api.
+package userstore

@@ -1,0 +1,158 @@
+package userstore
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+)
+
+// GlobalSearch searches the users of the whole table (superadmin). A filter with no state
+// condition, nested ones included, returns the ready users only. It reads from the
+// standby when the standby replayed the write positions of the request (BEP-1094). A read
+// records no audit entry.
+func (s *Store) GlobalSearch(ctx context.Context, in user.SearchInput) (query.Result[user.User], error) {
+	return standard.GlobalSearch(ctx, s.std, s.rows, in)
+}
+
+// withDefaultState adds the condition state = ready to a filter that names no state.
+func (s *Store) withDefaultState(f user.Filter) search.Cond {
+	where := s.filterCond(f)
+	if f.HasState() {
+		return where
+	}
+	return search.And(where, search.Eq(schema.UsersState, string(lifecycle.StateReady)))
+}
+
+// filterCond turns a filter into a condition: the conditions that are set apply together.
+func (s *Store) filterCond(f user.Filter) search.Cond {
+	var cs []search.Cond
+	for _, m := range []struct {
+		col schema.Col[string]
+		f   *query.StringFilter
+	}{
+		{schema.UsersUsername, f.Username}, {schema.UsersEmail, f.Email}, {schema.UsersFullName, f.FullName},
+		{schema.UsersDescription, f.Description}, {schema.UsersIntegrationName, f.IntegrationName},
+	} {
+		if m.f != nil {
+			cs = append(cs, search.Match(m.col, *m.f))
+		}
+	}
+	cs = append(cs, uuidConds(schema.UsersID, f.EntityID)...)
+	cs = append(cs, uuidConds(schema.UsersDomainID, f.DomainID)...)
+	cs = append(cs, uuidConds(schema.UsersResourcePolicyID, f.ResourcePolicyID)...)
+	cs = append(cs, uuidConds(schema.UsersStoragePolicyID, f.StoragePolicyID)...)
+	cs = append(cs, uuidConds(schema.UsersStorageProfileID, f.StorageProfileID)...)
+	cs = append(cs, uuidConds(schema.UsersSessionProfileID, f.SessionProfileID)...)
+	if f.Role != nil {
+		cs = append(cs, enumCond(schema.UsersRole, f.Role, false))
+	}
+	if f.IsActive != nil {
+		cs = append(cs, search.Eq(schema.UsersIsActive, *f.IsActive))
+	}
+	if f.EmailVerified != nil {
+		cs = append(cs, search.Eq(schema.UsersEmailVerified, *f.EmailVerified))
+	}
+	if f.State != nil {
+		cs = append(cs, enumCond(schema.UsersState, f.State, false))
+	}
+	if f.DesiredState != nil {
+		cs = append(cs, enumCond(schema.UsersDesiredState, f.DesiredState, true))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.UsersCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.UsersUpdatedAt, *f.UpdatedAt))
+	}
+	if f.And != nil {
+		cs = append(cs, search.And(s.filterConds(f.And)...))
+	}
+	if f.Or != nil {
+		cs = append(cs, search.Or(s.filterConds(f.Or)...))
+	}
+	if f.Not != nil {
+		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
+	}
+	return search.And(cs...)
+}
+
+func (s *Store) filterConds(fs []user.Filter) []search.Cond {
+	out := make([]search.Cond, len(fs))
+	for i, f := range fs {
+		out[i] = s.filterCond(f)
+	}
+	return out
+}
+
+// enumCond turns an enum filter on col into a condition. A column that may be NULL matches a
+// not condition on its NULL rows too, as NULL is not any value.
+func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullable bool) search.Cond {
+	not := func(c search.Cond) search.Cond {
+		if nullable {
+			return search.Or(search.IsNull(col), search.Not(c))
+		}
+		return search.Not(c)
+	}
+	anyOf := func(vs []T) search.Cond {
+		cs := make([]search.Cond, len(vs))
+		for i, v := range vs {
+			cs[i] = search.Eq(col, string(v))
+		}
+		return search.Or(cs...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, string(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, not(search.Eq(col, string(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, not(anyOf(f.NotIn)))
+	}
+	if len(cs) == 0 {
+		// A filter with no operator is rejected, as an empty string filter is.
+		return search.Or()
+	}
+	return search.And(cs...)
+}
+
+// uuidConds turns a UUID filter on the id column col into conditions. A nil filter has none.
+func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], f *query.UUIDFilter) []search.Cond {
+	if f == nil {
+		return nil
+	}
+	id := entity.NewID[K]
+	list := func(ids []uuid.UUID) search.Cond {
+		cs := make([]search.Cond, len(ids))
+		for i, v := range ids {
+			cs[i] = search.Eq(col, id(v))
+		}
+		return search.Or(cs...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, id(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, list(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(list(f.NotIn)))
+	}
+	return cs
+}

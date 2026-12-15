@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
 // The limits of the text columns of `projects`, in characters.
@@ -41,13 +42,13 @@ func (in CreateInput) SetsPolicy() bool {
 
 // Validate checks the input.
 func (in CreateInput) Validate() error {
-	if err := checkText(errcode.Create, "name", &in.Name, MaxNameLength, true); err != nil {
+	if err := checkText(errcode.Create, textField{"name", MaxNameLength, true}, &in.Name); err != nil {
 		return err
 	}
-	if err := checkText(errcode.Create, "description", in.Description, MaxDescriptionLength, false); err != nil {
+	if err := checkText(errcode.Create, textField{"description", MaxDescriptionLength, false}, in.Description); err != nil {
 		return err
 	}
-	return checkText(errcode.Create, "integrationName", in.IntegrationName, MaxIntegrationLength, false)
+	return checkText(errcode.Create, textField{"integrationName", MaxIntegrationLength, false}, in.IntegrationName)
 }
 
 // UpdateInput is the input of an update. A field left out stays, and a field set to null is
@@ -91,7 +92,7 @@ func (in UpdateInput) Validate() error {
 		{"integrationName", in.IntegrationName, MaxIntegrationLength, false},
 	} {
 		if s, ok := f.v.Get(); ok {
-			if err := checkText(errcode.Update, f.name, &s, f.max, f.req); err != nil {
+			if err := checkText(errcode.Update, textField{f.name, f.max, f.req}, &s); err != nil {
 				return err
 			}
 		}
@@ -209,7 +210,15 @@ func isLetterOrDigit(r rune) bool {
 	return r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r > 127
 }
 
-func checkText(op errcode.Operation, name string, s *string, limit int, required bool) error {
+// textField is the name, the character limit and the emptiness rule of a text field.
+type textField struct {
+	name     string
+	limit    int
+	required bool
+}
+
+func checkText(op errcode.Operation, f textField, s *string) error {
+	name, limit, required := f.name, f.limit, f.required
 	if s == nil {
 		return nil
 	}
@@ -220,6 +229,16 @@ func checkText(op errcode.Operation, name string, s *string, limit int, required
 	case n > limit:
 		return errcode.NewEntity(Type(), op, errcode.InvalidInput).
 			WithMsg(fmt.Sprintf("%s has %d characters, over the limit %d", name, n, limit))
+	}
+	return nil
+}
+
+// CheckPolicyAccess rejects the change of a policy, a profile or a container account by a
+// user who is not a superadmin. sets is SetsPolicy of the input.
+func CheckPolicyAccess(op errcode.Operation, role rbac.SystemRole, sets bool) error {
+	if sets && role != rbac.Superadmin {
+		return errcode.NewEntity(Type(), op, errcode.Forbidden).
+			WithMsg("only a superadmin sets the policies, the profiles and the container account")
 	}
 	return nil
 }

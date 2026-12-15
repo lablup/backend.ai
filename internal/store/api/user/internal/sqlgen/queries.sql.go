@@ -134,6 +134,17 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 	return i, err
 }
 
+const domainIsReady = `-- name: DomainIsReady :one
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1 AND state = 'ready')
+`
+
+func (q *Queries) DomainIsReady(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {
+	row := db.QueryRow(ctx, domainIsReady, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users

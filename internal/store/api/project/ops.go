@@ -1,0 +1,123 @@
+package projectstore
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// Create makes a general project in a domain with its permission graph node and the preset
+// roles of its entity type. The gate is the CREATE of the project type in the domain. A
+// policy or a profile is set by a superadmin only; a policy left out is the default policy
+// of the kind, or none.
+func (s *Store) Create(ctx context.Context, in project.CreateInput) (project.Project, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+}
+
+// createWrite is the write of Create. The audit entry names the project it made.
+type createWrite struct {
+	s  *Store
+	in project.CreateInput
+}
+
+func (w createWrite) Requirement() rbac.Requirement {
+	return rbac.ScopeRequirement{Op: project.CreateOperation(), Scopes: []entity.RuntimeID{w.in.DomainID.Runtime()}}
+}
+
+func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (project.Project, error) {
+	if err := w.in.Validate(); err != nil {
+		return project.Project{}, err
+	}
+	acting, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return project.Project{}, errcode.NewEntity(project.Type(), errcode.Create, errcode.Unauthorized)
+	}
+	if err := project.CheckPolicyAccess(errcode.Create, acting.Role, w.in.SetsPolicy()); err != nil {
+		return project.Project{}, err
+	}
+	return row.CreateWithRoles(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, creator: acting.ID, global: w.s.global, history: w.s.history})
+}
+
+func (createWrite) AuditTargets(p project.Project) []entity.RuntimeID {
+	return []entity.RuntimeID{p.ID.Runtime()}
+}
+
+// Get returns a project whatever its desired state is, read from the primary.
+func (s *Store) Get(ctx context.Context, id entity.ProjectID) (project.Project, error) {
+	return standard.Get(ctx, s.std, s.rows, id)
+}
+
+// BulkGet reads each project of ids. A project the acting user cannot read or that does not
+// exist is in Failed and does not undo the others.
+func (s *Store) BulkGet(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, project.Project], error) {
+	return standard.BulkGet(ctx, s.std, s.rows, ids)
+}
+
+// Update changes the fields a user edits; a policy or a profile only by a superadmin. A
+// project whose purge is requested is a conflict.
+func (s *Store) Update(ctx context.Context, id entity.ProjectID, in project.UpdateInput) (project.Project, error) {
+	return standard.Update(ctx, s.std, s.rows, project.UpdateItem{ID: id, Input: in})
+}
+
+// PartialBulkUpdate updates each project of items. An item that fails is in Failed.
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []project.UpdateItem) (query.Partial[entity.ProjectID, project.Project], error) {
+	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+}
+
+// SoftDelete changes state to deleted. A personal project is a conflict.
+func (s *Store) SoftDelete(ctx context.Context, id entity.ProjectID) (project.Project, error) {
+	return standard.SoftDelete(ctx, s.std, s.rows, id)
+}
+
+// Restore changes state to ready in a ready domain.
+func (s *Store) Restore(ctx context.Context, id entity.ProjectID) (project.Project, error) {
+	return standard.Restore(ctx, s.std, s.rows, id)
+}
+
+// Purge requests the permanent deletion: desired_state becomes purged on a soft deleted
+// project. A personal project that has an owner is a conflict. After the commit of a request
+// that changed desired_state, it tells the wake-up that the project reconciler has work.
+func (s *Store) Purge(ctx context.Context, id entity.ProjectID) (project.Project, error) {
+	return standard.Purge(ctx, s.std, s.rows, id)
+}
+
+// PartialBulkSoftDelete requests the soft delete of each project of ids.
+func (s *Store) PartialBulkSoftDelete(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, project.Project], error) {
+	return standard.PartialBulkSoftDelete(ctx, s.std, s.rows, ids)
+}
+
+// PartialBulkRestore requests the restore of each project of ids.
+func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, project.Project], error) {
+	return standard.PartialBulkRestore(ctx, s.std, s.rows, ids)
+}
+
+// PartialBulkPurge requests the permanent deletion of each project of ids.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, project.Project], error) {
+	return standard.PartialBulkPurge(ctx, s.std, s.rows, ids)
+}
+
+func text(s *string) pgtype.Text {
+	if s == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *s, Valid: true}
+}
+
+func nullUUID[K entity.Kind](id *entity.ID[K]) uuid.NullUUID {
+	if id == nil {
+		return uuid.NullUUID{}
+	}
+	return uuid.NullUUID{UUID: id.UUID(), Valid: true}
+}
