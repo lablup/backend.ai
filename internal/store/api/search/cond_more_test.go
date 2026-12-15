@@ -246,3 +246,15 @@ func TestScopeLinkRejectsAWrongSpec(t *testing.T) {
 		}
 	})
 }
+
+func TestMatchNullableSQL(t *testing.T) {
+	sql, _ := whereSQL(t, search.MatchNullable(colName, query.StringFilter{StartsWith: new("a"), NotEquals: new("x")}))
+	want := `(("search_items"."name" LIKE $1) AND ("search_items"."name" IS NULL OR NOT (("search_items"."name" = $2))))`
+	if sql != want {
+		t.Errorf("sql = %s\nwant %s", sql, want)
+	}
+	_, err := newSpec(t).Statement(search.Query{Columns: itemColumns(), Where: search.MatchNullable(colName, query.StringFilter{})})
+	if !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("err = %v", err)
+	}
+}

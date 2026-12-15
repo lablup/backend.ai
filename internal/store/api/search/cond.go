@@ -107,6 +107,64 @@ func Match[T ~string](c schema.Col[T], f query.StringFilter) Cond {
 	return Cond{kind: condMatch, table: c.Table(), col: c.Name(), str: f}
 }
 
+// MatchNullable is Match for a column that may be NULL: a not operator matches the NULL rows
+// too. Each not operator is the NotOrNull of its positive twin (`notEquals` of `equals`, `notIn`
+// of `in`), and the other operators apply as in Match.
+func MatchNullable[T ~string](c schema.Col[T], f query.StringFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("MatchNullable with an empty filter")
+	}
+	pos := f
+	var cs []Cond
+	negate := func(twin query.StringFilter) {
+		cs = append(cs, NotOrNull(c, Match(c, twin)))
+	}
+	if f.NotEquals != nil {
+		negate(query.StringFilter{Equals: f.NotEquals})
+		pos.NotEquals = nil
+	}
+	if f.NotContains != nil {
+		negate(query.StringFilter{Contains: f.NotContains})
+		pos.NotContains = nil
+	}
+	if f.NotStartsWith != nil {
+		negate(query.StringFilter{StartsWith: f.NotStartsWith})
+		pos.NotStartsWith = nil
+	}
+	if f.NotEndsWith != nil {
+		negate(query.StringFilter{EndsWith: f.NotEndsWith})
+		pos.NotEndsWith = nil
+	}
+	if f.INotEquals != nil {
+		negate(query.StringFilter{IEquals: f.INotEquals})
+		pos.INotEquals = nil
+	}
+	if f.INotContains != nil {
+		negate(query.StringFilter{IContains: f.INotContains})
+		pos.INotContains = nil
+	}
+	if f.INotStartsWith != nil {
+		negate(query.StringFilter{IStartsWith: f.INotStartsWith})
+		pos.INotStartsWith = nil
+	}
+	if f.INotEndsWith != nil {
+		negate(query.StringFilter{IEndsWith: f.INotEndsWith})
+		pos.INotEndsWith = nil
+	}
+	if f.NotIn != nil {
+		negate(query.StringFilter{In: f.NotIn})
+		pos.NotIn = nil
+	}
+	if f.INotIn != nil {
+		negate(query.StringFilter{IIn: f.INotIn})
+		pos.INotIn = nil
+	}
+	if !pos.IsEmpty() {
+		cs = append([]Cond{Match(c, pos)}, cs...)
+	}
+	return And(cs...)
+}
+
 // Int matches an integer column with every operator set in f. In and NotIn take a list: an
 // empty In matches no row. An empty filter is an invalid condition.
 func Int[T ~int | ~int16 | ~int32 | ~int64](c schema.Col[T], f query.IntFilter) Cond {

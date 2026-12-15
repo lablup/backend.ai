@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -152,6 +153,19 @@ func TestAnEmptyConnectionHasNoCursors(t *testing.T) {
 	}
 	if got, want := string(res.Data["adminTransitionHistoryConnection"]), `{"edges":[],"pageInfo":{"hasNextPage":false,"startCursor":null,"endCursor":null}}`; got != want {
 		t.Errorf("data = %s, want %s", got, want)
+	}
+}
+
+func TestAStringListOperatorReachesTheFilter(t *testing.T) {
+	ops := &historyapitest.Fake{}
+	res := post(t, ops, `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
+		map[string]any{"f": map[string]any{"toState": map[string]any{"in": []string{"a", "b"}}}})
+	if len(res.Errors) > 0 {
+		t.Fatalf("errors = %+v", res.Errors)
+	}
+	f := ops.Global.Filter
+	if f.ToState == nil || !slices.Equal(f.ToState.In, []string{"a", "b"}) {
+		t.Errorf("filter = %+v", f)
 	}
 }
 
