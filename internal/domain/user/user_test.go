@@ -4,6 +4,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -72,4 +75,16 @@ func TestInt32RejectsAValueOutOfRange(t *testing.T) {
 	wantCode(t, err, "user_create_bad-request")
 	_, err = user.Int32(errcode.Update, "containerMainGid", -2147483649)
 	wantCode(t, err, "user_update_bad-request")
+}
+
+func TestCreateTakesAtMostMaxBulkItemsProjectIDs(t *testing.T) {
+	in := user.CreateInput{Email: "a@example.com", Username: "a", Role: user.RoleUser}
+	for range user.MaxBulkItems {
+		in.ProjectIDs = append(in.ProjectIDs, entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())))
+	}
+	if err := in.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	in.ProjectIDs = append(in.ProjectIDs, entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())))
+	wantCode(t, in.Validate(), "user_create_bad-request")
 }

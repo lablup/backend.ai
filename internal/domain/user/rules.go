@@ -66,6 +66,9 @@ func (in CreateInput) Validate() error {
 	if in.Password == nil && in.NeedPasswordChg {
 		return invalid("needPasswordChange needs a password")
 	}
+	if len(in.ProjectIDs) > MaxBulkItems {
+		return invalid(fmt.Sprintf("%d projectIds are named, over the limit %d", len(in.ProjectIDs), MaxBulkItems))
+	}
 	if err := checkText(errcode.Create, textField{"username", MaxUsernameLength, true}, &in.Username); err != nil {
 		return err
 	}
