@@ -108,7 +108,7 @@ func (e *env) memberOf(t *testing.T, st idlechecker.ScopeType, scope uuid.UUID) 
 	}
 	var role uuid.UUID
 	if err := e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ('member-' || $2::text, 'custom', 'ready', $1, $2) RETURNING id`, string(st.EntityType()), scope).Scan(&role); err != nil {
+		VALUES ('member-' || $2::uuid::text, 'custom', 'ready', $1, $2::uuid) RETURNING id`, string(st.EntityType()), scope).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
