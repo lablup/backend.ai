@@ -17,14 +17,7 @@ import (
 
 // LatestRevision is the resolver for the latestRevision field.
 func (r *bootstrapScriptResolver) LatestRevision(ctx context.Context, obj *gen.BootstrapScript) (*gen.BootstrapScriptRevision, error) {
-	n, err := r.latestRevisionNode(ctx, bootstrapScriptRevisionTypeName, func() (uuid.UUID, error) {
-		return r.loadersOf(ctx).latest.scripts.Load(ctx, obj.FieldID)
-	})
-	if err != nil {
-		return nil, err
-	}
-	v, _ := n.(*gen.BootstrapScriptRevision)
-	return v, nil
+	return r.loadersOf(ctx).latest.scripts.Load(ctx, obj.FieldID)
 }
 
 // Revisions is the resolver for the revisions field.

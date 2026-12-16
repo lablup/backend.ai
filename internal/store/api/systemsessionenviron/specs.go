@@ -41,7 +41,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (systemsessionenviron
 	if err != nil {
 		return systemsessionenviron.SystemSessionEnviron{}, db.TranslateError(err, systemsessionenviron.Type(), errcode.Create)
 	}
-	return environRow(got).environ(), nil
+	return environRow(got).environ(c.scopeID), nil
 }
 
 func (createSpec) Target(v systemsessionenviron.SystemSessionEnviron) entity.RuntimeID {
@@ -85,9 +85,10 @@ func (p *scopeReady) Err() error { return systemsessionenviron.ScopeNotReady(p.o
 
 // updateSpec is the row.Updater of the key. A deleted row is a conflict.
 type updateSpec struct {
-	q  *sqlgen.Queries
-	id entity.SystemSessionEnvironID
-	in systemsessionenviron.UpdateInput
+	q      *sqlgen.Queries
+	id     entity.SystemSessionEnvironID
+	in     systemsessionenviron.UpdateInput
+	public uuid.UUID
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[systemsessionenviron.SystemSessionEnviron], error) {
@@ -105,7 +106,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[systemse
 	if err != nil {
 		return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, db.TranslateError(err, systemsessionenviron.Type(), errcode.Update)
 	}
-	return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: environRow(got).environ(), Change: row.Changed}, nil
+	return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: environRow(got).environ(u.public), Change: row.Changed}, nil
 }
 
 func (updateSpec) Guards() []row.Guard { return nil }
@@ -128,6 +129,11 @@ func (l lifetimeSpec) op() errcode.Operation {
 
 func (l lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[systemsessionenviron.SystemSessionEnviron], error) {
 	typ := systemsessionenviron.Type()
+	if l.restore {
+		if err := l.scopeReady(ctx, tx); err != nil {
+			return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, err
+		}
+	}
 	cur, found, err := db.Optional(l.q.LockSystemSessionEnviron(ctx, tx, l.id))
 	if err != nil {
 		return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, db.TranslateError(err, typ, l.op())
@@ -140,17 +146,7 @@ func (l lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[system
 		want = stateReady
 	}
 	if cur.State == want {
-		return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: environRow(cur).environ(), Change: row.Unchanged}, nil
-	}
-	if l.restore && (cur.ScopeType != globalScope || cur.ScopeID != l.public) {
-		p := &scopeReady{q: l.q, typ: systemsessionenviron.ScopeType(cur.ScopeType), id: cur.ScopeID, op: errcode.Restore}
-		bad, err := p.Violated(ctx, tx)
-		if err != nil {
-			return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, err
-		}
-		if bad {
-			return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, p.Err()
-		}
+		return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: environRow(cur).environ(l.public), Change: row.Unchanged}, nil
 	}
 	var got environRow
 	if l.restore {
@@ -166,7 +162,28 @@ func (l lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[system
 		}
 		got = environRow(r)
 	}
-	return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: got.environ(), Change: row.Changed}, nil
+	return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: got.environ(l.public), Change: row.Changed}, nil
+}
+
+// scopeReady checks the scope of a restore in the order a purge of the scope locks: the row is
+// read without a lock, the scope is held with FOR SHARE, and the caller locks the row after.
+func (l lifetimeSpec) scopeReady(ctx context.Context, tx pgx.Tx) error {
+	cur, found, err := db.Optional(l.q.GetSystemSessionEnviron(ctx, tx, l.id))
+	if err != nil {
+		return db.TranslateError(err, systemsessionenviron.Type(), errcode.Restore)
+	}
+	if !found || (cur.ScopeType == globalScope && cur.ScopeID == l.public) {
+		return nil
+	}
+	p := &scopeReady{q: l.q, typ: systemsessionenviron.ScopeType(cur.ScopeType), id: cur.ScopeID, op: errcode.Restore}
+	bad, err := p.Violated(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if bad {
+		return p.Err()
+	}
+	return nil
 }
 
 func (lifetimeSpec) Guards() []row.Guard { return nil }

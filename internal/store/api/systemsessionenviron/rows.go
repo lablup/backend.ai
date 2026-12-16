@@ -48,7 +48,7 @@ func (r systemSessionEnvironRows) Read(ctx context.Context, tx pgx.Tx, id entity
 	if err != nil {
 		return systemsessionenviron.SystemSessionEnviron{}, db.TranslateError(err, systemsessionenviron.Type(), op)
 	}
-	return environRow(got).environ(), nil
+	return environRow(got).environ(r.s.public.UUID), nil
 }
 
 func (r systemSessionEnvironRows) Lock(ctx context.Context, tx pgx.Tx, id entity.SystemSessionEnvironID, op errcode.Operation) (systemsessionenviron.SystemSessionEnviron, error) {
@@ -56,7 +56,7 @@ func (r systemSessionEnvironRows) Lock(ctx context.Context, tx pgx.Tx, id entity
 	if err != nil {
 		return systemsessionenviron.SystemSessionEnviron{}, db.TranslateError(err, systemsessionenviron.Type(), op)
 	}
-	return environRow(got).environ(), nil
+	return environRow(got).environ(r.s.public.UUID), nil
 }
 
 func (r systemSessionEnvironRows) PurgeRow(id entity.SystemSessionEnvironID) row.Purger {
@@ -71,7 +71,7 @@ func (systemSessionEnvironRows) Updatable(cur systemsessionenviron.SystemSession
 }
 
 func (r systemSessionEnvironRows) UpdateRow(id entity.SystemSessionEnvironID, in systemsessionenviron.UpdateInput) row.Updater[systemsessionenviron.SystemSessionEnviron] {
-	return updateSpec{q: r.s.q, id: id, in: in}
+	return updateSpec{q: r.s.q, id: id, in: in, public: r.s.public.UUID}
 }
 
 func (r systemSessionEnvironRows) SoftDeleteRow(id entity.SystemSessionEnvironID) row.Updater[systemsessionenviron.SystemSessionEnviron] {

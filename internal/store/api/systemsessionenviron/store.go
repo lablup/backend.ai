@@ -80,7 +80,7 @@ func New(d Deps) (*Store, error) {
 		public:   d.Gate.PublicID(),
 		q:        sqlgen.New(),
 		spec:     spec,
-		searcher: search.New(spec, scanner{}),
+		searcher: search.New(spec, scanner{public: d.Gate.PublicID().UUID}),
 		orders: search.OrderMap[systemsessionenviron.OrderField]{
 			systemsessionenviron.OrderKey:         search.Col(schema.SystemSessionEnvironKey),
 			systemsessionenviron.OrderValueSource: search.Col(schema.SystemSessionEnvironValueSource),
@@ -108,12 +108,14 @@ type environRow struct {
 	DeletedAt   pgtype.Timestamptz
 }
 
-func (r environRow) environ() systemsessionenviron.SystemSessionEnviron {
+// environ is the entity of the row. A row is public when its scope type is global and its scope
+// id is public.
+func (r environRow) environ(public uuid.UUID) systemsessionenviron.SystemSessionEnviron {
 	e := systemsessionenviron.SystemSessionEnviron{
 		ID: r.ID, Key: r.Key, ValueSource: systemsessionenviron.ValueSource(r.ValueSource),
 		State: lifecycle.State(r.State), CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 	}
-	if r.ScopeType == globalScope {
+	if r.ScopeType == globalScope && r.ScopeID == public {
 		e.ScopeType = systemsessionenviron.ScopePublic
 	} else {
 		e.ScopeType = systemsessionenviron.ScopeType(r.ScopeType)
@@ -136,12 +138,12 @@ func searchColumns() []schema.AnyCol {
 }
 
 // scanner reads a row of system_session_environ.
-type scanner struct{}
+type scanner struct{ public uuid.UUID }
 
-func (scanner) Scan(r search.Row) (systemsessionenviron.SystemSessionEnviron, error) {
+func (sc scanner) Scan(r search.Row) (systemsessionenviron.SystemSessionEnviron, error) {
 	var x environRow
 	if err := r.Scan(&x.ID, &x.Key, &x.ValueSource, &x.ScopeType, &x.ScopeID, &x.State, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt); err != nil {
 		return systemsessionenviron.SystemSessionEnviron{}, err
 	}
-	return x.environ(), nil
+	return x.environ(sc.public), nil
 }

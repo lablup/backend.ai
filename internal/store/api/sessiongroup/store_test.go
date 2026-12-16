@@ -143,8 +143,8 @@ func (e *env) grantOwner(t *testing.T, bits ...rbac.Permission) {
 	}
 }
 
-// ownByReplicaGroup makes a replica group own the session group. The deployment it names is not
-// a row of this test.
+// ownByReplicaGroup makes a replica group own the session group. A deployment row needs the rows
+// of its revision, image and vfolder, so the foreign key to the deployment is dropped instead.
 func (e *env) ownByReplicaGroup(t *testing.T, g sessiongroup.SessionGroup) {
 	t.Helper()
 	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE replica_groups DROP CONSTRAINT IF EXISTS fk_replica_groups_deployment_id_deployments`); err != nil {
