@@ -19,9 +19,10 @@ import (
 type agentSlot struct {
 	emptySlot
 
-	store   *agentstore.Store
-	images  *imageSlot
-	kernels *kernelSlot
+	store    *agentstore.Store
+	images   *imageSlot
+	kernels  *kernelSlot
+	sessions *sessionSlot
 }
 
 func (s *agentSlot) build(d storeDeps) error {
@@ -30,6 +31,10 @@ func (s *agentSlot) build(d storeDeps) error {
 		return err
 	}
 	kernels, err := slotOf[*kernelSlot](d)
+	if err != nil {
+		return err
+	}
+	sessions, err := slotOf[*sessionSlot](d)
 	if err != nil {
 		return err
 	}
@@ -45,12 +50,12 @@ func (s *agentSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.store, s.images, s.kernels = store, images, kernels
+	s.store, s.images, s.kernels, s.sessions = store, images, kernels, sessions
 	return nil
 }
 
 func (s *agentSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	agentsrest.Mount(mux, baseURL, agentsrest.Stores{Agents: s.store, Images: s.images.store, Kernels: s.kernels.store}, v)
+	agentsrest.Mount(mux, baseURL, agentsrest.Stores{Agents: s.store, Images: s.images.store, Kernels: s.kernels.store, Sessions: s.sessions.ops}, v)
 }
 
 func (s *agentSlot) connect(r *resolver.Resolver) error {

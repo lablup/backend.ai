@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/agent/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -47,6 +48,10 @@ type Store struct {
 	resSpec     *search.Spec
 	resSearcher *search.Searcher[agent.Resource]
 	resOrders   search.OrderMap[agent.ResourceOrderField]
+
+	sessionSpec     *search.Spec
+	sessionSearcher *search.Searcher[entity.SessionID]
+	sessionOrders   search.OrderMap[session.OrderField]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -87,6 +92,18 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	sessionSpec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.Sessions,
+		Entity:    session.Type(),
+		ID:        schema.SessionsID,
+		CreatedAt: schema.SessionsCreatedAt,
+		ScopeLinks: map[entity.Type]search.ScopeLink{
+			agent.Type(): {Key: schema.KernelsSessionID, Scope: schema.KernelsAgentID, Where: search.Eq(schema.KernelsIsCurrent, true)},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
 	s := &Store{
 		std:         standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph, History: d.History, Wakeup: d.Wakeup},
 		pools:       d.Pools,
@@ -98,6 +115,20 @@ func New(d Deps) (*Store, error) {
 		searcher:    search.New(spec, scanner{}),
 		resSpec:     resSpec,
 		resSearcher: search.New(resSpec, resourceScanner{}),
+
+		sessionSpec:     sessionSpec,
+		sessionSearcher: search.New(sessionSpec, sessionIDScanner{}),
+		sessionOrders: search.OrderMap[session.OrderField]{
+			session.OrderCreatedAt:         search.Col(schema.SessionsCreatedAt),
+			session.OrderUpdatedAt:         search.Col(schema.SessionsUpdatedAt),
+			session.OrderName:              search.Col(schema.SessionsName),
+			session.OrderTier:              search.Col(schema.SessionsTier),
+			session.OrderPriority:          search.Col(schema.SessionsPriority),
+			session.OrderState:             search.Col(schema.SessionsState),
+			session.OrderStartedAt:         search.NullableCol(schema.SessionsStartedAt),
+			session.OrderTerminatedAt:      search.NullableCol(schema.SessionsTerminatedAt),
+			session.OrderRequestedStartsAt: search.NullableCol(schema.SessionsRequestedStartsAt),
+		},
 		resOrders: search.OrderMap[agent.ResourceOrderField]{
 			agent.ResourceOrderSlotName: search.Col(schema.ResourceSlotTypesSlotName),
 		},

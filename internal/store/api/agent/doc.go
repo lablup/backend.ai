@@ -23,6 +23,9 @@
 //   - ResourceGlobalSearch, ResourceScopedSearch (the READ of each agent), ResourceGlobalAggregate and
 //     ResourceScopedAggregates read the agent resources. A filter on the slot name, resource group,
 //     status or schedulable takes equals and in, and the aggregate does not group by resource group.
+//   - SearchSessions reads the sessions that have a current kernel on the agents (the READ of the
+//     sessions in the scope of each agent). It filters and orders by the fields of the session
+//     search and reads the rows with its own query, apart from the session store.
 //   - The report an agent sends is stored by internal/store/worker/agent, not here: it has no
 //     acting user and no gate.
 //

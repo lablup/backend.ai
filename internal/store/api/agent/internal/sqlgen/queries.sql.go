@@ -433,6 +433,97 @@ func (q *Queries) ListResourcesByID(ctx context.Context, db DBTX, ids []uuid.UUI
 	return items, nil
 }
 
+const listSessionsByID = `-- name: ListSessionsByID :many
+SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id
+FROM sessions
+WHERE id = ANY($1::uuid[])
+`
+
+type ListSessionsByIDRow struct {
+	ID                   entity.SessionID
+	Name                 string
+	SessionType          string
+	Tier                 int32
+	Priority             int32
+	IsPreemptible        bool
+	ClusterMode          string
+	ClusterSize          int32
+	Tag                  pgtype.Text
+	CallbackUrl          pgtype.Text
+	UseSudo              bool
+	AgentSelectionPolicy string
+	Interpolation        []byte
+	BatchTimeoutSec      pgtype.Int4
+	RequestedStartsAt    pgtype.Timestamptz
+	NetworkType          pgtype.Text
+	NetworkID            *entity.NetworkID
+	DesiredState         string
+	State                string
+	Result               string
+	StartedAt            pgtype.Timestamptz
+	TerminatedAt         pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ProjectID            entity.ProjectID
+	UserID               *entity.UserID
+	ResourceGroupID      entity.ResourceGroupID
+	SessionGroupID       *entity.SessionGroupID
+	ReplicaID            uuid.NullUUID
+}
+
+func (q *Queries) ListSessionsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSessionsByIDRow, error) {
+	rows, err := db.Query(ctx, listSessionsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionsByIDRow{}
+	for rows.Next() {
+		var i ListSessionsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.SessionType,
+			&i.Tier,
+			&i.Priority,
+			&i.IsPreemptible,
+			&i.ClusterMode,
+			&i.ClusterSize,
+			&i.Tag,
+			&i.CallbackUrl,
+			&i.UseSudo,
+			&i.AgentSelectionPolicy,
+			&i.Interpolation,
+			&i.BatchTimeoutSec,
+			&i.RequestedStartsAt,
+			&i.NetworkType,
+			&i.NetworkID,
+			&i.DesiredState,
+			&i.State,
+			&i.Result,
+			&i.StartedAt,
+			&i.TerminatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ProjectID,
+			&i.UserID,
+			&i.ResourceGroupID,
+			&i.SessionGroupID,
+			&i.ReplicaID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAgent = `-- name: LockAgent :one
 SELECT id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
     compute_plugins, created_at, updated_at

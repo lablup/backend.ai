@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -73,6 +74,14 @@ func PartialBulkPurgeOperation() rbac.BulkOp {
 // images themselves are read through the image Ops, which apply the gate of the image read.
 func InstalledImagesOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "list_agent_installed_images", errcode.Search)}
+}
+
+// SearchSessionsOperation is the search of the sessions that have kernels on an agent: the READ
+// of the sessions in the scope of the agent.
+func SearchSessionsOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: rbac.Operation{
+		EntityType: entity.SessionKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "search_sessions_of_agent", CodeOperation: errcode.Search,
+	}}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

@@ -145,3 +145,11 @@ SELECT ar.id, ar.agent_id, rst.slot_name,
 FROM agent_resources ar
 JOIN resource_slot_types rst ON rst.id = ar.resource_slot_type_id
 WHERE ar.id = ANY(@ids::uuid[]);
+
+-- name: ListSessionsByID :many
+SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id
+FROM sessions
+WHERE id = ANY(@ids::uuid[]);

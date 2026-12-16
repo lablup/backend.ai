@@ -41,8 +41,31 @@ func (r *agentResolver) InstalledImages(ctx context.Context, obj *gen.Agent, fil
 
 // Sessions is the resolver for the sessions field.
 func (r *agentResolver) Sessions(ctx context.Context, obj *gen.Agent, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Agent", "sessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = sessionFilter(gen.AdminSessionFilter{
+			EntityID: filter.EntityID, Name: filter.Name, SessionType: filter.SessionType, Tier: filter.Tier, Priority: filter.Priority,
+			IsPreemptible: filter.IsPreemptible, ClusterSize: filter.ClusterSize, Tag: filter.Tag, State: filter.State,
+			DesiredState: filter.DesiredState, Result: filter.Result, NetworkType: filter.NetworkType, NetworkID: filter.NetworkID,
+			ProjectID: filter.ProjectID, UserID: filter.UserID, ResourceGroupID: filter.ResourceGroupID, SessionGroupID: filter.SessionGroupID,
+			ReplicaID: filter.ReplicaID, BatchTimeoutSec: filter.BatchTimeoutSec, RequestedStartsAt: filter.RequestedStartsAt,
+			StartedAt: filter.StartedAt, TerminatedAt: filter.TerminatedAt, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.Agents.SearchSessions(ctx, []entity.AgentID{agentID(obj.EntityID)}, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // Kernels is the resolver for the kernels field.

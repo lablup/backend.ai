@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -403,5 +404,43 @@ func TestMoveIgnoresADesignationOfTheSameGroup(t *testing.T) {
 	res, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: e.group, Policy: agent.PolicyTerminate})
 	if err != nil || len(res.ConflictingSessionIDs) != 0 {
 		t.Fatalf("Move to the group of the session = %+v, %v, want no conflict", res, err)
+	}
+}
+
+func TestSessionOrderIndexes(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := agentstore.SessionSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// The sessions of an agent are the sessions with a current kernel on it, and a user without the
+// READ of the sessions in the scope of the agent is refused.
+func TestSearchSessionsOfAnAgent(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"agent-1", "agent-2"} {
+		if _, err := e.reporter.Report(t.Context(), report(name, epoch())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := e.agentByName(t, "agent-1"), e.agentByName(t, "agent-2")
+	onA, onB := e.holdBy(t, a.ID, true), e.holdBy(t, b.ID, true)
+	res, err := e.store.SearchSessions(e.admin, []entity.AgentID{a.ID}, session.SearchInput{})
+	if err != nil || res.Total != 1 || res.Items[0].ID.UUID() != onA {
+		t.Fatalf("SearchSessions(agent-1) = %+v, %v; want the session on agent-1", res, err)
+	}
+	res, err = e.store.SearchSessions(e.admin, []entity.AgentID{a.ID, b.ID}, session.SearchInput{})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("SearchSessions(both) = %+v, %v; want 2", res, err)
+	}
+	state := session.State("running")
+	res, err = e.store.SearchSessions(e.admin, []entity.AgentID{b.ID}, session.SearchInput{Filter: session.Filter{State: &query.EnumFilter[session.State]{Equals: &state}}})
+	if err != nil || res.Total != 1 || res.Items[0].ID.UUID() != onB {
+		t.Fatalf("SearchSessions(agent-2, running) = %+v, %v", res, err)
+	}
+	if _, err := e.store.SearchSessions(e.user, []entity.AgentID{a.ID}, session.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("SearchSessions by a user = %v, want Forbidden", err)
+	}
+	if _, err := e.store.SearchSessions(e.admin, nil, session.SearchInput{}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("SearchSessions with no agent = %v, want InvalidInput", err)
 	}
 }

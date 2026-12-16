@@ -13,10 +13,10 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/agents/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -30,6 +30,8 @@ type Handler struct {
 	ops     agentapi.Ops
 	images  agentapi.ImageReader
 	kernels kernelapi.Ops
+	// sessions reads the details of the sessions of an agent.
+	sessions sessionapi.Ops
 }
 
 // Stores are the stores the handlers of the tag call.
@@ -39,12 +41,14 @@ type Stores struct {
 	Images agentapi.ImageReader
 	// Kernels searches the kernels that run on an agent: the kernel Ops.
 	Kernels kernelapi.Ops
+	// Sessions reads the details of the sessions of an agent: the session Ops.
+	Sessions sessionapi.Ops
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
 func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Agents, images: stores.Images, kernels: stores.Kernels}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Agents, images: stores.Images, kernels: stores.Kernels, sessions: stores.Sessions}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -215,11 +219,6 @@ func (h *Handler) SearchImagesOfAgent(ctx context.Context, req gen.SearchImagesO
 		out.Items = append(out.Items, imageResponse(v))
 	}
 	return gen.SearchImagesOfAgent200JSONResponse(out), nil
-}
-
-// SearchSessionsOfAgent is served by the session entity.
-func (h *Handler) SearchSessionsOfAgent(context.Context, gen.SearchSessionsOfAgentRequestObject) (gen.SearchSessionsOfAgentResponseObject, error) {
-	return nil, errcode.NewEntity(agent.Type(), errcode.Search, errcode.NotImplemented).WithMsg("the sessions of an agent are not implemented")
 }
 
 func agentID(id openapi_types.UUID) entity.AgentID { return entity.NewID[entity.AgentKind](id) }
