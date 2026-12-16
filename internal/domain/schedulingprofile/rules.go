@@ -335,6 +335,12 @@ func UnknownSlot(name string) error {
 	return invalid(errcode.Update, fmt.Sprintf("slot %q is not a resource slot type", name))
 }
 
+// PurgeDefaultBlocked is the conflict of a purge of the default profile.
+func PurgeDefaultBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("the default scheduling profile cannot be purged")
+}
+
 // PurgeBlocked is the conflict of a purge of a profile that a resource group still uses.
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).

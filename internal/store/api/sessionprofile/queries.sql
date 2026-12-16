@@ -61,7 +61,10 @@ WHERE id = @id;
 SELECT EXISTS (SELECT 1 FROM users t WHERE t.session_profile_id = @id)
     OR EXISTS (SELECT 1 FROM projects t WHERE t.session_profile_id = @id)
     OR EXISTS (SELECT 1 FROM domains t WHERE t.session_profile_id = @id)
-    OR EXISTS (SELECT 1 FROM resource_groups t WHERE t.session_profile_id = @id);
+    OR EXISTS (SELECT 1 FROM resource_groups t WHERE t.session_profile_id = @id)
+    OR EXISTS (SELECT 1 FROM user_resource_group_assignments t WHERE t.session_profile_id = @id)
+    OR EXISTS (SELECT 1 FROM project_resource_group_assignments t WHERE t.session_profile_id = @id)
+    OR EXISTS (SELECT 1 FROM domain_resource_group_assignments t WHERE t.session_profile_id = @id);
 
 -- name: ImageExists :one
 SELECT EXISTS (SELECT 1 FROM images WHERE id = @id);

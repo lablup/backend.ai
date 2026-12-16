@@ -2,12 +2,15 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	schedulingprofilesrest "github.com/lablup/backend.ai/internal/api/rest/schedulingprofiles"
 	"github.com/lablup/backend.ai/internal/api/schedulingprofileapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	schedulingprofilestore "github.com/lablup/backend.ai/internal/store/api/schedulingprofile"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -53,4 +56,26 @@ func (s *schedulingProfileSlot) connect(r *resolver.Resolver) error {
 	}
 	r.UseSchedulingProfiles(s.store)
 	return nil
+}
+
+// schedulingProfileKinds returns the registries of the scheduling profile from the list the
+// slots read in storeDeps.registries, by the kind of each.
+func schedulingProfileKinds(list []entityext.Switchable) (schedulingprofile.Kinds, error) {
+	var kinds schedulingprofile.Kinds
+	for _, s := range list {
+		reg, ok := s.(*entityext.Registry[schedulingprofile.KindSpec])
+		if !ok {
+			continue
+		}
+		switch reg.Kind() {
+		case schedulingprofile.SchedulerKind:
+			kinds.Schedulers = reg
+		case schedulingprofile.AgentSelectorKind:
+			kinds.AgentSelectors = reg
+		}
+	}
+	if kinds.Schedulers == nil || kinds.AgentSelectors == nil {
+		return kinds, fmt.Errorf("the scheduler and agent selector registries are not registered")
+	}
+	return kinds, nil
 }

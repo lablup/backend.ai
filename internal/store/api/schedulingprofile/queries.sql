@@ -92,6 +92,9 @@ WHERE id = @id;
 -- name: SchedulingProfileInUse :one
 SELECT EXISTS (SELECT 1 FROM resource_groups WHERE scheduling_profile_id = @id);
 
+-- name: SchedulingProfileIsDefault :one
+SELECT is_default FROM scheduling_profiles WHERE id = @id;
+
 -- name: ListSchedulingProfileWeights :many
 SELECT w.scheduling_profile_id, t.slot_name, w.weight::text AS weight
 FROM scheduling_profile_fair_share_weights w

@@ -156,7 +156,23 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{isDefault(p), inUse(p)} }
+
+// isDefault holds for the default profile: the default of a new resource group.
+type isDefault struct {
+	q  *sqlgen.Queries
+	id entity.SchedulingProfileID
+}
+
+func (c isDefault) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	v, err := c.q.SchedulingProfileIsDefault(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, schedulingprofile.Type(), errcode.Purge)
+	}
+	return v, nil
+}
+
+func (isDefault) Err() error { return schedulingprofile.PurgeDefaultBlocked() }
 
 // inUse holds while a resource group names the profile.
 type inUse struct {

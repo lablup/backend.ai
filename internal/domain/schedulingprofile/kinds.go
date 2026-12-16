@@ -30,7 +30,7 @@ type Kinds struct {
 
 // schedulerSettings is the settings of every scheduler.
 type schedulerSettings struct {
-	NumRetriesToSkip *int `json:"num_retries_to_skip,omitempty" description:"Times a session that could not be placed is skipped before the scheduler tries it again. 0 or more."`
+	NumRetriesToSkip *int `json:"num_retries_to_skip,omitempty"`
 }
 
 // agentSelectorSettings is the settings of every agent selector: it has no key.
@@ -51,9 +51,8 @@ func NewKinds() (Kinds, error) {
 	}
 	for _, name := range []entityext.Name{"fifo", "lifo", "drf", "fair-share"} {
 		if err := schedulers.Register(entityext.Extension[KindSpec]{
-			Name:      name,
-			Settings:  shape,
-			QueryKeys: []entityext.QueryKey{{Name: "num_retries_to_skip", Type: entityext.KeyInteger}},
+			Name:     name,
+			Settings: shape,
 		}); err != nil {
 			return Kinds{}, err
 		}

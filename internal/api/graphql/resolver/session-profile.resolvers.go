@@ -7,11 +7,9 @@ package resolver
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/sessionprofile"
 )
 
@@ -123,17 +121,15 @@ func (r *sessionProfileResolver) EntityLabels(ctx context.Context, obj *gen.Sess
 
 // Image is the resolver for the image field.
 func (r *sessionProfileKernelResolver) Image(ctx context.Context, obj *gen.SessionProfileKernel) (*gen.Image, error) {
-	if obj.ImageID == nil || r.Images == nil {
+	if obj.ImageID == nil {
 		return nil, nil
 	}
-	img, err := r.Images.Get(ctx, imageID(*obj.ImageID))
+	n, err := r.loadersOf(ctx).nodes[imageTypeName].Load(ctx, nodeKey{First: *obj.ImageID})
 	if err != nil {
-		if status, _ := problem.Of(err); status == http.StatusForbidden || status == http.StatusNotFound {
-			return nil, nil
-		}
 		return nil, err
 	}
-	return imageNode(img), nil
+	v, _ := n.(*gen.Image)
+	return v, nil
 }
 
 // Vfolder is the resolver for the vfolder field.

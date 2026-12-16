@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -46,6 +47,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 
 type env struct {
 	store       *schedulingprofilestore.Store
+	pool        *pgxpool.Pool
 	admin, user context.Context
 }
 
@@ -74,17 +76,23 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+}
+
+func isKind(err error, want errcode.Kind) bool {
+	k, ok := errcode.KindOf(err)
+	return ok && k == want
 }
 
 func str(s string) *string { return &s }
 
 func TestCreateAndGet(t *testing.T) {
 	e := newEnv(t)
-	enabled := true
+	enabled, half, look := true, 3, 20
 	v, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "p1", Changes: schedulingprofile.Changes{
 		Scheduler:  str("drf"),
 		Preemption: schedulingprofile.PreemptionChanges{Enabled: &enabled},
+		FairShare:  schedulingprofile.FairShareChanges{HalfLifeDays: &half, LookbackDays: &look},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +100,9 @@ func TestCreateAndGet(t *testing.T) {
 	got, err := e.store.Get(e.admin, v.ID)
 	if err != nil || got.Scheduler != "drf" || !got.Preemption.Enabled || got.AgentSelector != schedulingprofile.DefaultAgentSelector {
 		t.Fatalf("Get() = %+v, %v", got, err)
+	}
+	if got.FairShare.HalfLifeDays != half || got.FairShare.LookbackDays != look || got.FairShare.DefaultWeight == "" {
+		t.Errorf("fair share = %+v, want half life %d and lookback %d", got.FairShare, half, look)
 	}
 }
 
@@ -105,18 +116,18 @@ func TestCreateWithAnUnregisteredSchedulerIsInvalidInput(t *testing.T) {
 
 func TestWritesNeedTheGlobalPermission(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.store.Create(e.user, schedulingprofile.CreateInput{Name: "by-user"}); err == nil {
-		t.Error("a user with no permission cannot create")
+	if _, err := e.store.Create(e.user, schedulingprofile.CreateInput{Name: "by-user"}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("create by a user with no permission = %v, want Forbidden", err)
 	}
 	v, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Update(e.user, v.ID, schedulingprofile.UpdateInput{Name: str("x")}); err == nil {
-		t.Error("a user with no permission cannot update")
+	if _, err := e.store.Update(e.user, v.ID, schedulingprofile.UpdateInput{Name: str("x")}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("update by a user with no permission = %v, want Forbidden", err)
 	}
-	if _, err := e.store.GlobalSearch(e.user, schedulingprofile.SearchInput{}); err == nil {
-		t.Error("a user with no permission cannot search")
+	if _, err := e.store.GlobalSearch(e.user, schedulingprofile.SearchInput{}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("search by a user with no permission = %v, want Forbidden", err)
 	}
 }
 
@@ -137,9 +148,35 @@ func TestReplaceWeightsAndPurge(t *testing.T) {
 	}
 }
 
+func TestPurgeIsBlockedWhileTheProfileIsUsedOrDefault(t *testing.T) {
+	e := newEnv(t)
+	used, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "used"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-used', $1)`, used.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, used.ID); !isKind(err, errcode.Conflict) {
+		t.Errorf("purge of a profile a resource group uses = %v, want Conflict", err)
+	}
+	def, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE scheduling_profiles SET is_default = false`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE scheduling_profiles SET is_default = true WHERE id = $1`, def.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, def.ID); !isKind(err, errcode.Conflict) {
+		t.Errorf("purge of the default profile = %v, want Conflict", err)
+	}
+}
+
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
-	pool := dbtest.New(t)
 	e := newEnv(t)
 	spec, orders := schedulingprofilestore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

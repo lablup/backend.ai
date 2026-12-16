@@ -311,6 +311,17 @@ func (q *Queries) SchedulingProfileInUse(ctx context.Context, db DBTX, id entity
 	return exists, err
 }
 
+const schedulingProfileIsDefault = `-- name: SchedulingProfileIsDefault :one
+SELECT is_default FROM scheduling_profiles WHERE id = $1
+`
+
+func (q *Queries) SchedulingProfileIsDefault(ctx context.Context, db DBTX, id entity.SchedulingProfileID) (bool, error) {
+	row := db.QueryRow(ctx, schedulingProfileIsDefault, id)
+	var is_default bool
+	err := row.Scan(&is_default)
+	return is_default, err
+}
+
 const touchSchedulingProfile = `-- name: TouchSchedulingProfile :one
 UPDATE scheduling_profiles
 SET updated_at = now()

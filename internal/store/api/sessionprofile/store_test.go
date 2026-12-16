@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -42,6 +43,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 
 type env struct {
 	store       *sessionprofilestore.Store
+	pool        *pgxpool.Pool
 	admin, user context.Context
 }
 
@@ -64,12 +66,26 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 }
 
-func TestCreateWithResourcesAndGet(t *testing.T) {
+func isKind(err error, want errcode.Kind) bool {
+	k, ok := errcode.KindOf(err)
+	return ok && k == want
+}
+
+func TestCreateWithImageAndResourcesAndGet(t *testing.T) {
 	e := newEnv(t)
+	var imageUUID uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `WITH s AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('profile-registry', 'https://profile-registry.example.com', 'docker') RETURNING id),
+		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM s RETURNING id)
+		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
+		SELECT 'python', 'registry.example.com', 'lib', 'python', 'latest', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json FROM n RETURNING id`).Scan(&imageUUID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	v, err := e.store.Create(e.admin, sessionprofile.CreateInput{Name: "p1", Kernel: sessionprofile.KernelInput{
+		ImageID:   &imageUUID,
 		Resources: []sessionprofile.Slot{{SlotName: "cpu", Quantity: "2"}},
 	}})
 	if err != nil {
@@ -78,6 +94,9 @@ func TestCreateWithResourcesAndGet(t *testing.T) {
 	got, err := e.store.Get(e.admin, v.ID)
 	if err != nil || len(got.Kernel.Resources) != 1 || got.Kernel.Resources[0].SlotName != "cpu" {
 		t.Fatalf("Get() = %+v, %v", got, err)
+	}
+	if got.Kernel.ImageID == nil || *got.Kernel.ImageID != imageUUID {
+		t.Errorf("image = %v, want %v", got.Kernel.ImageID, imageUUID)
 	}
 }
 
@@ -92,11 +111,11 @@ func TestCreateWithAnUnknownImageIsInvalidInput(t *testing.T) {
 
 func TestWritesNeedTheGlobalPermission(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.store.Create(e.user, sessionprofile.CreateInput{Name: "by-user"}); err == nil {
-		t.Error("a user with no permission cannot create")
+	if _, err := e.store.Create(e.user, sessionprofile.CreateInput{Name: "by-user"}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("create by a user with no permission = %v, want Forbidden", err)
 	}
-	if _, err := e.store.GlobalSearch(e.user, sessionprofile.SearchInput{}); err == nil {
-		t.Error("a user with no permission cannot search")
+	if _, err := e.store.GlobalSearch(e.user, sessionprofile.SearchInput{}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("search by a user with no permission = %v, want Forbidden", err)
 	}
 }
 
@@ -117,8 +136,7 @@ func TestUpdateAndPurge(t *testing.T) {
 }
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
-	pool := dbtest.New(t)
 	e := newEnv(t)
 	spec, orders := sessionprofilestore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
