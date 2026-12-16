@@ -1,6 +1,7 @@
 package credentialstore_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -184,5 +185,12 @@ func TestTheNamespaceConditionHasALimit(t *testing.T) {
 	_, err = search()
 	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
 		t.Errorf("1001 namespaces: kind = %v (%v), want InvalidInput", k, err)
+	}
+	// every counts the namespaces that do not match: more than 1000 of them are invalid too.
+	none := "none-"
+	notMatching := &credential.NamespaceFilter{Namespace: &query.StringFilter{StartsWith: &none}}
+	_, err = e.store.ScopedSearch(e.admin, []credential.Scope{scope}, credential.SearchInput{Filter: credential.Filter{Namespaces: &credential.NamespaceRelationFilter{Every: notMatching}}})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput || !strings.Contains(err.Error(), "do not match") {
+		t.Errorf("every over 1001 linked namespaces: kind = %v (%v), want InvalidInput naming the namespaces that do not match", k, err)
 	}
 }
