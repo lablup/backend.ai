@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 	"github.com/lablup/backend.ai/internal/domain/user"
@@ -145,6 +146,9 @@ func (w replaceWrite) moveShares(ctx context.Context, tx pgx.Tx, before []storag
 		items[i] = storagegroup.Assignment{StorageGroupID: it.StorageGroupID, StoragePolicyID: it.StoragePolicyID, StorageProfileID: it.StorageProfileID}
 	}
 	now := assignedNodes(items)
+	// A node a column of the target names stays shared. Only the storage policy column of a user
+	// and of a project gives a share; the other columns are kept as well, which leaves a share
+	// that nothing else holds.
 	held := make(map[entity.RuntimeID]bool, len(now)+len(direct))
 	for _, n := range now {
 		held[n] = true
@@ -232,55 +236,148 @@ func assignedNodes(items []storagegroup.Assignment) []entity.RuntimeID {
 	return out
 }
 
-// UserAssignments reads the assignments of a user, by storage group. The gate is the READ of
-// the user.
-func (s *Store) UserAssignments(ctx context.Context, id entity.UserID) ([]storagegroup.UserAssignment, error) {
-	list, err := s.read(ctx, userTarget{id: id}, user.GetOperation(), id.Runtime())
-	if err != nil {
-		return nil, err
-	}
-	out := make([]storagegroup.UserAssignment, len(list))
-	for i, a := range list {
-		out[i] = storagegroup.UserAssignment{UserID: id, Assignment: a}
-	}
-	return out, nil
+// UserAssignmentLists reads the assignments of each user of ids, by storage group. The
+// permission is asked of each user (READ) and of the storage group of each assignment: a user
+// that may not be read is in Failed, and an assignment whose storage group may not be read is
+// left out.
+func (s *Store) UserAssignmentLists(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, storagegroup.UserAssignmentList], error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, &userLists{s: s, ids: ids})
 }
 
-// ProjectAssignments is UserAssignments for a project.
-func (s *Store) ProjectAssignments(ctx context.Context, id entity.ProjectID) ([]storagegroup.ProjectAssignment, error) {
-	list, err := s.read(ctx, projectTarget{id: id}, project.GetOperation(), id.Runtime())
-	if err != nil {
-		return nil, err
-	}
-	out := make([]storagegroup.ProjectAssignment, len(list))
-	for i, a := range list {
-		out[i] = storagegroup.ProjectAssignment{ProjectID: id, Assignment: a}
-	}
-	return out, nil
+// ProjectAssignmentLists is UserAssignmentLists for projects.
+func (s *Store) ProjectAssignmentLists(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, storagegroup.ProjectAssignmentList], error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, &projectLists{s: s, ids: ids})
 }
 
-func (s *Store) read(ctx context.Context, t assignmentTarget, op rbac.SingleOp, id entity.RuntimeID) ([]storagegroup.Assignment, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, listRead{s: s, target: t, op: op, id: id})
+// userLists is the read of UserAssignmentLists. Targets reads the rows and Read keeps the ones
+// whose storage group is readable.
+type userLists struct {
+	s    *Store
+	ids  []entity.UserID
+	rows []sqlgen.UserStorageGroupAssignment
 }
 
-// listRead is the read of the assignments of one target.
-type listRead struct {
-	s      *Store
-	target assignmentTarget
-	op     rbac.SingleOp
-	id     entity.RuntimeID
+func (userLists) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: user.BulkGetOperation()}
 }
 
-func (r listRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: r.op, ID: r.id}
-}
+func (userLists) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (listRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (l *userLists) Parents() []entity.UserID { return l.ids }
 
-func (r listRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]storagegroup.Assignment, error) {
-	list, err := r.target.list(ctx, r.s.q, tx)
+func (l *userLists) Targets(ctx context.Context, tx pgx.Tx, parents []entity.UserID) ([]entity.RuntimeID, error) {
+	rows, err := l.s.q.ListUserStorageGroupAssignmentsOf(ctx, tx, uuidsOf(parents))
 	if err != nil {
 		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
 	}
-	return list, nil
+	l.rows = rows
+	out := make([]entity.RuntimeID, len(rows))
+	for i, r := range rows {
+		out[i] = r.StorageGroupID.Runtime()
+	}
+	return out, nil
+}
+
+func (l *userLists) Read(ctx context.Context, tx pgx.Tx, parents []entity.UserID, readable pipeline.Readable) ([]storagegroup.UserAssignmentList, error) {
+	if l.rows == nil && readable.All {
+		rows, err := l.s.q.ListUserStorageGroupAssignmentsOf(ctx, tx, uuidsOf(parents))
+		if err != nil {
+			return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
+		}
+		l.rows = rows
+	}
+	ok := readableGroups(readable)
+	out := make([]storagegroup.UserAssignmentList, len(parents))
+	at := make(map[entity.UserID]int, len(parents))
+	for i, p := range parents {
+		at[p] = i
+		out[i] = storagegroup.UserAssignmentList{UserID: p, Items: []storagegroup.UserAssignment{}}
+	}
+	for _, r := range l.rows {
+		i, found := at[r.UserID]
+		if !found || !ok(r.StorageGroupID) {
+			continue
+		}
+		out[i].Items = append(out[i].Items, storagegroup.UserAssignment{UserID: r.UserID, Assignment: storagegroup.Assignment{
+			StorageGroupID: r.StorageGroupID, StoragePolicyID: r.StoragePolicyID, StorageProfileID: r.StorageProfileID,
+			CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
+		}})
+	}
+	return out, nil
+}
+
+// projectLists is the read of ProjectAssignmentLists.
+type projectLists struct {
+	s    *Store
+	ids  []entity.ProjectID
+	rows []sqlgen.ProjectStorageGroupAssignment
+}
+
+func (projectLists) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: project.BulkGetOperation()}
+}
+
+func (projectLists) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (l *projectLists) Parents() []entity.ProjectID { return l.ids }
+
+func (l *projectLists) Targets(ctx context.Context, tx pgx.Tx, parents []entity.ProjectID) ([]entity.RuntimeID, error) {
+	rows, err := l.s.q.ListProjectStorageGroupAssignmentsOf(ctx, tx, uuidsOf(parents))
+	if err != nil {
+		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
+	}
+	l.rows = rows
+	out := make([]entity.RuntimeID, len(rows))
+	for i, r := range rows {
+		out[i] = r.StorageGroupID.Runtime()
+	}
+	return out, nil
+}
+
+func (l *projectLists) Read(ctx context.Context, tx pgx.Tx, parents []entity.ProjectID, readable pipeline.Readable) ([]storagegroup.ProjectAssignmentList, error) {
+	if l.rows == nil && readable.All {
+		rows, err := l.s.q.ListProjectStorageGroupAssignmentsOf(ctx, tx, uuidsOf(parents))
+		if err != nil {
+			return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
+		}
+		l.rows = rows
+	}
+	ok := readableGroups(readable)
+	out := make([]storagegroup.ProjectAssignmentList, len(parents))
+	at := make(map[entity.ProjectID]int, len(parents))
+	for i, p := range parents {
+		at[p] = i
+		out[i] = storagegroup.ProjectAssignmentList{ProjectID: p, Items: []storagegroup.ProjectAssignment{}}
+	}
+	for _, r := range l.rows {
+		i, found := at[r.ProjectID]
+		if !found || !ok(r.StorageGroupID) {
+			continue
+		}
+		out[i].Items = append(out[i].Items, storagegroup.ProjectAssignment{ProjectID: r.ProjectID, Assignment: storagegroup.Assignment{
+			StorageGroupID: r.StorageGroupID, StoragePolicyID: r.StoragePolicyID, StorageProfileID: r.StorageProfileID,
+			CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
+		}})
+	}
+	return out, nil
+}
+
+// readableGroups returns the test of a storage group against what the acting user may read.
+func readableGroups(readable pipeline.Readable) func(entity.StorageGroupID) bool {
+	if readable.All {
+		return func(entity.StorageGroupID) bool { return true }
+	}
+	set := make(map[entity.RuntimeID]bool, len(readable.IDs))
+	for _, id := range readable.IDs {
+		set[id] = true
+	}
+	return func(id entity.StorageGroupID) bool { return set[id.Runtime()] }
+}
+
+func uuidsOf[K entity.Kind](ids []entity.ID[K]) []uuid.UUID {
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = id.UUID()
+	}
+	return out
 }

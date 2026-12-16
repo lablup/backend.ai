@@ -296,8 +296,32 @@ func TestReplaceUserAssignmentsIsRefusedToAUser(t *testing.T) {
 	if _, err := e.store.ReplaceUserAssignments(e.admin, user, item); err != nil {
 		t.Fatal(err)
 	}
-	read, err := e.store.UserAssignments(e.admin, user)
-	if err != nil || len(read) != 1 || read[0].StorageGroupID != group.ID {
-		t.Fatalf("UserAssignments = %+v, %v", read, err)
+	read, err := e.store.UserAssignmentLists(e.admin, []entity.UserID{user})
+	if err != nil || len(read.Successes) != 1 || len(read.Successes[0].Items) != 1 || read.Successes[0].Items[0].StorageGroupID != group.ID {
+		t.Fatalf("UserAssignmentLists = %+v, %v", read, err)
+	}
+}
+
+func TestReplaceKeepsTheShareOfAPolicyAnotherGroupStillNames(t *testing.T) {
+	e := newEnv(t)
+	user, _ := userWithNode(t, e, "dave")
+	one, err := e.store.Create(e.admin, storagegroup.CreateInput{Name: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := e.store.Create(e.admin, storagegroup.CreateInput{Name: "two"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := policyWithNode(t, e, "common")
+	both := []storagegroup.AssignmentInput{{StorageGroupID: one.ID, StoragePolicyID: &policy}, {StorageGroupID: two.ID, StoragePolicyID: &policy}}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, both); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, both[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if !shared(t, e, user.Runtime(), policy) {
+		t.Fatal("the share was taken back while the other group still names the policy")
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
@@ -228,15 +227,7 @@ func (r *userResolver) SessionProfile(ctx context.Context, obj *gen.User) (*gen.
 
 // StorageGroupAssignments is the resolver for the storageGroupAssignments field.
 func (r *userResolver) StorageGroupAssignments(ctx context.Context, obj *gen.User) ([]*gen.UserStorageGroupAssignment, error) {
-	list, err := r.StorageGroups.UserAssignments(ctx, entity.NewID[entity.UserKind](obj.EntityID))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*gen.UserStorageGroupAssignment, len(list))
-	for i, a := range list {
-		out[i] = userStorageAssignmentNode(a)
-	}
-	return out, nil
+	return r.loadersOf(ctx).storageAssignments.users.load(ctx, obj.EntityID, "", struct{}{})
 }
 
 // Projects is the resolver for the projects field.

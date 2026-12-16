@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 )
 
@@ -22,10 +23,10 @@ type Ops interface {
 	capability.Purger[entity.StorageGroupID, storagegroup.StorageGroup]
 	capability.GlobalOffsetSearcher[storagegroup.SearchInput, storagegroup.StorageGroup]
 	capability.GlobalAggregator[storagegroup.AggregateInput]
-	// UserAssignments reads the assignments of a user.
-	UserAssignments(ctx context.Context, id entity.UserID) ([]storagegroup.UserAssignment, error)
-	// ProjectAssignments reads the assignments of a project.
-	ProjectAssignments(ctx context.Context, id entity.ProjectID) ([]storagegroup.ProjectAssignment, error)
+	// UserAssignmentLists reads the assignments of each user.
+	UserAssignmentLists(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, storagegroup.UserAssignmentList], error)
+	// ProjectAssignmentLists reads the assignments of each project.
+	ProjectAssignmentLists(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, storagegroup.ProjectAssignmentList], error)
 	// ReplaceUserAssignments replaces all the assignments of a user.
 	ReplaceUserAssignments(ctx context.Context, id entity.UserID, items []storagegroup.AssignmentInput) ([]storagegroup.UserAssignment, error)
 	// ReplaceProjectAssignments replaces all the assignments of a project.

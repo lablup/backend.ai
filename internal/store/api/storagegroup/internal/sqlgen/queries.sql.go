@@ -102,7 +102,7 @@ func (q *Queries) DeleteUserStorageGroupAssignmentsExcept(ctx context.Context, d
 }
 
 const existingStorageGroups = `-- name: ExistingStorageGroups :many
-SELECT id FROM storage_groups WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE
+SELECT id FROM storage_groups WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
 `
 
 func (q *Queries) ExistingStorageGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.StorageGroupID, error) {
@@ -126,7 +126,7 @@ func (q *Queries) ExistingStorageGroups(ctx context.Context, db DBTX, ids []uuid
 }
 
 const existingStoragePolicies = `-- name: ExistingStoragePolicies :many
-SELECT id FROM storage_policies WHERE id = ANY($1::uuid[])
+SELECT id FROM storage_policies WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
 `
 
 func (q *Queries) ExistingStoragePolicies(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.StoragePolicyID, error) {
@@ -150,7 +150,7 @@ func (q *Queries) ExistingStoragePolicies(ctx context.Context, db DBTX, ids []uu
 }
 
 const existingStorageProfiles = `-- name: ExistingStorageProfiles :many
-SELECT id FROM storage_profiles WHERE id = ANY($1::uuid[])
+SELECT id FROM storage_profiles WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
 `
 
 func (q *Queries) ExistingStorageProfiles(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.StorageProfileID, error) {
@@ -259,6 +259,40 @@ func (q *Queries) ListProjectStorageGroupAssignments(ctx context.Context, db DBT
 	return items, nil
 }
 
+const listProjectStorageGroupAssignmentsOf = `-- name: ListProjectStorageGroupAssignmentsOf :many
+SELECT project_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
+FROM project_storage_group_assignments
+WHERE project_id = ANY($1::uuid[])
+ORDER BY project_id, storage_group_id
+`
+
+func (q *Queries) ListProjectStorageGroupAssignmentsOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ProjectStorageGroupAssignment, error) {
+	rows, err := db.Query(ctx, listProjectStorageGroupAssignmentsOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProjectStorageGroupAssignment{}
+	for rows.Next() {
+		var i ProjectStorageGroupAssignment
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.StorageGroupID,
+			&i.StoragePolicyID,
+			&i.StorageProfileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserStorageGroupAssignments = `-- name: ListUserStorageGroupAssignments :many
 SELECT user_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
 FROM user_storage_group_assignments
@@ -268,6 +302,40 @@ ORDER BY storage_group_id
 
 func (q *Queries) ListUserStorageGroupAssignments(ctx context.Context, db DBTX, userID entity.UserID) ([]UserStorageGroupAssignment, error) {
 	rows, err := db.Query(ctx, listUserStorageGroupAssignments, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserStorageGroupAssignment{}
+	for rows.Next() {
+		var i UserStorageGroupAssignment
+		if err := rows.Scan(
+			&i.UserID,
+			&i.StorageGroupID,
+			&i.StoragePolicyID,
+			&i.StorageProfileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserStorageGroupAssignmentsOf = `-- name: ListUserStorageGroupAssignmentsOf :many
+SELECT user_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
+FROM user_storage_group_assignments
+WHERE user_id = ANY($1::uuid[])
+ORDER BY user_id, storage_group_id
+`
+
+func (q *Queries) ListUserStorageGroupAssignmentsOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]UserStorageGroupAssignment, error) {
+	rows, err := db.Query(ctx, listUserStorageGroupAssignmentsOf, ids)
 	if err != nil {
 		return nil, err
 	}

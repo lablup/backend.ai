@@ -64,8 +64,8 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []storagegroup.Upda
 	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
 }
 
-// Purge deletes the row and its graph node in the request, and returns the row as it was. A
-// user, a project, a domain or an assignment that names it is a conflict.
+// Purge deletes the row and its graph node in the request, and returns the row as it was. An
+// assignment or a storage volume that names it is a conflict.
 func (s *Store) Purge(ctx context.Context, id entity.StorageGroupID) (storagegroup.StorageGroup, error) {
 	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }

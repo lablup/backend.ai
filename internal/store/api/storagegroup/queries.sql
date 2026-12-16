@@ -32,13 +32,13 @@ SELECT EXISTS (SELECT 1 FROM storage_volumes x WHERE x.storage_group_id = @id)
     OR EXISTS (SELECT 1 FROM domain_storage_group_assignments x WHERE x.storage_group_id = @id);
 
 -- name: ExistingStorageGroups :many
-SELECT id FROM storage_groups WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR SHARE;
+SELECT id FROM storage_groups WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
 -- name: ExistingStoragePolicies :many
-SELECT id FROM storage_policies WHERE id = ANY(@ids::uuid[]);
+SELECT id FROM storage_policies WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
 -- name: ExistingStorageProfiles :many
-SELECT id FROM storage_profiles WHERE id = ANY(@ids::uuid[]);
+SELECT id FROM storage_profiles WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
 -- name: LockUser :one
 SELECT id, storage_policy_id, storage_profile_id FROM users WHERE id = @id FOR NO KEY UPDATE;
@@ -105,3 +105,15 @@ SET storage_policy_id = EXCLUDED.storage_policy_id,
 DELETE FROM domain_storage_group_assignments
 WHERE domain_id = @domain_id
     AND NOT (storage_group_id = ANY(@keep::uuid[]));
+
+-- name: ListUserStorageGroupAssignmentsOf :many
+SELECT user_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
+FROM user_storage_group_assignments
+WHERE user_id = ANY(@ids::uuid[])
+ORDER BY user_id, storage_group_id;
+
+-- name: ListProjectStorageGroupAssignmentsOf :many
+SELECT project_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
+FROM project_storage_group_assignments
+WHERE project_id = ANY(@ids::uuid[])
+ORDER BY project_id, storage_group_id;
