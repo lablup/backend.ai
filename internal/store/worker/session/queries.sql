@@ -1,0 +1,981 @@
+-- name: Current :many
+SELECT s.id, s.state, s.desired_state
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]);
+
+-- name: KernelCurrent :many
+SELECT k.id, k.state
+FROM kernels k
+WHERE k.id = ANY(@ids::uuid[]);
+
+-- name: RequestCandidates :many
+-- A transition that an api request causes: the state and the desired state only.
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: ForceCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NOT NULL AND s.terminated_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: ScheduleCandidates :many
+-- The sessions that can be placed now: a session whose owner, project or domain is at its limit
+-- of concurrent sessions, or whose resource group has no alive agent that can take it, waits and is
+-- left out. The count of the sessions that hold resources is read once for every scope.
+WITH held AS (
+    SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
+    FROM sessions hs
+    JOIN projects hp ON hp.id = hs.project_id
+    WHERE hs.state = ANY(@holding::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+),
+by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
+by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
+by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY project_id),
+by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
+by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
+by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id)
+SELECT s.id
+FROM sessions s
+JOIN projects sp ON sp.id = s.project_id
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND EXISTS (
+        SELECT 1
+        FROM agents ag
+        WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
+            AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
+            AND (
+                s.cluster_mode <> 'single-node'
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM (
+                        SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+                        FROM kernels k
+                        JOIN resource_allocations al ON al.kernel_id = k.id AND al.freed_at IS NULL
+                        WHERE k.session_id = s.id AND k.is_current
+                        GROUP BY al.resource_slot_type_id
+                    ) d
+                    LEFT JOIN agent_resources r ON r.agent_id = ag.id AND r.resource_slot_type_id = d.resource_slot_type_id
+                    WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+                )
+            )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM users u
+        JOIN resource_policies p ON p.id = u.resource_policy_id
+        LEFT JOIN by_user c ON c.scope_id = u.id
+        WHERE u.id = s.user_id AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM user_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        LEFT JOIN by_user_group c ON c.scope_id = a.user_id AND c.resource_group_id = a.resource_group_id
+        WHERE a.user_id = s.user_id AND a.resource_group_id = s.resource_group_id
+            AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM resource_policies p
+        LEFT JOIN by_project c ON c.scope_id = sp.id
+        WHERE p.id = sp.resource_policy_id AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM project_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        LEFT JOIN by_project_group c ON c.scope_id = a.project_id AND c.resource_group_id = a.resource_group_id
+        WHERE a.project_id = sp.id AND a.resource_group_id = s.resource_group_id
+            AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM domains d
+        JOIN resource_policies p ON p.id = d.resource_policy_id
+        LEFT JOIN by_domain c ON c.scope_id = d.id
+        WHERE d.id = sp.domain_id AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM domain_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        LEFT JOIN by_domain_group c ON c.scope_id = a.domain_id AND c.resource_group_id = a.resource_group_id
+        WHERE a.domain_id = sp.domain_id AND a.resource_group_id = s.resource_group_id
+            AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.tier DESC, s.created_at, s.id
+LIMIT @lim;
+
+-- name: AllKernelsCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL
+        AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current)
+        AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state <> @kernel_state::text)
+        AND (NOT @without_failed::bool OR NOT EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed'))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: AnyKernelTerminatedCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: AnyKernelFailedCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+        AND EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: ExpiredBatchCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+        AND (s.session_type = 'batch' AND s.started_at IS NOT NULL AND s.batch_timeout_sec IS NOT NULL AND s.started_at + s.batch_timeout_sec * interval '1 second' <= now())
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: IdleExpiredCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = @from_state AND s.desired_state = @desired_state
+    AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+        AND NOT (s.session_type = 'batch' AND s.started_at IS NOT NULL AND s.batch_timeout_sec IS NOT NULL AND s.started_at + s.batch_timeout_sec * interval '1 second' <= now())
+        AND EXISTS (SELECT 1 FROM session_idle_checks c WHERE c.session_id = s.id AND c.last_status = 'idle_expired')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: LockSessions :many
+-- The rows of ids in from_state with desired_state. The conditions of the transition that read
+-- other tables run in later statements, so a wait for this lock does not leave them as of
+-- before it.
+SELECT s.id, s.session_type, s.cluster_mode, s.agent_selection_policy, s.tier, s.created_at,
+    s.resource_group_id, s.project_id, s.user_id, s.requested_starts_at
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.state = @from_state AND s.desired_state = @desired_state
+    AND ((@forced::bool AND s.force_requested_at IS NOT NULL) OR (NOT @forced::bool AND s.force_requested_at IS NULL))
+ORDER BY s.id
+FOR UPDATE OF s;
+
+-- name: AllKernelsHold :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current)
+        AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state <> @kernel_state::text)
+        AND (NOT @without_failed::bool OR NOT EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed'));
+
+-- name: AnyKernelTerminated :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated');
+
+-- name: AnyKernelFailed :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+    AND EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed');
+
+-- name: ExpiredBatch :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+    AND (s.session_type = 'batch' AND s.started_at IS NOT NULL AND s.batch_timeout_sec IS NOT NULL AND s.started_at + s.batch_timeout_sec * interval '1 second' <= now());
+
+-- name: IdleExpired :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
+    AND NOT (s.session_type = 'batch' AND s.started_at IS NOT NULL AND s.batch_timeout_sec IS NOT NULL AND s.started_at + s.batch_timeout_sec * interval '1 second' <= now())
+    AND EXISTS (SELECT 1 FROM session_idle_checks c WHERE c.session_id = s.id AND c.last_status = 'idle_expired');
+
+-- name: MoveSessions :many
+UPDATE sessions s
+SET state = @to_state::text,
+    state_changed_at = now(),
+    updated_at = now(),
+    started_at = CASE WHEN @mark_started::bool THEN now() WHEN @clear_started::bool THEN NULL ELSE s.started_at END,
+    terminated_at = CASE WHEN @to_state::text IN ('terminated', 'cancelled') THEN now() ELSE s.terminated_at END,
+    result = CASE WHEN @result::text = '' THEN s.result ELSE @result::text END
+WHERE s.id = ANY(@ids::uuid[]) AND s.state = @from_state AND s.desired_state = @desired_state
+RETURNING s.id;
+
+-- name: MarkBatchResult :exec
+-- The result of a batch session is the exit code of its main kernel.
+UPDATE sessions s
+SET result = CASE WHEN k.exit_code = 0 THEN 'success' ELSE 'failure' END
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE s.id = ANY(@ids::uuid[]) AND s.session_type = 'batch' AND k.session_id = s.id AND k.is_current
+    AND g.role = 'main' AND k.local_rank = 0;
+
+-- name: SessionKernels :many
+SELECT k.id, k.session_id, k.state, k.agent_id
+FROM kernels k
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+ORDER BY k.session_id, k.local_rank, k.id;
+
+-- name: MoveKernels :many
+WITH old AS (
+    SELECT k.id, k.state
+    FROM kernels k
+    WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = ANY(@from_states::text[])
+    ORDER BY k.id
+    FOR UPDATE
+)
+UPDATE kernels k
+SET state = @to_state::text,
+    state_changed_at = now(),
+    updated_at = now(),
+    terminated_at = CASE WHEN @to_state::text IN ('terminated', 'cancelled') THEN now() ELSE k.terminated_at END
+FROM old
+WHERE k.id = old.id
+RETURNING k.id, old.state AS from_state;
+
+-- name: LockSessionKernels :many
+-- The current kernels of the sessions, locked in the order of their ids.
+SELECT k.id
+FROM kernels k
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+ORDER BY k.id
+FOR UPDATE;
+
+-- name: UnknownAgentKernels :many
+-- The kernels of ids whose runtime reports an agent that does not exist or is not an id.
+SELECT k.id
+FROM kernels k
+JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
+WHERE k.id = ANY(@ids::uuid[]) AND o.observed_state = 'running' AND o.observed->>'agent_id' IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM agents ag
+        WHERE o.observed->>'agent_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            AND ag.id = CASE WHEN o.observed->>'agent_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (o.observed->>'agent_id')::uuid END
+    );
+
+-- name: FailedReasons :many
+-- The reason a runtime gave up on a kernel, for the history row of the session.
+SELECT k.session_id, COALESCE(o.observed->>'error_code', '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+FROM kernels k
+JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND o.observed_state = 'failed'
+ORDER BY k.session_id, k.local_rank, k.id;
+
+-- name: FreeAllocations :exec
+-- Marks the allocations of the kernels freed and takes the quantities they held off the agent
+-- of the kernel, once: a freed allocation is not freed again.
+WITH freed AS (
+    UPDATE resource_allocations a
+    SET freed_at = now()
+    FROM kernels k
+    WHERE a.kernel_id = k.id AND a.kernel_id = ANY(@kernel_ids::uuid[]) AND a.freed_at IS NULL
+    RETURNING k.agent_id, a.resource_slot_type_id, a.prereserved, a.reserved, COALESCE(a.used, 0) AS used
+)
+UPDATE agent_resources r
+SET prereserved = r.prereserved - t.prereserved,
+    reserved = r.reserved - t.reserved,
+    used = r.used - t.used,
+    updated_at = now()
+FROM (
+    SELECT f.agent_id, f.resource_slot_type_id,
+        sum(f.prereserved) AS prereserved, sum(f.reserved) AS reserved, sum(f.used) AS used
+    FROM freed f
+    WHERE f.agent_id IS NOT NULL
+    GROUP BY f.agent_id, f.resource_slot_type_id
+) t
+WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type_id;
+
+-- name: LockScheduler :exec
+-- Serializes the placements: one transaction places at a time.
+SELECT pg_advisory_xact_lock(hashtextextended(@name::text, 0));
+
+-- name: ReserveAllocations :one
+-- Reserves the requested quantity of each kernel on its agent, once: an allocation that has
+-- a reserved_at is not reserved again. An agent whose free quantity does not cover what the
+-- kernels ask of a slot reserves nothing for that slot, so the returned count of reserved
+-- allocations is below the expected one.
+WITH asg AS (
+    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id
+),
+want AS (
+    SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id, a.requested
+    FROM resource_allocations a
+    JOIN asg ON a.kernel_id = asg.kernel_id
+    WHERE a.freed_at IS NULL AND a.reserved_at IS NULL
+),
+fit AS (
+    SELECT w.agent_id, w.resource_slot_type_id, sum(w.requested) AS quantity
+    FROM want w
+    GROUP BY w.agent_id, w.resource_slot_type_id
+),
+room AS (
+    SELECT f.agent_id, f.resource_slot_type_id, f.quantity
+    FROM fit f
+    LEFT JOIN agent_resources r ON r.agent_id = f.agent_id AND r.resource_slot_type_id = f.resource_slot_type_id
+    WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) >= f.quantity
+),
+upd AS (
+    UPDATE resource_allocations a
+    SET reserved = a.requested, prereserved = 0, reserved_at = now()
+    FROM want w
+    JOIN room g ON g.agent_id = w.agent_id AND g.resource_slot_type_id = w.resource_slot_type_id
+    WHERE a.id = w.allocation_id
+    RETURNING a.id
+),
+agent_upd AS (
+    UPDATE agent_resources r
+    SET reserved = r.reserved + g.quantity, updated_at = now()
+    FROM room g
+    WHERE r.agent_id = g.agent_id AND r.resource_slot_type_id = g.resource_slot_type_id
+    RETURNING r.id
+)
+SELECT (SELECT count(*) FROM want)::bigint AS expected, (SELECT count(*) FROM upd)::bigint AS reserved;
+
+-- name: AssignKernels :many
+UPDATE kernels k
+SET agent_id = t.agent_id, state = 'preparing', state_changed_at = now(), updated_at = now()
+FROM (
+    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id
+) t
+WHERE k.id = t.kernel_id AND k.is_current AND k.state = 'pending'
+RETURNING k.id;
+
+-- name: FindAgent :one
+-- The first agent of the resource group whose free quantity covers the requested quantity of
+-- the kernels, a designated agent first. A strict policy takes only the designated agents.
+SELECT a.id
+FROM agents a
+WHERE a.resource_group_id = @resource_group_id AND a.schedulable
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.id = ANY(@kernel_ids::uuid[]) AND g.architecture IS NOT NULL AND g.architecture <> a.architecture
+    )
+    AND (
+        NOT @strict::bool
+        OR NOT EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id)
+        OR EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id)
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            FROM resource_allocations al
+            WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL
+            GROUP BY al.resource_slot_type_id
+        ) d
+        LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
+        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+    )
+ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id) DESC, a.id
+LIMIT 1;
+
+-- name: ApplicablePolicies :many
+-- The resource policies of the owner, the project and the domain of a session: the one of
+-- the target (every resource group together) and the one of its connection to the resource
+-- group.
+SELECT 'user'::text AS scope, false AS per_group, u.id AS scope_id, u.resource_policy_id AS policy_id
+FROM users u
+WHERE u.id = sqlc.narg(user_id)::uuid AND u.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'user', true, a.user_id, a.resource_policy_id
+FROM user_resource_group_assignments a
+WHERE a.user_id = sqlc.narg(user_id)::uuid AND a.resource_group_id = @resource_group_id AND a.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'project', false, p.id, p.resource_policy_id
+FROM projects p
+WHERE p.id = @project_id AND p.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'project', true, a.project_id, a.resource_policy_id
+FROM project_resource_group_assignments a
+WHERE a.project_id = @project_id AND a.resource_group_id = @resource_group_id AND a.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'domain', false, d.id, d.resource_policy_id
+FROM domains d
+JOIN projects p ON p.domain_id = d.id
+WHERE p.id = @project_id AND d.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'domain', true, a.domain_id, a.resource_policy_id
+FROM domain_resource_group_assignments a
+JOIN projects p ON p.domain_id = a.domain_id
+WHERE p.id = @project_id AND a.resource_group_id = @resource_group_id AND a.resource_policy_id IS NOT NULL;
+
+-- name: UserExceeds :one
+-- Whether the sessions of the scope that hold resources, with the session to schedule, go past
+-- the limits of the policy: the number of concurrent sessions and the total of each slot. The
+-- limits count the sessions of one resource group when it is set, and every resource group
+-- when it is not.
+SELECT (
+    (p.max_concurrent_sessions IS NOT NULL AND (
+        SELECT count(*) FROM sessions s WHERE s.user_id = @scope_id
+                AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
+                AND s.state = ANY(@holding::text[])
+    ) >= p.max_concurrent_sessions)
+    OR EXISTS (
+        SELECT 1
+        FROM (
+            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            FROM resource_allocations al
+            WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL
+            GROUP BY al.resource_slot_type_id
+        ) d
+        LEFT JOIN resource_policy_slots ps
+            ON ps.resource_policy_id = p.id AND ps.resource_slot_type_id = d.resource_slot_type_id AND ps.limit_type = 'total'
+        WHERE CASE
+            WHEN ps.resource_policy_id IS NULL THEN p.default_for_unspecified = 'LIMITED' AND d.demand > 0
+            WHEN ps.quantity IS NULL THEN false
+            ELSE COALESCE((
+                SELECT sum(a2.requested)
+                FROM sessions s
+                JOIN kernels k ON k.session_id = s.id AND k.is_current
+                JOIN resource_allocations a2 ON a2.kernel_id = k.id AND a2.freed_at IS NULL
+                WHERE s.user_id = @scope_id
+                    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
+                    AND s.state = ANY(@holding::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + d.demand > ps.quantity
+        END
+    )
+)::bool AS exceeded
+FROM resource_policies p
+WHERE p.id = @policy_id;
+
+-- name: ProjectExceeds :one
+-- Whether the sessions of the scope that hold resources, with the session to schedule, go past
+-- the limits of the policy: the number of concurrent sessions and the total of each slot. The
+-- limits count the sessions of one resource group when it is set, and every resource group
+-- when it is not.
+SELECT (
+    (p.max_concurrent_sessions IS NOT NULL AND (
+        SELECT count(*) FROM sessions s WHERE s.project_id = @scope_id
+                AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
+                AND s.state = ANY(@holding::text[])
+    ) >= p.max_concurrent_sessions)
+    OR EXISTS (
+        SELECT 1
+        FROM (
+            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            FROM resource_allocations al
+            WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL
+            GROUP BY al.resource_slot_type_id
+        ) d
+        LEFT JOIN resource_policy_slots ps
+            ON ps.resource_policy_id = p.id AND ps.resource_slot_type_id = d.resource_slot_type_id AND ps.limit_type = 'total'
+        WHERE CASE
+            WHEN ps.resource_policy_id IS NULL THEN p.default_for_unspecified = 'LIMITED' AND d.demand > 0
+            WHEN ps.quantity IS NULL THEN false
+            ELSE COALESCE((
+                SELECT sum(a2.requested)
+                FROM sessions s
+                JOIN kernels k ON k.session_id = s.id AND k.is_current
+                JOIN resource_allocations a2 ON a2.kernel_id = k.id AND a2.freed_at IS NULL
+                WHERE s.project_id = @scope_id
+                    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
+                    AND s.state = ANY(@holding::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + d.demand > ps.quantity
+        END
+    )
+)::bool AS exceeded
+FROM resource_policies p
+WHERE p.id = @policy_id;
+
+-- name: DomainExceeds :one
+-- Whether the sessions of the scope that hold resources, with the session to schedule, go past
+-- the limits of the policy: the number of concurrent sessions and the total of each slot. The
+-- limits count the sessions of one resource group when it is set, and every resource group
+-- when it is not.
+SELECT (
+    (p.max_concurrent_sessions IS NOT NULL AND (
+        SELECT count(*) FROM sessions s WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = @scope_id)
+                AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
+                AND s.state = ANY(@holding::text[])
+    ) >= p.max_concurrent_sessions)
+    OR EXISTS (
+        SELECT 1
+        FROM (
+            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            FROM resource_allocations al
+            WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL
+            GROUP BY al.resource_slot_type_id
+        ) d
+        LEFT JOIN resource_policy_slots ps
+            ON ps.resource_policy_id = p.id AND ps.resource_slot_type_id = d.resource_slot_type_id AND ps.limit_type = 'total'
+        WHERE CASE
+            WHEN ps.resource_policy_id IS NULL THEN p.default_for_unspecified = 'LIMITED' AND d.demand > 0
+            WHEN ps.quantity IS NULL THEN false
+            ELSE COALESCE((
+                SELECT sum(a2.requested)
+                FROM sessions s
+                JOIN kernels k ON k.session_id = s.id AND k.is_current
+                JOIN resource_allocations a2 ON a2.kernel_id = k.id AND a2.freed_at IS NULL
+                WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = @scope_id)
+                    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
+                    AND s.state = ANY(@holding::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + d.demand > ps.quantity
+        END
+    )
+)::bool AS exceeded
+FROM resource_policies p
+WHERE p.id = @policy_id;
+
+-- name: RetireKernels :many
+UPDATE kernels k
+SET is_current = false, updated_at = now()
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+RETURNING k.id, k.session_id, k.kernel_group_id, k.cluster_idx;
+
+-- name: InsertKernelsLike :many
+INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+SELECT k.session_id, k.kernel_group_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids, 'pending', now(), now()
+FROM kernels k
+WHERE k.id = ANY(@old_ids::uuid[])
+RETURNING id, session_id, kernel_group_id, cluster_idx;
+
+-- name: CopyAllocations :exec
+INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
+SELECT t.new_id, a.resource_slot_type_id, a.requested
+FROM (
+    SELECT unnest(@new_ids::uuid[]) AS new_id, unnest(@old_ids::uuid[]) AS old_id
+) t
+JOIN resource_allocations a ON a.kernel_id = t.old_id;
+
+-- name: PreparingRequests :many
+-- The kernels of the sessions that wait for the image, with no report of the runtime yet.
+SELECT k.id, k.session_id, k.agent_id, COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+LEFT JOIN images i ON i.id = g.image_id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'preparing' AND k.agent_id IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IS NOT NULL
+    )
+ORDER BY k.session_id, k.local_rank, k.id;
+
+-- name: CreatingRequests :many
+-- The kernels of the sessions that wait for the creation, with no report that they run.
+SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
+    g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
+    COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
+    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+JOIN sessions s ON s.id = k.session_id
+LEFT JOIN images i ON i.id = g.image_id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')
+    )
+ORDER BY k.session_id, k.local_rank, k.id;
+
+-- name: KernelSlots :many
+SELECT a.kernel_id, t.slot_name, a.requested::text AS quantity
+FROM resource_allocations a
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE a.kernel_id = ANY(@kernel_ids::uuid[])
+ORDER BY a.kernel_id, t.slot_name;
+
+-- name: KernelGroupEnviron :many
+SELECT e.kernel_group_id, e.key, e.value
+FROM kernel_group_environ e
+WHERE e.kernel_group_id = ANY(@group_ids::uuid[])
+ORDER BY e.kernel_group_id, e.key;
+
+-- name: KernelGroupMounts :many
+SELECT m.kernel_group_id, m.vfolder_id, m.subpath, m.mount_destination, m.mount_perm
+FROM kernel_group_vfolder_mounts m
+WHERE m.kernel_group_id = ANY(@group_ids::uuid[])
+ORDER BY m.kernel_group_id, m.mount_destination;
+
+-- name: DeletingKernels :many
+SELECT k.id, k.session_id
+FROM kernels k
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'terminating'
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'
+    )
+ORDER BY k.session_id, k.id;
+
+-- name: PrepareImagesCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = 'preparing' AND NOT (s.id = ANY(@skip::uuid[]))
+    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'preparing' AND k.agent_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IS NOT NULL))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: CreateKernelsCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = 'creating' AND NOT (s.id = ANY(@skip::uuid[]))
+    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: DeleteStoppingKernelsCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = 'stopping' AND NOT (s.id = ANY(@skip::uuid[]))
+    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminating'
+        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: DeleteTerminatingKernelsCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = 'terminating' AND NOT (s.id = ANY(@skip::uuid[]))
+    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminating'
+        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT @lim;
+
+-- name: LastRows :many
+-- The last row of the phase after the last state change of each target.
+SELECT DISTINCT ON (h.target_id) h.target_id, h.result, h.from_state, h.to_state
+FROM transition_history h
+WHERE h.target_type = @target_type AND h.target_id = ANY(@ids::uuid[]) AND h.category = 'state'
+    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+ORDER BY h.target_id, h.created_at DESC, h.id DESC;
+
+-- name: ObservedCandidates :many
+SELECT k.id
+FROM kernels k
+WHERE k.is_current AND k.state = @from_state AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = @observed::text)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = k.id AND h.target_type = 'kernel' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = k.state AND l.to_state = k.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY k.id
+LIMIT @lim;
+
+-- name: EndedCandidates :many
+SELECT k.id
+FROM kernels k
+WHERE k.is_current AND k.state = @from_state AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IS DISTINCT FROM 'terminated')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = k.id AND h.target_type = 'kernel' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = k.state AND l.to_state = k.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY k.id
+LIMIT @lim;
+
+-- name: ObserveCandidates :many
+SELECT k.id
+FROM kernels k
+WHERE k.is_current AND k.state = @from_state AND NOT (k.id = ANY(@skip::uuid[]))
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = k.id AND h.target_type = 'kernel' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = k.state AND l.to_state = k.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY k.id
+LIMIT @lim;
+
+-- name: LockKernels :many
+SELECT k.id, k.session_id
+FROM kernels k
+WHERE k.id = ANY(@ids::uuid[]) AND k.is_current AND k.state = @from_state
+ORDER BY k.id
+FOR UPDATE OF k;
+
+-- name: ObservedKernels :many
+-- The kernels of ids whose runtime object is in the observed state.
+SELECT k.id
+FROM kernels k
+JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
+WHERE k.id = ANY(@ids::uuid[]) AND o.observed_state = @observed::text;
+
+-- name: UnobservedKernels :many
+-- The kernels of ids with no runtime object that is not terminated: nothing is left to wait for.
+SELECT k.id
+FROM kernels k
+WHERE k.id = ANY(@ids::uuid[])
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IS DISTINCT FROM 'terminated');
+
+-- name: MoveKernelsByID :many
+WITH old AS (
+    SELECT k.id, k.state
+    FROM kernels k
+    WHERE k.id = ANY(@ids::uuid[]) AND k.is_current AND k.state = @from_state
+    ORDER BY k.id
+    FOR UPDATE
+)
+UPDATE kernels k
+SET state = @to_state::text,
+    state_changed_at = now(),
+    updated_at = now()
+FROM old
+WHERE k.id = old.id
+RETURNING k.id, k.session_id;
+
+-- name: RunAllocations :exec
+-- Moves the reserved quantity of the running kernels to used. The kernel runs on the agent the
+-- runtime reports, which may not be the agent it was placed on: the reserved quantity leaves
+-- the placed agent and the used quantity goes to the agent it runs on, past its capacity if
+-- need be.
+WITH src AS (
+    SELECT k.id AS kernel_id, k.agent_id AS placed, COALESCE((o.observed->>'agent_id')::uuid, k.agent_id) AS actual
+    FROM kernels k
+    JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
+    WHERE k.id = ANY(@kernel_ids::uuid[]) AND k.state = 'creating' AND o.observed_state = 'running'
+),
+upd AS (
+    UPDATE resource_allocations a
+    SET used = a.reserved, used_at = now(), reserved = 0
+    FROM src
+    WHERE a.kernel_id = src.kernel_id AND a.freed_at IS NULL AND a.used_at IS NULL
+    RETURNING src.placed, src.actual, a.resource_slot_type_id, a.used AS quantity
+),
+deltas AS (
+    SELECT d.agent_id, d.resource_slot_type_id, sum(d.reserved) AS reserved, sum(d.used) AS used
+    FROM (
+        SELECT u.placed AS agent_id, u.resource_slot_type_id, -u.quantity AS reserved, 0::numeric AS used
+        FROM upd u
+        WHERE u.placed IS NOT NULL
+        UNION ALL
+        SELECT u.actual, u.resource_slot_type_id, 0::numeric, u.quantity
+        FROM upd u
+        WHERE u.actual IS NOT NULL
+    ) d
+    GROUP BY d.agent_id, d.resource_slot_type_id
+)
+UPDATE agent_resources r
+SET reserved = r.reserved + d.reserved, used = r.used + d.used, updated_at = now()
+FROM deltas d
+WHERE r.agent_id = d.agent_id AND r.resource_slot_type_id = d.resource_slot_type_id;
+
+-- name: RunKernels :many
+UPDATE kernels k
+SET state = 'running', state_changed_at = now(), started_at = now(), last_observed_at = now(), updated_at = now(),
+    agent_id = COALESCE((o.observed->>'agent_id')::uuid, k.agent_id)
+FROM runtime_objects o
+WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'running'
+    AND k.id = ANY(@ids::uuid[]) AND k.is_current AND k.state = 'creating'
+RETURNING k.id, k.session_id;
+
+-- name: EndKernels :many
+-- The kernels of ids that ended: the exit code and the result come from the report.
+WITH old AS (
+    SELECT k.id, k.state
+    FROM kernels k
+    WHERE k.id = ANY(@ids::uuid[]) AND k.is_current AND k.state = @from_state
+    ORDER BY k.id
+    FOR UPDATE
+)
+UPDATE kernels k
+SET state = 'terminated', state_changed_at = now(), terminated_at = now(), updated_at = now(),
+    exit_code = (o.observed->>'exit_code')::int,
+    result = CASE
+        WHEN (o.observed->>'exit_code') IS NULL THEN k.result
+        WHEN (o.observed->>'exit_code')::int = 0 THEN 'success'
+        ELSE 'failure'
+    END
+FROM old
+LEFT JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = old.id::text
+WHERE k.id = old.id
+RETURNING k.id, k.session_id;
+
+-- name: RegisterKernelObjects :exec
+INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id)
+SELECT 'kernel', k.id::text, 'kernel', k.id
+FROM kernels k
+WHERE k.id = ANY(@kernel_ids::uuid[])
+ON CONFLICT (external_kind, external_id) DO NOTHING;
