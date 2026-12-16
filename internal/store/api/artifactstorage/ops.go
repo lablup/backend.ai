@@ -1,0 +1,130 @@
+package artifactstoragestore
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/artifactstorage"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// Create makes a storage with its permission graph node in the global scope. The gate is the
+// global CREATE. The type must be an enabled entity extension, the settings must fit it and
+// the credential must be of a type it takes.
+func (s *Store) Create(ctx context.Context, in artifactstorage.CreateInput) (artifactstorage.Storage, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+}
+
+// createWrite is the write of Create. The audit entry names the storage it made.
+type createWrite struct {
+	s  *Store
+	in artifactstorage.CreateInput
+}
+
+func (createWrite) Requirement() rbac.Requirement {
+	return rbac.GlobalRequirement{Op: artifactstorage.CreateOperation()}
+}
+
+func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (artifactstorage.Storage, error) {
+	s, in := w.s, w.in
+	if err := in.Validate(); err != nil {
+		return artifactstorage.Storage{}, err
+	}
+	name, err := entityext.ParseName(in.Type)
+	if err != nil {
+		return artifactstorage.Storage{}, err
+	}
+	if err := s.registry.CheckChange(nil, name, false); err != nil {
+		return artifactstorage.Storage{}, err
+	}
+	settings, err := s.registry.Validate(errcode.Create, name, json.RawMessage(in.Settings), nil)
+	if err != nil {
+		return artifactstorage.Storage{}, err
+	}
+	if in.CredentialID != nil {
+		if err := s.checkCredential(ctx, tx, errcode.Create, credentialRef{typ: name, id: *in.CredentialID}); err != nil {
+			return artifactstorage.Storage{}, err
+		}
+	}
+	return row.Create(ctx, s.graph, tx, createSpec{q: s.q, in: in, settings: settings, global: s.global})
+}
+
+func (createWrite) AuditTargets(v artifactstorage.Storage) []entity.RuntimeID {
+	return []entity.RuntimeID{v.ID.Runtime()}
+}
+
+// Get returns a storage, read from the primary. A read records no audit entry.
+func (s *Store) Get(ctx context.Context, id entity.ArtifactStorageID) (artifactstorage.Storage, error) {
+	return standard.Get(ctx, s.std, s.rows, id)
+}
+
+// BulkGet reads each storage of ids. One the acting user cannot read or that does not exist
+// is in Failed and does not undo the others.
+func (s *Store) BulkGet(ctx context.Context, ids []entity.ArtifactStorageID) (query.Partial[entity.ArtifactStorageID, artifactstorage.Storage], error) {
+	return standard.BulkGet(ctx, s.std, s.rows, ids)
+}
+
+// Update changes the fields a user edits: a field left out stays and a credential sent as null
+// is detached. The settings replace the old ones whole.
+func (s *Store) Update(ctx context.Context, id entity.ArtifactStorageID, in artifactstorage.UpdateInput) (artifactstorage.Storage, error) {
+	return standard.Update(ctx, s.std, s.rows, artifactstorage.UpdateItem{ID: id, Input: in})
+}
+
+// PartialBulkUpdate updates each storage of items. An item that fails is in Failed and does
+// not undo the others.
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.UpdateItem) (query.Partial[entity.ArtifactStorageID, artifactstorage.Storage], error) {
+	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+}
+
+// Purge deletes the row and its graph node in the request, and returns the row as it was. A
+// storage with namespaces is a conflict.
+func (s *Store) Purge(ctx context.Context, id entity.ArtifactStorageID) (artifactstorage.Storage, error) {
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
+}
+
+// PartialBulkPurge purges each storage of ids. An item that fails is in Failed and does not
+// undo the others.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.ArtifactStorageID) (query.Partial[entity.ArtifactStorageID, artifactstorage.Storage], error) {
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
+}
+
+// Types lists the entity extensions of the storage types. A disabled one is listed for a
+// caller that may read every entity extension (a superadmin or a monitor) only.
+func (s *Store) Types(ctx context.Context) ([]artifactstorage.TypeInfo, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, typesRead{s: s})
+}
+
+type typesRead struct{ s *Store }
+
+func (typesRead) Requirement() rbac.Requirement {
+	return rbac.GlobalRequirement{Op: artifactstorage.ListTypesOperation()}
+}
+
+func (typesRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r typesRead) Read(ctx context.Context, _ pgx.Tx, _ pipeline.Granted) ([]artifactstorage.TypeInfo, error) {
+	all, err := r.s.std.Pipeline.Gate.Unrestricted(ctx, entityext.ListAllOperation().Operation)
+	if err != nil {
+		return nil, err
+	}
+	list := r.s.registry.List(all)
+	out := make([]artifactstorage.TypeInfo, len(list))
+	for i, d := range list {
+		out[i] = artifactstorage.TypeInfo{Description: d, CredentialTypes: []string{}}
+		if e, ok := r.s.registry.Get(d.Name); ok && e.Spec.CredentialTypes != nil {
+			out[i].CredentialTypes = slices.Clone(e.Spec.CredentialTypes)
+		}
+	}
+	return out, nil
+}

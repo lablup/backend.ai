@@ -10,18 +10,31 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/artifactstorage"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Credential is the resolver for the credential field.
 func (r *artifactStorageResolver) Credential(ctx context.Context, obj *gen.ArtifactStorage) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("ArtifactStorage", "credential", "Credential")
+	if obj.CredentialID == nil {
+		return nil, nil
+	}
+	loader, ok := r.loadersOf(ctx).nodes[artifactStorageCredentialNodeType]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: *obj.CredentialID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Credential)
+	return v, nil
 }
 
 // Namespaces is the resolver for the namespaces field.
 func (r *artifactStorageResolver) Namespaces(ctx context.Context, obj *gen.ArtifactStorage, filter *gen.StorageNamespaceFilter, orderBy []*gen.StorageNamespaceOrderBy, limit *int, offset *int) (*gen.StorageNamespacePage, error) {
-	var zero *gen.StorageNamespacePage
-	return zero, notImplemented("ArtifactStorage", "namespaces", "StorageNamespacePage")
+	return r.storageNamespacesUnder(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -32,56 +45,119 @@ func (r *artifactStorageResolver) EntityLabels(ctx context.Context, obj *gen.Art
 
 // AdminCreateArtifactStorage is the resolver for the adminCreateArtifactStorage field.
 func (r *mutationResolver) AdminCreateArtifactStorage(ctx context.Context, input gen.CreateArtifactStorageInput) (*gen.ArtifactStorage, error) {
-	var zero *gen.ArtifactStorage
-	return zero, notImplemented("Mutation", "adminCreateArtifactStorage", "ArtifactStorage")
+	settings, err := artifactStorageJSON(errcode.Create, input.Settings)
+	if err != nil {
+		return nil, err
+	}
+	in := artifactstorage.CreateInput{Name: input.Name, Type: input.Type, Settings: settings, StorageProxyName: input.StorageProxyName}
+	if input.CredentialID != nil {
+		id := entity.NewID[entity.CredentialKind](*input.CredentialID)
+		in.CredentialID = &id
+	}
+	v, err := r.ArtifactStorages.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactStorageNode(v), nil
 }
 
 // UpdateArtifactStorage is the resolver for the updateArtifactStorage field.
 func (r *mutationResolver) UpdateArtifactStorage(ctx context.Context, id uuid.UUID, input gen.UpdateArtifactStorageInput) (*gen.ArtifactStorage, error) {
-	var zero *gen.ArtifactStorage
-	return zero, notImplemented("Mutation", "updateArtifactStorage", "ArtifactStorage")
+	in, err := artifactStorageUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.ArtifactStorages.Update(ctx, artifactStorageID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactStorageNode(v), nil
 }
 
 // PurgeArtifactStorage is the resolver for the purgeArtifactStorage field.
 func (r *mutationResolver) PurgeArtifactStorage(ctx context.Context, id uuid.UUID) (*gen.ArtifactStorage, error) {
-	var zero *gen.ArtifactStorage
-	return zero, notImplemented("Mutation", "purgeArtifactStorage", "ArtifactStorage")
+	v, err := r.ArtifactStorages.Purge(ctx, artifactStorageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactStorageNode(v), nil
 }
 
 // PartialBulkUpdateArtifactStorage is the resolver for the partialBulkUpdateArtifactStorage field.
 func (r *mutationResolver) PartialBulkUpdateArtifactStorage(ctx context.Context, input gen.PartialBulkUpdateArtifactStorageInput) (*gen.PartialBulkArtifactStoragePayload, error) {
-	var zero *gen.PartialBulkArtifactStoragePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateArtifactStorage", "PartialBulkArtifactStoragePayload")
+	items := make([]artifactstorage.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := artifactStorageUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = artifactstorage.UpdateItem{ID: artifactStorageID(it.ID), Input: in}
+	}
+	res, err := r.ArtifactStorages.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return artifactStoragePayload(res), nil
 }
 
 // PartialBulkPurgeArtifactStorage is the resolver for the partialBulkPurgeArtifactStorage field.
 func (r *mutationResolver) PartialBulkPurgeArtifactStorage(ctx context.Context, input gen.PartialBulkPurgeArtifactStorageInput) (*gen.PartialBulkArtifactStoragePayload, error) {
-	var zero *gen.PartialBulkArtifactStoragePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeArtifactStorage", "PartialBulkArtifactStoragePayload")
+	res, err := r.ArtifactStorages.PartialBulkPurge(ctx, artifactStorageIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return artifactStoragePayload(res), nil
 }
 
 // AdminArtifactStorageAggregate is the resolver for the adminArtifactStorageAggregate field.
 func (r *queryResolver) AdminArtifactStorageAggregate(ctx context.Context, filter *gen.AdminArtifactStorageFilter, groupBy *gen.ArtifactStorageGroupBy, orderBy []*gen.ArtifactStorageAggregateOrderBy, limit *int) (*gen.ArtifactStorageAggregate, error) {
-	var zero *gen.ArtifactStorageAggregate
-	return zero, notImplemented("Query", "adminArtifactStorageAggregate", "ArtifactStorageAggregate")
+	in := artifactstorage.AggregateInput{Limit: limit, GroupBy: artifactStorageGroups(groupBy)}
+	if filter != nil {
+		f, err := adminArtifactStorageFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	if orderBy != nil {
+		in.Order = artifactStorageAggregateOrders(orderBy)
+	}
+	res, err := r.ArtifactStorages.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactStorageAggregate(in.GroupBy, res), nil
 }
 
 // ArtifactStorage is the resolver for the artifactStorage field.
 func (r *queryResolver) ArtifactStorage(ctx context.Context, id uuid.UUID) (*gen.ArtifactStorage, error) {
-	var zero *gen.ArtifactStorage
-	return zero, notImplemented("Query", "artifactStorage", "ArtifactStorage")
+	v, err := r.ArtifactStorages.Get(ctx, artifactStorageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactStorageNode(v), nil
 }
 
 // AdminArtifactStorages is the resolver for the adminArtifactStorages field.
 func (r *queryResolver) AdminArtifactStorages(ctx context.Context, filter *gen.AdminArtifactStorageFilter, orderBy []*gen.ArtifactStorageOrderBy, limit *int, offset *int) (*gen.ArtifactStoragePage, error) {
-	var zero *gen.ArtifactStoragePage
-	return zero, notImplemented("Query", "adminArtifactStorages", "ArtifactStoragePage")
+	in, err := artifactStorageSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.ArtifactStorages.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactStoragePage(res), nil
 }
 
 // ArtifactStorageTypes is the resolver for the artifactStorageTypes field.
 func (r *queryResolver) ArtifactStorageTypes(ctx context.Context) ([]*gen.ArtifactStorageType, error) {
-	var zero []*gen.ArtifactStorageType
-	return zero, notImplemented("Query", "artifactStorageTypes", "ArtifactStorageType")
+	list, err := r.ArtifactStorages.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return artifactStorageTypeNodes(list), nil
 }
 
 // ArtifactStorage returns gen.ArtifactStorageResolver implementation.

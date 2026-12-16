@@ -57,9 +57,13 @@ type requestLoaders struct {
 	// `ContainerRegistryNamespace.images`.
 	imageAliases    *aliasLists
 	namespaceImages *namespaceImageLists
-	labels          *entityLabelListLoader
-	presets         *metricPresetListLoader
-	sessions        *sessionLoaders
+	// storageNamespaces and storageVolumes are the loaders of `ArtifactStorage.namespaces` and
+	// `StorageBackend.storageVolumes`.
+	storageNamespaces *storageNamespaceLists
+	storageVolumes    *storageVolumeLists
+	labels            *entityLabelListLoader
+	presets           *metricPresetListLoader
+	sessions          *sessionLoaders
 	// storageAssignments are the loaders of `User.storageGroupAssignments` and
 	// `Project.storageGroupAssignments`.
 	storageAssignments *storageAssignmentLoaders
@@ -87,6 +91,8 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		registries:         newRegistryListLoader(r, opts...),
 		imageAliases:       newListLoader(r.aliasListRead, opts...),
 		namespaceImages:    newListLoader(r.namespaceImagesRead, opts...),
+		storageNamespaces:  newListLoader(r.storageNamespacesRead, opts...),
+		storageVolumes:     newListLoader(r.storageVolumesRead, opts...),
 		labels:             newEntityLabelListLoader(r, opts...),
 		presets:            newMetricPresetListLoader(r, opts...),
 		sessions:           newSessionLoaders(r, opts...),
