@@ -16,7 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
-	registryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
+	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -239,7 +239,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	registry := registryservice.New(registryservice.Options{})
+	registry := containerregistryservice.New(containerregistryservice.Options{})
 	if err := registerMachines(rec, machineDeps{
 		pool:        pool,
 		wake:        wake,

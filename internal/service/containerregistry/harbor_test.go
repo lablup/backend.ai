@@ -1,4 +1,4 @@
-package registryservice_test
+package containerregistryservice_test
 
 import (
 	"encoding/json"
@@ -179,7 +179,7 @@ func TestHarborQuotaReadsSetsAndRemovesTheQuotaOfTheProject(t *testing.T) {
 	}
 
 	tg.Credential = basic("admin", "wrong")
-	if err := c.SetQuota(t.Context(), tg, 5); !errors.Is(err, registryclient.ErrRefused) {
+	if err := c.SetQuota(t.Context(), tg, 5); err == nil || !strings.Contains(err.Error(), "status 401") {
 		t.Fatalf("wrong login: err = %v", err)
 	}
 	other := harborTarget(srv.URL, "docker")
@@ -210,7 +210,7 @@ func TestHarborDeleteTagCallsTheArtifactAPIWithTheRepositoryEncodedTwice(t *test
 	}
 	tg := harborTarget(srv.URL, "harbor2")
 	tg.Credential = basic("admin", "wrong")
-	if err := c.DeleteTag(t.Context(), tg, "x", "1"); !errors.Is(err, registryclient.ErrRefused) {
+	if err := c.DeleteTag(t.Context(), tg, "x", "1"); err == nil || !strings.Contains(err.Error(), "status 401") {
 		t.Fatalf("wrong login: err = %v", err)
 	}
 }

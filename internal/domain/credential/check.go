@@ -16,12 +16,19 @@ func ServesNothing() error {
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the credential serves no container registry")
 }
 
-// CheckFailed is the error of a registry that cannot be reached, with its reason.
-func CheckFailed(reason string) error {
-	return errcode.NewEntity(Type(), errcode.Update, errcode.Internal).WithMsg("the registry failed the check: " + reason)
+// ServerChanged is the conflict of a check whose credential serves another server than the
+// one the check asked.
+func ServerChanged() error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the credential serves another container registry than the one that was checked")
 }
 
-// CheckRefused is the error of a registry that refuses the credential.
+// CheckFailed is the bad gateway of a registry that cannot be reached. The response hides the
+// reason, as it does for any 5xx; the log keeps it.
+func CheckFailed(reason string) error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.BadGateway).WithMsg("the registry failed the check: " + reason)
+}
+
+// CheckRefused is the conflict of a registry that refuses the credential.
 func CheckRefused() error {
-	return errcode.NewEntity(Type(), errcode.Update, errcode.Internal).WithMsg("the registry refused the credential")
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the registry refused the credential")
 }

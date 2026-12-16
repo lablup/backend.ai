@@ -1,8 +1,7 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -51,7 +50,7 @@ func listCatalog(ctx context.Context, k *call, cursor string) (repoPage, error) 
 	var repos []string
 	for range maxListPages {
 		got, err := getReply[catalogPage](ctx, k, k.resolve("/v2/_catalog", catalogQuery(cursor)), auth)
-		if errors.Is(err, ErrNotFound) {
+		if isNotFound(err) {
 			return repoPage{names: repos}, nil
 		}
 		if err != nil {
@@ -85,8 +84,8 @@ func reachCatalog(ctx context.Context, k *call) ([]string, error) {
 	cursor := ""
 	for range maxListPages {
 		got, err := getReply[catalogPage](ctx, k, k.resolve("/v2/_catalog", catalogQuery(cursor)), auth)
-		if errors.Is(err, ErrNotFound) {
-			return names, nil
+		if isNotFound(err) {
+			return nil, invalidSettings("the registry has no catalog to list the namespaces the login reaches")
 		}
 		if err != nil {
 			return nil, err
@@ -98,11 +97,17 @@ func reachCatalog(ctx context.Context, k *call) ([]string, error) {
 		}
 		next, more := k.catalogCursor(got.header, page)
 		if !more {
-			break
+			return names, nil
 		}
 		cursor = next
 	}
-	return names, nil
+	return nil, reachTooLarge("the catalog")
+}
+
+// reachTooLarge is the error of a list of a reach that has more pages than the call reads: a
+// part of the list would replace the whole.
+func reachTooLarge(what string) error {
+	return fmt.Errorf("the login reaches more than %d pages of %s", maxListPages, what)
 }
 
 // pageNumber reads the cursor of a list that moves by page number: empty is the first page.
@@ -171,7 +176,7 @@ func listHarborV2(ctx context.Context, k *call, cursor string) (repoPage, error)
 		return repoPage{}, err
 	}
 	res, err := apiPage[[]nameItem](ctx, k, get(target, basicHeader(k.t.Credential)), page)
-	if errors.Is(err, ErrNotFound) {
+	if isNotFound(err) {
 		return repoPage{}, invalidSettings(fmt.Sprintf("the Harbor project %q does not exist", k.t.Namespace))
 	}
 	if err != nil {
@@ -206,10 +211,10 @@ func reachProjects(ctx context.Context, k *call, apiPath string) ([]string, erro
 			names = append(names, it.Name)
 		}
 		if res.next == "" {
-			break
+			return names, nil
 		}
 	}
-	return names, nil
+	return nil, reachTooLarge("the projects")
 }
 
 func listHarborV1(ctx context.Context, k *call, cursor string) (repoPage, error) {
@@ -288,7 +293,7 @@ func listGitHub(ctx context.Context, k *call, cursor string) (repoPage, error) {
 		return repoPage{}, err
 	}
 	res, err := apiPage[[]nameItem](ctx, g, get(target, g.header), page)
-	if errors.Is(err, ErrNotFound) {
+	if isNotFound(err) {
 		return repoPage{}, invalidSettings(fmt.Sprintf("the GitHub owner %q does not exist", k.t.Namespace))
 	}
 	if err != nil {
@@ -324,10 +329,10 @@ func reachGitHub(ctx context.Context, k *call) ([]string, error) {
 			names = append(names, o.Login)
 		}
 		if res.next == "" {
-			break
+			return names, nil
 		}
 	}
-	return names, nil
+	return nil, reachTooLarge("the organizations")
 }
 
 // gitlabCall is the call whose base is the API endpoint of the server settings, with the
@@ -366,7 +371,7 @@ func listGitLab(ctx context.Context, k *call, cursor string) (repoPage, error) {
 		return repoPage{}, err
 	}
 	res, err := apiPage[[]pathItem](ctx, g, get(target, g.header), page)
-	if errors.Is(err, ErrNotFound) {
+	if isNotFound(err) {
 		return repoPage{}, invalidSettings(fmt.Sprintf("the GitLab project %q does not exist", k.t.Namespace))
 	}
 	if err != nil {
@@ -398,8 +403,8 @@ func reachGitLab(ctx context.Context, k *call) ([]string, error) {
 			names = append(names, it.Path)
 		}
 		if res.next == "" {
-			break
+			return names, nil
 		}
 	}
-	return names, nil
+	return nil, reachTooLarge("the projects")
 }

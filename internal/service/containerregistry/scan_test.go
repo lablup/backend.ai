@@ -1,13 +1,14 @@
-package registryservice_test
+package containerregistryservice_test
 
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 )
@@ -221,11 +222,70 @@ func TestACredentialNeverShowsItsSecret(t *testing.T) {
 			t.Errorf("%q shows the secret", s)
 		}
 	}
+	raw, err := json.Marshal(registryclient.Target{Credential: c})
+	if err != nil || strings.Contains(string(raw), "s3cret") {
+		t.Errorf("json %s shows the secret (%v)", raw, err)
+	}
+	var logged strings.Builder
+	slog.New(slog.NewTextHandler(&logged, nil)).Info("login", "credential", c)
+	if strings.Contains(logged.String(), "s3cret") {
+		t.Errorf("log %q shows the secret", logged.String())
+	}
 	tg := registryclient.Target{Credential: c}
 	if out := strings.TrimSpace(sprint(tg)); strings.Contains(out, "s3cret") {
 		t.Errorf("%s shows the secret", out)
 	}
-	if !errors.Is(registryclient.ErrRefused, registryclient.ErrRefused) {
-		t.Fatal("ErrRefused")
+}
+
+func TestScanPageCountsTheRepositoriesTheTimeLimitLeavesUnread(t *testing.T) {
+	f := newV2Fake(t, "")
+	f.tagDelay = 100 * time.Millisecond
+	f.addImage("ns/a", "1", "amd64", nil)
+	f.addImage("ns/b", "1", "amd64", nil)
+	f.addImage("ns/c", "1", "amd64", nil)
+	o := registryOptions()
+	o.PageLimit = 30 * time.Millisecond
+	page, err := newClient(o).ScanPage(t.Context(), registryclient.ScanRequest{Target: f.target("docker", "ns")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Stop != nil || page.Failed != 3 || len(page.Images) != 0 {
+		t.Fatalf("page = %+v", page)
+	}
+}
+
+func TestACallDoesNotFollowARedirectFromHTTPSToHTTP(t *testing.T) {
+	var plainHits int
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { plainHits++ }))
+	t.Cleanup(plain.Close)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(secure.Close)
+	tg := registryclient.Target{Type: "docker", URL: secure.URL, SSLVerify: false, Namespace: "ns", Credential: basic("u", "p")}
+	if _, err := newClient(registryOptions()).ScanPage(t.Context(), registryclient.ScanRequest{Target: tg}); err == nil {
+		t.Fatal("a redirect to http was followed")
+	}
+	if plainHits != 0 {
+		t.Errorf("the http server got %d requests", plainHits)
+	}
+}
+
+func TestTheLoginIsNotSentToAnHTTPTokenService(t *testing.T) {
+	var tokenHits int
+	token := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { tokenHits++ }))
+	t.Cleanup(token.Close)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="`+token.URL+`/token",service="reg"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(secure.Close)
+	tg := registryclient.Target{Type: "docker", URL: secure.URL, SSLVerify: false, Namespace: "ns", Credential: basic("u", "p")}
+	page, err := newClient(registryOptions()).ScanPage(t.Context(), registryclient.ScanRequest{Target: tg})
+	if err != nil || page.Stop == nil || page.Stop.Code != registryclient.StopSettings {
+		t.Fatalf("page = %+v, err = %v", page, err)
+	}
+	if tokenHits != 0 {
+		t.Errorf("the http token service got %d requests", tokenHits)
 	}
 }

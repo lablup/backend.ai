@@ -15,8 +15,8 @@
 //     and wakes the Machine after the commit.
 //   - ListByNamespace is a pipeline.ReadNested: one page of the scans under each namespace in
 //     one statement, the latest first.
-//   - Receive is the Harbor webhook, a pipeline.WriteAsWorker. It makes no gate decision: the
-//     caller is the secret. The namespaces of the harbor2 servers that carry the project of the
+//   - Receive is the Harbor webhook. It makes no gate decision: the caller is the secret,
+//     proved by a pipeline.ReadPublic, and only a match runs the pipeline.WriteAsWorker. The namespaces of the harbor2 servers that carry the project of the
 //     event are the candidates, and the one whose stored SHA-256 hash the header matches is the
 //     namespace; a missing header and a header that matches none are the same unauthorized
 //     error. A PUSH_ARTIFACT makes one scan with a reference for each tag, at most

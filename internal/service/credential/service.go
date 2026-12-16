@@ -19,7 +19,7 @@ type Store interface {
 	CheckTarget(ctx context.Context, id entity.CredentialID) (registryclient.Target, error)
 	// ReplaceAccess replaces the namespaces the credential reaches with the namespaces of its
 	// server whose names are given, and returns the credential.
-	ReplaceAccess(ctx context.Context, id entity.CredentialID, names []string) (credential.Credential, error)
+	ReplaceAccess(ctx context.Context, id entity.CredentialID, registry entity.ContainerRegistryID, names []string) (credential.Credential, error)
 }
 
 // Deps are the objects the service calls.
@@ -63,5 +63,5 @@ func (s *Service) Check(ctx context.Context, id entity.CredentialID) (credential
 	if !accepted {
 		return credential.Credential{}, credential.CheckRefused()
 	}
-	return s.store.ReplaceAccess(ctx, id, names)
+	return s.store.ReplaceAccess(ctx, id, target.Registry, names)
 }

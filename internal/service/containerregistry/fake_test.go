@@ -1,4 +1,4 @@
-package registryservice_test
+package containerregistryservice_test
 
 import (
 	"crypto/sha256"
@@ -12,10 +12,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
-	registryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
+	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 )
 
 const (
@@ -40,6 +41,8 @@ type v2Fake struct {
 	accepts string
 	// pageSize is the number of rows a catalog page and a tag page holds.
 	pageSize int
+	// tagDelay is how long a tag list takes to answer.
+	tagDelay time.Duration
 	// Requests are the paths served, in order.
 	requests []string
 }
@@ -203,6 +206,7 @@ func (f *v2Fake) catalog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *v2Fake) tagList(w http.ResponseWriter, r *http.Request, image string) {
+	time.Sleep(f.tagDelay)
 	var tags []string
 	for t := range f.repos[image] {
 		tags = append(tags, t)
@@ -240,7 +244,9 @@ func settingsOf(t *testing.T, raw string) entityext.Settings {
 	return s
 }
 
-func newClient(o registryservice.Options) *registryservice.Client { return registryservice.New(o) }
+func newClient(o containerregistryservice.Options) *containerregistryservice.Client {
+	return containerregistryservice.New(o)
+}
 
 func basic(user, password string) registryclient.Credential {
 	return registryclient.Credential{Kind: registryclient.KindBasic, Username: user, Secret: password}

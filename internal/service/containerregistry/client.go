@@ -1,9 +1,8 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -19,6 +18,7 @@ import (
 // The defaults of Options.
 const (
 	DefaultTimeout   = 30 * time.Second
+	DefaultPageLimit = 5 * time.Minute
 	DefaultGitHubAPI = "https://api.github.com"
 	// maxListPages bounds the requests one page of a scan or one reach makes to the list of
 	// repositories, so a registry whose list holds few matching names does not hold a call.
@@ -30,6 +30,9 @@ const (
 type Options struct {
 	// Timeout limits one HTTP call. Zero means DefaultTimeout.
 	Timeout time.Duration
+	// PageLimit is the time one ScanPage reads the tags of a page of repositories. A repository
+	// the limit leaves unread is counted in Failed. Zero means DefaultPageLimit.
+	PageLimit time.Duration
 	// GitHubAPI is the address of the GitHub API that lists the packages of an owner. Empty
 	// means DefaultGitHubAPI.
 	GitHubAPI string
@@ -53,6 +56,9 @@ type Client struct {
 func New(o Options) *Client {
 	if o.Timeout == 0 {
 		o.Timeout = DefaultTimeout
+	}
+	if o.PageLimit == 0 {
+		o.PageLimit = DefaultPageLimit
 	}
 	if o.GitHubAPI == "" {
 		o.GitHubAPI = DefaultGitHubAPI
@@ -110,11 +116,10 @@ func loginAnonymous(ctx context.Context, k *call, scope string) (http.Header, er
 
 // stopOf returns the Stop of an error that no attempt overcomes, and nil for any other.
 func stopOf(err error) *registryclient.Stop {
-	var se *settingsError
-	switch {
-	case errors.As(err, &se):
+	if se, ok := err.(*settingsError); ok { //nolint:errorlint // returned unwrapped
 		return &registryclient.Stop{Code: registryclient.StopSettings, Message: se.msg}
-	case errors.Is(err, registryclient.ErrRefused):
+	}
+	if isRefused(err) {
 		return &registryclient.Stop{Code: registryclient.StopAuth, Message: err.Error()}
 	}
 	return nil
@@ -172,8 +177,10 @@ func (c *Client) pageOf(err error) (registryclient.Page, error) {
 // dockerHubSuffix is the host suffix of Docker Hub.
 const dockerHubSuffix = ".docker.io"
 
-func (p prepared) scanNamespace(ctx context.Context, cursor string) (registryclient.Page, error) {
+func (p prepared) scanNamespace(parent context.Context, cursor string) (registryclient.Page, error) {
 	k := p.k
+	ctx, cancel := context.WithTimeout(parent, k.c.o.PageLimit)
+	defer cancel()
 	if k.t.Type == "docker" && strings.HasSuffix(k.base.Hostname(), dockerHubSuffix) {
 		return registryclient.Page{}, invalidSettings("a whole Docker Hub account is not scanned: its API rate limit is too low")
 	}
@@ -182,14 +189,21 @@ func (p prepared) scanNamespace(ctx context.Context, cursor string) (registrycli
 		return registryclient.Page{}, err
 	}
 	page := registryclient.Page{Next: list.next}
-	for _, repo := range list.names {
-		if err := ctx.Err(); err != nil {
+	for i, repo := range list.names {
+		if err := parent.Err(); err != nil {
 			return registryclient.Page{}, err
+		}
+		if ctx.Err() != nil {
+			page.Failed += len(list.names) - i
+			break
 		}
 		res, failed := p.scanRepository(ctx, repo)
 		page.Images = append(page.Images, res.images...)
 		page.Skipped += res.skipped
 		page.Failed += failed
+	}
+	if err := parent.Err(); err != nil {
+		return registryclient.Page{}, err
 	}
 	sort.SliceStable(page.Images, func(i, j int) bool {
 		a, b := page.Images[i], page.Images[j]
@@ -253,7 +267,7 @@ func (p prepared) scanReference(ctx context.Context, reference string) (registry
 	}
 	res, err := k.readTag(ctx, auth, tagRef{image: image, repository: repository, tag: tag})
 	if err != nil {
-		if errors.Is(err, registryclient.ErrRefused) {
+		if isRefused(err) {
 			return registryclient.Page{}, err
 		}
 		return registryclient.Page{Failed: 1}, nil
@@ -269,7 +283,7 @@ func (c *Client) Reach(ctx context.Context, t registryclient.Target) ([]string, 
 		return nil, false, err
 	}
 	names, err := p.ops.reach(ctx, p.k)
-	if errors.Is(err, registryclient.ErrRefused) {
+	if isRefused(err) {
 		return nil, false, nil
 	}
 	if err != nil {

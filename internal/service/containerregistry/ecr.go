@@ -1,4 +1,4 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"context"
@@ -108,10 +108,10 @@ func reachECR(ctx context.Context, k *call) ([]string, error) {
 		}
 		token = out.NextToken
 		if token == "" {
-			break
+			return names, nil
 		}
 	}
-	return names, nil
+	return nil, reachTooLarge("the repositories")
 }
 
 // aliasOf returns the registry alias of a repository URI of the public registry,
@@ -159,8 +159,8 @@ func reachECRPublic(ctx context.Context, k *call) ([]string, error) {
 		}
 		token = out.NextToken
 		if token == "" {
-			break
+			return names, nil
 		}
 	}
-	return names, nil
+	return nil, reachTooLarge("the repositories")
 }

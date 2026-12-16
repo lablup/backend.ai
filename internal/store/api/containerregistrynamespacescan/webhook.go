@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -16,12 +17,25 @@ import (
 
 // Receive handles a Harbor webhook. It takes no user: the secret in the Authorization header
 // is the proof, and it is unauthorized when it is missing or when no namespace of a harbor2
-// server that carries the project of the event has a stored hash it matches. An event other
-// than PUSH_ARTIFACT is ignored. A push makes one scan with a reference for each tag, as the
-// worker, and wakes the Machine after the commit. A namespace or server that is not ready is a
-// conflict, and an event of more than registrynamespace.MaxWebhookReferences tags is invalid.
+// server that carries the project of the event has a stored hash it matches. The proof is read
+// first (pipeline.ReadPublic), and only a match writes. An event other than PUSH_ARTIFACT is
+// ignored. A push makes one scan with a reference for each tag, as the worker
+// (pipeline.WriteAsWorker), and wakes the Machine after the commit. A namespace or server that
+// is not ready is a conflict, and an event of more than registrynamespace.MaxWebhookReferences
+// tags is invalid.
 func (s *Store) Receive(ctx context.Context, in registrynamespace.WebhookInput) error {
-	made, err := pipeline.WriteAsWorker(ctx, s.env, webhookWrite{s: s, in: in})
+	id, err := pipeline.ReadPublic(ctx, s.env, webhookAuth{s: s, in: in})
+	if err != nil {
+		return err
+	}
+	if !in.Event.IsPush() {
+		return nil
+	}
+	refs := in.Event.References()
+	if len(refs) > registrynamespace.MaxWebhookReferences {
+		return registrynamespace.WebhookTooMany()
+	}
+	made, err := pipeline.WriteAsWorker(ctx, s.env, webhookWrite{s: s, id: id, refs: refs})
 	if err != nil {
 		return err
 	}
@@ -31,36 +45,28 @@ func (s *Store) Receive(ctx context.Context, in registrynamespace.WebhookInput) 
 	return nil
 }
 
-// webhookWrite is the write of Receive. It returns the number of scans it made.
-type webhookWrite struct {
+// webhookAuth is the read that finds the namespace of the secret of a webhook.
+type webhookAuth struct {
 	s  *Store
 	in registrynamespace.WebhookInput
 }
 
-func (w webhookWrite) Write(ctx context.Context, tx pgx.Tx) (int, error) {
-	id, err := w.authenticate(ctx, tx)
-	if err != nil {
-		return 0, err
+func (webhookAuth) Operation() rbac.Operation {
+	return rbac.Operation{
+		EntityType:    registrynamespace.ScanType(),
+		Permission:    rbac.PermissionRead,
+		ActionName:    "authenticate_webhook",
+		CodeOperation: errcode.Create,
 	}
-	if !w.in.Event.IsPush() {
-		return 0, nil
-	}
-	refs := w.in.Event.References()
-	if len(refs) > registrynamespace.MaxWebhookReferences {
-		return 0, registrynamespace.WebhookTooMany()
-	}
-	for _, ref := range refs {
-		if _, err := w.s.request(ctx, tx, id, &ref); err != nil {
-			return 0, err
-		}
-	}
-	return len(refs), nil
 }
 
-// authenticate returns the namespace the event is for: the one of the project of the event
-// whose stored hash the secret matches. It compares every candidate, so the time does not tell
-// which one matched.
-func (w webhookWrite) authenticate(ctx context.Context, tx pgx.Tx) (entity.ContainerRegistryNamespaceID, error) {
+// ReadTarget is the primary, so a secret that was just issued matches.
+func (webhookAuth) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+// Read returns the namespace the event is for: the one of the project of the event whose stored
+// hash the secret matches. It compares every candidate, so the time does not tell which one
+// matched.
+func (w webhookAuth) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (entity.ContainerRegistryNamespaceID, error) {
 	var matched entity.ContainerRegistryNamespaceID
 	if w.in.Event.Namespace == "" {
 		return matched, registrynamespace.WebhookUnauthorized()
@@ -69,16 +75,33 @@ func (w webhookWrite) authenticate(ctx context.Context, tx pgx.Tx) (entity.Conta
 	if err != nil {
 		return matched, db.TranslateError(err, registrynamespace.ScanType(), errcode.Create)
 	}
+	hash := registrynamespace.HashSecret(w.in.Secret)
 	found := false
 	for _, c := range candidates {
-		if registrynamespace.SecretMatches(w.in.Secret, c.WebhookSecretHash) && !found {
+		if registrynamespace.HashMatches(hash, c.WebhookSecretHash) && !found {
 			matched, found = c.ID, true
 		}
 	}
-	if !found {
+	if !found || w.in.Secret == "" {
 		return matched, registrynamespace.WebhookUnauthorized()
 	}
 	return matched, nil
+}
+
+// webhookWrite is the write of Receive. It returns the number of scans it made.
+type webhookWrite struct {
+	s    *Store
+	id   entity.ContainerRegistryNamespaceID
+	refs []string
+}
+
+func (w webhookWrite) Write(ctx context.Context, tx pgx.Tx) (int, error) {
+	for _, ref := range w.refs {
+		if _, err := w.s.request(ctx, tx, w.id, &ref); err != nil {
+			return 0, err
+		}
+	}
+	return len(w.refs), nil
 }
 
 // historyOf is the first state row of a scan.

@@ -230,7 +230,12 @@ func SecretMatches(header string, stored []byte) bool {
 	if header == "" || len(stored) == 0 {
 		return false
 	}
-	return subtle.ConstantTimeCompare(HashSecret(header), stored) == 1
+	return HashMatches(HashSecret(header), stored)
+}
+
+// HashMatches reports whether the hash of a header equals the stored hash, in constant time.
+func HashMatches(hash, stored []byte) bool {
+	return len(stored) > 0 && subtle.ConstantTimeCompare(hash, stored) == 1
 }
 
 // WebhookEvent is what a scan needs of a Harbor webhook body.

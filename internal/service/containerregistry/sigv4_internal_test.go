@@ -1,4 +1,4 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"net/http"

@@ -57,8 +57,7 @@ linters:
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
-        # internal/service/containerregistry: turns the answer of a registry into a registryclient.Stop.
-        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|service/containerregistry)/[^/]+$
+        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
       # The API server (internal/api, internal/manager, internal/store/api) reaches the database
       # only through store/api/pipeline. Code outside the API server, test files and the test
       # support packages (a directory ending in `test`) are out of the rule.

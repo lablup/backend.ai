@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
-	registryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
+	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
@@ -225,7 +225,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
 		metrics:           c.metrics,
-		registry:          registryservice.New(registryservice.Options{}),
+		registry:          containerregistryservice.New(containerregistryservice.Options{}),
 		artifactStorage:   c.artifactStorage,
 		networkDriver:     c.networkDriver,
 		storageProxies:    c.storageProxies,

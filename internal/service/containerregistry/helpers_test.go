@@ -1,11 +1,11 @@
-package registryservice_test
+package containerregistryservice_test
 
 import (
 	"fmt"
 
-	registryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
+	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 )
 
-func registryOptions() registryservice.Options { return registryservice.Options{} }
+func registryOptions() containerregistryservice.Options { return containerregistryservice.Options{} }
 
 func sprint(v any) string { return fmt.Sprintf("%+v %v %#v", v, v, v) }

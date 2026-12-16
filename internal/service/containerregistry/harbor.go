@@ -1,9 +1,8 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -51,12 +50,12 @@ func (k *call) quotaOf(ctx context.Context) (harborQuota, error) {
 	}
 	p, err := getJSON[projectAnswer](ctx, k, target, k.header)
 	if err != nil {
-		return harborQuota{}, fmt.Errorf("read the project %q: %w", k.t.Namespace, err)
+		return harborQuota{}, contextual(err, fmt.Sprintf("read the project %q", k.t.Namespace))
 	}
 	q := url.Values{"reference": {"project"}, "reference_id": {strconv.Itoa(p.ProjectID)}}
 	quotas, err := getJSON[[]harborQuota](ctx, k, k.resolve(harborV2+"/quotas", q), k.header)
 	if err != nil {
-		return harborQuota{}, fmt.Errorf("read the quota of the project %q: %w", k.t.Namespace, err)
+		return harborQuota{}, contextual(err, fmt.Sprintf("read the quota of the project %q", k.t.Namespace))
 	}
 	switch len(quotas) {
 	case 0:
@@ -114,7 +113,7 @@ func (c *Client) putQuota(ctx context.Context, t registryclient.Target, storage 
 	h.Set("Content-Type", "application/json")
 	put := request{method: http.MethodPut, target: k.resolve(harborV2+"/quotas/"+strconv.Itoa(q.ID), nil), header: h, body: body}
 	if err := k.sendOnly(ctx, put); err != nil {
-		return fmt.Errorf("write the quota of the project %q: %w", t.Namespace, err)
+		return contextual(err, fmt.Sprintf("write the quota of the project %q", t.Namespace))
 	}
 	return nil
 }
@@ -133,11 +132,11 @@ func (c *Client) DeleteTag(ctx context.Context, t registryclient.Target, reposit
 		return err
 	}
 	err = k.sendOnly(ctx, request{method: http.MethodDelete, target: target, header: k.header})
-	if errors.Is(err, ErrNotFound) {
+	if isNotFound(err) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("delete %s:%s: %w", repository, tag, err)
+		return contextual(err, fmt.Sprintf("delete %s:%s", repository, tag))
 	}
 	return nil
 }

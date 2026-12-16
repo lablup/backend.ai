@@ -65,12 +65,12 @@ func kindOf(t *testing.T, err error) errcode.Kind {
 
 func TestCheckTargetReturnsTheServerAndTheLogin(t *testing.T) {
 	e := newEnv(t)
-	cred, _ := servedCredential(t, e)
+	cred, registry := servedCredential(t, e)
 	target, err := e.store.CheckTarget(e.admin, cred)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target.Type != "harbor2" || target.URL != "https://x" {
+	if target.Registry != registry || target.Type != "harbor2" || target.URL != "https://x" {
 		t.Errorf("target = %+v", target)
 	}
 	if c := target.Credential; c.Kind != registryclient.KindBasic || c.Username != "robot" || c.Secret != "hunter2" {
@@ -115,29 +115,33 @@ func TestReplaceAccessKeepsTheNamespacesTheRegistryNamed(t *testing.T) {
 	other := insertRegistry(t, e, "harbor2")
 	insertNamespace(t, e, other, "library")
 
-	got, err := e.store.ReplaceAccess(e.admin, cred, []string{"library", "ml", "purging", "nothing"})
+	got, err := e.store.ReplaceAccess(e.admin, cred, registry, []string{"library", "ml", "purging", "nothing"})
 	if err != nil || got.ID != cred {
 		t.Fatalf("ReplaceAccess() = %+v, %v", got, err)
 	}
 	if want := []string{"library", "ml"}; !slices.Equal(reached(t, e, cred), want) {
 		t.Fatalf("reached = %v, want %v", reached(t, e, cred), want)
 	}
-	if _, err := e.store.ReplaceAccess(e.admin, cred, nil); err != nil || len(reached(t, e, cred)) != 0 {
+	if _, err := e.store.ReplaceAccess(e.admin, cred, registry, nil); err != nil || len(reached(t, e, cred)) != 0 {
 		t.Fatalf("an empty answer left %v (%v)", reached(t, e, cred), err)
 	}
 }
 
 func TestReplaceAccessErrors(t *testing.T) {
 	e := newEnv(t)
-	cred, _ := servedCredential(t, e)
-	if _, err := e.store.ReplaceAccess(e.user, cred, nil); err == nil {
+	cred, registry := servedCredential(t, e)
+	if _, err := e.store.ReplaceAccess(e.user, cred, registry, nil); err == nil {
 		t.Error("a user with no UPDATE replaced the access")
+	}
+	other := insertRegistry(t, e, "harbor2")
+	if _, err := e.store.ReplaceAccess(e.admin, cred, other, nil); err == nil || kindOf(t, err) != errcode.Conflict {
+		t.Errorf("a credential that serves another server than the checked one: err = %v", err)
 	}
 	unserved, err := e.store.Create(e.admin, basicInput("unserved-"+suffix()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.ReplaceAccess(e.admin, unserved.ID, nil); err == nil || kindOf(t, err) != errcode.Conflict {
+	if _, err := e.store.ReplaceAccess(e.admin, unserved.ID, registry, nil); err == nil || kindOf(t, err) != errcode.Conflict {
 		t.Errorf("a credential that serves no server: err = %v", err)
 	}
 }

@@ -18,6 +18,7 @@ func TestStatus(t *testing.T) {
 		errcode.NotFound:       http.StatusNotFound,
 		errcode.Conflict:       http.StatusConflict,
 		errcode.NotImplemented: http.StatusNotImplemented,
+		errcode.BadGateway:     http.StatusBadGateway,
 		errcode.Internal:       http.StatusInternalServerError,
 		errcode.Kind("other"):  http.StatusInternalServerError,
 	}

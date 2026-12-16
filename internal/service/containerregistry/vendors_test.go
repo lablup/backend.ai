@@ -1,9 +1,10 @@
-package registryservice_test
+package containerregistryservice_test
 
 import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
-	registryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
+	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 )
 
 func TestGitHubScanListsThePackagesOfTheOwnerWithTheToken(t *testing.T) {
@@ -28,7 +29,7 @@ func TestGitHubScanListsThePackagesOfTheOwnerWithTheToken(t *testing.T) {
 		_ = json.NewEncoder(w).Encode([]map[string]string{{"name": "python"}})
 	}))
 	t.Cleanup(api.Close)
-	c := newClient(registryservice.Options{GitHubAPI: api.URL})
+	c := newClient(containerregistryservice.Options{GitHubAPI: api.URL})
 	tg := f.target("github", "lablup")
 	tg.NamespaceSettings = settingsOf(t, `{"owner_kind":"orgs"}`)
 	tg.Credential = registryclient.Credential{Kind: registryclient.KindToken, Secret: "ghp"}
@@ -67,7 +68,7 @@ func TestGitHubReachListsTheUserAndTheOrganizations(t *testing.T) {
 		}
 	}))
 	t.Cleanup(api.Close)
-	c := newClient(registryservice.Options{GitHubAPI: api.URL})
+	c := newClient(containerregistryservice.Options{GitHubAPI: api.URL})
 	tg := registryclient.Target{Type: "github", URL: "https://ghcr.io", SSLVerify: true, Credential: registryclient.Credential{Kind: registryclient.KindToken, Secret: "ghp"}}
 	got, ok, err := c.Reach(t.Context(), tg)
 	if err != nil || !ok || strings.Join(got, ",") != "alice,lablup" {
@@ -177,7 +178,7 @@ func TestECRScanSignsTheRequestsAndLogsInWithTheAuthorizationToken(t *testing.T)
 	e := &ecrAPI{t: t, token: token, region: "eu-west-1"}
 	api := httptest.NewServer(http.HandlerFunc(e.serve))
 	t.Cleanup(api.Close)
-	c := newClient(registryservice.Options{
+	c := newClient(containerregistryservice.Options{
 		AWSEndpoint: func(service, region string) string {
 			if service != "ecr" || region != "eu-west-1" {
 				t.Errorf("endpoint of %s in %s", service, region)
@@ -212,7 +213,7 @@ func TestECRReachListsTheFirstSegmentOfTheRepositories(t *testing.T) {
 	e := &ecrAPI{t: t, region: "us-east-1"}
 	api := httptest.NewServer(http.HandlerFunc(e.serve))
 	t.Cleanup(api.Close)
-	c := newClient(registryservice.Options{AWSEndpoint: func(string, string) string { return api.URL }})
+	c := newClient(containerregistryservice.Options{AWSEndpoint: func(string, string) string { return api.URL }})
 	tg := registryclient.Target{Type: "ecr", URL: "https://1.dkr.ecr.us-east-1.amazonaws.com", SSLVerify: true,
 		Credential: registryclient.Credential{Kind: registryclient.KindAWSKey, AccessKeyID: "AKID", SecretAccessKey: "SECRET"}}
 	got, ok, err := c.Reach(t.Context(), tg)
@@ -241,7 +242,7 @@ func TestECRPublicScanKeepsTheRepositoriesOfTheAlias(t *testing.T) {
 		}})
 	}))
 	t.Cleanup(api.Close)
-	c := newClient(registryservice.Options{AWSEndpoint: func(string, string) string { return api.URL }})
+	c := newClient(containerregistryservice.Options{AWSEndpoint: func(string, string) string { return api.URL }})
 	tg := f.target("ecr-public", "myalias")
 	tg.Credential = registryclient.Credential{Kind: registryclient.KindAWSKey, AccessKeyID: "AKID", SecretAccessKey: "SECRET"}
 	page, err := c.ScanPage(t.Context(), registryclient.ScanRequest{Target: tg})
@@ -292,5 +293,45 @@ func TestUnconfiguredAndUnknownTypesFailTheCalls(t *testing.T) {
 	}
 	if err := u.DeleteTag(t.Context(), registryclient.Target{}, "a", "b"); !errors.Is(err, registryclient.ErrUnconfigured) {
 		t.Fatalf("unconfigured delete: %v", err)
+	}
+}
+
+func TestReachFailsWhenTheListIsTooLongOrTheCatalogIsMissing(t *testing.T) {
+	c := newClient(registryOptions())
+	t.Run("a catalog with more pages than the call reads", func(t *testing.T) {
+		f := newV2Fake(t, "")
+		f.pageSize = 1
+		for i := range 25 {
+			f.addImage(fmt.Sprintf("ns%02d/x", i), "1", "amd64", nil)
+		}
+		if got, ok, err := c.Reach(t.Context(), f.target("docker", "")); err == nil {
+			t.Fatalf("reach = %v, %v: a part of the list replaced the whole", got, ok)
+		}
+	})
+	t.Run("a registry with no catalog", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/" {
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		t.Cleanup(srv.Close)
+		tg := registryclient.Target{Type: "docker", URL: srv.URL, SSLVerify: true}
+		if got, ok, err := c.Reach(t.Context(), tg); err == nil {
+			t.Fatalf("reach = %v, %v: a missing catalog reached nothing", got, ok)
+		}
+	})
+}
+
+func TestECRRegionThatIsNotARegionNameIsASettingsStop(t *testing.T) {
+	c := newClient(containerregistryservice.Options{AWSEndpoint: func(string, string) string { return "http://127.0.0.1:1" }})
+	tg := registryclient.Target{Type: "ecr", URL: "https://1.dkr.ecr.us-east-1.amazonaws.com", SSLVerify: true,
+		Credential: registryclient.Credential{Kind: registryclient.KindAWSKey, AccessKeyID: "AKID", SecretAccessKey: "SECRET"}}
+	for _, region := range []string{"evil.example.com/x", "US-EAST-1", "us east"} {
+		tg.ServerSettings = settingsOf(t, `{"region":"`+region+`"}`)
+		page, err := c.ScanPage(t.Context(), registryclient.ScanRequest{Target: tg})
+		if err != nil || page.Stop == nil || page.Stop.Code != registryclient.StopSettings {
+			t.Errorf("region %q: page = %+v, err = %v", region, page, err)
+		}
 	}
 }

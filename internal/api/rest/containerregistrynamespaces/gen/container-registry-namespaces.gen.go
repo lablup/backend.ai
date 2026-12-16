@@ -1984,6 +1984,20 @@ func (response ReceiveContainerRegistryNamespaceHarborWebhook401ApplicationProbl
 	return err
 }
 
+type ReceiveContainerRegistryNamespaceHarborWebhook409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReceiveContainerRegistryNamespaceHarborWebhook409ApplicationProblemPlusJSONResponse) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetContainerRegistryNamespaceRequestObject struct {
 	ContainerRegistryNamespaceId openapi_types.UUID `json:"container_registry_namespace_id"`
 }

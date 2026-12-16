@@ -1,4 +1,4 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"bytes"
@@ -115,9 +115,12 @@ func (s signer) signHeaders(req *http.Request, body []byte, signed []string) {
 // reads the answer. A refusal of the keys is ErrRefused.
 func awsCall[In, Out any](ctx context.Context, k *call, op awsOp, in In) (Out, error) {
 	var out Out
+	if !validRegion(op.region) {
+		return out, invalidSettings(fmt.Sprintf("the region %q of the server settings is not a region name", op.region))
+	}
 	c := k.t.Credential
 	if c.Kind != registryclient.KindAWSKey || c.AccessKeyID == "" || c.SecretAccessKey == "" {
-		return out, fmt.Errorf("the registry needs an aws_key credential: %w", registryclient.ErrRefused)
+		return out, refused("the registry needs an aws_key credential")
 	}
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -160,10 +163,10 @@ func awsCall[In, Out any](ctx context.Context, k *call, op awsOp, in In) (Out, e
 		kind = kind[i+1:]
 	}
 	if isAWSRefusal(kind) {
-		return out, fmt.Errorf("%s: %s: %w", op.target, kind, registryclient.ErrRefused)
+		return out, refused(fmt.Sprintf("%s: %s", op.target, kind))
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return out, fmt.Errorf("%s: status %d: %w", op.target, resp.StatusCode, registryclient.ErrRefused)
+		return out, refused(fmt.Sprintf("%s: status %d", op.target, resp.StatusCode))
 	}
 	return out, &StatusError{Method: http.MethodPost, URL: redactURL(req.URL), Status: resp.StatusCode, Body: truncate(e.Type + ": " + e.Message)}
 }
@@ -173,4 +176,18 @@ func truncate(s string) string {
 		return s[:maxErrorBodyBytes]
 	}
 	return s
+}
+
+// validRegion reports whether the region is lower case letters, digits and hyphens, as the
+// host name of the endpoint takes it.
+func validRegion(region string) bool {
+	if region == "" {
+		return false
+	}
+	for _, r := range region {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
 }

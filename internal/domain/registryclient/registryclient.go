@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
 
@@ -15,11 +17,6 @@ const (
 	KindToken  = "token"
 	KindAWSKey = "aws_key"
 )
-
-// ErrRefused is the reason of a call the registry refused for its login: a missing, wrong or
-// too narrow credential. A Scanner returns it as a Stop with StopAuth; any other call wraps it
-// in the error it returns.
-var ErrRefused = errors.New("the registry refused the login")
 
 // ErrUnsupported is the reason of a call the type of the server has no way to make.
 var ErrUnsupported = errors.New("the registry type does not support the call")
@@ -49,6 +46,12 @@ func (c Credential) GoString() string { return c.String() }
 
 // Format hides the secrets for every verb.
 func (c Credential) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())) }
+
+// MarshalJSON hides the secrets.
+func (c Credential) MarshalJSON() ([]byte, error) { return json.Marshal(c.String()) }
+
+// LogValue hides the secrets in a log record.
+func (c Credential) LogValue() slog.Value { return slog.StringValue(c.String()) }
 
 // NewCredential builds the login of a stored credential from its settings and its secret, the
 // decrypted JSON objects of the credential kind. A kind a registry login does not use is an
@@ -86,6 +89,9 @@ func NewCredential(kind string, settings, secret json.RawMessage) (Credential, e
 
 // Target is the registry namespace a call reaches.
 type Target struct {
+	// Registry is the id of the server the target was read from. A call that writes the answer
+	// back names it.
+	Registry entity.ContainerRegistryID
 	// Type is the type of the container registry server (`harbor2`).
 	Type string
 	URL  string
@@ -175,7 +181,8 @@ type Reacher interface {
 }
 
 // TagDeleter deletes a tag of a repository in the registry. A tag the registry does not have
-// is deleted already and is no error. A type with no delete is ErrUnsupported.
+// is deleted already and is no error. A type with no delete is ErrUnsupported. Nothing calls it
+// yet.
 type TagDeleter interface {
 	// DeleteTag deletes the tag of the repository below the namespace of the target.
 	DeleteTag(ctx context.Context, t Target, repository, tag string) error

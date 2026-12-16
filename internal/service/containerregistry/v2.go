@@ -1,8 +1,7 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -103,7 +102,7 @@ func (k *call) login(ctx context.Context, header http.Header, scope string) (htt
 		return nil, &StatusError{Method: http.MethodGet, URL: k.resolve("/v2/", nil), Status: p.status}
 	}
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(p.challenge)), "basic") {
-		return nil, fmt.Errorf("the registry refused the basic login: %w", registryclient.ErrRefused)
+		return nil, refused("the registry refused the basic login")
 	}
 	realm, service := k.resolve("/token", nil), "registry"
 	if v := realmOf(p.challenge); v != "" {
@@ -117,14 +116,17 @@ func (k *call) login(ctx context.Context, header http.Header, scope string) (htt
 	if err != nil {
 		return nil, err
 	}
+	if header.Get("Authorization") != "" && k.base.Scheme == "https" && strings.HasPrefix(strings.ToLower(target), "http://") {
+		return nil, invalidSettings("the token service of an https registry is an http address: the login is not sent")
+	}
 	type tokenAnswer struct {
 		Token       string `json:"token"`
 		AccessToken string `json:"access_token"`
 	}
 	tok, err := getJSON[tokenAnswer](ctx, k, target, header)
 	if err != nil {
-		if errors.Is(err, registryclient.ErrRefused) || errors.Is(err, ErrNotFound) {
-			return nil, fmt.Errorf("the token service refused the login: %w", registryclient.ErrRefused)
+		if isRefused(err) || isNotFound(err) {
+			return nil, refused("the token service refused the login")
 		}
 		return nil, err
 	}
@@ -132,7 +134,7 @@ func (k *call) login(ctx context.Context, header http.Header, scope string) (htt
 		tok.Token = tok.AccessToken
 	}
 	if tok.Token == "" {
-		return nil, fmt.Errorf("the token service answered no token: %w", registryclient.ErrRefused)
+		return nil, refused("the token service answered no token")
 	}
 	h := http.Header{}
 	h.Set("Authorization", "Bearer "+tok.Token)
@@ -163,7 +165,7 @@ func (k *call) tags(ctx context.Context, auth http.Header, image string) ([]stri
 	for range maxTagPages {
 		got, err := getReply[tagList](ctx, k, target, auth)
 		if err != nil {
-			if errors.Is(err, ErrNotFound) {
+			if isNotFound(err) {
 				return out, nil
 			}
 			return nil, err
@@ -262,7 +264,7 @@ func (k *call) getManifest(ctx context.Context, auth http.Header, image, referen
 // does not have is skipped.
 func (k *call) readTag(ctx context.Context, auth http.Header, ref tagRef) (tagResult, error) {
 	m, err := k.getManifest(ctx, auth, ref.image, ref.tag)
-	if errors.Is(err, ErrNotFound) {
+	if isNotFound(err) {
 		return tagResult{skipped: 1}, nil
 	}
 	if err != nil {
@@ -293,7 +295,7 @@ func (k *call) readIndex(ctx context.Context, auth http.Header, ref tagRef, idx 
 			continue
 		}
 		m, err := k.getManifest(ctx, auth, ref.image, e.Digest)
-		if errors.Is(err, ErrNotFound) {
+		if isNotFound(err) {
 			res.skipped++
 			continue
 		}

@@ -16,20 +16,26 @@ import (
 
 // fakeStore answers the decision of the check and records the replace.
 type fakeStore struct {
-	target   registryclient.Target
-	err      error
-	replaced []string
-	replaces int
+	target           registryclient.Target
+	err              error
+	replaced         []string
+	replacedRegistry entity.ContainerRegistryID
+	replaces         int
 }
 
 func (f *fakeStore) CheckTarget(context.Context, entity.CredentialID) (registryclient.Target, error) {
 	return f.target, f.err
 }
 
-func (f *fakeStore) ReplaceAccess(_ context.Context, id entity.CredentialID, names []string) (credential.Credential, error) {
+func (f *fakeStore) ReplaceAccess(_ context.Context, id entity.CredentialID, registry entity.ContainerRegistryID, names []string) (credential.Credential, error) {
 	f.replaces++
+	f.replacedRegistry = registry
 	f.replaced = names
 	return credential.Credential{ID: id}, nil
+}
+
+func newRegistryID() entity.ContainerRegistryID {
+	return entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
 }
 
 func newID() entity.CredentialID { return entity.NewID[entity.CredentialKind](uuid.Must(uuid.NewV7())) }
@@ -59,13 +65,16 @@ func TestNewRequiresAStore(t *testing.T) {
 }
 
 func TestCheckReplacesTheAccessWithTheNamespacesTheRegistryNamed(t *testing.T) {
-	target := registryclient.Target{Type: "harbor2", URL: "https://harbor.example.com", Credential: registryclient.Credential{Kind: registryclient.KindBasic, Username: "u", Secret: "p"}}
+	target := registryclient.Target{Registry: newRegistryID(), Type: "harbor2", URL: "https://harbor.example.com", Credential: registryclient.Credential{Kind: registryclient.KindBasic, Username: "u", Secret: "p"}}
 	store, registry := &fakeStore{target: target}, registryclient.NewFake()
 	registry.SetReach(target, "library", "ml")
 	id := newID()
 	got, err := newService(t, store, registry).Check(t.Context(), id)
 	if err != nil || got.ID != id {
 		t.Fatalf("Check() = %+v, %v", got, err)
+	}
+	if store.replacedRegistry != target.Registry {
+		t.Errorf("replaced the access of the registry %v, want %v", store.replacedRegistry, target.Registry)
 	}
 	if store.replaces != 1 || len(store.replaced) != 2 || store.replaced[0] != "library" {
 		t.Errorf("replaced = %v (%d)", store.replaced, store.replaces)
@@ -77,7 +86,7 @@ func TestCheckFailsForARefusedCredentialAndLeavesTheAccess(t *testing.T) {
 	store, registry := &fakeStore{target: target}, registryclient.NewFake()
 	registry.RefuseReach(target)
 	_, err := newService(t, store, registry).Check(t.Context(), newID())
-	if err == nil || kindOf(t, err) != errcode.Internal || store.replaces != 0 {
+	if err == nil || kindOf(t, err) != errcode.Conflict || store.replaces != 0 {
 		t.Fatalf("err = %v, replaces = %d", err, store.replaces)
 	}
 }
@@ -87,7 +96,7 @@ func TestCheckFailsForARegistryThatCannotBeReached(t *testing.T) {
 	store, registry := &fakeStore{target: target}, registryclient.NewFake()
 	registry.FailReach(target, errors.New("connection refused"))
 	_, err := newService(t, store, registry).Check(t.Context(), newID())
-	if err == nil || kindOf(t, err) != errcode.Internal || store.replaces != 0 {
+	if err == nil || kindOf(t, err) != errcode.BadGateway || store.replaces != 0 {
 		t.Fatalf("err = %v, replaces = %d", err, store.replaces)
 	}
 }

@@ -1,4 +1,4 @@
-package registryservice
+package containerregistryservice
 
 import (
 	"bytes"
@@ -26,8 +26,32 @@ const maxErrorBodyBytes = 256
 // take a token as a password ignore it.
 const defaultTokenUser = "token"
 
-// ErrNotFound is the answer 404 of a registry.
+// ErrNotFound is the answer 404 of a registry. It is returned as it is, never wrapped: compare
+// with isNotFound.
 var ErrNotFound = errors.New("not found")
+
+func isNotFound(err error) bool { return err == ErrNotFound } //nolint:errorlint // returned unwrapped
+
+// refusedError is a call the registry refuses for its login. It is returned as it is, never
+// wrapped: detect with isRefused.
+type refusedError struct{ msg string }
+
+func (e *refusedError) Error() string { return e.msg }
+
+func refused(msg string) error { return &refusedError{msg: msg} }
+
+func isRefused(err error) bool {
+	_, ok := err.(*refusedError) //nolint:errorlint // returned unwrapped
+	return ok
+}
+
+// contextual adds the context to an error; the refusal and the not found stay as they are.
+func contextual(err error, msg string) error {
+	if isRefused(err) || isNotFound(err) {
+		return err
+	}
+	return fmt.Errorf("%s: %w", msg, err)
+}
 
 // StatusError is an answer of a registry with a status the call does not accept.
 type StatusError struct {
@@ -55,7 +79,22 @@ func newHTTPClient(o Options, verify bool) *http.Client {
 	if !verify {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the server of the registry is set not to be verified
 	}
-	return &http.Client{Transport: tr, Timeout: o.Timeout}
+	return &http.Client{Transport: tr, Timeout: o.Timeout, CheckRedirect: refuseDowngrade}
+}
+
+// maxRedirects is the number of redirects a call follows, as the default policy of net/http.
+const maxRedirects = 10
+
+// refuseDowngrade follows a redirect that keeps the scheme or moves to https; a redirect from
+// https to http is refused, so no header or body goes over the clear text.
+func refuseDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+	}
+	if last := via[len(via)-1]; last.URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("the redirect to %s downgrades https", redactURL(req.URL))
+	}
+	return nil
 }
 
 // call is one call of the Client: a target and the HTTP client of its certificate setting.
@@ -134,7 +173,7 @@ func get(target string, header http.Header) request {
 	return request{method: http.MethodGet, target: target, header: header}
 }
 
-// do sends the request and returns the answer. A 401 and a 403 are ErrRefused, a 404 is
+// do sends the request and returns the answer. A 401 and a 403 are a refusedError, a 404 is
 // ErrNotFound and any other status outside 200 to 299 is a StatusError. The caller closes the
 // body of a nil error.
 func (k *call) do(ctx context.Context, r request) (*http.Response, error) {
@@ -160,7 +199,7 @@ func (k *call) do(ctx context.Context, r request) (*http.Response, error) {
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, fmt.Errorf("%s %s: status %d: %w", method, redactURL(req.URL), resp.StatusCode, registryclient.ErrRefused)
+		return nil, refused(fmt.Sprintf("%s %s: status %d", method, redactURL(req.URL), resp.StatusCode))
 	case http.StatusNotFound:
 		return nil, ErrNotFound
 	}
