@@ -587,11 +587,11 @@ sql:
   # resourcegroup
   # - {<<: *store, queries: internal/store/api/resourcegroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcegroup/internal/sqlgen}}}
   # resourcepolicy
-  # - {<<: *store, queries: internal/store/api/resourcepolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcepolicy/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/resourcepolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcepolicy/internal/sqlgen}}}
   # resourcepreset
   # - {<<: *store, queries: internal/store/api/resourcepreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcepreset/internal/sqlgen}}}
   # resourceslottype
-  # - {<<: *store, queries: internal/store/api/resourceslottype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceslottype/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/resourceslottype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceslottype/internal/sqlgen}}}
   # retentionpolicy
   # - {<<: *store, queries: internal/store/api/retentionpolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/retentionpolicy/internal/sqlgen}}}
   # rolepreset
