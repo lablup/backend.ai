@@ -224,8 +224,23 @@ func (r *sessionResolver) ResourceGroup(ctx context.Context, obj *gen.Session) (
 
 // SessionGroup is the resolver for the sessionGroup field.
 func (r *sessionResolver) SessionGroup(ctx context.Context, obj *gen.Session) (*gen.SessionGroup, error) {
-	var zero *gen.SessionGroup
-	return zero, notImplemented("Session", "sessionGroup", "SessionGroup")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Get(ctx, sessionID(obj.EntityID))
+	if err != nil {
+		return nil, err
+	}
+	if s.SessionGroupID == nil {
+		return nil, nil
+	}
+	n, err := r.loadNode(ctx, sessionGroupTypeName, s.SessionGroupID.UUID())
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.SessionGroup)
+	return v, nil
 }
 
 // Replica is the resolver for the replica field.
