@@ -22,7 +22,7 @@ func (r *queryResolver) Node(ctx context.Context, id string) (gen.Node, error) {
 
 // Nodes is the resolver for the nodes field.
 func (r *queryResolver) Nodes(ctx context.Context, ids []string) ([]gen.Node, error) {
-	return r.resolveNodes(ctx, ids)
+	return r.resolveNodesWithUserFairShares(ctx, ids)
 }
 
 // Query returns gen.QueryResolver implementation.

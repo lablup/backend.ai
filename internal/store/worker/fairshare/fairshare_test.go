@@ -1,0 +1,196 @@
+package workerfairshare_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	workerfairshare "github.com/lablup/backend.ai/internal/store/worker/fairshare"
+)
+
+func tail() string {
+	s := uuid.Must(uuid.NewV7()).String()
+	return s[len(s)-8:]
+}
+
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func scan[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) T {
+	t.Helper()
+	var v T
+	if err := pool.QueryRow(t.Context(), sql, args...).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return v
+}
+
+// world is a resource group with one alive agent of 100 cpu, and a user of a project of a domain
+// that runs one kernel holding 2 cpu from two hours before now.
+type world struct {
+	pool                                *pgxpool.Pool
+	store                               *workerfairshare.Store
+	now                                 time.Time
+	group                               entity.ResourceGroupID
+	domain, project, user, kernel, slot uuid.UUID
+}
+
+func newWorld(t *testing.T) world {
+	t.Helper()
+	pool := dbtest.New(t)
+	store, err := workerfairshare.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := world{pool: pool, store: store, now: time.Now().UTC().Truncate(time.Second)}
+	w.domain = scan[uuid.UUID](t, pool, `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+tail())
+
+	name := "u" + tail()
+	exec(t, pool, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name)
+	w.user = scan[uuid.UUID](t, pool, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state, deleted_at)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready', NULL, NULL FROM rp, sp
+		RETURNING id`, name, w.domain)
+
+	policy := "pp" + tail()
+	exec(t, pool, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy)
+	w.project = scan[uuid.UUID](t, pool, `INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
+		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, "p"+tail(), policy, w.domain)
+
+	profile := scan[uuid.UUID](t, pool, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fair-share', '{}') RETURNING id`, "sp"+tail())
+	group := scan[uuid.UUID](t, pool, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+tail(), profile)
+	w.group = entity.NewID[entity.ResourceGroupKind](group)
+
+	w.slot = scan[uuid.UUID](t, pool, `INSERT INTO resource_slot_types (slot_name, slot_type, rank) VALUES ('cpu', 'count', 0)
+		ON CONFLICT (slot_name) DO UPDATE SET rank = EXCLUDED.rank RETURNING id`)
+	agent := scan[uuid.UUID](t, pool, `INSERT INTO agents (name, resource_group_id, schedulable, version, architecture) VALUES ($1, $2, true, '1', 'x86_64') RETURNING id`, "a"+tail(), group)
+	exec(t, pool, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state) VALUES ('node', $1, 'agent', $2, 'alive')`, "a"+tail(), agent)
+	exec(t, pool, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, used) VALUES ($1, $2, 100, 0)`, agent, w.slot)
+
+	session := uuid.Must(uuid.NewV7())
+	exec(t, pool, `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+		VALUES ($1, 'fair', 'interactive', 0, 1, $2, $3, $4, 'running', 'strict', '{}', 'running', now(), now())`, session, group, w.project, w.user)
+	kernelGroup := uuid.Must(uuid.NewV7())
+	exec(t, pool, `INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, kernelGroup, session)
+	w.kernel = scan[uuid.UUID](t, pool, `INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, started_at, state_changed_at, updated_at)
+		VALUES ($1, $2, 1, 0, 'main1', 'running', $3, now(), now()) RETURNING id`, session, kernelGroup, w.now.Add(-2*time.Hour))
+	exec(t, pool, `INSERT INTO resource_allocations (kernel_id, requested, used, used_at, resource_slot_type_id) VALUES ($1, 2, 2, now(), $2)`, w.kernel, w.slot)
+	return w
+}
+
+// recorded is what the observation wrote.
+type recorded struct {
+	records     int
+	bucketUsage float64
+	observed    time.Time
+}
+
+// recorded reads the usage records, the usage of the user buckets and the last observation of the kernel.
+func (w world) recorded(t *testing.T) recorded {
+	t.Helper()
+	return recorded{
+		records: scan[int](t, w.pool, `SELECT count(*)::int FROM kernel_usage_records WHERE kernel_id = $1`, w.kernel),
+		bucketUsage: scan[float64](t, w.pool, `SELECT COALESCE(sum(s.resource_usage), 0)::float8 FROM user_usage_buckets b
+			JOIN user_usage_bucket_slots s ON s.usage_bucket_id = b.id WHERE b.user_id = $1`, w.user),
+		observed: scan[time.Time](t, w.pool, `SELECT last_observed_at FROM kernels WHERE id = $1`, w.kernel),
+	}
+}
+
+func TestObserveTwiceRecordsOnce(t *testing.T) {
+	w := newWorld(t)
+	first, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Kernels != 1 || len(first.ResourceGroups) != 1 || first.ResourceGroups[0] != w.group {
+		t.Fatalf("first observation = %+v, want the kernel of the group", first)
+	}
+	afterFirst := w.recorded(t)
+	boundary := w.now.Truncate(5 * time.Minute)
+	if afterFirst.records != 24 {
+		t.Fatalf("records = %d, want the 24 slices of two hours", afterFirst.records)
+	}
+	if want := 2 * boundary.Sub(w.now.Add(-2*time.Hour)).Seconds(); afterFirst.bucketUsage != want {
+		t.Fatalf("bucket usage = %v, want %v", afterFirst.bucketUsage, want)
+	}
+	if !afterFirst.observed.Equal(boundary) {
+		t.Fatalf("last observation = %v, want %v", afterFirst.observed, boundary)
+	}
+	capacity := scan[float64](t, w.pool, `SELECT max(s.capacity)::float8 FROM domain_usage_bucket_slots s`)
+	if capacity != 100 {
+		t.Fatalf("capacity = %v, want the capacity of the agent", capacity)
+	}
+
+	second, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Kernels != 0 {
+		t.Fatalf("second observation = %+v, want nothing", second)
+	}
+	if again := w.recorded(t); again.records != afterFirst.records || again.bucketUsage != afterFirst.bucketUsage || !again.observed.Equal(afterFirst.observed) {
+		t.Fatalf("after the second run: %+v, want %+v", again, afterFirst)
+	}
+}
+
+// shares is the calculated rows of the user in a text, with the decayed usage of its slots.
+func (w world) shares(t *testing.T) string {
+	t.Helper()
+	return scan[string](t, w.pool, `SELECT concat_ws('|',
+			(SELECT concat_ws(',', f.fair_share_factor, f.normalized_usage, f.lookback_start, f.lookback_end, f.last_calculated_at,
+				(SELECT string_agg(s.decayed_usage::text, ',' ORDER BY s.resource_slot_type_id) FROM domain_fair_share_slots s WHERE s.fair_share_id = f.id))
+				FROM domain_fair_shares f WHERE f.domain_id = $1),
+			(SELECT concat_ws(',', f.fair_share_factor, f.normalized_usage, f.lookback_start, f.lookback_end, f.last_calculated_at,
+				(SELECT string_agg(s.decayed_usage::text, ',' ORDER BY s.resource_slot_type_id) FROM project_fair_share_slots s WHERE s.fair_share_id = f.id))
+				FROM project_fair_shares f WHERE f.project_id = $2),
+			(SELECT concat_ws(',', f.fair_share_factor, f.normalized_usage, f.scheduling_rank, f.lookback_start, f.lookback_end, f.last_calculated_at,
+				(SELECT string_agg(s.decayed_usage::text, ',' ORDER BY s.resource_slot_type_id) FROM user_fair_share_slots s WHERE s.fair_share_id = f.id))
+				FROM user_fair_shares f WHERE f.user_id = $3))`, w.domain, w.project, w.user)
+}
+
+func TestCalculateTwiceGivesTheSameResult(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `INSERT INTO project_fair_shares (resource_group_id, project_id, weight) VALUES ($1, $2, 2)`, w.group.UUID(), w.project)
+	if _, err := w.store.Observe(t.Context(), w.now, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.store.Calculate(t.Context(), w.group, w.now); err != nil {
+		t.Fatal(err)
+	}
+	first := w.shares(t)
+	factor := scan[float64](t, w.pool, `SELECT fair_share_factor::float8 FROM user_fair_shares WHERE user_id = $1`, w.user)
+	if factor <= 0 || factor >= 1 {
+		t.Fatalf("user factor = %v, want a value below 1 for a user with usage", factor)
+	}
+	if rank := scan[int](t, w.pool, `SELECT scheduling_rank FROM user_fair_shares WHERE user_id = $1`, w.user); rank != 1 {
+		t.Fatalf("rank = %d, want 1", rank)
+	}
+	if weight := scan[float64](t, w.pool, `SELECT weight::float8 FROM project_fair_shares WHERE project_id = $1`, w.project); weight != 2 {
+		t.Fatalf("weight = %v, want the weight an administrator set", weight)
+	}
+
+	if err := w.store.Calculate(t.Context(), w.group, w.now); err != nil {
+		t.Fatal(err)
+	}
+	if second := w.shares(t); second != first {
+		t.Fatalf("second calculation = %q, want %q", second, first)
+	}
+}
+
+func TestCalculateLeavesAMissingResourceGroup(t *testing.T) {
+	w := newWorld(t)
+	missing := entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))
+	if err := w.store.Calculate(t.Context(), missing, w.now); err != nil {
+		t.Fatal(err)
+	}
+}
