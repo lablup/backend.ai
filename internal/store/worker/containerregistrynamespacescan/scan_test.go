@@ -2,6 +2,7 @@ package workerscan_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -186,9 +187,23 @@ func TestAScanReadsEveryPageAndSucceeds(t *testing.T) {
 	if registry != f.registryName || name != f.registryName+"/library/python:3.12" {
 		t.Fatalf("registry = %q, name = %q, want the registry name %q", registry, name, f.registryName)
 	}
-	var phases int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM transition_history WHERE target_id = $1`, scan).Scan(&phases); err != nil || phases < 3 {
-		t.Fatalf("history rows = %d, %v", phases, err)
+	// The fixture inserts the scan row, so the creation row is not there: the Machine writes
+	// the move to running and the move to succeeded, and a scan_page row only after a failure.
+	var moves []string
+	rows, err := pool.Query(ctx, `SELECT from_state || '>' || to_state FROM transition_history WHERE target_id = $1 ORDER BY created_at, id`, scan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		moves = append(moves, m)
+	}
+	if want := []string{"pending>running", "running>succeeded"}; !slices.Equal(moves, want) {
+		t.Fatalf("history rows = %v, want %v", moves, want)
 	}
 }
 
