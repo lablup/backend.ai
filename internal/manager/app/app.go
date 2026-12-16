@@ -59,6 +59,10 @@ type Options struct {
 	// ArtifactStorage is the name of the storage an artifact revision is imported to when the
 	// request names no vfolder.
 	ArtifactStorage string
+	// NetworkDriver is the name of the default network driver a network is created with.
+	// Temporary: the config file of BEP-1088 will hold it. Empty means the creation of a
+	// network is invalid.
+	NetworkDriver string
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -74,6 +78,7 @@ type Completed struct {
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
 	artifactStorage   string
+	networkDriver     string
 }
 
 // Complete fills the defaults and validates the options.
@@ -139,6 +144,7 @@ func (o Options) Complete() (Completed, error) {
 		secrets:           secrets,
 		metrics:           metrics,
 		artifactStorage:   o.ArtifactStorage,
+		networkDriver:     o.NetworkDriver,
 	}, nil
 }
 
@@ -174,6 +180,8 @@ type Server struct {
 	artifactStorage string
 	http            *http.Server
 	addr            string
+	// networkDriver is the name of the network driver a network is created with.
+	networkDriver string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -202,6 +210,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		secrets:           c.secrets,
 		metrics:           c.metrics,
 		artifactStorage:   c.artifactStorage,
+		networkDriver:     c.networkDriver,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -255,7 +264,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage,
+		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage, networkDriver: s.networkDriver,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

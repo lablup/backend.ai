@@ -10,72 +10,181 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // CreateNetwork is the resolver for the createNetwork field.
 func (r *mutationResolver) CreateNetwork(ctx context.Context, input gen.CreateNetworkInput) (*gen.Network, error) {
-	var zero *gen.Network
-	return zero, notImplemented("Mutation", "createNetwork", "Network")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	n, err := ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](input.ProjectID), Name: input.Name})
+	if err != nil {
+		return nil, err
+	}
+	return networkNode(n), nil
 }
 
 // UpdateNetwork is the resolver for the updateNetwork field.
 func (r *mutationResolver) UpdateNetwork(ctx context.Context, id uuid.UUID, input gen.UpdateNetworkInput) (*gen.Network, error) {
-	var zero *gen.Network
-	return zero, notImplemented("Mutation", "updateNetwork", "Network")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	n, err := ops.Update(ctx, networkID(id), network.UpdateInput{Name: input.Name})
+	if err != nil {
+		return nil, err
+	}
+	return networkNode(n), nil
 }
 
 // PurgeNetwork is the resolver for the purgeNetwork field.
 func (r *mutationResolver) PurgeNetwork(ctx context.Context, id uuid.UUID) (*gen.Network, error) {
-	var zero *gen.Network
-	return zero, notImplemented("Mutation", "purgeNetwork", "Network")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	n, err := ops.Purge(ctx, networkID(id))
+	if err != nil {
+		return nil, err
+	}
+	return networkNode(n), nil
 }
 
 // PartialBulkPurgeNetwork is the resolver for the partialBulkPurgeNetwork field.
 func (r *mutationResolver) PartialBulkPurgeNetwork(ctx context.Context, input gen.PartialBulkPurgeNetworkInput) (*gen.PartialBulkNetworkPayload, error) {
-	var zero *gen.PartialBulkNetworkPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeNetwork", "PartialBulkNetworkPayload")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]entity.NetworkID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = networkID(id)
+	}
+	res, err := ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return networkPayload(res), nil
 }
 
 // Project is the resolver for the project field.
 func (r *networkResolver) Project(ctx context.Context, obj *gen.Network) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Network", "project", "Project")
+	n, err := r.loadNode(ctx, projectTypeName, obj.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Project)
+	return v, nil
 }
 
-// Domain is the resolver for the domain field.
+// Domain is the resolver for the domain field. The domain is the one of the project node, which
+// the loaders of the request read for every network at once.
 func (r *networkResolver) Domain(ctx context.Context, obj *gen.Network) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("Network", "domain", "Domain")
+	p, err := r.Project(ctx, obj)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	n, err := r.loadNode(ctx, domainTypeName, p.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Domain)
+	return v, nil
 }
 
 // Sessions is the resolver for the sessions field.
 func (r *networkResolver) Sessions(ctx context.Context, obj *gen.Network, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Network", "sessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionFilter(sessionFilterScoped(*filter)); err != nil {
+			return nil, err
+		}
+	}
+	id := obj.EntityID
+	in.Filter = session.Filter{And: []session.Filter{in.Filter, {NetworkID: &query.UUIDFilter{Equals: &id}}}}
+	res, err := ops.ScopedSearch(ctx, []session.Scope{session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *networkResolver) EntityLabels(ctx context.Context, obj *gen.Network, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Network", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, network.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Network is the resolver for the network field.
 func (r *queryResolver) Network(ctx context.Context, id uuid.UUID) (*gen.Network, error) {
-	var zero *gen.Network
-	return zero, notImplemented("Query", "network", "Network")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	n, err := ops.Get(ctx, networkID(id))
+	if err != nil {
+		return nil, err
+	}
+	return networkNode(n), nil
 }
 
 // AdminNetworks is the resolver for the adminNetworks field.
 func (r *queryResolver) AdminNetworks(ctx context.Context, filter *gen.AdminNetworkFilter, orderBy []*gen.NetworkOrderBy, limit *int, offset *int) (*gen.NetworkPage, error) {
-	var zero *gen.NetworkPage
-	return zero, notImplemented("Query", "adminNetworks", "NetworkPage")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	in, err := networkSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = networkAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return networkPage(res), nil
 }
 
 // ScopedNetworks is the resolver for the scopedNetworks field.
 func (r *queryResolver) ScopedNetworks(ctx context.Context, scope gen.NetworkScope, filter *gen.ScopedNetworkFilter, orderBy []*gen.NetworkOrderBy, limit *int, offset *int) (*gen.NetworkPage, error) {
-	var zero *gen.NetworkPage
-	return zero, notImplemented("Query", "scopedNetworks", "NetworkPage")
+	ops, err := r.networks()
+	if err != nil {
+		return nil, err
+	}
+	scopes, err := networkScopes(scope)
+	if err != nil {
+		return nil, err
+	}
+	in, err := networkSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = networkScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return networkPage(res), nil
 }
 
 // Network returns gen.NetworkResolver implementation.

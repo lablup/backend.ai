@@ -1,6 +1,8 @@
-// Package network holds the lifecycle values of the network entity that the worker moves: the
-// states, the desired state and the transitions. It imports internal/domain/{entity,worker}
-// only.
+// Package network holds the types and the pure rules of the network entity: the row as the
+// layers see it, the inputs of the operations and their checks, the search input, the operations
+// the gate decides, and the lifecycle values the worker moves (the states, the desired state
+// and the transitions). It does not open a transaction or run SQL. It imports
+// internal/domain/{entity,query,errcode,rbac,worker} only.
 package network
 
 import (
