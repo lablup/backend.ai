@@ -114,17 +114,10 @@ func TestCreateWithAnUnregisteredSchedulerIsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestWritesNeedTheGlobalPermission(t *testing.T) {
+func TestCreateAndSearchNeedTheGlobalPermission(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.store.Create(e.user, schedulingprofile.CreateInput{Name: "by-user"}); !isKind(err, errcode.Forbidden) {
 		t.Errorf("create by a user with no permission = %v, want Forbidden", err)
-	}
-	v, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "p"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.Update(e.user, v.ID, schedulingprofile.UpdateInput{Name: str("x")}); !isKind(err, errcode.Forbidden) {
-		t.Errorf("update by a user with no permission = %v, want Forbidden", err)
 	}
 	if _, err := e.store.GlobalSearch(e.user, schedulingprofile.SearchInput{}); !isKind(err, errcode.Forbidden) {
 		t.Errorf("search by a user with no permission = %v, want Forbidden", err)
@@ -153,6 +146,12 @@ func TestUpdateAndPurgeNeedTheIDPermission(t *testing.T) {
 	v, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "guarded"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.user, v.ID, schedulingprofile.UpdateInput{Name: str("x")}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("update by a user with no permission = %v, want Forbidden", err)
+	}
+	if _, err := e.store.ReplaceWeights(e.user, v.ID, schedulingprofile.ReplaceWeightsInput{}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("replace weights by a user with no permission = %v, want Forbidden", err)
 	}
 	if _, err := e.store.Purge(e.user, v.ID); !isKind(err, errcode.Forbidden) {
 		t.Errorf("purge by a user with no permission = %v, want Forbidden", err)

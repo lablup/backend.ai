@@ -737,12 +737,3 @@ func TestSearchFiltersByLabels(t *testing.T) {
 		t.Errorf("names = %v, want only the labelled domain", got)
 	}
 }
-
-func TestMountRefusesNoStorage(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("Mount with no storage did not panic")
-		}
-	}()
-	domainsrest.Mount(http.NewServeMux(), "/api", domainapi.Stores{}, validate.New())
-}

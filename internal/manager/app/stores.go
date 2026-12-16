@@ -33,7 +33,8 @@ type stores struct {
 	domain    *domainstore.Store
 	history   *historystore.Store
 	entityExt *entityextstore.Store
-	// storage is the storage group store the REST response of the domain reads its assignments from.
+	// storage is the store of the storage group slot, which the REST response of the domain reads its
+	// assignments from.
 	storage *storagegroupstore.Store
 	slots   []slot
 }
@@ -123,6 +124,7 @@ func newStores(d storeDeps) (stores, error) {
 	for _, sl := range slots {
 		if s, ok := sl.(*storageGroupSlot); ok {
 			storage = s.store
+			break
 		}
 	}
 	return stores{domain: domain, history: hist, entityExt: extStore, storage: storage, slots: slots}, nil
