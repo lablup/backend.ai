@@ -79,6 +79,13 @@ func (e *env) addUser(t *testing.T) (uuid.UUID, uuid.UUID) {
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
 		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
 		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, domainID, policy).Scan(&userID))
+	// Without its node a create under the user or the domain is rejected with `no node for`.
+	require.NoError(t, pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := graph.New().ProvisionGlobal(ctx, tx, entity.NewID[entity.DomainKind](domainID).Runtime()); err != nil {
+			return err
+		}
+		return graph.New().ProvisionGlobal(ctx, tx, entity.NewID[entity.UserKind](userID).Runtime())
+	}))
 	return domainID, userID
 }
 
