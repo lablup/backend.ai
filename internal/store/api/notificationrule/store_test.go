@@ -62,23 +62,63 @@ func addUser(t *testing.T, pool *pgxpool.Pool) entity.UserID {
 	return entity.NewID[entity.UserKind](id)
 }
 
+// grants is a PermissionReader that gives a user the same bits on every entity and every scope.
+// The users of the tests that are not in bits hold none.
+type grants struct {
+	bits map[entity.UserID]rbac.Permission
+}
+
+func (g grants) Owned(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = g.bits[u.ID]
+	}
+	return out, nil
+}
+
+func (g grants) Governed(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
+	for _, s := range q.Scopes {
+		out[s] = g.bits[u.ID]
+	}
+	return out, nil
+}
+
+// provision makes the graph node of a row inserted by hand, in the global scope.
+func provision(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type env struct {
 	store       *notificationrulestore.Store
 	pool        *pgxpool.Pool
 	admin, user context.Context
+	role, mon   context.Context
 	adminUser   entity.UserID
 }
 
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
+	g := grants{bits: map[entity.UserID]rbac.Permission{}}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, err := notificationrulestore.New(notificationrulestore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Gate:      rbacstore.NewGate(g, singletons),
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
@@ -86,8 +126,12 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin := addUser(t, pool)
-	return env{store: store, pool: pool, adminUser: admin, admin: ctxOf(admin, rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User)}
+	admin, holder := addUser(t, pool), addUser(t, pool)
+	g.bits[holder] = rbac.PermissionRead | rbac.PermissionCreate
+	return env{
+		store: store, pool: pool, adminUser: admin, admin: ctxOf(admin, rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User),
+		role: ctxOf(holder, rbac.User), mon: ctxOf(addUser(t, pool), rbac.Monitor),
+	}
 }
 
 func (e env) exec(t *testing.T, sql string, args ...any) {
@@ -102,7 +146,9 @@ func (e env) channel(t *testing.T) entity.NotificationChannelID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	e.exec(t, `INSERT INTO notification_channels (id, name, type, settings, enabled) VALUES ($1, 'c', 'webhook', '{"url":"http://example.com"}', true)`, id)
-	return entity.NewID[entity.NotificationChannelKind](id)
+	cid := entity.NewID[entity.NotificationChannelKind](id)
+	provision(t, e.pool, cid.Runtime())
+	return cid
 }
 
 func (e env) rule(t *testing.T, channel entity.NotificationChannelID, name string) notificationrule.Rule {
@@ -408,4 +454,72 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := notificationrulestore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// A user whose role holds READ and CREATE in the global scope reads and creates rules; a monitor
+// reads and is refused a write.
+func TestRoleOfTheGlobalScope(t *testing.T) {
+	e := newEnv(t)
+	ch := e.channel(t)
+	in := notificationrule.CreateInput{Name: "by-role", RuleType: "session.started", ChannelID: ch, MessageTemplate: "x"}
+	created, err := e.store.Create(e.role, in)
+	if err != nil {
+		t.Fatalf("Create() by a role with CREATE: %v", err)
+	}
+	if _, err := e.store.Get(e.role, created.ID); err != nil {
+		t.Errorf("Get() by a role with READ: %v", err)
+	}
+	if res, err := e.store.GlobalSearch(e.role, notificationrule.SearchInput{}); err != nil || res.Total != 1 {
+		t.Errorf("GlobalSearch() by a role with READ = %+v, %v", res, err)
+	}
+	if res, err := e.store.SearchInChannel(e.role, ch, notificationrule.SearchInput{}); err != nil || res.Total != 1 {
+		t.Errorf("SearchInChannel() by a role with READ = %+v, %v", res, err)
+	}
+	name := "x"
+	if _, err := e.store.Update(e.role, created.ID, notificationrule.UpdateInput{Name: &name}); !errcodeIs(err, errcode.Forbidden) {
+		t.Errorf("Update() by a role with no UPDATE = %v, want Forbidden", err)
+	}
+	if _, err := e.store.Get(e.mon, created.ID); err != nil {
+		t.Errorf("Get() by a monitor: %v", err)
+	}
+	writes := map[string]error{}
+	in.Name = "by-monitor"
+	_, writes["create"] = e.store.Create(e.mon, in)
+	_, writes["update"] = e.store.Update(e.mon, created.ID, notificationrule.UpdateInput{Name: &name})
+	_, writes["purge"] = e.store.Purge(e.mon, created.ID)
+	for op, err := range writes {
+		if !errcodeIs(err, errcode.Forbidden) {
+			t.Errorf("%s by a monitor = %v, want Forbidden", op, err)
+		}
+	}
+}
+
+// The deliveries of a rule, newest first, are read through ix_notification_deliveries_rule_created_at.
+func TestDeliveriesOrderIsServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	rule := e.rule(t, e.channel(t), "r")
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(t.Context(), `EXPLAIN SELECT rule_id FROM notification_deliveries WHERE rule_id = $1 ORDER BY created_at DESC LIMIT 20`, rule.ID.UUID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if !strings.Contains(plan.String(), "ix_notification_deliveries_rule_created_at") {
+		t.Errorf("the plan does not use the index:\n%s", plan.String())
+	}
 }

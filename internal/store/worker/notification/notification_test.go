@@ -302,3 +302,36 @@ func TestDueLeavesOutADeliveryOfARuleThatIsOff(t *testing.T) {
 		t.Errorf("all on: Due() = %+v, %v, want one delivery", due, err)
 	}
 }
+
+// A pending delivery of a change before the read position of its rule is given up when the rule
+// is turned on again, and a delivery of a change after the position is still sent.
+func TestDueGivesUpTheDeliveriesOfTheTimeARuleWasOff(t *testing.T) {
+	e := newEnv(t)
+	rule := e.rule(t, e.channel(t, "webhook", true, ""), "session.terminated")
+	session := e.session(t, "s")
+	old := e.history(t, historyRow{"session", session, "running", "terminated", "success", 30 * time.Minute})
+	e.exec(t, `UPDATE notification_rules SET delivered_until = now() - interval '2 hours' WHERE id = $1`, rule)
+	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 1 {
+		t.Fatalf("Collect() = %d, %v, want 1", added, err)
+	}
+	e.exec(t, `UPDATE notification_rules SET enabled = false WHERE id = $1`, rule)
+	e.exec(t, `UPDATE notification_rules SET enabled = true, delivered_until = now() - interval '1 minute' WHERE id = $1`, rule)
+	due, err := e.store.Due(t.Context(), 10)
+	if err != nil || len(due) != 0 {
+		t.Fatalf("Due() after the rule is on again = %+v, %v, want none", due, err)
+	}
+	var status, reason string
+	if err := e.pool.QueryRow(t.Context(), `SELECT status, error_message FROM notification_deliveries WHERE rule_id = $1 AND history_id = $2`, rule, old).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" || reason != "rule was turned off" {
+		t.Errorf("delivery = %s, %q, want failed, \"rule was turned off\"", status, reason)
+	}
+	fresh := e.history(t, historyRow{"session", e.session(t, "t"), "running", "terminated", "success", time.Second})
+	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 1 {
+		t.Fatalf("Collect() = %d, %v, want 1", added, err)
+	}
+	if due, err := e.store.Due(t.Context(), 10); err != nil || len(due) != 1 || due[0].HistoryID != fresh {
+		t.Errorf("Due() = %+v, %v, want the delivery after the position", due, err)
+	}
+}

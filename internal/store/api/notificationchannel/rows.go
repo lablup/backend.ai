@@ -92,7 +92,8 @@ func (r channelRows) SearchQuery(in notificationchannel.SearchInput) (search.Que
 }
 
 // Fill sets the names of the secret fields of the channels of a page, with one statement for
-// all of them. The secret is read to be decrypted here and goes no further.
+// all of them. The secret is read to be decrypted here and goes no further, so each page costs
+// one decryption per channel that has a secret.
 func (r channelRows) Fill(ctx context.Context, tx pgx.Tx, items []notificationchannel.Channel) error {
 	ids := make([]uuid.UUID, len(items))
 	for i, v := range items {

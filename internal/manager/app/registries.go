@@ -15,10 +15,10 @@ import (
 // entity extensions in newRegistries and lists the registry in switchables, so the store of
 // the enabled states loads and updates it.
 type registries struct {
-	schedulingProfile schedulingprofile.Kinds
-	idleChecker       *entityext.Registry[idlechecker.Spec]
-	artifactRegistry  *artifactregistry.Extensions
-	notifyChannel     *notificationchannel.Registry
+	schedulingProfile   schedulingprofile.Kinds
+	idleChecker         *entityext.Registry[idlechecker.Spec]
+	artifactRegistry    *artifactregistry.Extensions
+	notificationChannel *notificationchannel.Registry
 }
 
 // newRegistries builds the registries and registers the built-in entity extensions of each.
@@ -34,7 +34,7 @@ func newRegistries() (registries, error) {
 	if r.artifactRegistry, err = artifactregistry.NewExtensions(); err != nil {
 		return r, fmt.Errorf("artifact registry extensions: %w", err)
 	}
-	if r.notifyChannel, err = notificationchannel.NewRegistry(); err != nil {
+	if r.notificationChannel, err = notificationchannel.NewRegistry(); err != nil {
 		return r, fmt.Errorf("notification channel registry: %w", err)
 	}
 	return r, nil
@@ -47,6 +47,6 @@ func (r registries) switchables() []entityext.Switchable {
 	out = append(out, r.schedulingProfile.Switchables()...)
 	out = append(out, r.idleChecker)
 	out = append(out, r.artifactRegistry)
-	out = append(out, r.notifyChannel)
+	out = append(out, r.notificationChannel)
 	return out
 }

@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/vikstrous/dataloadgen"
@@ -87,34 +88,39 @@ func notificationRulePayload(res query.Partial[entity.NotificationRuleID, notifi
 	return out
 }
 
-func notificationDeliveryPage(res query.Result[notificationrule.Delivery]) *gen.NotificationDeliveryPage {
+func notificationDeliveryPage(res query.Result[notificationrule.Delivery]) (*gen.NotificationDeliveryPage, error) {
 	out := &gen.NotificationDeliveryPage{Items: make([]*gen.NotificationDelivery, 0, len(res.Items)), TotalCount: res.Total}
 	for _, d := range res.Items {
+		status, err := deliveryStatus(d.Status)
+		if err != nil {
+			return nil, err
+		}
 		out.Items = append(out.Items, &gen.NotificationDelivery{
 			RuleID:       d.RuleID.UUID(),
 			HistoryID:    d.HistoryID,
 			TargetType:   d.TargetType,
 			TargetID:     d.TargetID,
-			Status:       deliveryStatus(d.Status),
+			Status:       status,
 			Attempts:     d.Attempts,
 			ErrorMessage: d.ErrorMessage,
 			CreatedAt:    d.CreatedAt,
 			UpdatedAt:    d.UpdatedAt,
 		})
 	}
-	return out
+	return out, nil
 }
 
-func deliveryStatus(s notificationrule.DeliveryStatus) gen.NotificationDeliveryStatus {
+// deliveryStatus returns an error for a status the schema does not have, as the REST handler does.
+func deliveryStatus(s notificationrule.DeliveryStatus) (gen.NotificationDeliveryStatus, error) {
 	switch s {
 	case notificationrule.DeliverySucceeded:
-		return gen.NotificationDeliveryStatusSucceeded
+		return gen.NotificationDeliveryStatusSucceeded, nil
 	case notificationrule.DeliveryFailed:
-		return gen.NotificationDeliveryStatusFailed
+		return gen.NotificationDeliveryStatusFailed, nil
 	case notificationrule.DeliveryPending:
-		return gen.NotificationDeliveryStatusPending
+		return gen.NotificationDeliveryStatusPending, nil
 	}
-	return gen.NotificationDeliveryStatusPending
+	return "", fmt.Errorf("unknown notification delivery status %q", s)
 }
 
 func notificationRuleUpdateInput(in gen.UpdateNotificationRuleInput) notificationrule.UpdateInput {

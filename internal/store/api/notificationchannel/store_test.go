@@ -80,17 +80,57 @@ func addUser(t *testing.T, pool *pgxpool.Pool) entity.UserID {
 	return entity.NewID[entity.UserKind](id)
 }
 
+// grants is a PermissionReader that gives a user the same bits on every entity and every scope.
+// The users of the tests that are not in bits hold none.
+type grants struct {
+	bits map[entity.UserID]rbac.Permission
+}
+
+func (g grants) Owned(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = g.bits[u.ID]
+	}
+	return out, nil
+}
+
+func (g grants) Governed(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
+	for _, s := range q.Scopes {
+		out[s] = g.bits[u.ID]
+	}
+	return out, nil
+}
+
+// provision makes the graph node of a row inserted by hand, in the global scope.
+func provision(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type env struct {
 	store       *notificationchannelstore.Store
 	pool        *pgxpool.Pool
 	switcher    *switcher
 	admin, user context.Context
+	role, mon   context.Context
 	adminUser   entity.UserID
 }
 
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
+	g := grants{bits: map[entity.UserID]rbac.Permission{}}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +146,7 @@ func newEnv(t *testing.T) env {
 	sw := &switcher{enabled: map[entityext.Name]bool{}}
 	store, err := notificationchannelstore.New(notificationchannelstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Gate:      rbacstore.NewGate(g, singletons),
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
@@ -117,10 +157,12 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin := addUser(t, pool)
+	admin, holder := addUser(t, pool), addUser(t, pool)
+	g.bits[holder] = rbac.PermissionRead | rbac.PermissionCreate
 	return env{
 		store: store, pool: pool, switcher: sw, adminUser: admin,
 		admin: ctxOf(admin, rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User),
+		role: ctxOf(holder, rbac.User), mon: ctxOf(addUser(t, pool), rbac.Monitor),
 	}
 }
 
@@ -328,6 +370,7 @@ func addRule(t *testing.T, e env, channel entity.NotificationChannelID) uuid.UUI
 		VALUES ($1, 'r', 'session.started', $2, '', true)`, id, channel.UUID()); err != nil {
 		t.Fatal(err)
 	}
+	provision(t, e.pool, entity.NewID[entity.NotificationRuleKind](id).Runtime())
 	return id
 }
 
@@ -434,5 +477,37 @@ func TestRowsFillTheSearchPage(t *testing.T) {
 	e := newEnv(t)
 	if notificationchannelstore.FillerOf(e.store) == nil {
 		t.Fatal("the rows of the search are not a Filler")
+	}
+}
+
+// A user whose role holds READ and CREATE in the global scope reads and creates; one that holds
+// nothing, a monitor included, is refused a write and a monitor reads.
+func TestRoleOfTheGlobalScope(t *testing.T) {
+	e := newEnv(t)
+	created, err := e.store.Create(e.role, webhookInput("by-role"))
+	if err != nil {
+		t.Fatalf("Create() by a role with CREATE: %v", err)
+	}
+	if _, err := e.store.Get(e.role, created.ID); err != nil {
+		t.Errorf("Get() by a role with READ: %v", err)
+	}
+	if res, err := e.store.GlobalSearch(e.role, notificationchannel.SearchInput{}); err != nil || res.Total != 1 {
+		t.Errorf("GlobalSearch() by a role with READ = %+v, %v", res, err)
+	}
+	name := "x"
+	if _, err := e.store.Update(e.role, created.ID, notificationchannel.UpdateInput{Name: &name}); !errcodeIs(err, errcode.Forbidden) {
+		t.Errorf("Update() by a role with no UPDATE = %v, want Forbidden", err)
+	}
+	if _, err := e.store.Get(e.mon, created.ID); err != nil {
+		t.Errorf("Get() by a monitor: %v", err)
+	}
+	writes := map[string]error{}
+	_, writes["create"] = e.store.Create(e.mon, webhookInput("by-monitor"))
+	_, writes["update"] = e.store.Update(e.mon, created.ID, notificationchannel.UpdateInput{Name: &name})
+	_, writes["purge"] = e.store.Purge(e.mon, created.ID)
+	for op, err := range writes {
+		if !errcodeIs(err, errcode.Forbidden) {
+			t.Errorf("%s by a monitor = %v, want Forbidden", op, err)
+		}
 	}
 }

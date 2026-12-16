@@ -96,7 +96,7 @@ func (r *notificationRuleResolver) Deliveries(ctx context.Context, obj *gen.Noti
 	if err != nil {
 		return nil, err
 	}
-	return notificationDeliveryPage(res), nil
+	return notificationDeliveryPage(res)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
