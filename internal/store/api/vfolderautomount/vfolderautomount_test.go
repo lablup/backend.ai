@@ -104,7 +104,7 @@ func newVFolder(t *testing.T, pool *pgxpool.Pool, project entity.ProjectID, stat
 	t.Helper()
 	var id uuid.UUID
 	err := pool.QueryRow(t.Context(), `INSERT INTO vfolders (name, project_id, quota_scope_id, default_mount_permission, unmanaged_path, state, deleted_at)
-		VALUES ('v-'||$1::text, $2, 'project:'||$2::text, 'rw', '/data', $3, CASE WHEN $3 = 'ready' THEN NULL ELSE now() END) RETURNING id`,
+		VALUES ('v-'||$1::text, $2, 'project:'||$2::uuid::text, 'rw', '/data', $3, CASE WHEN $3::varchar = 'ready' THEN NULL ELSE now() END) RETURNING id`,
 		suffix(), project.UUID(), string(state)).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
