@@ -314,6 +314,12 @@ class librocm_smi(LibraryBase):
         return sbuf.value.decode()
 
     @classmethod
+    def get_render_minor(cls, device_idx: int) -> int:
+        minor = ctypes.c_uint32()
+        cls.invoke("rsmi_dev_drm_render_minor_get", device_idx, ctypes.byref(minor))
+        return minor.value
+
+    @classmethod
     def get_memory_info(cls, device_idx: int) -> tuple[int, int]:
         memory_used = ctypes.c_uint64()
         memory_total = ctypes.c_uint64()

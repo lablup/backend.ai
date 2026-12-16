@@ -1,21 +1,29 @@
-from pathlib import Path
 from typing import Any
 
 from ai.backend.agent.resources import AbstractComputeDevice
+from ai.backend.common.types import DeviceId
 
 __all__ = ("ROCmDevice",)
 
-PCI_DEVICES_PATH = Path("/sys/bus/pci/devices")
-
 
 class ROCmXCD(AbstractComputeDevice):
+    render_minor: int
+
+    def __init__(
+        self,
+        device_id: DeviceId,
+        hw_location: str,
+        memory_size: int,
+        processing_units: int,
+        render_minor: int,
+        numa_node: int | None = None,
+    ) -> None:
+        super().__init__(device_id, hw_location, memory_size, processing_units, numa_node)
+        self.render_minor = render_minor
+
     @property
     def render_node(self) -> str:
-        # Each GPU reserves render minors for its partitions, so minors are not contiguous.
-        for node in (PCI_DEVICES_PATH / self.hw_location / "drm").glob("renderD*"):
-            return f"/dev/dri/{node.name}"
-        # Partitions other than the first have no PCI device of their own.
-        return f"/dev/dri/renderD{128 + int(self.device_id)}"
+        return f"/dev/dri/renderD{self.render_minor}"
 
 
 class ROCmDevice(AbstractComputeDevice):

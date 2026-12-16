@@ -139,17 +139,19 @@ class ROCmPlugin(AbstractComputePlugin):
             serial = librocm_smi.get_serial_number(dev_id)
             sku = librocm_smi.get_gpu_sku(dev_id)
 
+            xcd = ROCmXCD(
+                DeviceId(str(dev_id)),
+                pci_bus_id,
+                raw_info["totalGlobalMem"],
+                raw_info["multiProcessorCount"],
+                # Minors are not contiguous: a GPU may reserve some for its partitions.
+                render_minor=librocm_smi.get_render_minor(dev_id),
+                numa_node=node,
+            )
+
             if serial in devices_by_serial:
                 dev_info = devices_by_serial[serial]
-                dev_info.xcds.append(
-                    ROCmXCD(
-                        DeviceId(str(dev_id)),
-                        pci_bus_id,
-                        raw_info["totalGlobalMem"],
-                        raw_info["multiProcessorCount"],
-                        numa_node=node,
-                    )
-                )
+                dev_info.xcds.append(xcd)
                 dev_info.memory_size += raw_info["totalGlobalMem"]
                 dev_info.processing_units += raw_info["multiProcessorCount"]
             else:
@@ -157,15 +159,7 @@ class ROCmPlugin(AbstractComputePlugin):
                     device_id=DeviceId(serial),
                     hw_location=pci_bus_id,
                     numa_node=node,
-                    xcds=[
-                        ROCmXCD(
-                            DeviceId(str(dev_id)),
-                            pci_bus_id,
-                            raw_info["totalGlobalMem"],
-                            raw_info["multiProcessorCount"],
-                            numa_node=node,
-                        )
-                    ],
+                    xcds=[xcd],
                     memory_size=raw_info["totalGlobalMem"],
                     # TODO: Find way to fetch multiProcessorCount without using HIP
                     processing_units=raw_info["multiProcessorCount"],
