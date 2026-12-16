@@ -505,6 +505,12 @@ sql:
         <<: *go
         out: internal/store/worker/user/internal/sqlgen
   - <<: *store
+    queries: internal/store/worker/fairshare/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/fairshare/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/runtimeobject/queries.sql
     gen:
       go:
