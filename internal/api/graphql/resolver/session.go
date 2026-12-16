@@ -558,3 +558,11 @@ func sessionAggregateScope(s *gen.SessionAggregateScope) (session.Scope, error) 
 func sessionScopeRef(s session.Scope) *gen.SessionScopeRef {
 	return &gen.SessionScopeRef{Type: string(s.ID.Type), ID: s.ID.UUID}
 }
+
+func slotQuantityNodes(in []session.SlotInput) []*gen.ResourceSlotQuantity {
+	out := make([]*gen.ResourceSlotQuantity, len(in))
+	for i, r := range in {
+		out[i] = &gen.ResourceSlotQuantity{SlotName: r.SlotName, Quantity: scalar.Decimal(r.Quantity)}
+	}
+	return out
+}

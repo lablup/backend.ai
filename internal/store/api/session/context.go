@@ -106,13 +106,7 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err != nil {
 		return c, err
 	}
-	defaults := session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentPreferred}
-	if rg.DefaultTier.Valid {
-		defaults = session.Defaults{
-			Tier: rg.DefaultTier.Int32, Priority: rg.DefaultPriority.Int32, IsPreemptible: rg.DefaultIsPreemptible.Bool,
-			AgentSelectionPolicy: session.AgentSelectionPolicy(rg.DefaultAgentSelectionPolicy.String),
-		}
-	}
+	defaults := groupDefaults(rg)
 	c.hostNetwork = rg.UseHostNetwork
 	c.handler = rg.HandlerOptions
 	if len(c.handler) == 0 {
@@ -151,6 +145,18 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 		return c, err
 	}
 	return c, nil
+}
+
+// groupDefaults are the defaults of a session in the resource group: those of its scheduling
+// profile, or the built-in ones.
+func groupDefaults(rg sqlgen.GetCreateResourceGroupRow) session.Defaults {
+	if !rg.DefaultTier.Valid {
+		return session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentPreferred}
+	}
+	return session.Defaults{
+		Tier: rg.DefaultTier.Int32, Priority: rg.DefaultPriority.Int32, IsPreemptible: rg.DefaultIsPreemptible.Bool,
+		AgentSelectionPolicy: session.AgentSelectionPolicy(rg.DefaultAgentSelectionPolicy.String),
+	}
 }
 
 // resourceGroup is the resource group of the session: the one the request names, which the

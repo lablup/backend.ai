@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -245,10 +244,67 @@ func (h *Handler) SearchKernelsOfSession(ctx context.Context, req gen.SearchKern
 	return gen.SearchKernelsOfSession200JSONResponse(out), nil
 }
 
-// ComputeSchedule is the one stub of the tag: the placement is computed in the worker store only,
-// and the answer is 501.
-func (h *Handler) ComputeSchedule(context.Context, gen.ComputeScheduleRequestObject) (gen.ComputeScheduleResponseObject, error) {
-	return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.NotImplemented).WithMsg("the compute schedule is not supported yet")
+// ComputeSchedule decides whether each kernel of a session that would be created fits the
+// agents of the resource group, without creating it.
+func (h *Handler) ComputeSchedule(ctx context.Context, req gen.ComputeScheduleRequestObject) (gen.ComputeScheduleResponseObject, error) {
+	in, err := computeInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	fits, err := h.ops.ComputeSchedule(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ComputeSchedulePayload{Results: make([]gen.ComputeScheduleKernelResult, len(fits))}
+	for i, f := range fits {
+		out.Results[i] = gen.ComputeScheduleKernelResult{
+			RequestedSlots: slotQuantities(f.Resources), RequestedArchitecture: f.Architecture, Success: f.Success,
+		}
+		if !f.Success {
+			reduction := slotQuantities(f.RequiredReduction)
+			out.Results[i].ReasonHint = &gen.UnschedulableReasonHint{}
+			if len(reduction) > 0 {
+				out.Results[i].ReasonHint.RequiredReduction = &reduction
+			}
+		}
+	}
+	return gen.ComputeSchedule200JSONResponse(out), nil
+}
+
+func computeInput(b gen.ComputeScheduleInput) (session.ComputeInput, error) {
+	mode, err := createClusterMode(b.ClusterMode)
+	if err != nil {
+		return session.ComputeInput{}, err
+	}
+	in := session.ComputeInput{
+		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](b.ResourceGroupId),
+		ClusterMode: mode, DesignatedAgents: uuids[entity.AgentKind](b.DesignatedAgentIds),
+		Kernels: make([]session.ComputeKernel, len(b.Kernels)),
+	}
+	if b.AgentSelectionPolicy != nil {
+		p, err := agentSelectionPolicy(*b.AgentSelectionPolicy)
+		if err != nil {
+			return in, err
+		}
+		in.AgentSelectionPolicy = &p
+	}
+	for i, k := range b.Kernels {
+		in.Kernels[i].ImageID = idPtr[entity.ImageKind](k.ImageId)
+		if k.Resources != nil {
+			for _, r := range *k.Resources {
+				in.Kernels[i].Resources = append(in.Kernels[i].Resources, session.SlotInput{SlotName: r.SlotName, Quantity: r.Quantity})
+			}
+		}
+	}
+	return in, nil
+}
+
+func slotQuantities(in []session.SlotInput) []gen.ResourceSlotQuantity {
+	out := make([]gen.ResourceSlotQuantity, len(in))
+	for i, r := range in {
+		out[i] = gen.ResourceSlotQuantity{SlotName: r.SlotName, Quantity: r.Quantity}
+	}
+	return out
 }
 
 // StartSession requests the start of a stopped interactive session.

@@ -379,3 +379,24 @@ SELECT id
 FROM projects
 WHERE domain_id = ANY(@domain_ids::uuid[])
 ORDER BY id;
+
+-- name: IsResourceGroupOfProject :one
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
+
+-- name: ComputeAgents :many
+-- The agents of the resource group a session may be placed on: schedulable and with an alive
+-- runtime object. The rule that picks among them is session.Placement, as in the worker.
+SELECT a.id, a.architecture
+FROM agents a
+WHERE a.resource_group_id = @resource_group_id AND a.schedulable
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive');
+
+-- name: ComputeAgentFree :many
+-- The free quantity of each slot of the agents: capacity less what is prereserved, reserved and
+-- used.
+SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
+FROM agent_resources r
+JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
+WHERE r.agent_id = ANY(@agent_ids::uuid[]);

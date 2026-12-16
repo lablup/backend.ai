@@ -13,6 +13,75 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const computeAgentFree = `-- name: ComputeAgentFree :many
+SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
+FROM agent_resources r
+JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
+WHERE r.agent_id = ANY($1::uuid[])
+`
+
+type ComputeAgentFreeRow struct {
+	AgentID  entity.AgentID
+	SlotName string
+	Free     string
+}
+
+// The free quantity of each slot of the agents: capacity less what is prereserved, reserved and
+// used.
+func (q *Queries) ComputeAgentFree(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ComputeAgentFreeRow, error) {
+	rows, err := db.Query(ctx, computeAgentFree, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ComputeAgentFreeRow{}
+	for rows.Next() {
+		var i ComputeAgentFreeRow
+		if err := rows.Scan(&i.AgentID, &i.SlotName, &i.Free); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const computeAgents = `-- name: ComputeAgents :many
+SELECT a.id, a.architecture
+FROM agents a
+WHERE a.resource_group_id = $1 AND a.schedulable
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+`
+
+type ComputeAgentsRow struct {
+	ID           entity.AgentID
+	Architecture string
+}
+
+// The agents of the resource group a session may be placed on: schedulable and with an alive
+// runtime object. The rule that picks among them is session.Placement, as in the worker.
+func (q *Queries) ComputeAgents(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]ComputeAgentsRow, error) {
+	rows, err := db.Query(ctx, computeAgents, resourceGroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ComputeAgentsRow{}
+	for rows.Next() {
+		var i ComputeAgentsRow
+		if err := rows.Scan(&i.ID, &i.Architecture); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countAgentsOfResourceGroup = `-- name: CountAgentsOfResourceGroup :one
 SELECT count(*)::integer
 FROM agents
@@ -806,6 +875,25 @@ func (q *Queries) GetUserGroupProfile(ctx context.Context, db DBTX, arg GetUserG
 	var i GetUserGroupProfileRow
 	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
 	return i, err
+}
+
+const isResourceGroupOfProject = `-- name: IsResourceGroupOfProject :one
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
+`
+
+type IsResourceGroupOfProjectParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+	DomainID        entity.DomainID
+}
+
+func (q *Queries) IsResourceGroupOfProject(ctx context.Context, db DBTX, arg IsResourceGroupOfProjectParams) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, isResourceGroupOfProject, arg.ProjectID, arg.ResourceGroupID, arg.DomainID)
+	var usable pgtype.Bool
+	err := row.Scan(&usable)
+	return usable, err
 }
 
 const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one

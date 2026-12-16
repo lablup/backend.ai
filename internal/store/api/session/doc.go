@@ -18,6 +18,9 @@
 //   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
 //     passed; the sessions of a domain are those of its projects.
 //   - GlobalAggregate and ScopedAggregates count the sessions in total and for each group.
+//   - ComputeSchedule reads the agents of a resource group and decides with session.Placement,
+//     the rule the worker places with, whether each kernel of a session that would be created
+//     fits. It checks no resource policy.
 //   - NetworksOf, ReplicasOf and AllocationsOf read the network, the replica and the resource
 //     allocations of each session of a list in one read.
 //   - KernelGroups and Kernels read the fields of one session under its READ.

@@ -35,6 +35,9 @@ type Ops interface {
 	// ScopedAggregates answers the aggregate for each scope, in request order; a scope that
 	// cannot be answered has its reason in Err.
 	ScopedAggregates(ctx context.Context, in session.ScopedAggregateInput) ([]session.ScopedAggregate, error)
+	// ComputeSchedule decides whether each kernel of a session that would be created fits the
+	// agents of the resource group, without creating it.
+	ComputeSchedule(ctx context.Context, in session.ComputeInput) ([]session.KernelFit, error)
 	// Details reads the detail of each session of ids in one read. A session the acting user
 	// cannot read is in Failed.
 	Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error)

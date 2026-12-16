@@ -14,6 +14,12 @@ func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_session", errcode.Create)}
 }
 
+// ComputeScheduleOperation is the schedule computation of a session that would be created in a
+// project: it needs the create permission there and writes nothing.
+func ComputeScheduleOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "compute_session_schedule", errcode.Read)}
+}
+
 // GetOperation is the get of one session.
 func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_session", errcode.Read)}

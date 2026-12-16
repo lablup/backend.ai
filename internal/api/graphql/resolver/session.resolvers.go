@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -279,8 +280,50 @@ func (r *queryResolver) ScopedSessionAggregates(ctx context.Context, scope []*ge
 
 // ComputeSchedule is the resolver for the computeSchedule field.
 func (r *queryResolver) ComputeSchedule(ctx context.Context, input gen.ComputeScheduleInput) (*gen.ComputeSchedulePayload, error) {
-	var zero *gen.ComputeSchedulePayload
-	return zero, notImplemented("Query", "computeSchedule", "ComputeSchedulePayload")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	mode := session.SingleNode
+	if input.ClusterMode == gen.ClusterModeMultiNode {
+		mode = session.MultiNode
+	}
+	in := session.ComputeInput{
+		ProjectID: entity.NewID[entity.ProjectKind](input.ProjectID), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](input.ResourceGroupID),
+		ClusterMode: mode, Kernels: make([]session.ComputeKernel, len(input.Kernels)),
+	}
+	for _, id := range input.DesignatedAgentIds {
+		in.DesignatedAgents = append(in.DesignatedAgents, entity.NewID[entity.AgentKind](id))
+	}
+	if input.AgentSelectionPolicy != nil {
+		p := session.AgentSelectionPolicy(lower(string(*input.AgentSelectionPolicy)))
+		in.AgentSelectionPolicy = &p
+	}
+	for i, k := range input.Kernels {
+		if k.ImageID != nil {
+			id := entity.NewID[entity.ImageKind](*k.ImageID)
+			in.Kernels[i].ImageID = &id
+		}
+		for _, rs := range k.Resources {
+			in.Kernels[i].Resources = append(in.Kernels[i].Resources, session.SlotInput{SlotName: rs.SlotName, Quantity: string(rs.Quantity)})
+		}
+	}
+	fits, err := ops.ComputeSchedule(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ComputeSchedulePayload{Results: make([]*gen.ComputeScheduleKernelResult, len(fits))}
+	for i, f := range fits {
+		res := &gen.ComputeScheduleKernelResult{RequestedSlots: slotQuantityNodes(f.Resources), RequestedArchitecture: f.Architecture, Success: f.Success}
+		if !f.Success {
+			res.ReasonHint = &gen.UnschedulableReasonHint{}
+			if len(f.RequiredReduction) > 0 {
+				res.ReasonHint.RequiredReduction = slotQuantityNodes(f.RequiredReduction)
+			}
+		}
+		out.Results[i] = res
+	}
+	return out, nil
 }
 
 // Network is the resolver for the network field.
