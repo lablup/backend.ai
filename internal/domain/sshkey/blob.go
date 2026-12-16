@@ -3,6 +3,7 @@ package sshkey
 import (
 	"encoding/binary"
 	"errors"
+	"math/bits"
 	"strings"
 )
 
@@ -10,11 +11,12 @@ func errMalformed() error { return errors.New("the key body is malformed") }
 
 // Sizes of the parts of a public key blob.
 const (
-	// MinRSAModulusBytes is the shortest RSA modulus accepted: 1024 bits.
-	MinRSAModulusBytes = 128
-	ed25519KeyBytes    = 32
-	uncompressedPoint  = 0x04
-	wireLenBytes       = 4
+	// MinRSAModulusBits is the shortest RSA modulus accepted.
+	MinRSAModulusBits = 1024
+	bitsPerByte       = 8
+	ed25519KeyBytes   = 32
+	uncompressedPoint = 0x04
+	wireLenBytes      = 4
 )
 
 // reader reads the strings of the SSH wire format.
@@ -119,7 +121,7 @@ func (r *reader) rsa() error {
 	if err != nil {
 		return err
 	}
-	if len(n) < MinRSAModulusBytes {
+	if len(n) == 0 || (len(n)-1)*bitsPerByte+bits.Len8(n[0]) < MinRSAModulusBits {
 		return errMalformed()
 	}
 	return nil

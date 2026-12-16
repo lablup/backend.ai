@@ -44,14 +44,14 @@ func (s *Store) graphScope(ctx context.Context, tx pgx.Tx, recipient entity.Runt
 		return recipient, nil
 	}
 	uid := entity.NewID[entity.UserKind](recipient.UUID)
-	pids, err := s.q.SelectPersonalProject(ctx, tx, &uid)
+	pid, err := s.q.SelectPersonalProject(ctx, tx, &uid)
+	if err == pgx.ErrNoRows {
+		return entity.RuntimeID{}, errcode.NewEntity(entityshare.Type(), op, errcode.NotFound).WithMsg("the user has no personal project")
+	}
 	if err != nil {
 		return entity.RuntimeID{}, db.TranslateError(err, entityshare.Type(), op)
 	}
-	if len(pids) == 0 {
-		return entity.RuntimeID{}, errcode.NewEntity(entityshare.Type(), op, errcode.NotFound).WithMsg("the user has no personal project")
-	}
-	return pids[0].Runtime(), nil
+	return pid.Runtime(), nil
 }
 
 // Create offers a share. A live share of the same target and recipient is not duplicated: an
@@ -180,7 +180,7 @@ func (s *Store) replaceOffer(ctx context.Context, tx pgx.Tx, id entity.EntitySha
 	if entityshare.Status(row.Status) != entityshare.StatusAccepted || scope == nil {
 		return shareOf(row), nil
 	}
-	owns, err := s.owns(ctx, tx, *scope, in.Target)
+	owns, err := s.lockOwnEdge(ctx, tx, *scope, in.Target)
 	if err != nil {
 		return entityshare.EntityShare{}, err
 	}
@@ -195,6 +195,17 @@ func (s *Store) replaceOffer(ctx context.Context, tx pgx.Tx, id entity.EntitySha
 
 // owns reports whether the scope owns the target: a share of an owned entity is not written to
 // the graph, which would turn the own edge into a capped one.
+// lockOwnEdge locks the (scope, target) edge so a concurrent change waits for this write.
+func (s *Store) lockOwnEdge(ctx context.Context, tx pgx.Tx, scope, target entity.RuntimeID) (bool, error) {
+	rows, err := s.q.LockOwnEdge(ctx, tx, sqlgen.LockOwnEdgeParams{
+		ScopeType: string(scope.Type), ScopeID: scope.UUID, TargetType: string(target.Type), TargetID: target.UUID,
+	})
+	if err != nil {
+		return false, db.TranslateError(err, entityshare.Type(), errcode.Create)
+	}
+	return len(rows) > 0 && rows[0].Valid && rows[0].Bool, nil
+}
+
 func (s *Store) owns(ctx context.Context, tx pgx.Tx, scope, target entity.RuntimeID) (bool, error) {
 	owns, err := s.q.SelectOwnerOf(ctx, tx, sqlgen.SelectOwnerOfParams{
 		ScopeType: string(scope.Type), ScopeID: scope.UUID, TargetType: string(target.Type), TargetID: target.UUID,
@@ -300,8 +311,8 @@ func (s *Store) Revoke(ctx context.Context, id entity.EntityShareID) (entityshar
 // respond finds the recipient of the share, which names the scope the gate decides, and
 // writes the transition. The recipient is read again under the lock of the write, so a share
 // that changed in between is not answered. A share with no recipient entity, an offer to an
-// email address, is not found, and so is a share of another recipient for a caller that is not
-// a superadmin: the answer does not tell whether the share exists.
+// email address, is not found, and so is a share of another recipient: the answer does not
+// tell whether the share exists.
 func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transition) (entityshare.EntityShare, error) {
 	row, err := s.q.GetEntityShare(ctx, s.env.Pools.Primary(), id)
 	if err != nil {
@@ -312,7 +323,7 @@ func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transiti
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
 	v, err := pipeline.Write(ctx, s.env, respondWrite{s: s, id: id, recipient: *cur.Recipient, t: t})
-	if refused(err) && !isSuperadmin(ctx) {
+	if refused(err) {
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
 	return v, err
@@ -322,12 +333,6 @@ func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transiti
 func refused(err error) bool {
 	e, ok := err.(*errcode.Error)
 	return ok && e.Kind == errcode.Forbidden
-}
-
-// isSuperadmin reports whether the acting user is a superadmin, who is told a refusal as it is.
-func isSuperadmin(ctx context.Context) bool {
-	u, ok := requestctx.ActingUser(ctx)
-	return ok && u.Role == rbac.Superadmin
 }
 
 type respondWrite struct {

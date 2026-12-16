@@ -223,6 +223,48 @@ func (q *Queries) LockLiveShareOfRecipient(ctx context.Context, db DBTX, arg Loc
 	return items, nil
 }
 
+const lockOwnEdge = `-- name: LockOwnEdge :many
+SELECT NOT em.capped AS owns
+FROM entity_memberships em
+JOIN virtual_entities scope ON scope.id = em.virtual_entity_id
+JOIN virtual_entities member ON member.id = em.member_entity_id
+WHERE scope.entity_type = $1 AND scope.entity_id = $2
+  AND member.entity_type = $3 AND member.entity_id = $4
+FOR UPDATE OF em
+`
+
+type LockOwnEdgeParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	TargetType string
+	TargetID   uuid.UUID
+}
+
+func (q *Queries) LockOwnEdge(ctx context.Context, db DBTX, arg LockOwnEdgeParams) ([]pgtype.Bool, error) {
+	rows, err := db.Query(ctx, lockOwnEdge,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.TargetType,
+		arg.TargetID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Bool{}
+	for rows.Next() {
+		var owns pgtype.Bool
+		if err := rows.Scan(&owns); err != nil {
+			return nil, err
+		}
+		items = append(items, owns)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replaceEntityShareOffer = `-- name: ReplaceEntityShareOffer :one
 UPDATE entity_shares
 SET sharer_user_id = $1, permission_cap = $2,
@@ -311,28 +353,15 @@ func (q *Queries) SelectOwnerOf(ctx context.Context, db DBTX, arg SelectOwnerOfP
 	return owns, err
 }
 
-const selectPersonalProject = `-- name: SelectPersonalProject :many
+const selectPersonalProject = `-- name: SelectPersonalProject :one
 SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal'
 `
 
-func (q *Queries) SelectPersonalProject(ctx context.Context, db DBTX, userID *entity.UserID) ([]entity.ProjectID, error) {
-	rows, err := db.Query(ctx, selectPersonalProject, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ProjectID{}
-	for rows.Next() {
-		var id entity.ProjectID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) SelectPersonalProject(ctx context.Context, db DBTX, userID *entity.UserID) (entity.ProjectID, error) {
+	row := db.QueryRow(ctx, selectPersonalProject, userID)
+	var id entity.ProjectID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const selectProjectType = `-- name: SelectProjectType :one

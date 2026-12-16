@@ -55,7 +55,7 @@ RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipi
 -- name: SelectProjectType :one
 SELECT type FROM projects WHERE id = @id;
 
--- name: SelectPersonalProject :many
+-- name: SelectPersonalProject :one
 SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 
 -- name: SelectEntityNode :one
@@ -74,3 +74,12 @@ SELECT EXISTS (
 
 -- name: SelectUserEmail :one
 SELECT email FROM users WHERE id = @id;
+
+-- name: LockOwnEdge :many
+SELECT NOT em.capped AS owns
+FROM entity_memberships em
+JOIN virtual_entities scope ON scope.id = em.virtual_entity_id
+JOIN virtual_entities member ON member.id = em.member_entity_id
+WHERE scope.entity_type = @scope_type AND scope.entity_id = @scope_id
+  AND member.entity_type = @target_type AND member.entity_id = @target_id
+FOR UPDATE OF em;

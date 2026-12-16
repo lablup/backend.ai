@@ -73,7 +73,9 @@ func TestParsePublicKeyAcceptsTheKeyTypes(t *testing.T) {
 	ed := ed25519Key(t)
 	skEd := wireString(wireString(nil, []byte("sk-ssh-ed25519@openssh.com")), ed[len(ed)-32:])
 	skEd = wireString(skEd, []byte("ssh:"))
+	skEc := wireString(ecdsaKey(t, "sk-ecdsa-sha2-nistp256@openssh.com", "nistp256", elliptic.P256()), []byte("ssh:"))
 	cases := map[string]string{
+		"sk ecdsa":     line("sk-ecdsa-sha2-nistp256@openssh.com", skEc),
 		"ed25519":      line("ssh-ed25519", ed),
 		"rsa":          line("ssh-rsa", rsaKey(t, 1024)),
 		"ecdsa 256":    line("ecdsa-sha2-nistp256", ecdsaKey(t, "ecdsa-sha2-nistp256", "nistp256", elliptic.P256())),
@@ -88,6 +90,22 @@ func TestParsePublicKeyAcceptsTheKeyTypes(t *testing.T) {
 		if err != nil || got != strings.TrimSpace(in) {
 			t.Errorf("%s: ParsePublicKey = %q, %v", n, got, err)
 		}
+	}
+}
+
+func rsaOfBits(bits int) string {
+	n := new(big.Int).Lsh(big.NewInt(1), uint(bits-1))
+	return line("ssh-rsa", wireMpint(wireMpint(wireString(nil, []byte("ssh-rsa")), big.NewInt(65537)), n))
+}
+
+func TestParsePublicKeyCountsTheRSAModulusInBits(t *testing.T) {
+	for bits := 1017; bits < sshkey.MinRSAModulusBits; bits++ {
+		if got, err := sshkey.ParsePublicKey(rsaOfBits(bits)); err == nil {
+			t.Errorf("%d bits: ParsePublicKey = %q, want an error", bits, got)
+		}
+	}
+	if _, err := sshkey.ParsePublicKey(rsaOfBits(sshkey.MinRSAModulusBits)); err != nil {
+		t.Errorf("1024 bits: %v", err)
 	}
 }
 
