@@ -16,7 +16,7 @@ import (
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *domainResourceGroupAssignmentResolver) ResourceGroup(ctx context.Context, obj *gen.DomainResourceGroupAssignment) (*gen.ResourceGroup, error) {
-	return r.resourceGroupAssignment(ctx, obj.ResourceGroupID)
+	return r.loadersOf(ctx).resourceGroups.resourceGroup(ctx, obj.ResourceGroupID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
@@ -97,7 +97,7 @@ func (r *mutationResolver) ReplaceDomainResourceGroupAssignments(ctx context.Con
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *projectResourceGroupAssignmentResolver) ResourceGroup(ctx context.Context, obj *gen.ProjectResourceGroupAssignment) (*gen.ResourceGroup, error) {
-	return r.resourceGroupAssignment(ctx, obj.ResourceGroupID)
+	return r.loadersOf(ctx).resourceGroups.resourceGroup(ctx, obj.ResourceGroupID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
@@ -188,7 +188,7 @@ func (r *resourcePolicyResolver) EntityLabels(ctx context.Context, obj *gen.Reso
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *userResourceGroupAssignmentResolver) ResourceGroup(ctx context.Context, obj *gen.UserResourceGroupAssignment) (*gen.ResourceGroup, error) {
-	return r.resourceGroupAssignment(ctx, obj.ResourceGroupID)
+	return r.loadersOf(ctx).resourceGroups.resourceGroup(ctx, obj.ResourceGroupID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.

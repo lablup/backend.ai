@@ -105,26 +105,6 @@ func nestedAdminDomainResourceGroupFilters(list []*gen.AdminDomainResourceGroupF
 	return out
 }
 
-// domainResourceGroupList reads the page of the relations under one resource group.
-func (r *Resolver) domainResourceGroupList(ctx context.Context, group uuid.UUID, filter *gen.DomainResourceGroupFilter, limit, offset *int) (*gen.DomainResourceGroupPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := resourcegroup.RelationListInput[entity.DomainKind]{ResourceGroups: []entity.ResourceGroupID{resourceGroupID(group)}, Page: page, Skip: pageSkip(ctx)}
-	if filter != nil {
-		in.Filter = domainResourceGroupFilter(*filter)
-	}
-	res, err := r.ResourceGroupDomains.List(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	if len(res.Failed) > 0 {
-		return nil, res.Failed[0].Err
-	}
-	return domainResourceGroupPage(res.Successes[0].Page), nil
-}
-
 func (r *Resolver) domainResourceGroupSearch(ctx context.Context, filter *gen.AdminDomainResourceGroupFilter, limit, offset *int) (*gen.DomainResourceGroupPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
@@ -300,26 +280,6 @@ func nestedAdminProjectResourceGroupFilters(list []*gen.AdminProjectResourceGrou
 		out[i] = adminProjectResourceGroupFilter(*f)
 	}
 	return out
-}
-
-// projectResourceGroupList reads the page of the relations under one resource group.
-func (r *Resolver) projectResourceGroupList(ctx context.Context, group uuid.UUID, filter *gen.ProjectResourceGroupFilter, limit, offset *int) (*gen.ProjectResourceGroupPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := resourcegroup.RelationListInput[entity.ProjectKind]{ResourceGroups: []entity.ResourceGroupID{resourceGroupID(group)}, Page: page, Skip: pageSkip(ctx)}
-	if filter != nil {
-		in.Filter = projectResourceGroupFilter(*filter)
-	}
-	res, err := r.ResourceGroupProjects.List(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	if len(res.Failed) > 0 {
-		return nil, res.Failed[0].Err
-	}
-	return projectResourceGroupPage(res.Successes[0].Page), nil
 }
 
 func (r *Resolver) projectResourceGroupSearch(ctx context.Context, filter *gen.AdminProjectResourceGroupFilter, limit, offset *int) (*gen.ProjectResourceGroupPage, error) {
@@ -499,26 +459,6 @@ func nestedAdminUserResourceGroupFilters(list []*gen.AdminUserResourceGroupFilte
 	return out
 }
 
-// userResourceGroupList reads the page of the relations under one resource group.
-func (r *Resolver) userResourceGroupList(ctx context.Context, group uuid.UUID, filter *gen.UserResourceGroupFilter, limit, offset *int) (*gen.UserResourceGroupPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := resourcegroup.RelationListInput[entity.UserKind]{ResourceGroups: []entity.ResourceGroupID{resourceGroupID(group)}, Page: page, Skip: pageSkip(ctx)}
-	if filter != nil {
-		in.Filter = userResourceGroupFilter(*filter)
-	}
-	res, err := r.ResourceGroupUsers.List(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	if len(res.Failed) > 0 {
-		return nil, res.Failed[0].Err
-	}
-	return userResourceGroupPage(res.Successes[0].Page), nil
-}
-
 func (r *Resolver) userResourceGroupSearch(ctx context.Context, filter *gen.AdminUserResourceGroupFilter, limit, offset *int) (*gen.UserResourceGroupPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
@@ -621,15 +561,6 @@ func assignmentItems(in []*gen.ResourceGroupAssignmentInput) []resourcegroup.Ass
 	return out
 }
 
-// resourceGroupAssignment reads the resource group of an assignment.
-func (r *Resolver) resourceGroupAssignment(ctx context.Context, id uuid.UUID) (*gen.ResourceGroup, error) {
-	rg, err := r.ResourceGroups.Get(ctx, resourceGroupID(id))
-	if err != nil {
-		return nil, err
-	}
-	return r.resourceGroupOne(ctx, rg, false)
-}
-
 // resourceGroupStorageVolumeTypeName is the GraphQL type name of the relation of a resource
 // group and a storage volume.
 const resourceGroupStorageVolumeTypeName = "ResourceGroupStorageVolume"
@@ -706,25 +637,6 @@ func nestedAdminStorageVolumeFilters(list []*gen.AdminResourceGroupStorageVolume
 		out[i] = adminStorageVolumeFilter(*f)
 	}
 	return out
-}
-
-func (r *Resolver) storageVolumeList(ctx context.Context, group uuid.UUID, filter *gen.ResourceGroupStorageVolumeFilter, limit, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := resourcegroup.StorageVolumeListInput{ResourceGroups: []entity.ResourceGroupID{resourceGroupID(group)}, Page: page, Skip: pageSkip(ctx)}
-	if filter != nil {
-		in.Filter = storageVolumeFilter(*filter)
-	}
-	res, err := r.ResourceGroupStorageVolumes.List(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	if len(res.Failed) > 0 {
-		return nil, res.Failed[0].Err
-	}
-	return storageVolumePage(res.Successes[0].Page), nil
 }
 
 func (r *Resolver) storageVolumeSearch(ctx context.Context, filter *gen.AdminResourceGroupStorageVolumeFilter, limit, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {

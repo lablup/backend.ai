@@ -3,6 +3,7 @@ package resolver_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -155,6 +156,17 @@ func TestResourceGroupRelationFieldsReadTheListUnderTheGroup(t *testing.T) {
 	}
 	if len(f.Volumes.Listed.ResourceGroups) != 1 {
 		t.Errorf("listed volumes = %+v", f.Volumes.Listed)
+	}
+}
+
+func TestResourceGroupRelationFieldsOfOneArgumentSetShareARead(t *testing.T) {
+	f := resourcegroupapitest.New()
+	r := postResourceGroupWithin(t, f, 100*time.Millisecond, `{ a: resourceGroup(id: "`+f.RG.ID.String()+`") { domains { totalCount } } b: resourceGroup(id: "`+f.RG.ID.String()+`") { domains { totalCount } } }`)
+	if len(r.Errors) != 0 {
+		t.Fatalf("errors = %+v", r.Errors)
+	}
+	if f.Domains.ListCalls != 1 {
+		t.Errorf("List calls = %d, want 1", f.Domains.ListCalls)
 	}
 }
 

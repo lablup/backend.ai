@@ -19,6 +19,8 @@ type RelationFake[K resourcegroup.ScopeKind] struct {
 	Linked, Unlinked []resourcegroup.Relation[K]
 	Searched         resourcegroup.RelationSearchInput[K]
 	Listed           resourcegroup.RelationListInput[K]
+	// ListCalls counts the calls of List.
+	ListCalls int
 }
 
 func (f *RelationFake[K]) Link(_ context.Context, item resourcegroup.Relation[K]) (resourcegroup.Relation[K], error) {
@@ -64,6 +66,7 @@ func (f *RelationFake[K]) GlobalSearch(_ context.Context, in resourcegroup.Relat
 
 func (f *RelationFake[K]) List(_ context.Context, in resourcegroup.RelationListInput[K]) (query.Partial[entity.ResourceGroupID, resourcegroup.RelationList[K]], error) {
 	f.Listed = in
+	f.ListCalls++
 	var out query.Partial[entity.ResourceGroupID, resourcegroup.RelationList[K]]
 	for _, id := range in.ResourceGroups {
 		out.Successes = append(out.Successes, resourcegroup.RelationList[K]{

@@ -279,17 +279,17 @@ func (r *resourceGroupResolver) SessionProfile(ctx context.Context, obj *gen.Res
 
 // Domains is the resolver for the domains field.
 func (r *resourceGroupResolver) Domains(ctx context.Context, obj *gen.ResourceGroup, filter *gen.DomainResourceGroupFilter, limit *int, offset *int) (*gen.DomainResourceGroupPage, error) {
-	return r.domainResourceGroupList(ctx, obj.EntityID, filter, limit, offset)
+	return loadRelationPage(ctx, r.loadersOf(ctx).resourceGroups.domains, obj.EntityID, filter, domainResourceGroupFilter, limit, offset)
 }
 
 // Projects is the resolver for the projects field.
 func (r *resourceGroupResolver) Projects(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ProjectResourceGroupFilter, limit *int, offset *int) (*gen.ProjectResourceGroupPage, error) {
-	return r.projectResourceGroupList(ctx, obj.EntityID, filter, limit, offset)
+	return loadRelationPage(ctx, r.loadersOf(ctx).resourceGroups.projects, obj.EntityID, filter, projectResourceGroupFilter, limit, offset)
 }
 
 // Users is the resolver for the users field.
 func (r *resourceGroupResolver) Users(ctx context.Context, obj *gen.ResourceGroup, filter *gen.UserResourceGroupFilter, limit *int, offset *int) (*gen.UserResourceGroupPage, error) {
-	return r.userResourceGroupList(ctx, obj.EntityID, filter, limit, offset)
+	return loadRelationPage(ctx, r.loadersOf(ctx).resourceGroups.users, obj.EntityID, filter, userResourceGroupFilter, limit, offset)
 }
 
 // Agents is the resolver for the agents field.
@@ -304,7 +304,7 @@ func (r *resourceGroupResolver) ResourcePresets(ctx context.Context, obj *gen.Re
 
 // StorageVolumes is the resolver for the storageVolumes field.
 func (r *resourceGroupResolver) StorageVolumes(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ResourceGroupStorageVolumeFilter, limit *int, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
-	return r.storageVolumeList(ctx, obj.EntityID, filter, limit, offset)
+	return r.loadersOf(ctx).resourceGroups.storageVolumePage(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // Sessions is the resolver for the sessions field.
