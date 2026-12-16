@@ -7,14 +7,16 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/credential"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// namespacePage is the number of namespaces one read of a namespace condition takes.
-const namespacePage = search.DefaultMaxLimit
+// maxNamespaces is the number of namespaces a namespace condition of a credential search may
+// name. A condition that names more is invalid.
+const maxNamespaces = 1000
 
 // namespaceKey names the namespaces a matching mode of a filter resolves to. Negated is the
 // namespaces that do not match the filter, which every needs.
@@ -64,31 +66,29 @@ func (s *Store) resolveNamespaces(ctx context.Context, tx pgx.Tx, f credential.F
 	return nil
 }
 
-// matchingNamespaces reads the ids of the namespaces that match the filter, or those that do
-// not when negated.
+// matchingNamespaces reads the ids of the namespaces a credential links that match the
+// filter, or those that do not when negated, in one statement. More than maxNamespaces is
+// invalid.
 func (s *Store) matchingNamespaces(ctx context.Context, tx pgx.Tx, f credential.NamespaceFilter, negated bool) ([]entity.ContainerRegistryNamespaceID, error) {
 	where := namespaceChildCond(f)
 	if negated {
 		where = search.Not(where)
 	}
-	where = search.And(where, namespaceReady(f))
-	var out []entity.ContainerRegistryNamespaceID
-	for offset := 0; ; offset += namespacePage {
-		limit, off := namespacePage, offset
-		res, err := s.namespaces.Global(ctx, tx, search.Query{
-			Where:   where,
-			Page:    query.Page{Limit: &limit, Offset: &off},
-			Columns: []schema.AnyCol{schema.ContainerRegistryNamespacesID},
-			Skip:    query.Skip{Total: true},
-		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, res.Items...)
-		if len(res.Items) < namespacePage {
-			return out, nil
-		}
+	linked := search.Exists(schema.ContainerRegistryCredentialNamespacesNamespaceID, search.And())
+	limit := maxNamespaces + 1
+	res, err := s.namespaces.Global(ctx, tx, search.Query{
+		Where:   search.And(where, namespaceReady(f), linked),
+		Page:    query.Page{Limit: &limit},
+		Columns: []schema.AnyCol{schema.ContainerRegistryNamespacesID},
+		Skip:    query.Skip{Total: true},
+	})
+	if err != nil {
+		return nil, err
 	}
+	if len(res.Items) > maxNamespaces {
+		return nil, errcode.NewEntity(credential.Type(), errcode.Search, errcode.InvalidInput).WithMsg("the namespace condition names too many namespaces; narrow it")
+	}
+	return res.Items, nil
 }
 
 // namespaceChildCond is the condition of a matching mode on the namespaces. A mode with no

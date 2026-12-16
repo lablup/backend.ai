@@ -18,8 +18,7 @@ type Store interface {
 	// QuotaTarget decides the read of the quota and returns the registry namespace to call.
 	QuotaTarget(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Target, error)
 	// ChangeQuota decides the change of the quota, records it in the audit log with the change
-	// as its detail and returns the
-	// registry namespace to call.
+	// as its detail and returns the registry namespace to call.
 	ChangeQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID, change registrynamespace.QuotaChange) (registryclient.Target, error)
 }
 

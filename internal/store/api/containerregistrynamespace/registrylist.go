@@ -64,7 +64,7 @@ func (r registryListRead) Targets(ctx context.Context, tx pgx.Tx, parents []enti
 }
 
 func (r registryListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ContainerRegistryID, readable pipeline.Readable) ([]registrynamespace.RegistryList, error) {
-	q, err := r.s.rows.SearchQuery(r.in.SearchInput)
+	q, err := r.s.rows.forUser(ctx).SearchQuery(r.in.SearchInput)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (r credentialListRead) Targets(ctx context.Context, tx pgx.Tx, parents []en
 }
 
 func (r credentialListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.CredentialID, readable pipeline.Readable) ([]registrynamespace.CredentialList, error) {
-	q, err := r.s.rows.SearchQuery(r.in.SearchInput)
+	q, err := r.s.rows.forUser(ctx).SearchQuery(r.in.SearchInput)
 	if err != nil {
 		return nil, err
 	}

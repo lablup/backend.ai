@@ -83,9 +83,7 @@ func containerRegistryNamespaceOrders(keys []*gen.ContainerRegistryNamespaceOrde
 func adminContainerRegistryNamespaceFilter(f gen.AdminContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
 	var out registrynamespace.Filter
 	var err error
-	if out.Images, err = namespaceImageRelation(f.Images); err != nil {
-		return out, err
-	}
+	out.Images = namespaceImageRelation(f.Images)
 	out.Projects = namespaceProjectRelation(f.Projects)
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	out.Namespace = stringFilter(f.Namespace)
@@ -306,9 +304,9 @@ func (r *Resolver) registryNamespaceList(ctx context.Context, registry uuid.UUID
 	return containerRegistryNamespacePage(res.Successes[0].Page), nil
 }
 
-func namespaceImageRelation(f *gen.ImageRelationFilter) (*registrynamespace.ImageRelationFilter, error) {
+func namespaceImageRelation(f *gen.ImageRelationFilter) *registrynamespace.ImageRelationFilter {
 	if f == nil {
-		return nil, nil
+		return nil
 	}
 	out := &registrynamespace.ImageRelationFilter{Exists: f.Exists}
 	for _, m := range []struct {
@@ -321,7 +319,7 @@ func namespaceImageRelation(f *gen.ImageRelationFilter) (*registrynamespace.Imag
 		c := namespaceImageFilter(*m.src)
 		*m.dst = &c
 	}
-	return out, nil
+	return out
 }
 
 func namespaceImageFilter(f gen.ImageFilter) registrynamespace.ImageFilter {

@@ -25,10 +25,10 @@ func (s *Store) QuotaTarget(ctx context.Context, id entity.ContainerRegistryName
 }
 
 // ChangeQuota decides the change of the quota of the namespace, records it in the audit log
-// with the change as its detail and returns the registry namespace the call reaches. The gate is the UPDATE of the entity
-// type as a whole: a superadmin passes. A type with no quota, and a namespace whose purge is
-// requested or under way, are a conflict. It makes no call to the registry: the caller makes
-// it after the transaction commits.
+// with the change as its detail and returns the registry namespace the call reaches. The gate
+// is the UPDATE of the entity type as a whole: a superadmin passes. A type with no quota, and
+// a namespace whose purge is requested or under way, are a conflict. It makes no call to the
+// registry: the caller makes it after the transaction commits.
 func (s *Store) ChangeQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID, change registrynamespace.QuotaChange) (registryclient.Target, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, quotaWrite{quotaRead: quotaRead{s: s, id: id, op: registrynamespace.UpdateQuotaOperation(), writes: true}, change: change})
 }

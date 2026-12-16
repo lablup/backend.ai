@@ -99,6 +99,7 @@ func New(d Deps) (*Store, error) {
 		Entity:    registrynamespace.Type(),
 		ID:        schema.ContainerRegistryNamespacesID,
 		CreatedAt: schema.ContainerRegistryNamespacesCreatedAt,
+		MaxLimit:  maxNamespaces + 1,
 	})
 	if err != nil {
 		return nil, err

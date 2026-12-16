@@ -30,7 +30,8 @@ type Filter struct {
 	Not []Filter
 }
 
-// ImageType is the type of an image as the filter names it, in any case.
+// ImageType is the type of an image as the filter names it, in any case. It holds the values
+// of domain/image.Type.
 type ImageType string
 
 // ImageFilter is the condition on the images of a namespace. At least one condition is set. A

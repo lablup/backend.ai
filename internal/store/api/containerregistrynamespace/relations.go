@@ -1,12 +1,15 @@
 package namespacestore
 
 import (
+	"context"
 	"strings"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -120,32 +123,43 @@ func nullableUUIDCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDF
 	return search.And(cs...)
 }
 
-// imageReady limits the images of a filter that names no state to the ready ones.
-func imageReady(f registrynamespace.ImageFilter) search.Cond {
+// imageReady limits the images of a filter that names no state to the ready ones, and leaves
+// out the ones personal does.
+func imageReady(f registrynamespace.ImageFilter, personal search.Cond) search.Cond {
 	if f.State != nil {
+		return personal
+	}
+	return search.And(search.Eq(schema.ImagesState, string(lifecycle.StateReady)), personal)
+}
+
+// personalCond leaves out the customized images the acting user did not create: a committed
+// image stays personally owned. A superadmin and a monitor count them all.
+func personalCond(ctx context.Context) search.Cond {
+	u, ok := requestctx.ActingUser(ctx)
+	if !ok || u.Role == rbac.Superadmin || u.Role == rbac.Monitor {
 		return search.Cond{}
 	}
-	return search.Eq(schema.ImagesState, string(lifecycle.StateReady))
+	return search.Or(search.Eq(schema.ImagesCustomized, false), search.Eq(schema.ImagesCreatorID, u.ID))
 }
 
 // imageRelationCond turns the condition of a namespace search on its images into a condition on
 // the namespace: some is an Exists, none its negation, every the negation of an Exists of the
 // images that do not match, so a namespace with no image satisfies it, and exists tells whether
-// there is an image at all.
-func imageRelationCond(r registrynamespace.ImageRelationFilter) search.Cond {
+// there is an image at all. personal is the condition every counted image meets.
+func imageRelationCond(r registrynamespace.ImageRelationFilter, personal search.Cond) search.Cond {
 	join := schema.ImagesNamespaceID
 	var cs []search.Cond
 	if r.Some != nil {
-		cs = append(cs, search.Exists(join, search.And(imageChildCond(*r.Some), imageReady(*r.Some))))
+		cs = append(cs, search.Exists(join, search.And(imageChildCond(*r.Some), imageReady(*r.Some, personal))))
 	}
 	if r.None != nil {
-		cs = append(cs, search.Not(search.Exists(join, search.And(imageChildCond(*r.None), imageReady(*r.None)))))
+		cs = append(cs, search.Not(search.Exists(join, search.And(imageChildCond(*r.None), imageReady(*r.None, personal)))))
 	}
 	if r.Every != nil {
-		cs = append(cs, search.Not(search.Exists(join, search.And(search.Not(imageChildCond(*r.Every)), imageReady(*r.Every)))))
+		cs = append(cs, search.Not(search.Exists(join, search.And(search.Not(imageChildCond(*r.Every)), imageReady(*r.Every, personal)))))
 	}
 	if r.Exists != nil {
-		has := search.Exists(join, search.Eq(schema.ImagesState, string(lifecycle.StateReady)))
+		has := search.Exists(join, search.And(search.Eq(schema.ImagesState, string(lifecycle.StateReady)), personal))
 		if !*r.Exists {
 			has = search.Not(has)
 		}

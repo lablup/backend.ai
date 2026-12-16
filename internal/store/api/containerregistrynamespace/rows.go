@@ -19,6 +19,15 @@ import (
 // it: standard.Rows, standard.Edit and standard.Searchable.
 type namespaceRows struct {
 	s *Store
+	// personal leaves out the customized images the acting user may not count, in the
+	// images condition of a search. forUser sets it.
+	personal search.Cond
+}
+
+// forUser returns the rows with the personal image condition of the acting user.
+func (r namespaceRows) forUser(ctx context.Context) namespaceRows {
+	r.personal = personalCond(ctx)
+	return r
 }
 
 func (namespaceRows) Type() entity.Type { return registrynamespace.Type() }
@@ -78,7 +87,7 @@ func (r namespaceRows) SearchQuery(in registrynamespace.SearchInput) (search.Que
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: r.s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: namespaceColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: r.s.withDefaultState(in.Filter, r.personal), Order: order, Page: in.Page, Columns: namespaceColumns(), Skip: in.Skip}, nil
 }
 
 // isGlobalRows is the table as the change of is_global sees it: standard.Edit with the
