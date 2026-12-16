@@ -559,9 +559,9 @@ sql:
   # loginclienttype
   # - {<<: *store, queries: internal/store/api/loginclienttype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginclienttype/internal/sqlgen}}}
   # loginhistory
-  # - {<<: *store, queries: internal/store/api/loginhistory/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginhistory/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/loginhistory/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginhistory/internal/sqlgen}}}
   # loginsession
-  # - {<<: *store, queries: internal/store/api/loginsession/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginsession/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/loginsession/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginsession/internal/sqlgen}}}
   # metricpreset
   # - {<<: *store, queries: internal/store/api/metricpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metricpreset/internal/sqlgen}}}
   # modelcard
