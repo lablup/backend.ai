@@ -16,7 +16,8 @@ import (
 
 // UpdateMy changes the full name and the allowed client IPs of the acting user. A list of
 // allowed addresses that leaves out the address of the request is InvalidInput unless Force is
-// set; with no address of the request the check is skipped. A user whose purge is requested or under way is a conflict.
+// set; with no address of the request the check is skipped. A user whose purge is requested
+// or under way is a conflict.
 func (s *Store) UpdateMy(ctx context.Context, in user.MyUpdateInput) (user.User, error) {
 	acting, ok := requestctx.ActingUser(ctx)
 	if !ok {

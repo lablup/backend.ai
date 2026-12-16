@@ -163,7 +163,7 @@ func (r *queryResolver) User(ctx context.Context, id uuid.UUID) (*gen.User, erro
 func (r *queryResolver) MyUser(ctx context.Context) (*gen.User, error) {
 	acting, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Internal).WithMsg("the address of the request is unknown")
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Unauthorized)
 	}
 	u, err := r.Users.Get(ctx, acting.ID)
 	if err != nil {
@@ -176,7 +176,7 @@ func (r *queryResolver) MyUser(ctx context.Context) (*gen.User, error) {
 func (r *queryResolver) MyClientIP(ctx context.Context) (*gen.MyClientIP, error) {
 	ip, ok := requestctx.ClientIPFrom(ctx)
 	if !ok {
-		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Unauthorized)
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Internal).WithMsg("the address of the request is unknown")
 	}
 	return &gen.MyClientIP{ClientIP: ip.String()}, nil
 }
@@ -259,12 +259,12 @@ func (r *queryResolver) AdminUserAggregate(ctx context.Context, filter *gen.Admi
 
 // Domain is the resolver for the domain field.
 func (r *userResolver) Domain(ctx context.Context, obj *gen.User) (*gen.Domain, error) {
-	return linkedNode[gen.Domain](ctx, r.Resolver, domainTypeName, &obj.DomainID)
+	return userLinkedNode[gen.Domain](ctx, r.Resolver, domainTypeName, &obj.DomainID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *userResolver) ResourcePolicy(ctx context.Context, obj *gen.User) (*gen.ResourcePolicy, error) {
-	return linkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, &obj.ResourcePolicyID)
+	return userLinkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, &obj.ResourcePolicyID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
@@ -279,7 +279,7 @@ func (r *userResolver) StorageProfile(ctx context.Context, obj *gen.User) (*gen.
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *userResolver) SessionProfile(ctx context.Context, obj *gen.User) (*gen.SessionProfile, error) {
-	return linkedNode[gen.SessionProfile](ctx, r.Resolver, sessionProfileTypeName, obj.SessionProfileID)
+	return userLinkedNode[gen.SessionProfile](ctx, r.Resolver, sessionProfileTypeName, obj.SessionProfileID)
 }
 
 // ResourceGroupAssignments is the resolver for the resourceGroupAssignments field.

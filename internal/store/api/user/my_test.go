@@ -115,3 +115,39 @@ func TestScopedSearchByDomainReturnsTheUsersOfTheDomain(t *testing.T) {
 		t.Fatalf("total = %d, want 2", res.Total)
 	}
 }
+
+// A user on a project holds the capped own row of the share the join writes, and the search by
+// the project finds the user through it.
+func TestScopedSearchByProjectFindsAJoinedUser(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	uid := e.insertUser(t, d)
+	e.insertUser(t, d)
+	legacy := "pp" + suffix()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, legacy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy)
+		VALUES ($1, 'p-'||$2::text, 'general', 'ready', '{}', '{}', $3) RETURNING id`, d.UUID(), suffix(), legacy).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := entity.NewID[entity.ProjectKind](id)
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if err := graph.New().ProvisionIn(t.Context(), tx, pid.Runtime(), []entity.RuntimeID{d.Runtime()}); err != nil {
+			return err
+		}
+		return graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: pid.Runtime(), Entity: uid.Runtime()}, rbac.PermissionRead)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.ScopedSearch(e.admin, []user.Scope{user.ProjectScope(pid)}, user.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 1 || res.Items[0].ID != uid {
+		t.Fatalf("scoped search by the project = %+v, want the joined user", res.Items)
+	}
+}

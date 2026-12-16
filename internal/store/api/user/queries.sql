@@ -116,8 +116,7 @@ SELECT DISTINCT uv.entity_id AS user_id
 FROM virtual_entities pv
 JOIN entity_memberships m ON m.virtual_entity_id = pv.id
 JOIN virtual_entities uv ON uv.id = m.member_entity_id
-WHERE pv.entity_type = 'project' AND pv.entity_id = ANY(@project_ids::uuid[]) AND uv.entity_type = 'user'
-  AND NOT m.capped;
+WHERE pv.entity_type = 'project' AND pv.entity_id = ANY(@project_ids::uuid[]) AND uv.entity_type = 'user';
 
 -- name: ListUserResourceGroupAssignmentsOf :many
 SELECT user_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at

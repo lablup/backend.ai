@@ -115,8 +115,8 @@ func TestDeploymentOrdersUseAnIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec, orders := projectstore.DeploymentSpecOf(s)
-	// The order by terminated_at is a NULLS-aware order and the (terminated_at, id) index does
-	// not serve it.
+	// The descending order by terminated_at (terminated_at DESC NULLS LAST, id DESC) has no
+	// index: the (terminated_at, id) index serves the ascending order only.
 	delete(orders, deployment.OrderTerminatedAt)
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

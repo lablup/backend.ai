@@ -7,6 +7,8 @@ import (
 	"github.com/vikstrous/dataloadgen"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
@@ -81,15 +83,16 @@ func (r *Resolver) projectResourceAssignments(ctx context.Context, parents []uui
 	return listPages[uuid.UUID, []*gen.ProjectResourceGroupAssignment]{Pages: pages, Failed: failed}, nil
 }
 
-// linkedNode reads the node of the type typeName that id names, through the loader of the
-// request. A missing id or an unreadable node is nil.
-func linkedNode[T any](ctx context.Context, r *Resolver, typeName string, id *uuid.UUID) (*T, error) {
+// userLinkedNode reads the node of the type typeName that id names, through the loader of the
+// request. A missing id or an unreadable node is nil; a node type with no loader is an
+// internal error.
+func userLinkedNode[T any](ctx context.Context, r *Resolver, typeName string, id *uuid.UUID) (*T, error) {
 	if id == nil {
 		return nil, nil
 	}
 	loader := r.loadersOf(ctx).nodes[typeName]
 	if loader == nil {
-		return nil, nil
+		return nil, errcode.NewEntity(entity.Type(typeName), errcode.Read, errcode.Internal).WithMsg("no loader of the node type " + typeName)
 	}
 	n, err := loader.Load(ctx, nodeKey{First: *id})
 	if err != nil {

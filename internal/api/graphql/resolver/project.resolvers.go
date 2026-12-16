@@ -134,12 +134,12 @@ func (r *mutationResolver) LeaveProjectUsers(ctx context.Context, id uuid.UUID, 
 
 // Domain is the resolver for the domain field.
 func (r *projectResolver) Domain(ctx context.Context, obj *gen.Project) (*gen.Domain, error) {
-	return linkedNode[gen.Domain](ctx, r.Resolver, domainTypeName, &obj.DomainID)
+	return userLinkedNode[gen.Domain](ctx, r.Resolver, domainTypeName, &obj.DomainID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *projectResolver) ResourcePolicy(ctx context.Context, obj *gen.Project) (*gen.ResourcePolicy, error) {
-	return linkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, obj.ResourcePolicyID)
+	return userLinkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, obj.ResourcePolicyID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
@@ -154,7 +154,7 @@ func (r *projectResolver) StorageProfile(ctx context.Context, obj *gen.Project) 
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *projectResolver) SessionProfile(ctx context.Context, obj *gen.Project) (*gen.SessionProfile, error) {
-	return linkedNode[gen.SessionProfile](ctx, r.Resolver, sessionProfileTypeName, obj.SessionProfileID)
+	return userLinkedNode[gen.SessionProfile](ctx, r.Resolver, sessionProfileTypeName, obj.SessionProfileID)
 }
 
 // ResourceGroupAssignments is the resolver for the resourceGroupAssignments field.
@@ -169,7 +169,7 @@ func (r *projectResolver) StorageGroupAssignments(ctx context.Context, obj *gen.
 
 // Creator is the resolver for the creator field.
 func (r *projectResolver) Creator(ctx context.Context, obj *gen.Project) (*gen.User, error) {
-	return linkedNode[gen.User](ctx, r.Resolver, userTypeName, obj.CreatorID)
+	return userLinkedNode[gen.User](ctx, r.Resolver, userTypeName, obj.CreatorID)
 }
 
 // Users is the resolver for the users field.
