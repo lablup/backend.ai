@@ -225,6 +225,40 @@ func (q *Queries) ListDomainStorageGroupAssignments(ctx context.Context, db DBTX
 	return items, nil
 }
 
+const listDomainStorageGroupAssignmentsOf = `-- name: ListDomainStorageGroupAssignmentsOf :many
+SELECT domain_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
+FROM domain_storage_group_assignments
+WHERE domain_id = ANY($1::uuid[])
+ORDER BY domain_id, storage_group_id
+`
+
+func (q *Queries) ListDomainStorageGroupAssignmentsOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]DomainStorageGroupAssignment, error) {
+	rows, err := db.Query(ctx, listDomainStorageGroupAssignmentsOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DomainStorageGroupAssignment{}
+	for rows.Next() {
+		var i DomainStorageGroupAssignment
+		if err := rows.Scan(
+			&i.DomainID,
+			&i.StorageGroupID,
+			&i.StoragePolicyID,
+			&i.StorageProfileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectStorageGroupAssignments = `-- name: ListProjectStorageGroupAssignments :many
 SELECT project_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
 FROM project_storage_group_assignments

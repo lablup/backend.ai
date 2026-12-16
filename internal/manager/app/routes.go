@@ -34,7 +34,7 @@ type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 func restMounts(st stores) []restMount {
 	mounts := []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries()}, v)
+			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries(), Storage: st.storage}, v)
 		},
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			historyrest.Mount(mux, baseURL, st.history, v)

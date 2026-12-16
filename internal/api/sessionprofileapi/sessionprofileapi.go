@@ -13,14 +13,14 @@ import (
 )
 
 // Ops are the operations of the session profile the API calls. The store methods document the
-// permission and the failures of each. A session profile has no partial bulk update or purge.
+// permission and the failures of each.
 type Ops interface {
 	capability.Creator[sessionprofile.CreateInput, sessionprofile.Profile]
 	capability.Getter[entity.SessionProfileID, sessionprofile.Profile]
 	capability.GlobalOffsetSearcher[sessionprofile.SearchInput, sessionprofile.Profile]
 	capability.GlobalAggregator[sessionprofile.AggregateInput]
-	Update(ctx context.Context, id entity.SessionProfileID, in sessionprofile.UpdateInput) (sessionprofile.Profile, error)
-	Purge(ctx context.Context, id entity.SessionProfileID) (sessionprofile.Profile, error)
+	capability.Updater[entity.SessionProfileID, sessionprofile.UpdateInput, sessionprofile.UpdateItem, sessionprofile.Profile]
+	capability.Purger[entity.SessionProfileID, sessionprofile.Profile]
 	// ScopedSearch searches the profiles of the users, projects and domains of the scope.
 	ScopedSearch(ctx context.Context, in sessionprofile.ScopedSearchInput) (query.Result[sessionprofile.Profile], error)
 }

@@ -83,7 +83,13 @@ type updateSpec struct {
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[sessionprofile.Profile], error) {
+	if _, err := u.s.lock(ctx, tx, u.id, errcode.Update); err != nil {
+		return row.Updated[sessionprofile.Profile]{}, err
+	}
 	in := u.in
+	if err := u.s.checkUpdateReferences(ctx, tx, in); err != nil {
+		return row.Updated[sessionprofile.Profile]{}, err
+	}
 	p := sqlgen.UpdateSessionProfileParams{ID: u.id, Name: text(in.Name)}
 	p.SetContainerUid, p.ContainerUid = patched(in.ContainerUID, func(v int) pgtype.Int4 { return pgtype.Int4{Int32: int32(v), Valid: true} })
 	p.SetContainerMainGid, p.ContainerMainGid = patched(in.ContainerMainGID, func(v int) pgtype.Int4 { return pgtype.Int4{Int32: int32(v), Valid: true} })

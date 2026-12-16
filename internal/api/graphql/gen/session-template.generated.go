@@ -23,6 +23,7 @@ type SessionTemplateResolver interface {
 	Domain(ctx context.Context, obj *SessionTemplate) (*Domain, error)
 	ResourceGroup(ctx context.Context, obj *SessionTemplate) (*ResourceGroup, error)
 	DesignatedAgents(ctx context.Context, obj *SessionTemplate) ([]*Agent, error)
+
 	KernelGroups(ctx context.Context, obj *SessionTemplate) ([]*SessionTemplateKernelGroup, error)
 	EntityLabels(ctx context.Context, obj *SessionTemplate, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
 }
@@ -531,6 +532,29 @@ func (ec *executionContext) fieldContext_SessionTemplate_designatedAgents(_ cont
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _SessionTemplate_designatedAgentIds(ctx context.Context, field graphql.CollectedField, obj *SessionTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionTemplate_designatedAgentIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DesignatedAgentIds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionTemplate_designatedAgentIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionTemplate", field, false, false, "UUID")
 }
 
 func (ec *executionContext) _SessionTemplate_kernelGroups(ctx context.Context, field graphql.CollectedField, obj *SessionTemplate) (ret graphql.Marshaler) {
@@ -2493,6 +2517,11 @@ func (ec *executionContext) _SessionTemplate(ctx context.Context, sel ast.Select
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._SessionTemplate_designatedAgents(ctx, field, obj)
 				})
+		case "designatedAgentIds":
+			out.Values[i] = ec._SessionTemplate_designatedAgentIds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "kernelGroups":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,

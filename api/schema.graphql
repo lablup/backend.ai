@@ -814,7 +814,7 @@ input AdminDomainFairShareFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, and `AND`, `OR`, `NOT`.
+Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, `labels`, and `AND`, `OR`, `NOT`.
 """
 input AdminDomainFilter {
   name: StringFilter = null
@@ -831,6 +831,10 @@ input AdminDomainFilter {
   The relations to container registries. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
   """
   containerRegistries: DomainContainerRegistryRelationFilter = null
+  """
+  The labels of the domain.
+  """
+  labels: EntityLabelRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """
@@ -9170,9 +9174,29 @@ type Domain implements Node {
   """
   updatedAt: DateTime!
   """
+  UUID of the resource policy, the limit over all resource groups. `null` is no limit.
+  """
+  resourcePolicyId: UUID
+  """
+  The resource policy of the domain. `null` when the domain has none or the caller may not read it.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+  """
+  storageGroupAssignments: [DomainStorageGroupAssignment!]!
+  """
   Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. `filter` selects relations; with no `limit` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
   """
   containerRegistries(filter: DomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
+  """
+  Added in 27.01.0. The idle checkers bound to the domain. `filter` selects bindings; with no `limit` the page has 10 bindings.
+  """
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null, limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  """
+  Added in 27.01.0. The labels of the domain. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -15350,11 +15374,31 @@ input PartialBulkPurgeSSHKeyInput {
 }
 
 """
+Added in 27.01.0. Input for deleting several scheduling profiles for good, each answered for separately.
+"""
+input PartialBulkPurgeSchedulingProfileInput {
+  """
+  UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
+  """
+  ids: [UUID!]!
+}
+
+"""
 Added in 27.01.0. Input for delete several session groups, each answered for separately.
 """
 input PartialBulkPurgeSessionGroupInput {
   """
   UUIDs of the session groups to purge. At least one and at most 100, and a session group at most once.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 27.01.0. Input for deleting several session profiles for good, each answered for separately.
+"""
+input PartialBulkPurgeSessionProfileInput {
+  """
+  UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
   """
   ids: [UUID!]!
 }
@@ -15776,6 +15820,20 @@ type PartialBulkSSHKeyPayload {
 }
 
 """
+Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkSchedulingProfilePayload {
+  """
+  The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
+  """
+  successes: [SchedulingProfile!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
 Added in 27.01.0. Result of a partial bulk operation on session groups. A session group that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
 """
 type PartialBulkSessionGroupPayload {
@@ -15799,6 +15857,20 @@ type PartialBulkSessionPayload {
   successes: [Session!]!
   """
   The sessions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on session profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkSessionProfilePayload {
+  """
+  The session profiles processed, as they stand after the request; for a purge, as they were just before.
+  """
+  successes: [SessionProfile!]!
+  """
+  The items not processed, each with the reason.
   """
   failed: [PartialBulkFailure!]!
 }
@@ -16903,6 +16975,54 @@ input PartialBulkUpdateRuntimeVariantPresetItemInput {
   Fields to update on the runtime variant preset.
   """
   input: UpdateRuntimeVariantPresetInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several scheduling profiles, each answered for separately.
+"""
+input PartialBulkUpdateSchedulingProfileInput {
+  """
+  The scheduling profiles to update. At least one and at most 100, and a scheduling profile at most once.
+  """
+  items: [PartialBulkUpdateSchedulingProfileItemInput!]!
+}
+
+"""
+Added in 27.01.0. One scheduling profile of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateSchedulingProfileItemInput {
+  """
+  UUID of the scheduling profile to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the scheduling profile.
+  """
+  input: UpdateSchedulingProfileInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several session profiles, each answered for separately.
+"""
+input PartialBulkUpdateSessionProfileInput {
+  """
+  The session profiles to update. At least one and at most 100, and a session profile at most once.
+  """
+  items: [PartialBulkUpdateSessionProfileItemInput!]!
+}
+
+"""
+Added in 27.01.0. One session profile of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateSessionProfileItemInput {
+  """
+  UUID of the session profile to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the session profile.
+  """
+  input: UpdateSessionProfileInput!
 }
 
 """
@@ -23438,13 +23558,21 @@ type Session implements Node {
   """
   replica: Replica
   """
-  The agents the session names.
+  The agents the session names. An agent the caller may not read is left out.
   """
   designatedAgents: [Agent!]!
   """
-  The sessions this session waits for.
+  Added in 27.01.0. UUIDs of every agent the session names, including those the caller may not read (`designatedAgents` leaves them out).
+  """
+  designatedAgentIds: [UUID!]!
+  """
+  The sessions this session waits for. A session the caller may not read is left out.
   """
   dependencies: [Session!]!
+  """
+  Added in 27.01.0. UUIDs of every session this session waits for, including those the caller may not read (`dependencies` leaves them out).
+  """
+  dependencyIds: [UUID!]!
   """
   The kernel group with the role `main`.
   """
@@ -24390,9 +24518,13 @@ type SessionTemplate implements Node {
   """
   resourceGroup: ResourceGroup
   """
-  The agents the template names.
+  The agents the template names. An agent the caller may not read is left out.
   """
   designatedAgents: [Agent!]!
+  """
+  Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (`designatedAgents` leaves them out).
+  """
+  designatedAgentIds: [UUID!]!
   """
   The kernel groups of the template.
   """
@@ -30811,6 +30943,14 @@ extend type Mutation {
   """
   purgeSchedulingProfile(id: UUID!): SchedulingProfile!
   """
+  Added in 27.01.0. Update several scheduling profiles. Each item is answered for separately.
+  """
+  partialBulkUpdateSchedulingProfile(input: PartialBulkUpdateSchedulingProfileInput!): PartialBulkSchedulingProfilePayload!
+  """
+  Added in 27.01.0. Delete several scheduling profiles for good. Each item is answered for separately.
+  """
+  partialBulkPurgeSchedulingProfile(input: PartialBulkPurgeSchedulingProfileInput!): PartialBulkSchedulingProfilePayload!
+  """
   Added in 27.01.0. Replace the slot weights of the fair share of a scheduling profile (superadmin only).
   """
   replaceSchedulingProfileFairShareWeights(id: UUID!, input: ReplaceSchedulingProfileFairShareWeightsInput!): SchedulingProfile!
@@ -30848,6 +30988,14 @@ extend type Mutation {
   Added in 27.01.0. Delete a session profile for good. The row is removed inside the request and the answer is its value just before. A user, a project, a domain or a resource group still uses the session profile.
   """
   purgeSessionProfile(id: UUID!): SessionProfile!
+  """
+  Added in 27.01.0. Update several session profiles. Each item is answered for separately.
+  """
+  partialBulkUpdateSessionProfile(input: PartialBulkUpdateSessionProfileInput!): PartialBulkSessionProfilePayload!
+  """
+  Added in 27.01.0. Delete several session profiles for good. Each item is answered for separately.
+  """
+  partialBulkPurgeSessionProfile(input: PartialBulkPurgeSessionProfileInput!): PartialBulkSessionProfilePayload!
 }
 
 extend type Mutation {
@@ -31330,6 +31478,10 @@ extend type Query {
   Added in 27.01.0. Read the merged settings of the caller: the fragments of the public scope, of the domain of the caller and of the caller, merged by the rank of the allow list items. Objects merge key by key and arrays and single values are replaced by the later one, a stored `null` included. A name with no definition or no fragment gives `{}`. The caller needs to be logged in.
   """
   myAppConfigs(input: GetAppConfigsInput!): AppConfigList!
+  """
+  Added in 27.01.0. Read the merged settings of the public scope. It reads the public fragments only and leaves no audit log. The caller needs to be logged in; a client before the login reads them with `POST /v2/app-configs/public/get`. Merged as `myAppConfigs` merges, with the public scope alone. A name with no definition or no fragment gives `{}`.
+  """
+  publicAppConfigs(input: GetAppConfigsInput!): AppConfigList!
 }
 
 extend type Query {

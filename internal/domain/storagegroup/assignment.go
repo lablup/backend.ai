@@ -45,6 +45,12 @@ type UserAssignmentList struct {
 	Items  []UserAssignment
 }
 
+// DomainAssignmentList is the assignments of one domain, by storage group.
+type DomainAssignmentList struct {
+	DomainID entity.DomainID
+	Items    []DomainAssignment
+}
+
 // ProjectAssignmentList is the assignments of one project, by storage group.
 type ProjectAssignmentList struct {
 	ProjectID entity.ProjectID

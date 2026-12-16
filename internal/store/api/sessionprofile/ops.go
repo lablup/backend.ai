@@ -56,49 +56,15 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.SessionProfileID) (que
 }
 
 // Update changes the fields a user edits: a field left out stays, a null clears a nullable
-// column, and a list that is set replaces the stored list. The gate is the global update,
-// which only a superadmin passes.
+// column, and a list that is set replaces the stored list. The gate is the update of the id.
 func (s *Store) Update(ctx context.Context, id entity.SessionProfileID, in sessionprofile.UpdateInput) (sessionprofile.Profile, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
+	return standard.Update(ctx, s.std, s.rows, sessionprofile.UpdateItem{ID: id, Input: in})
 }
 
-// updateWrite is the write of Update.
-type updateWrite struct {
-	s  *Store
-	id entity.SessionProfileID
-	in sessionprofile.UpdateInput
-}
-
-func (updateWrite) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: sessionprofile.UpdateOperation()}
-}
-
-func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessionprofile.Profile, error) {
-	if err := w.in.Validate(); err != nil {
-		return sessionprofile.Profile{}, err
-	}
-	cur, err := w.s.lock(ctx, tx, w.id, errcode.Update)
-	if err != nil {
-		return sessionprofile.Profile{}, err
-	}
-	if w.in.IsEmpty() {
-		return cur, nil
-	}
-	if err := w.s.checkUpdateReferences(ctx, tx, w.in); err != nil {
-		return sessionprofile.Profile{}, err
-	}
-	u, err := row.Update(ctx, tx, updateSpec(w))
-	if err != nil {
-		return sessionprofile.Profile{}, err
-	}
-	if u.Change == row.Missing {
-		return sessionprofile.Profile{}, errcode.NewEntity(sessionprofile.Type(), errcode.Update, errcode.NotFound)
-	}
-	return u.Value, nil
-}
-
-func (w updateWrite) AuditTargets(sessionprofile.Profile) []entity.RuntimeID {
-	return []entity.RuntimeID{w.id.Runtime()}
+// PartialBulkUpdate updates each profile of items. An item that fails is in Failed and does not
+// undo the others.
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []sessionprofile.UpdateItem) (query.Partial[entity.SessionProfileID, sessionprofile.Profile], error) {
+	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
 }
 
 // checkUpdateReferences checks the image, the resources and the mounts an update sets.
@@ -134,34 +100,11 @@ func (s *Store) lock(ctx context.Context, tx pgx.Tx, id entity.SessionProfileID,
 // Purge deletes a session profile at once and returns it as it was. A user, a project, a
 // domain or a resource group that names it is a conflict.
 func (s *Store) Purge(ctx context.Context, id entity.SessionProfileID) (sessionprofile.Profile, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, purgeWrite{s: s, id: id})
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
 
-// purgeWrite is the write of Purge.
-type purgeWrite struct {
-	s  *Store
-	id entity.SessionProfileID
-}
-
-func (purgeWrite) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: sessionprofile.PurgeOperation()}
-}
-
-func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessionprofile.Profile, error) {
-	cur, err := w.s.lock(ctx, tx, w.id, errcode.Purge)
-	if err != nil {
-		return sessionprofile.Profile{}, err
-	}
-	deleted, err := row.Purge(ctx, w.s.std.Graph, tx, purgeSpec{q: w.s.q, id: w.id})
-	if err != nil {
-		return sessionprofile.Profile{}, err
-	}
-	if !deleted {
-		return sessionprofile.Profile{}, errcode.NewEntity(sessionprofile.Type(), errcode.Purge, errcode.NotFound)
-	}
-	return cur, nil
-}
-
-func (w purgeWrite) AuditTargets(sessionprofile.Profile) []entity.RuntimeID {
-	return []entity.RuntimeID{w.id.Runtime()}
+// PartialBulkPurge deletes each profile of ids. An item that fails is in Failed and does not
+// undo the others.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.SessionProfileID) (query.Partial[entity.SessionProfileID, sessionprofile.Profile], error) {
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
 }

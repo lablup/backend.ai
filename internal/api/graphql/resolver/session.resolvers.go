@@ -402,6 +402,19 @@ func (r *sessionResolver) DesignatedAgents(ctx context.Context, obj *gen.Session
 	return linkNodes[*gen.Agent](r.Resolver, ctx, agentTypeName, ids)
 }
 
+// DesignatedAgentIds is the resolver for the designatedAgentIds field.
+func (r *sessionResolver) DesignatedAgentIds(ctx context.Context, obj *gen.Session) ([]uuid.UUID, error) {
+	d, err := r.sessionLoadersOf(ctx).details.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(d.DesignatedAgents))
+	for i, a := range d.DesignatedAgents {
+		ids[i] = a.UUID()
+	}
+	return ids, nil
+}
+
 // Dependencies is the resolver for the dependencies field.
 func (r *sessionResolver) Dependencies(ctx context.Context, obj *gen.Session) ([]*gen.Session, error) {
 	d, err := r.sessionLoadersOf(ctx).details.Load(ctx, obj.EntityID)
@@ -413,6 +426,19 @@ func (r *sessionResolver) Dependencies(ctx context.Context, obj *gen.Session) ([
 		ids[i] = id.UUID()
 	}
 	return linkNodes[*gen.Session](r.Resolver, ctx, sessionTypeName, ids)
+}
+
+// DependencyIds is the resolver for the dependencyIds field.
+func (r *sessionResolver) DependencyIds(ctx context.Context, obj *gen.Session) ([]uuid.UUID, error) {
+	d, err := r.sessionLoadersOf(ctx).details.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(d.Dependencies))
+	for i, id := range d.Dependencies {
+		ids[i] = id.UUID()
+	}
+	return ids, nil
 }
 
 // MainKernelGroup is the resolver for the mainKernelGroup field.

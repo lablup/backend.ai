@@ -98,6 +98,50 @@ func (h *Handler) PurgeSchedulingProfile(ctx context.Context, req gen.PurgeSched
 	return gen.PurgeSchedulingProfile200JSONResponse(response(p)), nil
 }
 
+// PartialBulkUpdateSchedulingProfile updates each profile of the items.
+func (h *Handler) PartialBulkUpdateSchedulingProfile(ctx context.Context, req gen.PartialBulkUpdateSchedulingProfileRequestObject) (gen.PartialBulkUpdateSchedulingProfileResponseObject, error) {
+	items := make([]schedulingprofile.UpdateItem, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		in, err := updateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = schedulingprofile.UpdateItem{ID: profileID(it.Id), Input: in}
+	}
+	res, err := h.ops.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateSchedulingProfile200JSONResponse(payload(res)), nil
+}
+
+// PartialBulkPurgeSchedulingProfile deletes each profile of the ids.
+func (h *Handler) PartialBulkPurgeSchedulingProfile(ctx context.Context, req gen.PartialBulkPurgeSchedulingProfileRequestObject) (gen.PartialBulkPurgeSchedulingProfileResponseObject, error) {
+	ids := make([]entity.SchedulingProfileID, len(req.Body.Ids))
+	for i, id := range req.Body.Ids {
+		ids[i] = profileID(id)
+	}
+	res, err := h.ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkPurgeSchedulingProfile200JSONResponse(payload(res)), nil
+}
+
+func payload(res query.Partial[entity.SchedulingProfileID, schedulingprofile.Profile]) gen.PartialBulkSchedulingProfilePayload {
+	out := gen.PartialBulkSchedulingProfilePayload{
+		Successes: make([]gen.SchedulingProfile, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, response(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: schedulingprofileapi.FailureMessage(f.Err)})
+	}
+	return out
+}
+
 // AdminSearchSchedulingProfiles reads one page of scheduling profiles.
 func (h *Handler) AdminSearchSchedulingProfiles(ctx context.Context, req gen.AdminSearchSchedulingProfilesRequestObject) (gen.AdminSearchSchedulingProfilesResponseObject, error) {
 	var in schedulingprofile.SearchInput

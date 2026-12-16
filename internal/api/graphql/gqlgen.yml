@@ -188,6 +188,14 @@ models:
     fields:
       containerRegistries:
         resolver: true
+      resourcePolicy:
+        resolver: true
+      storageGroupAssignments:
+        resolver: true
+      idleCheckers:
+        resolver: true
+      entityLabels:
+        resolver: true
   DomainFairShare:
     fields:
       resourceGroup:
@@ -566,7 +574,11 @@ models:
         resolver: true
       designatedAgents:
         resolver: true
+      designatedAgentIds:
+        resolver: true
       dependencies:
+        resolver: true
+      dependencyIds:
         resolver: true
       mainKernelGroup:
         resolver: true
