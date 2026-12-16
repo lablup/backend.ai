@@ -1,20 +1,34 @@
 package app
 
-import "github.com/lablup/backend.ai/internal/domain/entityext"
+import (
+	"fmt"
+
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
+)
 
 // registries holds the entity extension registry of each entity kind (BEP-1096). An entity
 // that adopts entity extensions adds a field with its registry, registers its built-in
 // entity extensions in newRegistries and lists the registry in switchables, so the store of
-// the enabled states loads and updates it. No entity has one yet.
-type registries struct{}
+// the enabled states loads and updates it.
+type registries struct {
+	schedulingProfile schedulingprofile.Kinds
+}
 
 // newRegistries builds the registries and registers the built-in entity extensions of each.
 func newRegistries() (registries, error) {
-	return registries{}, nil
+	var r registries
+	var err error
+	if r.schedulingProfile, err = schedulingprofile.NewKinds(); err != nil {
+		return r, fmt.Errorf("scheduling profile kinds: %w", err)
+	}
+	return r, nil
 }
 
 // switchables lists the registries the store of the enabled states keeps in step with the
 // database.
-func (registries) switchables() []entityext.Switchable {
-	return []entityext.Switchable{}
+func (r registries) switchables() []entityext.Switchable {
+	out := []entityext.Switchable{}
+	out = append(out, r.schedulingProfile.Switchables()...)
+	return out
 }
