@@ -14,6 +14,8 @@ import (
 // Tables of the migrations.
 const (
 	AgentDeploymentRelations                     Table = "agent_deployment_relations"
+	AgentImagePurgeImages                        Table = "agent_image_purge_images"
+	AgentImagePurges                             Table = "agent_image_purges"
 	AgentImageRelations                          Table = "agent_image_relations"
 	AgentResources                               Table = "agent_resources"
 	Agents                                       Table = "agents"
@@ -183,6 +185,19 @@ const (
 const (
 	AgentDeploymentRelationsAgentID                                    Col[entity.AgentID]                      = "agent_deployment_relations.agent_id"
 	AgentDeploymentRelationsDeploymentID                               Col[entity.DeploymentID]                 = "agent_deployment_relations.deployment_id"
+	AgentImagePurgeImagesError                                         Col[string]                              = "agent_image_purge_images.error"
+	AgentImagePurgeImagesImageID                                       Col[entity.ImageID]                      = "agent_image_purge_images.image_id"
+	AgentImagePurgeImagesName                                          Col[string]                              = "agent_image_purge_images.name"
+	AgentImagePurgeImagesOrdinal                                       Col[int32]                               = "agent_image_purge_images.ordinal"
+	AgentImagePurgeImagesPurgeID                                       Col[uuid.UUID]                           = "agent_image_purge_images.purge_id"
+	AgentImagePurgesAgentID                                            Col[entity.AgentID]                      = "agent_image_purges.agent_id"
+	AgentImagePurgesCreatedAt                                          Col[time.Time]                           = "agent_image_purges.created_at"
+	AgentImagePurgesErrorMessage                                       Col[string]                              = "agent_image_purges.error_message"
+	AgentImagePurgesForce                                              Col[bool]                                = "agent_image_purges.force"
+	AgentImagePurgesID                                                 Col[uuid.UUID]                           = "agent_image_purges.id"
+	AgentImagePurgesNoPrune                                            Col[bool]                                = "agent_image_purges.no_prune"
+	AgentImagePurgesStatus                                             Col[string]                              = "agent_image_purges.status"
+	AgentImagePurgesUpdatedAt                                          Col[time.Time]                           = "agent_image_purges.updated_at"
 	AgentImageRelationsAgentID                                         Col[entity.AgentID]                      = "agent_image_relations.agent_id"
 	AgentImageRelationsImageID                                         Col[entity.ImageID]                      = "agent_image_relations.image_id"
 	AgentImageRelationsObservedAt                                      Col[time.Time]                           = "agent_image_relations.observed_at"

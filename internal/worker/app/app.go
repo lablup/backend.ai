@@ -27,6 +27,7 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
+	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentlost"
 )
 
@@ -48,6 +49,11 @@ const (
 	// metricQueryTimeout limits one query of an auto scaling metric: a pass reads many
 	// deployments one after the other.
 	metricQueryTimeout = 5 * time.Second
+
+	defaultAgentImagePurgeInterval = 5 * time.Second
+	defaultAgentImagePurgeBatch    = 20
+	defaultAgentImagePurgeTimeout  = 30 * time.Second
+	defaultAgentImagePurgeExpiry   = 10 * time.Minute
 )
 
 // Options is the input of the worker. Complete fills the defaults and checks it.
@@ -68,6 +74,12 @@ type Options struct {
 	AgentHeartbeatTimeout time.Duration
 	// AgentCheckInterval is the time between two checks of the agent heartbeats. Zero means 10s.
 	AgentCheckInterval time.Duration
+	// AgentRuntime deletes images from the disk of an agent. Without it the worker ends every
+	// image purge request as failed.
+	AgentRuntime agentimagepurge.Runtime
+	// AgentImagePurgeInterval is the time between two reads of the image purge requests. Zero
+	// means 5s.
+	AgentImagePurgeInterval time.Duration
 	// Listen tunes the wake-up listener; a zero field takes the default of listenstore.
 	Listen listenstore.Options
 	// SecretEncryption configures the encryption of the secret columns, in the format of the
@@ -97,6 +109,8 @@ type Completed struct {
 	listen          listenstore.Options
 	secrets         *secret.Pool
 	agentLost       agentlost.Options
+	agentRuntime    agentimagepurge.Runtime
+	agentImagePurge agentimagepurge.Options
 	retention       retentionjob.Options
 	notification    notificationjob.Options
 	historyImport   historyimport.Options
@@ -180,6 +194,13 @@ func (o Options) Complete() (Completed, error) {
 			CheckInterval:    cmp.Or(o.AgentCheckInterval, defaultAgentCheckInterval),
 			Batch:            defaultAgentLostBatch,
 		},
+		agentRuntime: o.AgentRuntime,
+		agentImagePurge: agentimagepurge.Options{
+			CheckInterval: cmp.Or(o.AgentImagePurgeInterval, defaultAgentImagePurgeInterval),
+			Batch:         defaultAgentImagePurgeBatch,
+			CallTimeout:   defaultAgentImagePurgeTimeout,
+			Expiry:        defaultAgentImagePurgeExpiry,
+		},
 	}
 	if err := c.machine.Validate(); err != nil {
 		return Completed{}, fmt.Errorf("machine options: %w", err)
@@ -242,6 +263,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		return nil, err
 	}
 	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
+		return nil, err
+	}
+	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
 	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification}); err != nil {
@@ -338,4 +362,18 @@ func registerAgentLost(w *reconcile.Worker, pool *pgxpool.Pool, o agentlost.Opti
 		return err
 	}
 	return w.RegisterRoutine(agentlost.Name, r)
+}
+
+// registerAgentImagePurge registers the routine that sends the image purge requests of the
+// agents to their runtime. Without a runtime the routine ends every request as failed.
+func registerAgentImagePurge(w *reconcile.Worker, pool *pgxpool.Pool, rt agentimagepurge.Runtime, o agentimagepurge.Options) error {
+	st, err := workeragent.New(pool)
+	if err != nil {
+		return err
+	}
+	r, err := agentimagepurge.New(st, rt, reconcile.SystemClock{}, o)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(agentimagepurge.Name, r)
 }

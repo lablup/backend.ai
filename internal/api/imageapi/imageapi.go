@@ -61,8 +61,11 @@ func RequestScan(ctx context.Context, images Ops, scans ScanOps, id entity.Image
 	return scans.Request(ctx, img.NamespaceID, registrynamespace.ScanInput{Reference: &ref})
 }
 
-// InstalledAgentsOps is what reads the agents an image is installed on (the agent store).
+// InstalledAgentsOps is what reads the agents an image is installed on and records the request
+// to delete images from an agent (the agent store).
 type InstalledAgentsOps interface {
+	// PurgeImages records the request to delete images from the disk of an agent (a superadmin).
+	PurgeImages(ctx context.Context, in agent.PurgeImagesInput) (agent.Agent, error)
 	InstalledAgents(ctx context.Context, image entity.ImageID, page query.Page) (query.Result[agent.Agent], error)
 }
 
@@ -91,12 +94,6 @@ func InvalidInput(op errcode.Operation, msg string) error {
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(image.EntityType(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
-}
-
-// NotImplemented is the error of an operation of the image tag that belongs to another entity
-// and has no implementation yet.
-func NotImplemented(op errcode.Operation, name string) error {
-	return errcode.NewSystem("image", op, errcode.NotImplemented).WithMsg(name + " is not implemented")
 }
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the

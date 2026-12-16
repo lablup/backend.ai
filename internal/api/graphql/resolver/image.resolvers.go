@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/imageapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
@@ -171,8 +172,13 @@ func (r *mutationResolver) ScanImage(ctx context.Context, id uuid.UUID) (*gen.Co
 
 // PurgeAgentImages is the resolver for the purgeAgentImages field.
 func (r *mutationResolver) PurgeAgentImages(ctx context.Context, id uuid.UUID, input gen.PurgeAgentImagesInput) (*gen.Agent, error) {
-	var zero *gen.Agent
-	return zero, notImplemented("Mutation", "purgeAgentImages", "Agent")
+	a, err := r.Agents.PurgeImages(ctx, agent.PurgeImagesInput{
+		ID: agentID(id), ImageIDs: imageIDs(input.ImageIds), Force: input.Force != nil && *input.Force, NoPrune: input.NoPrune != nil && *input.NoPrune,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return agentNode(a), nil
 }
 
 // Image is the resolver for the image field.
