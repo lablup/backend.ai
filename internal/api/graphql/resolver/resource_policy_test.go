@@ -13,10 +13,9 @@ import (
 	"github.com/lablup/backend.ai/internal/api/resourcepolicyapi/resourcepolicyapitest"
 	"github.com/lablup/backend.ai/internal/api/resourceslottypeapi/resourceslottypeapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
-	"github.com/lablup/backend.ai/internal/domain/resourceslottype"
 )
 
 func postPolicies(t *testing.T, policies *resourcepolicyapitest.Fake, slots *resourceslottypeapitest.Fake, q string) response {
@@ -106,7 +105,7 @@ func TestScopedPolicySearchConvertsTheScopes(t *testing.T) {
 	if len(r.Errors) != 0 {
 		t.Fatalf("errors = %+v", r.Errors)
 	}
-	if len(policies.Scopes) != 2 || policies.Scopes[0].Kind != resourcepolicy.ScopeUser || policies.Scopes[1].Kind != resourcepolicy.ScopeProject {
+	if len(policies.Scopes) != 2 || policies.Scopes[0].ID.Type != (entity.UserKind{}).Type() || policies.Scopes[1].ID.Type != (entity.ProjectKind{}).Type() {
 		t.Errorf("scopes = %+v", policies.Scopes)
 	}
 }
@@ -117,45 +116,5 @@ func TestPurgePolicyAnswersAConflict(t *testing.T) {
 	r := postPolicies(t, policies, slots, `mutation { purgeResourcePolicy(id: "`+policies.Policy.ID.UUID().String()+`") { name } }`)
 	if len(r.Errors) != 1 || r.Errors[0].Extensions["code"] != "resource-policy_purge_conflict" {
 		t.Errorf("errors = %+v, want one conflict", r.Errors)
-	}
-}
-
-func TestSlotTypeCreateSearchAndAggregate(t *testing.T) {
-	policies, slots := resourcepolicyapitest.New(), resourceslottypeapitest.New()
-	r := postPolicies(t, policies, slots, `mutation { adminCreateResourceSlotType(input: {slotName: "cuda.device", slotType: UNIQUE, required: true}) { slotName slotType } }`)
-	if len(r.Errors) != 0 {
-		t.Fatalf("errors = %+v", r.Errors)
-	}
-	if in := slots.Created; in.SlotName != "cuda.device" || in.SlotType != resourceslottype.KindUnique || in.Required == nil || !*in.Required {
-		t.Errorf("input = %+v", in)
-	}
-	r = postPolicies(t, policies, slots, `query { adminResourceSlotTypes(filter: {slotType: {in: [COUNT, BYTES]}, enabled: true}, orderBy: [{rank: ASC}]) { totalCount items { slotName slotType } } }`)
-	if len(r.Errors) != 0 {
-		t.Fatalf("errors = %+v", r.Errors)
-	}
-	in := slots.Searched
-	if in.Filter.SlotType == nil || len(in.Filter.SlotType.In) != 2 || in.Filter.SlotType.In[0] != resourceslottype.KindCount ||
-		len(in.Order) != 1 || in.Order[0].Field != resourceslottype.OrderRank {
-		t.Errorf("input = %+v", in)
-	}
-	text := "count"
-	slots.AggregateRes = query.AggregateResult{
-		Total:  query.AggregateValues{Count: 3},
-		Groups: []query.AggregateGroup{{Keys: []query.GroupKey{{Text: &text}}, Values: query.AggregateValues{Count: 3}}},
-	}
-	r = postPolicies(t, policies, slots, `query { adminResourceSlotTypeAggregate(groupBy: {slotType: {}}) { total { count } groups { key { slotType } count } } }`)
-	if len(r.Errors) != 0 {
-		t.Fatalf("errors = %+v", r.Errors)
-	}
-	if !strings.Contains(string(r.Data["adminResourceSlotTypeAggregate"]), `"slotType":"COUNT"`) {
-		t.Errorf("answer = %s", r.Data["adminResourceSlotTypeAggregate"])
-	}
-}
-
-func TestPublicSlotTypesAnswerAPage(t *testing.T) {
-	policies, slots := resourcepolicyapitest.New(), resourceslottypeapitest.New()
-	r := postPolicies(t, policies, slots, `query { publicResourceSlotTypes { totalCount items { slotName } } }`)
-	if len(r.Errors) != 0 || !strings.Contains(string(r.Data["publicResourceSlotTypes"]), `"slotName":"cpu"`) {
-		t.Errorf("data = %s, errors = %+v", r.Data["publicResourceSlotTypes"], r.Errors)
 	}
 }

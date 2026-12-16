@@ -152,4 +152,20 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (purgeSpec) Conflicts() []row.Conflict { return nil }
+func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+
+// inUse holds while a user, a project, a domain or an assignment of one of them name the resource policy.
+type inUse struct {
+	q  *sqlgen.Queries
+	id entity.ResourcePolicyID
+}
+
+func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	used, err := c.q.ResourcePolicyInUse(ctx, tx, &c.id)
+	if err != nil {
+		return false, db.TranslateError(err, resourcepolicy.Type(), errcode.Purge)
+	}
+	return used.Valid && used.Bool, nil
+}
+
+func (inUse) Err() error { return resourcepolicy.PurgeBlocked() }

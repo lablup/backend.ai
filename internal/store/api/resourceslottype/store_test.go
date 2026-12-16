@@ -92,8 +92,8 @@ func TestPurgeIsConflictWhileInUse(t *testing.T) {
 		policy, slot.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Purge(e.admin, slot.ID); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("a purge while a policy names the slot type = %v, want Conflict", err)
+	if _, err := e.store.Purge(e.admin, slot.ID); !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), "still uses the resource slot type") {
+		t.Fatalf("a purge while a policy names the slot type = %v, want Conflict with the use named", err)
 	}
 	if _, err := e.store.Get(e.admin, slot.ID); err != nil {
 		t.Fatalf("the slot type is gone after the refused purge: %v", err)

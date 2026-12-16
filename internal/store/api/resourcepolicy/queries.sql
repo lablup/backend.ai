@@ -94,3 +94,11 @@ INSERT INTO resource_policy_slots (resource_policy_id, resource_slot_type_id, li
 SELECT @resource_policy_id::uuid, t.id, @limit_type::varchar, (sqlc.narg(quantity)::text)::numeric
 FROM resource_slot_types t
 WHERE t.slot_name = @slot_name;
+
+-- name: ResourcePolicyInUse :one
+SELECT EXISTS (SELECT 1 FROM users x WHERE x.resource_policy_id = @id)
+    OR EXISTS (SELECT 1 FROM projects x WHERE x.resource_policy_id = @id)
+    OR EXISTS (SELECT 1 FROM domains x WHERE x.resource_policy_id = @id)
+    OR EXISTS (SELECT 1 FROM user_resource_group_assignments x WHERE x.resource_policy_id = @id)
+    OR EXISTS (SELECT 1 FROM project_resource_group_assignments x WHERE x.resource_policy_id = @id)
+    OR EXISTS (SELECT 1 FROM domain_resource_group_assignments x WHERE x.resource_policy_id = @id);

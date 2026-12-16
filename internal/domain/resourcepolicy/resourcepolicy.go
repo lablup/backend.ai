@@ -19,6 +19,9 @@ const (
 	MaxSlotNameLength = 64
 	MaxTierValue      = 100
 	MaxBulkItems      = 100
+	// MaxQuantityIntDigits and MaxQuantityFracDigits are the digits of numeric(24,6).
+	MaxQuantityIntDigits  = 18
+	MaxQuantityFracDigits = 6
 )
 
 // DefaultForUnspecified is how a slot that is not in a list of limits is handled, as the
@@ -191,6 +194,11 @@ func (in UpdateInput) Validate() error {
 	if n, ok := in.MaxTier.Get(); ok && n > MaxTierValue {
 		return invalid(errcode.Update, fmt.Sprintf("max_tier %d is over %d", n, MaxTierValue))
 	}
+	lo, hasLo := in.ContainerUidMin.Get()
+	hi, hasHi := in.ContainerUidMax.Get()
+	if hasLo && hasHi && lo > hi {
+		return invalid(errcode.Update, "container_uid_min is over container_uid_max")
+	}
 	return nil
 }
 
@@ -257,8 +265,18 @@ func ValidateLimits(op errcode.Operation, field string, limits []Limit) error {
 		if l.Quantity != nil && !isDecimal(*l.Quantity) {
 			return invalid(op, fmt.Sprintf("%s: the quantity of slot %s is not a non-negative decimal", field, l.SlotName))
 		}
+		if l.Quantity != nil && !fitsQuantity(*l.Quantity) {
+			return invalid(op, fmt.Sprintf("%s: the quantity of slot %s has over %d integer digits or %d decimal places", field, l.SlotName, MaxQuantityIntDigits, MaxQuantityFracDigits))
+		}
 	}
 	return nil
+}
+
+// fitsQuantity reports whether a decimal fits numeric(24,6): at most MaxQuantityIntDigits integer
+// digits and MaxQuantityFracDigits decimal places, not counting leading and trailing zeros.
+func fitsQuantity(s string) bool {
+	whole, frac, _ := strings.Cut(s, ".")
+	return len(strings.TrimLeft(whole, "0")) <= MaxQuantityIntDigits && len(strings.TrimRight(frac, "0")) <= MaxQuantityFracDigits
 }
 
 // isDecimal reports whether s is digits with an optional fraction, such as "12" or "0.50".
@@ -346,36 +364,32 @@ type SearchInput struct {
 // OffsetPage returns Page.
 func (in SearchInput) OffsetPage() query.Page { return in.Page }
 
-// ScopeKind is the kind of a scope of a resource policy search.
-type ScopeKind int
-
-// The scope kinds a search takes: the policies of users, of projects or of domains.
-const (
-	ScopeUser ScopeKind = iota
-	ScopeProject
-	ScopeDomain
-)
-
 // Scope is a user, a project or a domain whose resource policy the search reads.
 type Scope struct {
-	Kind ScopeKind
-	ID   entity.RuntimeID
+	ID entity.RuntimeID
 }
 
 // Runtime returns the entity id of the scope.
 func (s Scope) Runtime() entity.RuntimeID { return s.ID }
 
 // UserScope returns the scope of a user.
-func UserScope(id entity.UserID) Scope { return Scope{Kind: ScopeUser, ID: id.Runtime()} }
+func UserScope(id entity.UserID) Scope { return Scope{ID: id.Runtime()} }
 
 // ProjectScope returns the scope of a project.
-func ProjectScope(id entity.ProjectID) Scope { return Scope{Kind: ScopeProject, ID: id.Runtime()} }
+func ProjectScope(id entity.ProjectID) Scope { return Scope{ID: id.Runtime()} }
 
 // DomainScope returns the scope of a domain.
-func DomainScope(id entity.DomainID) Scope { return Scope{Kind: ScopeDomain, ID: id.Runtime()} }
+func DomainScope(id entity.DomainID) Scope { return Scope{ID: id.Runtime()} }
 
 // AggregateInput is the input of the global aggregate: the filter of the search, and the
 // answer is the count of the rows that match.
 type AggregateInput struct {
 	Filter Filter
+}
+
+// PurgeBlocked is the conflict of a purge of a resource policy that a user, a project, a domain or
+// an assignment of one of them still names.
+func PurgeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("a user, a project, a domain or a resource group assignment still uses the resource policy")
 }

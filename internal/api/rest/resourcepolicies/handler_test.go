@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/resourcepolicyapi/resourcepolicyapitest"
 	resourcepoliciesrest "github.com/lablup/backend.ai/internal/api/rest/resourcepolicies"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
 )
@@ -109,7 +110,7 @@ func TestScopedSearchConvertsTheScopes(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %v", status, body)
 	}
-	if len(f.Scopes) != 2 || f.Scopes[0].Kind != resourcepolicy.ScopeUser || f.Scopes[1].Kind != resourcepolicy.ScopeDomain {
+	if len(f.Scopes) != 2 || f.Scopes[0].ID.Type != (entity.UserKind{}).Type() || f.Scopes[1].ID.Type != (entity.DomainKind{}).Type() {
 		t.Errorf("scopes = %+v", f.Scopes)
 	}
 	if status, _ := do(mux, http.MethodPost, "/scoped/search", `{"scope":{}}`); status != http.StatusBadRequest {

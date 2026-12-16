@@ -28,20 +28,30 @@ func TestCreateInputValidate(t *testing.T) {
 		return []resourcepolicy.Limit{{SlotName: name, Quantity: q}}
 	}
 	for name, in := range map[string]resourcepolicy.CreateInput{
-		"an empty name":      {Name: ""},
-		"a long name":        {Name: strings.Repeat("a", 257)},
-		"an unknown mode":    {Name: "a", DefaultForUnspecified: ptr(resourcepolicy.DefaultForUnspecified("MAYBE"))},
-		"a repeated slot":    {Name: "a", TotalResourceSlots: append(limit("cpu", nil), limit("cpu", nil)...)},
-		"a negative amount":  {Name: "a", TotalResourceSlots: limit("cpu", ptr("-1"))},
-		"a text amount":      {Name: "a", TotalResourceSlots: limit("cpu", ptr("many"))},
-		"an empty slot name": {Name: "a", TotalResourceSlots: limit("", nil)},
-		"a pending repeat":   {Name: "a", MaxPendingSessionResourceSlots: append(limit("cpu", nil), limit("cpu", nil)...)},
-		"a high tier":        {Name: "a", Counts: resourcepolicy.Counts{MaxTier: ptr(101)}},
-		"a negative count":   {Name: "a", Counts: resourcepolicy.Counts{MaxNetworkCount: ptr(-1)}},
-		"an inverted uid":    {Name: "a", Counts: resourcepolicy.Counts{ContainerUidMin: ptr(5), ContainerUidMax: ptr(4)}},
+		"an empty name":           {Name: ""},
+		"a long name":             {Name: strings.Repeat("a", 257)},
+		"an unknown mode":         {Name: "a", DefaultForUnspecified: ptr(resourcepolicy.DefaultForUnspecified("MAYBE"))},
+		"a repeated slot":         {Name: "a", TotalResourceSlots: append(limit("cpu", nil), limit("cpu", nil)...)},
+		"a negative amount":       {Name: "a", TotalResourceSlots: limit("cpu", ptr("-1"))},
+		"a text amount":           {Name: "a", TotalResourceSlots: limit("cpu", ptr("many"))},
+		"an empty slot name":      {Name: "a", TotalResourceSlots: limit("", nil)},
+		"a pending repeat":        {Name: "a", MaxPendingSessionResourceSlots: append(limit("cpu", nil), limit("cpu", nil)...)},
+		"too many integer digits": {Name: "a", TotalResourceSlots: limit("cpu", ptr("1234567890123456789"))},
+		"too many decimals":       {Name: "a", TotalResourceSlots: limit("cpu", ptr("0.1234567"))},
+		"a high tier":             {Name: "a", Counts: resourcepolicy.Counts{MaxTier: ptr(101)}},
+		"a negative count":        {Name: "a", Counts: resourcepolicy.Counts{MaxNetworkCount: ptr(-1)}},
+		"an inverted uid":         {Name: "a", Counts: resourcepolicy.Counts{ContainerUidMin: ptr(5), ContainerUidMax: ptr(4)}},
 	} {
 		if err := in.Validate(); !errors.Is(err, errcode.InvalidInput) {
 			t.Errorf("%s: %v, want InvalidInput", name, err)
+		}
+	}
+}
+
+func TestValidateLimitsAcceptsTheEdgeOfNumeric(t *testing.T) {
+	for _, q := range []string{"999999999999999999", "0.123456", "000000000000000000001", "1.50000000", "0"} {
+		if err := resourcepolicy.ValidateLimits(errcode.Create, "total", []resourcepolicy.Limit{{SlotName: "cpu", Quantity: ptr(q)}}); err != nil {
+			t.Errorf("%s: %v", q, err)
 		}
 	}
 }
@@ -65,6 +75,8 @@ func TestUpdateInput(t *testing.T) {
 	for name, in := range map[string]resourcepolicy.UpdateInput{
 		"a high tier":     {MaxTier: patch.Set(101)},
 		"a negative uid":  {ContainerUidMin: patch.Set(-1)},
+		"an inverted uid": {ContainerUidMin: patch.Set(5), ContainerUidMax: patch.Set(4)},
+		"a long quantity": {TotalResourceSlots: &[]resourcepolicy.Limit{{SlotName: "cpu", Quantity: ptr("1234567890123456789")}}},
 		"a repeated slot": {TotalResourceSlots: &[]resourcepolicy.Limit{{SlotName: "cpu"}, {SlotName: "cpu"}}},
 	} {
 		if err := in.Validate(); !errors.Is(err, errcode.InvalidInput) {

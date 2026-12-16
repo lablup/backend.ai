@@ -339,6 +339,22 @@ func (q *Queries) PurgeResourcePolicy(ctx context.Context, db DBTX, id entity.Re
 	return result.RowsAffected(), nil
 }
 
+const resourcePolicyInUse = `-- name: ResourcePolicyInUse :one
+SELECT EXISTS (SELECT 1 FROM users x WHERE x.resource_policy_id = $1)
+    OR EXISTS (SELECT 1 FROM projects x WHERE x.resource_policy_id = $1)
+    OR EXISTS (SELECT 1 FROM domains x WHERE x.resource_policy_id = $1)
+    OR EXISTS (SELECT 1 FROM user_resource_group_assignments x WHERE x.resource_policy_id = $1)
+    OR EXISTS (SELECT 1 FROM project_resource_group_assignments x WHERE x.resource_policy_id = $1)
+    OR EXISTS (SELECT 1 FROM domain_resource_group_assignments x WHERE x.resource_policy_id = $1)
+`
+
+func (q *Queries) ResourcePolicyInUse(ctx context.Context, db DBTX, id *entity.ResourcePolicyID) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, resourcePolicyInUse, id)
+	var column_1 pgtype.Bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateResourcePolicy = `-- name: UpdateResourcePolicy :one
 UPDATE resource_policies
 SET default_for_unspecified = COALESCE($1::varchar, default_for_unspecified),

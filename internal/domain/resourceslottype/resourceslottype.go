@@ -246,3 +246,10 @@ type AggregateInput struct {
 	// Limit is the number of groups; nil is query.DefaultLimit.
 	Limit *int
 }
+
+// PurgeBlocked is the conflict of a purge of a resource slot type that agents, sessions, presets,
+// policies, deployments, usage records or the other tables that hold slot quantities still name.
+func PurgeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("a table that holds slot quantities or limits still uses the resource slot type")
+}

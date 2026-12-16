@@ -50,3 +50,24 @@ RETURNING id, slot_name, slot_type, required, enabled, display_name, description
 -- name: PurgeResourceSlotType :execrows
 DELETE FROM resource_slot_types
 WHERE id = @id;
+
+-- name: ResourceSlotTypeInUse :one
+SELECT EXISTS (SELECT 1 FROM agent_resources x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM kernel_group_resource_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM resource_allocations x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM session_template_kernel_group_resource_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM image_resource_limits x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM scheduling_profile_fair_share_weights x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM session_profile_kernel_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM resource_preset_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM domain_fair_share_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM project_fair_share_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM user_fair_share_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM domain_usage_bucket_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM project_usage_bucket_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM user_usage_bucket_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM kernel_usage_record_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM resource_policy_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM deployment_revision_preset_resource_slots x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM model_card_resource_requirements x WHERE x.resource_slot_type_id = @id)
+    OR EXISTS (SELECT 1 FROM deployment_revision_resource_slots x WHERE x.resource_slot_type_id = @id);

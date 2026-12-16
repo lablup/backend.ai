@@ -123,8 +123,8 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 
 func (updateSpec) Guards() []row.Guard { return nil }
 
-// purgeSpec is the row.Purger of a resource slot type. The RESTRICT foreign keys of the tables
-// that name a slot type refuse the delete, and db.TranslateError maps it to a conflict.
+// purgeSpec is the row.Purger of a resource slot type. Conflicts reports the rows that name the slot
+// type; the RESTRICT foreign keys stay as the last guard.
 type purgeSpec struct {
 	q  *sqlgen.Queries
 	id entity.ResourceSlotTypeID
@@ -142,4 +142,20 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (purgeSpec) Conflicts() []row.Conflict { return nil }
+func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+
+// inUse holds while a table that holds slot quantities or limits name the resource slot type.
+type inUse struct {
+	q  *sqlgen.Queries
+	id entity.ResourceSlotTypeID
+}
+
+func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	used, err := c.q.ResourceSlotTypeInUse(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, resourceslottype.Type(), errcode.Purge)
+	}
+	return used.Valid && used.Bool, nil
+}
+
+func (inUse) Err() error { return resourceslottype.PurgeBlocked() }

@@ -3,6 +3,7 @@ package resourcepolicystore_test
 import (
 	"errors"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -54,6 +55,30 @@ func (e *env) domainOf(t *testing.T, p resourcepolicy.ResourcePolicy) entity.Dom
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.DomainKind](id)
+}
+
+// userOf makes a user that names the policy and returns its id.
+func (e *env) userOf(t *testing.T, p resourcepolicy.ResourcePolicy) entity.UserID {
+	t.Helper()
+	ctx := t.Context()
+	var domainID uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	name := "u-" + uuid.Must(uuid.NewV7()).String()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p-'||$1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := e.pool.QueryRow(ctx, `WITH sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, $3, sp.id FROM sp RETURNING id`,
+		name, domainID, p.ID.UUID()).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
 }
 
 // Two slot limits written at the create are the two limits the get returns.
@@ -178,6 +203,21 @@ func TestPurge(t *testing.T) {
 	}
 }
 
+// A policy that a users row points at cannot be purged: the conflict names the use.
+func TestPurgeRefusedWhileAUserPointsAtThePolicy(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	used := e.create(t, "used-by-user")
+	e.userOf(t, used)
+	_, err := e.store.Purge(e.admin, used.ID)
+	if !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), "uses the resource policy") {
+		t.Fatalf("a purge while a user points at the policy = %v, want Conflict with the use named", err)
+	}
+	if _, err := e.store.Get(e.admin, used.ID); err != nil {
+		t.Fatalf("the policy is gone after the refused purge: %v", err)
+	}
+}
+
 func in2(name string) resourcepolicy.CreateInput {
 	in := input(name)
 	in.TotalResourceSlots = []resourcepolicy.Limit{limit("cpu", "1")}
@@ -233,6 +273,10 @@ func TestScopedSearch(t *testing.T) {
 	res, err := e.store.ScopedSearch(e.admin, []resourcepolicy.Scope{scope}, resourcepolicy.SearchInput{})
 	if err != nil || len(res.Items) != 1 || res.Items[0].ID != mine.ID {
 		t.Fatalf("ScopedSearch by a domain = %+v, %v", res, err)
+	}
+	byUser, err := e.store.ScopedSearch(e.admin, []resourcepolicy.Scope{resourcepolicy.UserScope(e.userOf(t, mine))}, resourcepolicy.SearchInput{})
+	if err != nil || len(byUser.Items) != 1 || byUser.Items[0].ID != mine.ID {
+		t.Fatalf("ScopedSearch by a user = %+v, %v", byUser, err)
 	}
 	if _, err := e.store.ScopedSearch(e.user, []resourcepolicy.Scope{scope}, resourcepolicy.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("scoped search by a user without a role = %v, want Forbidden", err)
