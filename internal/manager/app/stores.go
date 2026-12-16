@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -55,7 +56,11 @@ type storeDeps struct {
 	positions *writepos.Recorder
 	wake      *wakeup.Notifier
 	// registries are the entity extension registries of the entity kinds.
-	registries        []entityext.Switchable
+	registries []entityext.Switchable
+	// artifactRegistryExt is the registry of the entity extensions of the artifact registry.
+	artifactRegistryExt *artifactregistry.Extensions
+	// artifactStorage is the name of the storage an artifact is imported to when no vfolder is given.
+	artifactStorage   string
 	entityExtNotifier *wakeup.Notifier
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).

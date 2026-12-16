@@ -10,150 +10,288 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Registry is the resolver for the registry field.
 func (r *artifactResolver) Registry(ctx context.Context, obj *gen.Artifact) (*gen.ArtifactRegistry, error) {
-	var zero *gen.ArtifactRegistry
-	return zero, notImplemented("Artifact", "registry", "ArtifactRegistry")
+	v, err := r.ArtifactRegistries.Get(ctx, artifactRegistryID(obj.RegistryID))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryNode(v), nil
 }
 
 // Revisions is the resolver for the revisions field.
 func (r *artifactResolver) Revisions(ctx context.Context, obj *gen.Artifact, filter *gen.ArtifactRevisionFilter, orderBy []*gen.ArtifactRevisionOrderBy, limit *int, offset *int) (*gen.ArtifactRevisionPage, error) {
-	var zero *gen.ArtifactRevisionPage
-	return zero, notImplemented("Artifact", "revisions", "ArtifactRevisionPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := artifactrevision.ArtifactListInput{
+		Artifacts: []entity.ArtifactID{artifactID(obj.EntityID)}, Order: artifactRevisionOrders(orderBy), Page: page, Skip: pageSkip(ctx),
+	}
+	if filter != nil {
+		in.Filter = nestedArtifactRevisionFilter(*filter)
+	}
+	res, err := r.ArtifactRevisions.ListByArtifact(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range res.Failed {
+		return nil, f.Err
+	}
+	out := &gen.ArtifactRevisionPage{Items: []*gen.ArtifactRevision{}}
+	for _, l := range res.Successes {
+		out.TotalCount = l.Page.Total
+		for _, v := range l.Page.Items {
+			out.Items = append(out.Items, artifactRevisionNode(v))
+		}
+	}
+	return out, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *artifactResolver) EntityLabels(ctx context.Context, obj *gen.Artifact, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Artifact", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, artifact.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Artifact is the resolver for the artifact field.
 func (r *artifactRevisionResolver) Artifact(ctx context.Context, obj *gen.ArtifactRevision) (*gen.Artifact, error) {
-	var zero *gen.Artifact
-	return zero, notImplemented("ArtifactRevision", "artifact", "Artifact")
+	v, err := r.ArtifactOps.Get(ctx, artifactID(obj.ArtifactID))
+	if err != nil {
+		return nil, err
+	}
+	return artifactNode(v), nil
 }
 
 // UpdateArtifact is the resolver for the updateArtifact field.
 func (r *mutationResolver) UpdateArtifact(ctx context.Context, id uuid.UUID, input gen.UpdateArtifactInput) (*gen.Artifact, error) {
-	var zero *gen.Artifact
-	return zero, notImplemented("Mutation", "updateArtifact", "Artifact")
+	v, err := r.ArtifactOps.Update(ctx, artifactID(id), artifactUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return artifactNode(v), nil
 }
 
 // DeleteArtifact is the resolver for the deleteArtifact field.
 func (r *mutationResolver) DeleteArtifact(ctx context.Context, id uuid.UUID) (*gen.Artifact, error) {
-	var zero *gen.Artifact
-	return zero, notImplemented("Mutation", "deleteArtifact", "Artifact")
+	v, err := r.ArtifactOps.SoftDelete(ctx, artifactID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactNode(v), nil
 }
 
 // RestoreArtifact is the resolver for the restoreArtifact field.
 func (r *mutationResolver) RestoreArtifact(ctx context.Context, id uuid.UUID) (*gen.Artifact, error) {
-	var zero *gen.Artifact
-	return zero, notImplemented("Mutation", "restoreArtifact", "Artifact")
+	v, err := r.ArtifactOps.Restore(ctx, artifactID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactNode(v), nil
 }
 
 // PurgeArtifact is the resolver for the purgeArtifact field.
 func (r *mutationResolver) PurgeArtifact(ctx context.Context, id uuid.UUID) (*gen.Artifact, error) {
-	var zero *gen.Artifact
-	return zero, notImplemented("Mutation", "purgeArtifact", "Artifact")
+	v, err := r.ArtifactOps.Purge(ctx, artifactID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactNode(v), nil
 }
 
 // PartialBulkUpdateArtifact is the resolver for the partialBulkUpdateArtifact field.
 func (r *mutationResolver) PartialBulkUpdateArtifact(ctx context.Context, input gen.PartialBulkUpdateArtifactInput) (*gen.PartialBulkArtifactPayload, error) {
-	var zero *gen.PartialBulkArtifactPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateArtifact", "PartialBulkArtifactPayload")
+	items := make([]artifact.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = artifact.UpdateItem{ID: artifactID(it.ID), Input: artifactUpdateInput(*it.Input)}
+	}
+	res, err := r.ArtifactOps.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return artifactPayload(res), nil
 }
 
 // PartialBulkDeleteArtifact is the resolver for the partialBulkDeleteArtifact field.
 func (r *mutationResolver) PartialBulkDeleteArtifact(ctx context.Context, input gen.PartialBulkDeleteArtifactInput) (*gen.PartialBulkArtifactPayload, error) {
-	var zero *gen.PartialBulkArtifactPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteArtifact", "PartialBulkArtifactPayload")
+	res, err := r.ArtifactOps.PartialBulkSoftDelete(ctx, artifactIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return artifactPayload(res), nil
 }
 
 // PartialBulkRestoreArtifact is the resolver for the partialBulkRestoreArtifact field.
 func (r *mutationResolver) PartialBulkRestoreArtifact(ctx context.Context, input gen.PartialBulkRestoreArtifactInput) (*gen.PartialBulkArtifactPayload, error) {
-	var zero *gen.PartialBulkArtifactPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreArtifact", "PartialBulkArtifactPayload")
+	res, err := r.ArtifactOps.PartialBulkRestore(ctx, artifactIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return artifactPayload(res), nil
 }
 
 // PartialBulkPurgeArtifact is the resolver for the partialBulkPurgeArtifact field.
 func (r *mutationResolver) PartialBulkPurgeArtifact(ctx context.Context, input gen.PartialBulkPurgeArtifactInput) (*gen.PartialBulkArtifactPayload, error) {
-	var zero *gen.PartialBulkArtifactPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeArtifact", "PartialBulkArtifactPayload")
+	res, err := r.ArtifactOps.PartialBulkPurge(ctx, artifactIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return artifactPayload(res), nil
 }
 
 // ImportArtifactRevision is the resolver for the importArtifactRevision field.
 func (r *mutationResolver) ImportArtifactRevision(ctx context.Context, id uuid.UUID, input gen.ImportArtifactRevisionInput) (*gen.ArtifactRevision, error) {
-	var zero *gen.ArtifactRevision
-	return zero, notImplemented("Mutation", "importArtifactRevision", "ArtifactRevision")
+	v, err := r.ArtifactRevisions.Import(ctx, artifactRevisionID(id), artifactRevisionImportInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionNode(v), nil
 }
 
 // CancelArtifactRevisionImport is the resolver for the cancelArtifactRevisionImport field.
 func (r *mutationResolver) CancelArtifactRevisionImport(ctx context.Context, id uuid.UUID) (*gen.ArtifactRevision, error) {
-	var zero *gen.ArtifactRevision
-	return zero, notImplemented("Mutation", "cancelArtifactRevisionImport", "ArtifactRevision")
+	v, err := r.ArtifactRevisions.Cancel(ctx, artifactRevisionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionNode(v), nil
 }
 
 // CleanupArtifactRevision is the resolver for the cleanupArtifactRevision field.
 func (r *mutationResolver) CleanupArtifactRevision(ctx context.Context, id uuid.UUID) (*gen.ArtifactRevision, error) {
-	var zero *gen.ArtifactRevision
-	return zero, notImplemented("Mutation", "cleanupArtifactRevision", "ArtifactRevision")
+	v, err := r.ArtifactRevisions.Cleanup(ctx, artifactRevisionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionNode(v), nil
 }
 
 // ApproveArtifactRevision is the resolver for the approveArtifactRevision field.
 func (r *mutationResolver) ApproveArtifactRevision(ctx context.Context, id uuid.UUID) (*gen.ArtifactRevision, error) {
-	var zero *gen.ArtifactRevision
-	return zero, notImplemented("Mutation", "approveArtifactRevision", "ArtifactRevision")
+	v, err := r.ArtifactRevisions.Approve(ctx, artifactRevisionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionNode(v), nil
 }
 
 // RejectArtifactRevision is the resolver for the rejectArtifactRevision field.
 func (r *mutationResolver) RejectArtifactRevision(ctx context.Context, id uuid.UUID) (*gen.ArtifactRevision, error) {
-	var zero *gen.ArtifactRevision
-	return zero, notImplemented("Mutation", "rejectArtifactRevision", "ArtifactRevision")
+	v, err := r.ArtifactRevisions.Reject(ctx, artifactRevisionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionNode(v), nil
 }
 
 // PartialBulkImportArtifactRevision is the resolver for the partialBulkImportArtifactRevision field.
 func (r *mutationResolver) PartialBulkImportArtifactRevision(ctx context.Context, input gen.PartialBulkImportArtifactRevisionInput) (*gen.PartialBulkArtifactRevisionPayload, error) {
-	var zero *gen.PartialBulkArtifactRevisionPayload
-	return zero, notImplemented("Mutation", "partialBulkImportArtifactRevision", "PartialBulkArtifactRevisionPayload")
+	items := make([]artifactrevision.ImportItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = artifactrevision.ImportItem{ID: artifactRevisionID(it.ID), Input: artifactRevisionImportInput(*it.Input)}
+	}
+	res, err := r.ArtifactRevisions.PartialBulkImport(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionPayload(res), nil
 }
 
 // PartialBulkCleanupArtifactRevision is the resolver for the partialBulkCleanupArtifactRevision field.
 func (r *mutationResolver) PartialBulkCleanupArtifactRevision(ctx context.Context, input gen.PartialBulkCleanupArtifactRevisionInput) (*gen.PartialBulkArtifactRevisionPayload, error) {
-	var zero *gen.PartialBulkArtifactRevisionPayload
-	return zero, notImplemented("Mutation", "partialBulkCleanupArtifactRevision", "PartialBulkArtifactRevisionPayload")
+	ids := make([]entity.ArtifactRevisionID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = artifactRevisionID(id)
+	}
+	res, err := r.ArtifactRevisions.PartialBulkCleanup(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionPayload(res), nil
 }
 
 // AdminArtifactAggregate is the resolver for the adminArtifactAggregate field.
 func (r *queryResolver) AdminArtifactAggregate(ctx context.Context, filter *gen.AdminArtifactFilter, groupBy *gen.ArtifactGroupBy, orderBy []*gen.ArtifactAggregateOrderBy, limit *int) (*gen.ArtifactAggregate, error) {
-	var zero *gen.ArtifactAggregate
-	return zero, notImplemented("Query", "adminArtifactAggregate", "ArtifactAggregate")
+	in := artifact.AggregateInput{Order: artifactAggregateOrders(orderBy), Limit: limit}
+	if filter != nil {
+		f, err := adminArtifactFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	groups, err := artifactGroups(groupBy)
+	if err != nil {
+		return nil, err
+	}
+	in.GroupBy = groups
+	res, err := r.ArtifactOps.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactAggregate(groups, res), nil
 }
 
 // Artifact is the resolver for the artifact field.
 func (r *queryResolver) Artifact(ctx context.Context, id uuid.UUID) (*gen.Artifact, error) {
-	var zero *gen.Artifact
-	return zero, notImplemented("Query", "artifact", "Artifact")
+	v, err := r.ArtifactOps.Get(ctx, artifactID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactNode(v), nil
 }
 
 // AdminArtifacts is the resolver for the adminArtifacts field.
 func (r *queryResolver) AdminArtifacts(ctx context.Context, filter *gen.AdminArtifactFilter, orderBy []*gen.ArtifactOrderBy, limit *int, offset *int) (*gen.ArtifactPage, error) {
-	var zero *gen.ArtifactPage
-	return zero, notImplemented("Query", "adminArtifacts", "ArtifactPage")
+	in := artifact.SearchInput{Order: artifactOrders(orderBy), Page: query.Page{Limit: limit, Offset: offset}, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := adminArtifactFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.ArtifactOps.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ArtifactPage{Items: make([]*gen.Artifact, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, artifactNode(v))
+	}
+	return out, nil
 }
 
 // ArtifactRevision is the resolver for the artifactRevision field.
 func (r *queryResolver) ArtifactRevision(ctx context.Context, id uuid.UUID) (*gen.ArtifactRevision, error) {
-	var zero *gen.ArtifactRevision
-	return zero, notImplemented("Query", "artifactRevision", "ArtifactRevision")
+	v, err := r.ArtifactRevisions.Get(ctx, artifactRevisionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRevisionNode(v), nil
 }
 
 // AdminArtifactRevisions is the resolver for the adminArtifactRevisions field.
 func (r *queryResolver) AdminArtifactRevisions(ctx context.Context, filter *gen.AdminArtifactRevisionFilter, orderBy []*gen.ArtifactRevisionOrderBy, limit *int, offset *int) (*gen.ArtifactRevisionPage, error) {
-	var zero *gen.ArtifactRevisionPage
-	return zero, notImplemented("Query", "adminArtifactRevisions", "ArtifactRevisionPage")
+	in := artifactrevision.SearchInput{Order: artifactRevisionOrders(orderBy), Page: query.Page{Limit: limit, Offset: offset}, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = adminArtifactRevisionFilter(*filter)
+	}
+	res, err := r.ArtifactRevisions.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ArtifactRevisionPage{Items: make([]*gen.ArtifactRevision, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, artifactRevisionNode(v))
+	}
+	return out, nil
 }
 
 // Artifact returns gen.ArtifactResolver implementation.

@@ -1,9 +1,294 @@
 package resolver
 
-import "github.com/vikstrous/dataloadgen"
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
+
+	"github.com/lablup/backend.ai/internal/api/artifactapi"
+	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
 
 // artifactResolvers is the part of the Resolver the Artifact resolvers read: its Ops fields
-// and, in addNodeLoaders, its node loaders. It is empty until the entity moves.
-type artifactResolvers struct{}
+// and, in addNodeLoaders, its node loaders.
+type artifactResolvers struct {
+	// ArtifactOps runs the operations of the artifact.
+	ArtifactOps artifactapi.ArtifactOps
+}
 
-func (*artifactResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[string]*nodeLoader) {}
+// UseArtifacts sets the operations of the artifact.
+func (r *Resolver) UseArtifacts(ops artifactapi.ArtifactOps) { r.ArtifactOps = ops }
+
+func (*artifactResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[artifactTypeName] = dataloadgen.NewLoader(r.artifactNodes, opts...)
+}
+
+// artifactTypeName is the GraphQL type name of an artifact, the type name of its Relay id.
+const artifactTypeName = "Artifact"
+
+func artifactID(id uuid.UUID) entity.ArtifactID { return entity.NewID[entity.ArtifactKind](id) }
+
+func artifactNode(v artifact.Artifact) *gen.Artifact {
+	out := &gen.Artifact{
+		ID: compat.EncodeID(artifactTypeName, v.ID), EntityID: v.ID.UUID(), Type: gen.ArtifactType(strings.ToUpper(v.Type)),
+		Name: v.Name, Description: v.Description, Readonly: v.Readonly, RegistryID: v.RegistryID.UUID(),
+		SourceRegistryType: v.SourceRegistryType, SourceRegistryID: v.SourceRegistryID,
+		State:     gen.ArtifactState(strings.ToUpper(string(v.State))),
+		ScannedAt: v.ScannedAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+	}
+	if len(v.Extra) > 0 {
+		var extra any
+		if err := json.Unmarshal(v.Extra, &extra); err == nil {
+			out.Extra = extra
+		}
+	}
+	return out
+}
+
+// artifactUpdateInput converts an update input: a field left out is omitted, and a null
+// description clears it.
+func artifactUpdateInput(in gen.UpdateArtifactInput) artifact.UpdateInput {
+	var out artifact.UpdateInput
+	if d, set := in.Description.ValueOK(); set {
+		if d == nil {
+			out.Description = patch.Null[string]()
+		} else {
+			out.Description = patch.Set(*d)
+		}
+	}
+	if in.Readonly != nil {
+		out.Readonly = patch.Set(*in.Readonly)
+	}
+	return out
+}
+
+func artifactOrders(keys []*gen.ArtifactOrderBy) []query.Order[artifact.OrderField] {
+	out := make([]query.Order[artifact.OrderField], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			field artifact.OrderField
+			dir   *gen.OrderDirection
+		}{
+			{artifact.OrderCreatedAt, k.CreatedAt}, {artifact.OrderUpdatedAt, k.UpdatedAt}, {artifact.OrderName, k.Name},
+			{artifact.OrderType, k.Type}, {artifact.OrderScannedAt, k.ScannedAt},
+		} {
+			if e.dir != nil {
+				out = append(out, query.Order[artifact.OrderField]{Field: e.field, Direction: orderDirection(*e.dir)})
+			}
+		}
+	}
+	return out
+}
+
+// artifactFields are the fields the nested and the admin artifact filters share.
+type artifactFields struct {
+	EntityID           *gen.UUIDFilter
+	Type               *gen.ArtifactTypeEnumFilter
+	Name               *gen.StringFilter
+	RegistryID         *gen.UUIDFilter
+	SourceRegistryType *gen.StringFilter
+	Readonly           *bool
+	State              *gen.ArtifactStateEnumFilter
+	ScannedAt          *gen.DateTimeFilter
+	CreatedAt          *gen.DateTimeFilter
+	UpdatedAt          *gen.DateTimeFilter
+}
+
+func artifactFilterOf(f artifactFields) artifact.Filter {
+	out := artifact.Filter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), RegistryID: uuidFilter(f.RegistryID),
+		SourceRegistryType: stringFilter(f.SourceRegistryType), Readonly: f.Readonly,
+		ScannedAt: timeFilter(f.ScannedAt), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if t := f.Type; t != nil {
+		out.Type = enumFilter[gen.ArtifactType, string](t.Equals, t.NotEquals, t.In, t.NotIn)
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.ArtifactState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
+}
+
+// nestedArtifactFilter converts the filter of the artifacts under a registry.
+func nestedArtifactFilter(f gen.ArtifactFilter) artifact.Filter {
+	return artifactFilterOf(artifactFields{
+		f.EntityID, f.Type, f.Name, f.RegistryID, f.SourceRegistryType, f.Readonly, f.State, f.ScannedAt, f.CreatedAt, f.UpdatedAt,
+	})
+}
+
+// adminArtifactFilter converts the filter of the search. The registry and revisions
+// conditions are not supported and are rejected rather than ignored.
+func adminArtifactFilter(f gen.AdminArtifactFilter) (artifact.Filter, error) {
+	if f.Registry != nil || f.Revisions != nil {
+		return artifact.Filter{}, artifactapi.ArtifactInvalidFilter(artifactapi.UnsupportedRelation)
+	}
+	out := artifactFilterOf(artifactFields{
+		f.EntityID, f.Type, f.Name, f.RegistryID, f.SourceRegistryType, f.Readonly, f.State, f.ScannedAt, f.CreatedAt, f.UpdatedAt,
+	})
+	out.Labels = entityLabelRelationFilter(f.Labels)
+	var err error
+	for _, n := range []struct {
+		dst  *[]artifact.Filter
+		list []*gen.AdminArtifactFilter
+	}{{&out.And, f.And}, {&out.Or, f.Or}, {&out.Not, f.Not}} {
+		if *n.dst, err = nestedAdminArtifactFilters(n.list); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+func nestedAdminArtifactFilters(list []*gen.AdminArtifactFilter) ([]artifact.Filter, error) {
+	if list == nil {
+		return nil, nil
+	}
+	out := make([]artifact.Filter, len(list))
+	for i, f := range list {
+		c, err := adminArtifactFilter(*f)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = c
+	}
+	return out, nil
+}
+
+// artifactGroups returns the group fields a request sets, in the fixed order type, state,
+// registryId.
+func artifactGroups(g *gen.ArtifactGroupBy) ([]query.Group[artifact.GroupField], error) {
+	if g == nil {
+		return nil, nil
+	}
+	var out []query.Group[artifact.GroupField]
+	for _, e := range []struct {
+		set          bool
+		includeEmpty *bool
+		field        artifact.GroupField
+	}{
+		{g.Type != nil, enumGroupEmpty(g.Type), artifact.GroupType},
+		{g.State != nil, enumGroupEmpty(g.State), artifact.GroupState},
+		{g.RegistryID != nil, nil, artifact.GroupRegistryID},
+	} {
+		if !e.set {
+			continue
+		}
+		if e.includeEmpty != nil && *e.includeEmpty {
+			return nil, artifactapi.ArtifactInvalidFilter(artifactapi.UnsupportedIncludeEmpty)
+		}
+		out = append(out, query.Group[artifact.GroupField]{Field: e.field})
+	}
+	return out, nil
+}
+
+func enumGroupEmpty(g *gen.EnumGroup) *bool {
+	if g == nil {
+		return nil
+	}
+	return g.IncludeEmpty
+}
+
+func artifactAggregateOrders(keys []*gen.ArtifactAggregateOrderBy) []query.Order[artifact.AggregatePart] {
+	out := make([]query.Order[artifact.AggregatePart], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			part artifact.AggregatePart
+			dir  *gen.OrderDirection
+		}{
+			{artifact.PartType, k.Type}, {artifact.PartState, k.State}, {artifact.PartRegistryID, k.RegistryID}, {artifact.PartCount, k.Count},
+		} {
+			if e.dir != nil {
+				out = append(out, query.Order[artifact.AggregatePart]{Field: e.part, Direction: orderDirection(*e.dir)})
+			}
+		}
+	}
+	return out
+}
+
+func artifactAggregate(groups []query.Group[artifact.GroupField], res query.AggregateResult) *gen.ArtifactAggregate {
+	out := &gen.ArtifactAggregate{
+		Total:  &gen.ArtifactAggregateValues{Count: res.Total.Count},
+		Groups: make([]*gen.ArtifactAggregateGroup, 0, len(res.Groups)),
+	}
+	for _, g := range res.Groups {
+		key := &gen.ArtifactGroupKey{}
+		for i, f := range groups {
+			k := g.Keys[i]
+			switch f.Field {
+			case artifact.GroupType:
+				if k.Text != nil {
+					t := gen.ArtifactType(strings.ToUpper(*k.Text))
+					key.Type = &t
+				}
+			case artifact.GroupState:
+				if k.Text != nil {
+					s := gen.ArtifactState(strings.ToUpper(*k.Text))
+					key.State = &s
+				}
+			case artifact.GroupRegistryID:
+				key.RegistryID = k.UUID
+			}
+		}
+		out.Groups = append(out.Groups, &gen.ArtifactAggregateGroup{Key: key, Count: g.Values.Count})
+	}
+	return out
+}
+
+func artifactPayload(res query.Partial[entity.ArtifactID, artifact.Artifact]) *gen.PartialBulkArtifactPayload {
+	out := &gen.PartialBulkArtifactPayload{
+		Successes: make([]*gen.Artifact, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, artifactNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: artifactapi.FailureMessage(f.Err)})
+	}
+	return out
+}
+
+func artifactIDs(ids []uuid.UUID) []entity.ArtifactID {
+	out := make([]entity.ArtifactID, len(ids))
+	for i, id := range ids {
+		out[i] = artifactID(id)
+	}
+	return out
+}
+
+// artifactNodes is the batch function of the Artifact loader: one bulk get, one node per
+// key. An artifact that is missing or unreadable is a nil node and no error.
+func (r *Resolver) artifactNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []entity.ArtifactID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, artifactID(k.First))
+		}
+	}
+	if len(want) == 0 || r.ArtifactOps == nil {
+		return out, nil
+	}
+	res, err := r.ArtifactOps.BulkGet(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.Artifact, len(res.Successes))
+	for _, v := range res.Successes {
+		found[v.ID.UUID()] = artifactNode(v)
+	}
+	for i, k := range keys {
+		if v, ok := found[k.First]; ok && k.isRow() {
+			out[i] = v
+		}
+	}
+	return out, nil
+}

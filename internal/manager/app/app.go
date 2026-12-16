@@ -56,6 +56,9 @@ type Options struct {
 	// MetricStoreURL is the address of the Prometheus query API a metric preset runs against,
 	// such as http://prometheus:9090. Empty means a metric preset run fails as not configured.
 	MetricStoreURL string
+	// ArtifactStorage is the name of the storage an artifact revision is imported to when the
+	// request names no vfolder.
+	ArtifactStorage string
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -70,6 +73,7 @@ type Completed struct {
 	authenticator     middleware.Authenticator
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
+	artifactStorage   string
 }
 
 // Complete fills the defaults and validates the options.
@@ -134,6 +138,7 @@ func (o Options) Complete() (Completed, error) {
 		authenticator:     o.Authenticator,
 		secrets:           secrets,
 		metrics:           metrics,
+		artifactStorage:   o.ArtifactStorage,
 	}, nil
 }
 
@@ -165,8 +170,10 @@ type Server struct {
 	secrets *secret.Pool
 	// metrics is the metric store of the metric preset runs.
 	metrics metricpresetservice.MetricStore
-	http    *http.Server
-	addr    string
+	// artifactStorage is the name of the storage artifacts are imported to by default.
+	artifactStorage string
+	http            *http.Server
+	addr            string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -194,6 +201,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
 		metrics:           c.metrics,
+		artifactStorage:   c.artifactStorage,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -247,7 +255,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: s.metrics,
+		secrets: s.secrets, metrics: s.metrics, artifactRegistryExt: regs.artifactRegistry, artifactStorage: s.artifactStorage,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

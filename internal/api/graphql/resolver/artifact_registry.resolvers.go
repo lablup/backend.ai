@@ -7,93 +7,237 @@ package resolver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Credential is the resolver for the credential field.
 func (r *artifactRegistryResolver) Credential(ctx context.Context, obj *gen.ArtifactRegistry) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("ArtifactRegistry", "credential", "Credential")
+	return nil, nil
 }
 
 // Artifacts is the resolver for the artifacts field.
 func (r *artifactRegistryResolver) Artifacts(ctx context.Context, obj *gen.ArtifactRegistry, filter *gen.ArtifactFilter, orderBy []*gen.ArtifactOrderBy, limit *int, offset *int) (*gen.ArtifactPage, error) {
-	var zero *gen.ArtifactPage
-	return zero, notImplemented("ArtifactRegistry", "artifacts", "ArtifactPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := artifact.RegistryListInput{
+		Registries: []entity.ArtifactRegistryID{artifactRegistryID(obj.EntityID)}, Order: artifactOrders(orderBy), Page: page, Skip: pageSkip(ctx),
+	}
+	if filter != nil {
+		in.Filter = nestedArtifactFilter(*filter)
+	}
+	res, err := r.ArtifactOps.ListByRegistry(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range res.Failed {
+		return nil, f.Err
+	}
+	out := &gen.ArtifactPage{Items: []*gen.Artifact{}}
+	for _, l := range res.Successes {
+		out.TotalCount = l.Page.Total
+		for _, v := range l.Page.Items {
+			out.Items = append(out.Items, artifactNode(v))
+		}
+	}
+	return out, nil
 }
 
 // Scans is the resolver for the scans field.
 func (r *artifactRegistryResolver) Scans(ctx context.Context, obj *gen.ArtifactRegistry, filter *gen.ArtifactRegistryScanFilter, limit *int, offset *int) (*gen.ArtifactRegistryScanPage, error) {
-	var zero *gen.ArtifactRegistryScanPage
-	return zero, notImplemented("ArtifactRegistry", "scans", "ArtifactRegistryScanPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.ArtifactRegistries.ListScans(ctx, artifactregistry.ScanListInput{
+		Registries: []entity.ArtifactRegistryID{artifactRegistryID(obj.EntityID)}, Filter: scanFilter(filter), Page: page, Skip: pageSkip(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range res.Failed {
+		return nil, f.Err
+	}
+	out := &gen.ArtifactRegistryScanPage{Items: []*gen.ArtifactRegistryScan{}}
+	for _, l := range res.Successes {
+		out.TotalCount = l.Page.Total
+		for _, v := range l.Page.Items {
+			out.Items = append(out.Items, artifactRegistryScanNode(v))
+		}
+	}
+	return out, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *artifactRegistryResolver) EntityLabels(ctx context.Context, obj *gen.ArtifactRegistry, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ArtifactRegistry", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, artifactregistry.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateArtifactRegistry is the resolver for the adminCreateArtifactRegistry field.
 func (r *mutationResolver) AdminCreateArtifactRegistry(ctx context.Context, input gen.CreateArtifactRegistryInput) (*gen.ArtifactRegistry, error) {
-	var zero *gen.ArtifactRegistry
-	return zero, notImplemented("Mutation", "adminCreateArtifactRegistry", "ArtifactRegistry")
+	settings, err := artifactRegistrySettings(errcode.Create, input.Settings)
+	if err != nil {
+		return nil, err
+	}
+	in := artifactregistry.CreateInput{Name: input.Name, Type: input.Type, URL: input.URL, Settings: settings}
+	if input.CredentialID != nil {
+		id := entity.NewID[entity.CredentialKind](*input.CredentialID)
+		in.CredentialID = &id
+	}
+	v, err := r.ArtifactRegistries.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryNode(v), nil
 }
 
 // UpdateArtifactRegistry is the resolver for the updateArtifactRegistry field.
 func (r *mutationResolver) UpdateArtifactRegistry(ctx context.Context, id uuid.UUID, input gen.UpdateArtifactRegistryInput) (*gen.ArtifactRegistry, error) {
-	var zero *gen.ArtifactRegistry
-	return zero, notImplemented("Mutation", "updateArtifactRegistry", "ArtifactRegistry")
+	in, err := artifactRegistryUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.ArtifactRegistries.Update(ctx, artifactRegistryID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryNode(v), nil
 }
 
 // PurgeArtifactRegistry is the resolver for the purgeArtifactRegistry field.
 func (r *mutationResolver) PurgeArtifactRegistry(ctx context.Context, id uuid.UUID) (*gen.ArtifactRegistry, error) {
-	var zero *gen.ArtifactRegistry
-	return zero, notImplemented("Mutation", "purgeArtifactRegistry", "ArtifactRegistry")
+	v, err := r.ArtifactRegistries.Purge(ctx, artifactRegistryID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryNode(v), nil
 }
 
 // PartialBulkUpdateArtifactRegistry is the resolver for the partialBulkUpdateArtifactRegistry field.
 func (r *mutationResolver) PartialBulkUpdateArtifactRegistry(ctx context.Context, input gen.PartialBulkUpdateArtifactRegistryInput) (*gen.PartialBulkArtifactRegistryPayload, error) {
-	var zero *gen.PartialBulkArtifactRegistryPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateArtifactRegistry", "PartialBulkArtifactRegistryPayload")
+	items := make([]artifactregistry.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := artifactRegistryUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = artifactregistry.UpdateItem{ID: artifactRegistryID(it.ID), Input: in}
+	}
+	res, err := r.ArtifactRegistries.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryPayload(res), nil
 }
 
 // PartialBulkPurgeArtifactRegistry is the resolver for the partialBulkPurgeArtifactRegistry field.
 func (r *mutationResolver) PartialBulkPurgeArtifactRegistry(ctx context.Context, input gen.PartialBulkPurgeArtifactRegistryInput) (*gen.PartialBulkArtifactRegistryPayload, error) {
-	var zero *gen.PartialBulkArtifactRegistryPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeArtifactRegistry", "PartialBulkArtifactRegistryPayload")
+	ids := make([]entity.ArtifactRegistryID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = artifactRegistryID(id)
+	}
+	res, err := r.ArtifactRegistries.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryPayload(res), nil
 }
 
 // ScanArtifactRegistry is the resolver for the scanArtifactRegistry field.
 func (r *mutationResolver) ScanArtifactRegistry(ctx context.Context, id uuid.UUID, input gen.ScanArtifactRegistryInput) (*gen.ArtifactRegistryScan, error) {
-	var zero *gen.ArtifactRegistryScan
-	return zero, notImplemented("Mutation", "scanArtifactRegistry", "ArtifactRegistryScan")
+	in := artifactregistry.ScanInput{RegistryID: artifactRegistryID(id), Options: artifactScanInput(input)}
+	v, err := r.ArtifactRegistries.RequestScan(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryScanNode(v), nil
 }
 
 // AdminArtifactRegistryAggregate is the resolver for the adminArtifactRegistryAggregate field.
 func (r *queryResolver) AdminArtifactRegistryAggregate(ctx context.Context, filter *gen.AdminArtifactRegistryFilter, groupBy *gen.ArtifactRegistryGroupBy, orderBy []*gen.ArtifactRegistryAggregateOrderBy, limit *int) (*gen.ArtifactRegistryAggregate, error) {
-	var zero *gen.ArtifactRegistryAggregate
-	return zero, notImplemented("Query", "adminArtifactRegistryAggregate", "ArtifactRegistryAggregate")
+	in := artifactregistry.AggregateInput{Order: artifactRegistryAggregateOrders(orderBy), Limit: limit}
+	if filter != nil {
+		f, err := adminArtifactRegistryFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	if groupBy != nil && groupBy.Type != nil {
+		in.GroupBy = []query.Group[artifactregistry.GroupField]{{Field: artifactregistry.GroupType}}
+	}
+	res, err := r.ArtifactRegistries.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryAggregate(in.GroupBy, res), nil
 }
 
 // ArtifactRegistry is the resolver for the artifactRegistry field.
 func (r *queryResolver) ArtifactRegistry(ctx context.Context, id uuid.UUID) (*gen.ArtifactRegistry, error) {
-	var zero *gen.ArtifactRegistry
-	return zero, notImplemented("Query", "artifactRegistry", "ArtifactRegistry")
+	v, err := r.ArtifactRegistries.Get(ctx, artifactRegistryID(id))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryNode(v), nil
 }
 
 // AdminArtifactRegistries is the resolver for the adminArtifactRegistries field.
 func (r *queryResolver) AdminArtifactRegistries(ctx context.Context, filter *gen.AdminArtifactRegistryFilter, orderBy []*gen.ArtifactRegistryOrderBy, limit *int, offset *int) (*gen.ArtifactRegistryPage, error) {
-	var zero *gen.ArtifactRegistryPage
-	return zero, notImplemented("Query", "adminArtifactRegistries", "ArtifactRegistryPage")
+	in := artifactregistry.SearchInput{Order: artifactRegistryOrders(orderBy), Page: query.Page{Limit: limit, Offset: offset}, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := adminArtifactRegistryFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.ArtifactRegistries.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ArtifactRegistryPage{Items: make([]*gen.ArtifactRegistry, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, artifactRegistryNode(v))
+	}
+	return out, nil
 }
 
 // ArtifactRegistryTypes is the resolver for the artifactRegistryTypes field.
 func (r *queryResolver) ArtifactRegistryTypes(ctx context.Context) ([]*gen.ArtifactRegistryType, error) {
-	var zero []*gen.ArtifactRegistryType
-	return zero, notImplemented("Query", "artifactRegistryTypes", "ArtifactRegistryType")
+	types, err := r.ArtifactRegistries.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.ArtifactRegistryType, 0, len(types))
+	for _, t := range types {
+		keys := make([]string, 0, len(t.Description.QueryKeys))
+		for _, k := range t.Description.QueryKeys {
+			keys = append(keys, k.Name)
+		}
+		creds := t.CredentialTypes
+		if creds == nil {
+			creds = []string{}
+		}
+		var schema any
+		if err := json.Unmarshal(t.Description.SettingsSchema, &schema); err != nil {
+			schema = map[string]any{}
+		}
+		out = append(out, &gen.ArtifactRegistryType{
+			Name: string(t.Description.Name), Enabled: t.Description.Enabled, SettingsSchema: schema, CredentialTypes: creds, QueryKeys: keys,
+		})
+	}
+	return out, nil
 }
 
 // ArtifactRegistry returns gen.ArtifactRegistryResolver implementation.
