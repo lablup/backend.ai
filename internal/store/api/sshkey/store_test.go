@@ -226,7 +226,7 @@ func TestAKeyOfAUserThatIsNotReadyIsAConflict(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	user := insertUser(t, pool, "ssh-not-ready")
-	exec(t, pool, `UPDATE users SET state = 'deleted' WHERE id = $1`, user.UUID())
+	exec(t, pool, `UPDATE users SET state = 'deleted', deleted_at = now() WHERE id = $1`, user.UUID())
 	_, err := s.Create(actorCtx(user, rbac.Superadmin), sshkey.CreateInput{UserID: user, PublicKey: key(6)})
 	if kind, _ := errcode.KindOf(err); kind != errcode.Conflict {
 		t.Fatalf("Create = %v, want Conflict", err)

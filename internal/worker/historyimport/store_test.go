@@ -83,8 +83,10 @@ func TestTheCopyResumesAfterARestartWithoutRepeatingARow(t *testing.T) {
 	if err := first.Run(t.Context()); err == nil {
 		t.Fatal("the first run did not stop")
 	}
-	if total, _ := count(t, pool, session); total != 20 {
-		t.Fatalf("rows after the crash = %d, want 20", total)
+	// The newest row of the source is the one the copy skips (a change to ERROR), so two
+	// batches of 10 rows copy 19.
+	if total, _ := count(t, pool, session); total != 19 {
+		t.Fatalf("rows after the crash = %d, want 19", total)
 	}
 	pos, err := store.Position(t.Context(), history.SourceSession)
 	if err != nil || pos.CreatedAt.IsZero() || pos.Completed {
