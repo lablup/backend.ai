@@ -353,17 +353,7 @@ func (r *Resolver) replaceProjectResourceGroupAssignments(ctx context.Context, s
 	}
 	out := make([]*gen.ProjectResourceGroupAssignment, len(res))
 	for i, a := range res {
-		out[i] = &gen.ProjectResourceGroupAssignment{
-			ProjectID: a.ScopeID.UUID(), ResourceGroupID: a.ResourceGroupID.UUID(), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
-		}
-		if a.ResourcePolicyID != nil {
-			id := a.ResourcePolicyID.UUID()
-			out[i].ResourcePolicyID = &id
-		}
-		if a.SessionProfileID != nil {
-			id := a.SessionProfileID.UUID()
-			out[i].SessionProfileID = &id
-		}
+		out[i] = projectResourceAssignmentNode(a)
 	}
 	return out, nil
 }
@@ -530,17 +520,7 @@ func (r *Resolver) replaceUserResourceGroupAssignments(ctx context.Context, scop
 	}
 	out := make([]*gen.UserResourceGroupAssignment, len(res))
 	for i, a := range res {
-		out[i] = &gen.UserResourceGroupAssignment{
-			UserID: a.ScopeID.UUID(), ResourceGroupID: a.ResourceGroupID.UUID(), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
-		}
-		if a.ResourcePolicyID != nil {
-			id := a.ResourcePolicyID.UUID()
-			out[i].ResourcePolicyID = &id
-		}
-		if a.SessionProfileID != nil {
-			id := a.SessionProfileID.UUID()
-			out[i].SessionProfileID = &id
-		}
+		out[i] = userResourceAssignmentNode(a)
 	}
 	return out, nil
 }

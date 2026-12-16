@@ -55,7 +55,7 @@ func (projectRows) Updatable(cur project.Project) error {
 }
 
 func (r projectRows) UpdateRow(id entity.ProjectID, in project.UpdateInput) row.Updater[project.Project] {
-	return updateSpec{q: r.s.q, id: id, in: in}
+	return updateSpec{q: r.s.q, id: id, in: in, graph: r.s.graph}
 }
 
 func (r projectRows) SoftDeleteRow(id entity.ProjectID) row.Updater[project.Project] {

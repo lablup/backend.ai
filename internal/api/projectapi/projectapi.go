@@ -6,9 +6,12 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
 // Ops are the operations of the project the API calls. The store methods document the
@@ -20,6 +23,16 @@ type Ops interface {
 	capability.SoftDeleter[entity.ProjectID, project.Project]
 	capability.Purger[entity.ProjectID, project.Project]
 	capability.GlobalOffsetSearcher[project.SearchInput, project.Project]
+	capability.ScopedOffsetSearcher[project.Scope, project.SearchInput, project.Project]
+	capability.GlobalCursorSearcher[project.CursorInput, project.CursorPage]
+	capability.GlobalAggregator[project.AggregateInput]
+	// MySearch searches the projects the acting user is in.
+	MySearch(ctx context.Context, in project.SearchInput) (query.Result[project.Project], error)
+	// SearchDeployments and SearchNetworks search the deployments and the networks of a project.
+	SearchDeployments(ctx context.Context, id entity.ProjectID, in deployment.SearchInput) (query.Result[deployment.Deployment], error)
+	SearchNetworks(ctx context.Context, id entity.ProjectID, in project.NetworksInput) (query.Result[project.Network], error)
+	// ResourceGroupAssignmentLists reads the resource group assignments of each project.
+	ResourceGroupAssignmentLists(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, resourcegroup.ProjectAssignmentList], error)
 	// Join puts the users on the project and returns the users that joined; Leave takes them
 	// off and returns the users that were on it.
 	Join(ctx context.Context, in project.MembershipInput) ([]entity.UserID, error)

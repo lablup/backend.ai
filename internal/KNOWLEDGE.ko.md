@@ -147,3 +147,10 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | fair share 의 scoped search 는 대상 전체(`ready` 인 domain, 삭제되지 않은 project, user 와 project 의 member 쌍)를 자원 그룹의 저장된 row 와 합쳐 읽는다. 검색 틀은 대상 table 에서 join 하지 못해 filter, 정렬, page 를 Go(`fairshare.Select*`)에서 한다. cross join 이 대상 전체를 읽은 뒤 page 를 자르므로 대상이 늘수록 읽는 양이 늘어난다. member 쌍은 `entity_memberships`, `virtual_entities`, `scope_bindings` 에서 구한다 | `internal/domain/fairshare/select.go` |
 | usage bucket 의 field row 는 자원 그룹으로 가는 FK 가 없다. purge 된 자원 그룹의 row 는 전역 READ 로만 읽고, bulk 와 node 읽기의 gate 는 소유 자원 그룹이다 | `internal/store/api/usagebucket` |
 | 검색 틀의 aggregate 는 Spec table 의 column 만 잰다. 자식 table(slot table 의 사용량)을 재는 usage bucket aggregate 는 `GROUPING SETS` 문장을 직접 만든다 | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
+
+## user 와 project 검색
+
+| 결정 | 정해 둔 곳 |
+|---|---|
+| user 와 project 의 scoped search 는 `search.Searcher.Scoped` 를 사용하지 않는다. 범위(domain, project, role, user, 자원 그룹, namespace)가 하나의 link table 이 아니라 권한 graph 의 node 라서, 범위의 READ 를 확인하고 범위를 조건(`In`, `Exists`)으로 변환해 `Searcher.Global` 에 전달한다. project 의 user 와 user 의 project 는 `entity_memberships` 에서 id 를 먼저 구한다 | `internal/store/api/user/scoped.go`, `internal/store/api/project/scoped.go` |
+| 자원 그룹 assignment 는 user 와 project store 가 `pipeline.ReadNested` 로 읽고, REST 응답과 GraphQL 필드가 같은 읽기를 사용한다. 저장 그룹 assignment 는 storagegroup store 에서 읽는다 | `internal/store/api/user/assignments.go`, `internal/store/api/project/assignments.go` |

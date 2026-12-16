@@ -7,6 +7,7 @@ package resolver
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -15,7 +16,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/role"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
@@ -72,8 +76,24 @@ func (r *mutationResolver) PartialBulkUpdateUser(ctx context.Context, input gen.
 
 // UpdateMyUser is the resolver for the updateMyUser field.
 func (r *mutationResolver) UpdateMyUser(ctx context.Context, input gen.UpdateMyUserInput) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "updateMyUser", "User")
+	in := user.MyUpdateInput{Force: input.Force != nil && *input.Force}
+	in.FullName = optionalString(input.FullName.ValueOK())
+	if ips, ok := input.AllowedClientIps.ValueOK(); ok {
+		if ips == nil {
+			in.AllowedClientIPs = patch.Null[[]netip.Prefix]()
+		} else {
+			list, err := prefixList(ips, errcode.Update)
+			if err != nil {
+				return nil, err
+			}
+			in.AllowedClientIPs = patch.Set(list)
+		}
+	}
+	u, err := r.Users.UpdateMy(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // DeleteUser is the resolver for the deleteUser field.
@@ -154,8 +174,11 @@ func (r *queryResolver) MyUser(ctx context.Context) (*gen.User, error) {
 
 // MyClientIP is the resolver for the myClientIp field.
 func (r *queryResolver) MyClientIP(ctx context.Context) (*gen.MyClientIP, error) {
-	var zero *gen.MyClientIP
-	return zero, notImplemented("Query", "myClientIp", "MyClientIp")
+	ip, ok := requestctx.ClientIPFrom(ctx)
+	if !ok {
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Unauthorized)
+	}
+	return &gen.MyClientIP{ClientIP: ip.String()}, nil
 }
 
 // AdminUsers is the resolver for the adminUsers field.
@@ -177,41 +200,71 @@ func (r *queryResolver) AdminUsers(ctx context.Context, filter *gen.AdminUserFil
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.UserPage{Items: make([]*gen.User, 0, len(res.Items)), TotalCount: res.Total}
-	for _, u := range res.Items {
-		out.Items = append(out.Items, userNode(u))
-	}
-	return out, nil
+	return userPage(res), nil
 }
 
 // AdminUsersConnection is the resolver for the adminUsersConnection field.
 func (r *queryResolver) AdminUsersConnection(ctx context.Context, filter *gen.AdminUserFilter, first *int, after *string) (*gen.UserConnection, error) {
-	var zero *gen.UserConnection
-	return zero, notImplemented("Query", "adminUsersConnection", "UserConnection")
+	in := user.CursorInput{First: first, After: after}
+	if filter != nil {
+		var err error
+		if in.Filter, err = globalUserFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	page, err := r.Users.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return userConnection(page, connectionSkip(ctx)), nil
 }
 
 // ScopedUsers is the resolver for the scopedUsers field.
 func (r *queryResolver) ScopedUsers(ctx context.Context, scope gen.UserScope, filter *gen.ScopedUserFilter, orderBy []*gen.UserOrderBy, limit *int, offset *int) (*gen.UserPage, error) {
-	var zero *gen.UserPage
-	return zero, notImplemented("Query", "scopedUsers", "UserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := user.SearchInput{Page: page, Skip: pageSkip(ctx), Order: userOrders(orderBy)}
+	if filter != nil {
+		if in.Filter, err = scopedUserFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.Users.ScopedSearch(ctx, userScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return userPage(res), nil
 }
 
 // AdminUserAggregate is the resolver for the adminUserAggregate field.
 func (r *queryResolver) AdminUserAggregate(ctx context.Context, filter *gen.AdminUserFilter, groupBy *gen.UserGroupBy, orderBy []*gen.UserAggregateOrderBy, limit *int) (*gen.UserAggregate, error) {
-	var zero *gen.UserAggregate
-	return zero, notImplemented("Query", "adminUserAggregate", "UserAggregate")
+	in := user.AggregateInput{Limit: limit, Order: userAggregateOrders(orderBy)}
+	var err error
+	if filter != nil {
+		if in.Filter, err = globalUserFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = userGroups(groupBy); err != nil {
+		return nil, err
+	}
+	res, err := r.Users.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return userAggregate(in.GroupBy, res), nil
 }
 
 // Domain is the resolver for the domain field.
 func (r *userResolver) Domain(ctx context.Context, obj *gen.User) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("User", "domain", "Domain")
+	return linkedNode[gen.Domain](ctx, r.Resolver, domainTypeName, &obj.DomainID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *userResolver) ResourcePolicy(ctx context.Context, obj *gen.User) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("User", "resourcePolicy", "ResourcePolicy")
+	return linkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, &obj.ResourcePolicyID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
@@ -226,8 +279,12 @@ func (r *userResolver) StorageProfile(ctx context.Context, obj *gen.User) (*gen.
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *userResolver) SessionProfile(ctx context.Context, obj *gen.User) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("User", "sessionProfile", "SessionProfile")
+	return linkedNode[gen.SessionProfile](ctx, r.Resolver, sessionProfileTypeName, obj.SessionProfileID)
+}
+
+// ResourceGroupAssignments is the resolver for the resourceGroupAssignments field.
+func (r *userResolver) ResourceGroupAssignments(ctx context.Context, obj *gen.User) ([]*gen.UserResourceGroupAssignment, error) {
+	return r.loadersOf(ctx).resourceAssignments.users.load(ctx, obj.EntityID, "", struct{}{})
 }
 
 // StorageGroupAssignments is the resolver for the storageGroupAssignments field.
@@ -237,14 +294,34 @@ func (r *userResolver) StorageGroupAssignments(ctx context.Context, obj *gen.Use
 
 // Projects is the resolver for the projects field.
 func (r *userResolver) Projects(ctx context.Context, obj *gen.User, filter *gen.ProjectFilter, orderBy []*gen.ProjectOrderBy, limit *int, offset *int) (*gen.ProjectPage, error) {
-	var zero *gen.ProjectPage
-	return zero, notImplemented("User", "projects", "ProjectPage")
+	var f project.Filter
+	if filter != nil {
+		f = baseProjectFilter(*filter)
+	}
+	in, err := projectSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Resolver.Projects.ScopedSearch(ctx, []project.Scope{project.UserScope(userID(obj.EntityID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectPage(res), nil
 }
 
 // Roles is the resolver for the roles field.
 func (r *userResolver) Roles(ctx context.Context, obj *gen.User, filter *gen.RoleUserFilter, limit *int, offset *int) (*gen.RoleUserPage, error) {
-	var zero *gen.RoleUserPage
-	return zero, notImplemented("User", "roles", "RoleUserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.RoleUsers.ScopedSearch(ctx, []role.UserScope{{ID: userID(obj.EntityID).Runtime()}}, role.UserSearchInput{
+		Filter: roleUserFilter(filter), Page: page, Skip: pageSkip(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return roleUserPage(res), nil
 }
 
 // SSHKeys is the resolver for the sshKeys field.
@@ -283,8 +360,7 @@ func (r *userResolver) Vfolders(ctx context.Context, obj *gen.User, filter *gen.
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *userResolver) EntityLabels(ctx context.Context, obj *gen.User, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("User", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, user.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // User returns gen.UserResolver implementation.

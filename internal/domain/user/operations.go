@@ -22,6 +22,21 @@ func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_users", errcode.Search)}
 }
 
+// ScopedSearchOperation is the search of the users of scopes.
+func ScopedSearchOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "scoped_search_users", errcode.Search)}
+}
+
+// CursorSearchOperation is the global cursor search.
+func CursorSearchOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "cursor_search_users", errcode.Search)}
+}
+
+// AggregateOperation is the global aggregate. Its gate is that of the search.
+func AggregateOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_users", errcode.Search)}
+}
+
 // UpdateOperation is the update of one user.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_user", errcode.Update)}
@@ -69,4 +84,10 @@ func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Op
 // CreateOperation is the create of a user in a domain: CREATE of the user type in the domain.
 func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_user", errcode.Create)}
+}
+
+// UpdateMyOperation is the update of the acting user by itself. The gate asks the READ of the
+// user itself.
+func UpdateMyOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "update_my_user", errcode.Update)}
 }

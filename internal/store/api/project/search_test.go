@@ -94,3 +94,29 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	delete(orders, project.OrderName)
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
+
+func TestSubListOrdersUseAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := projectstore.New(projectstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     audit.New(),
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    wake{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, orders := projectstore.DeploymentSpecOf(s)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+	spec, networkOrders := projectstore.NetworkSpecOf(s)
+	// The order by name has no (name, id) index on networks yet.
+	delete(networkOrders, project.NetworkOrderName)
+	searchtest.CheckOrderIndexes(t, pool, spec, networkOrders)
+}

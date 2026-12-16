@@ -12,6 +12,13 @@
 //   - An update by a user who is not a superadmin is refused when it sets a policy, a profile
 //     or the container account, changes a superadmin or a monitor, or gives one of those two
 //     roles (user.CheckRoleChange, user.CheckPolicyAccess).
+//   - UpdateMy changes the full name and the allowed client IPs of the acting user under the
+//     READ of the user itself. A list without the request address is refused unless Force.
+//   - ScopedSearch reads the users of the domains, the projects and the roles of the scopes:
+//     the gate is the READ of the scope, and the scope becomes a condition of GlobalSearch's
+//     searcher. GlobalCursorSearch and GlobalAggregate read the users of every domain.
+//   - ResourceGroupAssignmentLists reads the resource group assignments of the users
+//     (pipeline.ReadNested).
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package userstore

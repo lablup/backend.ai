@@ -11,10 +11,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
+	"github.com/lablup/backend.ai/internal/domain/modelcard"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
+	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
@@ -130,14 +133,12 @@ func (r *mutationResolver) LeaveProjectUsers(ctx context.Context, id uuid.UUID, 
 
 // Domain is the resolver for the domain field.
 func (r *projectResolver) Domain(ctx context.Context, obj *gen.Project) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("Project", "domain", "Domain")
+	return linkedNode[gen.Domain](ctx, r.Resolver, domainTypeName, &obj.DomainID)
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *projectResolver) ResourcePolicy(ctx context.Context, obj *gen.Project) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("Project", "resourcePolicy", "ResourcePolicy")
+	return linkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, obj.ResourcePolicyID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
@@ -152,8 +153,12 @@ func (r *projectResolver) StorageProfile(ctx context.Context, obj *gen.Project) 
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *projectResolver) SessionProfile(ctx context.Context, obj *gen.Project) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("Project", "sessionProfile", "SessionProfile")
+	return linkedNode[gen.SessionProfile](ctx, r.Resolver, sessionProfileTypeName, obj.SessionProfileID)
+}
+
+// ResourceGroupAssignments is the resolver for the resourceGroupAssignments field.
+func (r *projectResolver) ResourceGroupAssignments(ctx context.Context, obj *gen.Project) ([]*gen.ProjectResourceGroupAssignment, error) {
+	return r.loadersOf(ctx).resourceAssignments.projects.load(ctx, obj.EntityID, "", struct{}{})
 }
 
 // StorageGroupAssignments is the resolver for the storageGroupAssignments field.
@@ -163,14 +168,26 @@ func (r *projectResolver) StorageGroupAssignments(ctx context.Context, obj *gen.
 
 // Creator is the resolver for the creator field.
 func (r *projectResolver) Creator(ctx context.Context, obj *gen.Project) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Project", "creator", "User")
+	return linkedNode[gen.User](ctx, r.Resolver, userTypeName, obj.CreatorID)
 }
 
 // Users is the resolver for the users field.
 func (r *projectResolver) Users(ctx context.Context, obj *gen.Project, filter *gen.UserFilter, orderBy []*gen.UserOrderBy, limit *int, offset *int) (*gen.UserPage, error) {
-	var zero *gen.UserPage
-	return zero, notImplemented("Project", "users", "UserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := user.SearchInput{Page: page, Skip: pageSkip(ctx), Order: userOrders(orderBy)}
+	if filter != nil {
+		if in.Filter, err = baseUserFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.Resolver.Users.ScopedSearch(ctx, []user.Scope{user.ProjectScope(projectID(obj.EntityID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return userPage(res), nil
 }
 
 // ContainerRegistries is the resolver for the containerRegistries field.
@@ -185,8 +202,25 @@ func (r *projectResolver) ResourceGroups(ctx context.Context, obj *gen.Project, 
 
 // Deployments is the resolver for the deployments field.
 func (r *projectResolver) Deployments(ctx context.Context, obj *gen.Project, filter *gen.DeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
-	var zero *gen.DeploymentPage
-	return zero, notImplemented("Project", "deployments", "DeploymentPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deployment.SearchInput{Page: page, Skip: pageSkip(ctx), Order: deploymentOrders(orderBy)}
+	if filter != nil {
+		if in.Filter, err = projectDeploymentFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.Projects.SearchDeployments(ctx, projectID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.DeploymentPage{Items: make([]*gen.Deployment, 0, len(res.Items)), TotalCount: res.Total}
+	for _, d := range res.Items {
+		out.Items = append(out.Items, deploymentNode(d))
+	}
+	return out, nil
 }
 
 // IdleCheckers is the resolver for the idleCheckers field.
@@ -196,14 +230,41 @@ func (r *projectResolver) IdleCheckers(ctx context.Context, obj *gen.Project, fi
 
 // ModelCards is the resolver for the modelCards field.
 func (r *projectResolver) ModelCards(ctx context.Context, obj *gen.Project, filter *gen.ModelCardFilter, orderBy []*gen.ModelCardOrderBy, limit *int, offset *int) (*gen.ModelCardPage, error) {
-	var zero *gen.ModelCardPage
-	return zero, notImplemented("Project", "modelCards", "ModelCardPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := modelcard.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = modelCardBaseFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = modelCardOrders(orderBy)
+	}
+	res, err := r.Resolver.ModelCards.ScopedSearch(ctx, []modelcard.Scope{modelcard.ProjectScope(projectID(obj.EntityID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelCardPage(res), nil
 }
 
 // Networks is the resolver for the networks field.
 func (r *projectResolver) Networks(ctx context.Context, obj *gen.Project, filter *gen.NetworkFilter, orderBy []*gen.NetworkOrderBy, limit *int, offset *int) (*gen.NetworkPage, error) {
-	var zero *gen.NetworkPage
-	return zero, notImplemented("Project", "networks", "NetworkPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Projects.SearchNetworks(ctx, projectID(obj.EntityID), project.NetworksInput{
+		Filter: networkFilter(filter), Order: networkOrders(orderBy), Page: page, Skip: pageSkip(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.NetworkPage{Items: make([]*gen.Network, 0, len(res.Items)), TotalCount: res.Total}
+	for _, n := range res.Items {
+		out.Items = append(out.Items, networkNode(n))
+	}
+	return out, nil
 }
 
 // SessionGroups is the resolver for the sessionGroups field.
@@ -245,8 +306,7 @@ func (r *projectResolver) Vfolders(ctx context.Context, obj *gen.Project, filter
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *projectResolver) EntityLabels(ctx context.Context, obj *gen.Project, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Project", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, project.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Project is the resolver for the project field.
@@ -277,35 +337,82 @@ func (r *queryResolver) AdminProjects(ctx context.Context, filter *gen.AdminProj
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.ProjectPage{Items: make([]*gen.Project, 0, len(res.Items)), TotalCount: res.Total}
-	for _, p := range res.Items {
-		out.Items = append(out.Items, projectNode(p))
-	}
-	return out, nil
+	return projectPage(res), nil
 }
 
 // AdminProjectsConnection is the resolver for the adminProjectsConnection field.
 func (r *queryResolver) AdminProjectsConnection(ctx context.Context, filter *gen.AdminProjectFilter, first *int, after *string) (*gen.ProjectConnection, error) {
-	var zero *gen.ProjectConnection
-	return zero, notImplemented("Query", "adminProjectsConnection", "ProjectConnection")
+	in := project.CursorInput{First: first, After: after}
+	if filter != nil {
+		var err error
+		if in.Filter, err = globalProjectFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	page, err := r.Projects.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectConnection(page, connectionSkip(ctx)), nil
 }
 
 // ScopedProjects is the resolver for the scopedProjects field.
 func (r *queryResolver) ScopedProjects(ctx context.Context, scope gen.ProjectScope, filter *gen.ScopedProjectFilter, orderBy []*gen.ProjectOrderBy, limit *int, offset *int) (*gen.ProjectPage, error) {
-	var zero *gen.ProjectPage
-	return zero, notImplemented("Query", "scopedProjects", "ProjectPage")
+	var f project.Filter
+	if filter != nil {
+		var err error
+		if f, err = scopedProjectFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	in, err := projectSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Projects.ScopedSearch(ctx, projectScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return projectPage(res), nil
 }
 
 // MyProjects is the resolver for the myProjects field.
 func (r *queryResolver) MyProjects(ctx context.Context, filter *gen.ScopedProjectFilter, orderBy []*gen.ProjectOrderBy, limit *int, offset *int) (*gen.ProjectPage, error) {
-	var zero *gen.ProjectPage
-	return zero, notImplemented("Query", "myProjects", "ProjectPage")
+	var f project.Filter
+	if filter != nil {
+		var err error
+		if f, err = scopedProjectFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	in, err := projectSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Projects.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectPage(res), nil
 }
 
 // AdminProjectAggregate is the resolver for the adminProjectAggregate field.
 func (r *queryResolver) AdminProjectAggregate(ctx context.Context, filter *gen.AdminProjectFilter, groupBy *gen.ProjectGroupBy, orderBy []*gen.ProjectAggregateOrderBy, limit *int) (*gen.ProjectAggregate, error) {
-	var zero *gen.ProjectAggregate
-	return zero, notImplemented("Query", "adminProjectAggregate", "ProjectAggregate")
+	in := project.AggregateInput{Limit: limit, Order: projectAggregateOrders(orderBy)}
+	var err error
+	if filter != nil {
+		if in.Filter, err = globalProjectFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = projectGroups(groupBy); err != nil {
+		return nil, err
+	}
+	res, err := r.Projects.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectAggregate(in.GroupBy, res), nil
 }
 
 // Project returns gen.ProjectResolver implementation.

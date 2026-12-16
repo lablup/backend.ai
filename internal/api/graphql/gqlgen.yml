@@ -360,6 +360,8 @@ models:
         resolver: true
       storageGroupAssignments:
         resolver: true
+      resourceGroupAssignments:
+        resolver: true
       sessionProfile:
         resolver: true
       creator:
@@ -683,6 +685,8 @@ models:
       storageProfile:
         resolver: true
       storageGroupAssignments:
+        resolver: true
+      resourceGroupAssignments:
         resolver: true
       sessionProfile:
         resolver: true

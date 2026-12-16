@@ -190,3 +190,10 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The scoped search of a fair share lists every target (domains in `ready`, projects that are not deleted, user and project member pairs) joined with the stored rows of the resource group. The search frame cannot join from the target table, so filter, order and page run in Go (`fairshare.Select*`). The cross join reads every target before the page is cut, so the cost grows with the targets. The member pairs come from `entity_memberships`, `virtual_entities` and `scope_bindings` | `internal/domain/fairshare/select.go` |
 | A usage bucket field row has no FK to its resource group. Rows of a purged resource group are readable only through the global READ, and the gate of the bulk and node reads is the owner resource group | `internal/store/api/usagebucket` |
 | The aggregate of the search frame measures a column of the Spec table only. The usage bucket aggregate, which measures a child table (the usage in the slot table), builds its own `GROUPING SETS` statement | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
+
+## User and project search
+
+| Decision | Where it is fixed |
+|---|---|
+| The scoped search of user and project does not use `search.Searcher.Scoped`. A scope (domain, project, role, user, resource group, namespace) is a node of the permission graph, not one link table, so the READ of the scope is checked and the scope becomes a condition (`In`, `Exists`) passed to `Searcher.Global`. The users of a project and the projects of a user take their ids first from `entity_memberships` | `internal/store/api/user/scoped.go`, `internal/store/api/project/scoped.go` |
+| The resource group assignments are read by the user and project stores with `pipeline.ReadNested`, and the REST response and the GraphQL field use the same read. The storage group assignments are read from the storagegroup store | `internal/store/api/user/assignments.go`, `internal/store/api/project/assignments.go` |
