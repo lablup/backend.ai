@@ -9,66 +9,124 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/permissionapi"
+	"github.com/lablup/backend.ai/internal/domain/permission"
 )
 
 // PartialBulkAddRolePermission is the resolver for the partialBulkAddRolePermission field.
 func (r *mutationResolver) PartialBulkAddRolePermission(ctx context.Context, input gen.PartialBulkAddRolePermissionInput) (*gen.PartialBulkRolePermissionPayload, error) {
-	var zero *gen.PartialBulkRolePermissionPayload
-	return zero, notImplemented("Mutation", "partialBulkAddRolePermission", "PartialBulkRolePermissionPayload")
+	res, err := r.Permissions.Add(ctx, permission.AddInput{RoleID: roleID(input.RoleID), Items: permissionItems(input.Permissions)})
+	if err != nil {
+		return nil, err
+	}
+	return permissionAddPayload(res), nil
 }
 
 // PartialBulkRemoveRolePermission is the resolver for the partialBulkRemoveRolePermission field.
 func (r *mutationResolver) PartialBulkRemoveRolePermission(ctx context.Context, input gen.PartialBulkRemoveRolePermissionInput) (*gen.PartialBulkRolePermissionPayload, error) {
-	var zero *gen.PartialBulkRolePermissionPayload
-	return zero, notImplemented("Mutation", "partialBulkRemoveRolePermission", "PartialBulkRolePermissionPayload")
+	res, err := r.Permissions.Remove(ctx, input.PermissionIds)
+	if err != nil {
+		return nil, err
+	}
+	return permissionRemovePayload(res), nil
 }
 
 // ReplaceRolePermissions is the resolver for the replaceRolePermissions field.
 func (r *mutationResolver) ReplaceRolePermissions(ctx context.Context, input gen.ReplaceRolePermissionsInput) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Mutation", "replaceRolePermissions", "Role")
+	if _, err := r.Permissions.Replace(ctx, permission.ReplaceInput{
+		RoleID: roleID(input.RoleID), Items: permissionItems(input.Permissions), ExpectedUpdatedAt: input.ExpectedUpdatedAt,
+	}); err != nil {
+		return nil, err
+	}
+	got, err := r.Roles.Get(ctx, roleID(input.RoleID))
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(got), nil
 }
 
 // Role is the resolver for the role field.
 func (r *permissionResolver) Role(ctx context.Context, obj *gen.Permission) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Permission", "role", "Role")
+	n, err := r.loadersOf(ctx).nodes[roleTypeName].Load(ctx, nodeKey{First: obj.RoleID})
+	if err != nil || n == nil {
+		return nil, err
+	}
+	got, _ := n.(*gen.Role)
+	return got, nil
 }
 
 // AdminPermissions is the resolver for the adminPermissions field.
 func (r *queryResolver) AdminPermissions(ctx context.Context, filter *gen.AdminPermissionFilter, orderBy []*gen.PermissionOrderBy, limit *int, offset *int) (*gen.PermissionPage, error) {
-	var zero *gen.PermissionPage
-	return zero, notImplemented("Query", "adminPermissions", "PermissionPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := permission.SearchInput{Page: page, Skip: pageSkip(ctx), Order: permissionOrders(orderBy)}
+	if filter != nil {
+		in.Filter = adminPermissionFilter(*filter)
+	}
+	res, err := r.Permissions.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return permissionPage(res), nil
 }
 
 // ScopedPermissions is the resolver for the scopedPermissions field.
 func (r *queryResolver) ScopedPermissions(ctx context.Context, scope gen.PermissionScope, filter *gen.ScopedPermissionFilter, orderBy []*gen.PermissionOrderBy, limit *int, offset *int) (*gen.PermissionPage, error) {
-	var zero *gen.PermissionPage
-	return zero, notImplemented("Query", "scopedPermissions", "PermissionPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := permission.SearchInput{Page: page, Skip: pageSkip(ctx), Order: permissionOrders(orderBy)}
+	if filter != nil {
+		in.Filter = scopedPermissionFilter(*filter)
+	}
+	res, err := r.Permissions.ScopedSearch(ctx, roleScopesOf(scope.RoleIds), in)
+	if err != nil {
+		return nil, err
+	}
+	return permissionPage(res), nil
 }
 
 // PermissionMatrix is the resolver for the permissionMatrix field.
 func (r *queryResolver) PermissionMatrix(ctx context.Context) (*gen.PermissionMatrix, error) {
-	var zero *gen.PermissionMatrix
-	return zero, notImplemented("Query", "permissionMatrix", "PermissionMatrix")
+	rows := permissionapi.Matrix()
+	out := &gen.PermissionMatrix{Items: make([]*gen.PermissionMatrixRow, len(rows))}
+	for i, row := range rows {
+		item := &gen.PermissionMatrixRow{ScopeType: row.ScopeType, EntityType: row.EntityType, Permissions: make([]gen.PermissionBit, len(row.Bits))}
+		for j, b := range row.Bits {
+			item.Permissions[j] = permissionBitName(int(b))
+		}
+		out.Items[i] = item
+	}
+	return out, nil
 }
 
 // RbacScopeEntityCombinations is the resolver for the rbacScopeEntityCombinations field.
 func (r *queryResolver) RbacScopeEntityCombinations(ctx context.Context) (*gen.ScopeEntityCombinations, error) {
-	var zero *gen.ScopeEntityCombinations
-	return zero, notImplemented("Query", "rbacScopeEntityCombinations", "ScopeEntityCombinations")
+	combos := permissionapi.ScopeEntityCombinations()
+	out := &gen.ScopeEntityCombinations{Items: make([]*gen.ScopeEntityCombination, len(combos))}
+	for i, c := range combos {
+		out.Items[i] = &gen.ScopeEntityCombination{ScopeType: c.ScopeType, EntityType: c.EntityType}
+	}
+	return out, nil
 }
 
 // RbacEntityOperationCombinations is the resolver for the rbacEntityOperationCombinations field.
 func (r *queryResolver) RbacEntityOperationCombinations(ctx context.Context) (*gen.EntityOperationCombinations, error) {
-	var zero *gen.EntityOperationCombinations
-	return zero, notImplemented("Query", "rbacEntityOperationCombinations", "EntityOperationCombinations")
+	combos := permissionapi.EntityOperationCombinations()
+	out := &gen.EntityOperationCombinations{Items: make([]*gen.EntityOperationCombination, len(combos))}
+	for i, c := range combos {
+		out.Items[i] = &gen.EntityOperationCombination{EntityType: c.EntityType, Permission: permissionBitName(int(c.Bit))}
+	}
+	return out, nil
 }
 
 // EntityTypes is the resolver for the entityTypes field.
 func (r *queryResolver) EntityTypes(ctx context.Context) (*gen.EntityTypes, error) {
-	var zero *gen.EntityTypes
-	return zero, notImplemented("Query", "entityTypes", "EntityTypes")
+	return &gen.EntityTypes{Items: permission.EntityTypes()}, nil
 }
 
 // MyHeldPermissions is the resolver for the myHeldPermissions field.

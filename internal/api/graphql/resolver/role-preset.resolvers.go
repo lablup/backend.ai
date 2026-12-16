@@ -10,102 +10,192 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/role"
+	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 )
 
 // AdminCreateRolePreset is the resolver for the adminCreateRolePreset field.
 func (r *mutationResolver) AdminCreateRolePreset(ctx context.Context, input gen.CreateRolePresetInput) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Mutation", "adminCreateRolePreset", "RolePreset")
+	got, err := r.RolePresets.Create(ctx, rolePresetCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // UpdateRolePreset is the resolver for the updateRolePreset field.
 func (r *mutationResolver) UpdateRolePreset(ctx context.Context, id uuid.UUID, input gen.UpdateRolePresetInput) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Mutation", "updateRolePreset", "RolePreset")
+	got, err := r.RolePresets.Update(ctx, rolePresetID(id), rolePresetUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // PartialBulkUpdateRolePreset is the resolver for the partialBulkUpdateRolePreset field.
 func (r *mutationResolver) PartialBulkUpdateRolePreset(ctx context.Context, input gen.PartialBulkUpdateRolePresetInput) (*gen.PartialBulkRolePresetPayload, error) {
-	var zero *gen.PartialBulkRolePresetPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateRolePreset", "PartialBulkRolePresetPayload")
+	items := make([]rolepreset.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = rolepreset.UpdateItem{ID: rolePresetID(it.ID), Input: rolePresetUpdateInput(*it.Input)}
+	}
+	res, err := r.RolePresets.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetPartial(res), nil
 }
 
 // DeleteRolePreset is the resolver for the deleteRolePreset field.
 func (r *mutationResolver) DeleteRolePreset(ctx context.Context, id uuid.UUID) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Mutation", "deleteRolePreset", "RolePreset")
+	got, err := r.RolePresets.SoftDelete(ctx, rolePresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // RestoreRolePreset is the resolver for the restoreRolePreset field.
 func (r *mutationResolver) RestoreRolePreset(ctx context.Context, id uuid.UUID) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Mutation", "restoreRolePreset", "RolePreset")
+	got, err := r.RolePresets.Restore(ctx, rolePresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // PurgeRolePreset is the resolver for the purgeRolePreset field.
 func (r *mutationResolver) PurgeRolePreset(ctx context.Context, id uuid.UUID) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Mutation", "purgeRolePreset", "RolePreset")
+	got, err := r.RolePresets.Purge(ctx, rolePresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // PartialBulkDeleteRolePreset is the resolver for the partialBulkDeleteRolePreset field.
 func (r *mutationResolver) PartialBulkDeleteRolePreset(ctx context.Context, input gen.PartialBulkDeleteRolePresetInput) (*gen.PartialBulkRolePresetPayload, error) {
-	var zero *gen.PartialBulkRolePresetPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteRolePreset", "PartialBulkRolePresetPayload")
+	res, err := r.RolePresets.PartialBulkSoftDelete(ctx, rolePresetIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetPartial(res), nil
 }
 
 // PartialBulkRestoreRolePreset is the resolver for the partialBulkRestoreRolePreset field.
 func (r *mutationResolver) PartialBulkRestoreRolePreset(ctx context.Context, input gen.PartialBulkRestoreRolePresetInput) (*gen.PartialBulkRolePresetPayload, error) {
-	var zero *gen.PartialBulkRolePresetPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreRolePreset", "PartialBulkRolePresetPayload")
+	res, err := r.RolePresets.PartialBulkRestore(ctx, rolePresetIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetPartial(res), nil
 }
 
 // PartialBulkPurgeRolePreset is the resolver for the partialBulkPurgeRolePreset field.
 func (r *mutationResolver) PartialBulkPurgeRolePreset(ctx context.Context, input gen.PartialBulkPurgeRolePresetInput) (*gen.PartialBulkRolePresetPayload, error) {
-	var zero *gen.PartialBulkRolePresetPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeRolePreset", "PartialBulkRolePresetPayload")
+	res, err := r.RolePresets.PartialBulkPurge(ctx, rolePresetIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetPartial(res), nil
 }
 
 // PartialBulkAddRolePresetPermission is the resolver for the partialBulkAddRolePresetPermission field.
 func (r *mutationResolver) PartialBulkAddRolePresetPermission(ctx context.Context, input gen.PartialBulkAddRolePresetPermissionInput) (*gen.PartialBulkRolePresetPermissionPayload, error) {
-	var zero *gen.PartialBulkRolePresetPermissionPayload
-	return zero, notImplemented("Mutation", "partialBulkAddRolePresetPermission", "PartialBulkRolePresetPermissionPayload")
+	res, err := r.RolePresets.AddPermissions(ctx, rolePresetID(input.RolePresetID), rolePresetItems(input.Permissions))
+	if err != nil {
+		return nil, err
+	}
+	return permissionPresetAddPayload(res), nil
 }
 
 // PartialBulkRemoveRolePresetPermission is the resolver for the partialBulkRemoveRolePresetPermission field.
 func (r *mutationResolver) PartialBulkRemoveRolePresetPermission(ctx context.Context, input gen.PartialBulkRemoveRolePresetPermissionInput) (*gen.PartialBulkRolePresetPermissionPayload, error) {
-	var zero *gen.PartialBulkRolePresetPermissionPayload
-	return zero, notImplemented("Mutation", "partialBulkRemoveRolePresetPermission", "PartialBulkRolePresetPermissionPayload")
+	res, err := r.RolePresets.RemovePermissions(ctx, input.PermissionPresetIds)
+	if err != nil {
+		return nil, err
+	}
+	return permissionPresetRemovePayload(res), nil
 }
 
 // ReplaceRolePresetPermissions is the resolver for the replaceRolePresetPermissions field.
 func (r *mutationResolver) ReplaceRolePresetPermissions(ctx context.Context, input gen.ReplaceRolePresetPermissionsInput) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Mutation", "replaceRolePresetPermissions", "RolePreset")
+	got, err := r.RolePresets.ReplacePermissions(ctx, rolePresetID(input.RolePresetID), rolePresetItems(input.Permissions), input.ExpectedUpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // RolePreset is the resolver for the rolePreset field.
 func (r *queryResolver) RolePreset(ctx context.Context, id uuid.UUID) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Query", "rolePreset", "RolePreset")
+	got, err := r.RolePresets.Get(ctx, rolePresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return rolePresetNode(got), nil
 }
 
 // AdminRolePresets is the resolver for the adminRolePresets field.
 func (r *queryResolver) AdminRolePresets(ctx context.Context, filter *gen.AdminRolePresetFilter, orderBy []*gen.RolePresetOrderBy, limit *int, offset *int) (*gen.RolePresetPage, error) {
-	var zero *gen.RolePresetPage
-	return zero, notImplemented("Query", "adminRolePresets", "RolePresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := rolepreset.SearchInput{Page: page, Skip: pageSkip(ctx), Order: rolePresetOrders(orderBy)}
+	if filter != nil {
+		in.Filter = adminRolePresetFilter(*filter)
+	}
+	res, err := r.RolePresets.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.RolePresetPage{Items: make([]*gen.RolePreset, len(res.Items)), TotalCount: res.Total}
+	for i, p := range res.Items {
+		out.Items[i] = rolePresetNode(p)
+	}
+	return out, nil
 }
 
 // PermissionPresets is the resolver for the permissionPresets field.
 func (r *rolePresetResolver) PermissionPresets(ctx context.Context, obj *gen.RolePreset, filter *gen.RolePermissionPresetFilter, limit *int, offset *int) (*gen.RolePermissionPresetPage, error) {
-	var zero *gen.RolePermissionPresetPage
-	return zero, notImplemented("RolePreset", "permissionPresets", "RolePermissionPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := rolepreset.PermissionSearchInput{Filter: permissionPresetFilter(filter), Page: page, Skip: pageSkip(ctx)}
+	res, err := r.RolePresets.SearchPermissions(ctx, []entity.RolePresetID{rolePresetID(obj.EntityID)}, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.RolePermissionPresetPage{Items: make([]*gen.RolePermissionPreset, len(res.Items)), TotalCount: res.Total}
+	for i, p := range res.Items {
+		out.Items[i] = permissionPresetNode(p)
+	}
+	return out, nil
 }
 
 // Roles is the resolver for the roles field.
 func (r *rolePresetResolver) Roles(ctx context.Context, obj *gen.RolePreset, filter *gen.RoleFilter, orderBy []*gen.RoleOrderBy, limit *int, offset *int) (*gen.RolePage, error) {
-	var zero *gen.RolePage
-	return zero, notImplemented("RolePreset", "roles", "RolePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := role.SearchInput{Page: page, Skip: pageSkip(ctx), Order: roleOrders(orderBy)}
+	if filter != nil {
+		in.Filter = roleBaseFilter(roleFilterFields{
+			EntityID: filter.EntityID, Name: filter.Name, Description: filter.Description, Source: filter.Source, State: filter.State,
+			AutoAssign: filter.AutoAssign, ScopeType: filter.ScopeType, ScopeID: filter.ScopeID, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
+		})
+	}
+	in.Filter.RolePresetID = &query.UUIDFilter{Equals: &obj.EntityID}
+	res, err := r.Resolver.Roles.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.RolePage{Items: roleList(res.Items), TotalCount: res.Total}, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

@@ -12,9 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/role"
 )
 
-// roleFields is the fields the admin and the scoped filter of a role share.
-type roleFields = gen.RoleFilter
-
 func adminFilter(f gen.AdminRoleFilter) (role.Filter, error) {
 	out, err := baseFilter(gen.RoleFilter{
 		AutoAssign: f.AutoAssign, CreatedAt: f.CreatedAt, Description: f.Description, Id: f.Id, Name: f.Name,

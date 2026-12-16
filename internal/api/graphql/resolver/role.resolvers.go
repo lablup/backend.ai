@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/role"
 )
@@ -291,14 +292,29 @@ func (r *roleResolver) Scope(ctx context.Context, obj *gen.Role) (gen.Node, erro
 
 // RolePreset is the resolver for the rolePreset field.
 func (r *roleResolver) RolePreset(ctx context.Context, obj *gen.Role) (*gen.RolePreset, error) {
-	var zero *gen.RolePreset
-	return zero, notImplemented("Role", "rolePreset", "RolePreset")
+	if obj.RolePresetID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[rolePresetTypeName].Load(ctx, nodeKey{First: *obj.RolePresetID})
+	if err != nil || n == nil {
+		return nil, err
+	}
+	got, _ := n.(*gen.RolePreset)
+	return got, nil
 }
 
 // Permissions is the resolver for the permissions field.
 func (r *roleResolver) Permissions(ctx context.Context, obj *gen.Role, filter *gen.PermissionFilter, orderBy []*gen.PermissionOrderBy, limit *int, offset *int) (*gen.PermissionPage, error) {
-	var zero *gen.PermissionPage
-	return zero, notImplemented("Role", "permissions", "PermissionPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := permission.SearchInput{Filter: permissionFilterOf(filter), Page: page, Skip: pageSkip(ctx), Order: permissionOrders(orderBy)}
+	res, err := r.Resolver.Permissions.ScopedSearch(ctx, roleScopesOf([]uuid.UUID{obj.EntityID}), in)
+	if err != nil {
+		return nil, err
+	}
+	return permissionPage(res), nil
 }
 
 // Users is the resolver for the users field.
