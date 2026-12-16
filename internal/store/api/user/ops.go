@@ -2,6 +2,7 @@ package userstore
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,6 +25,26 @@ import (
 // policy left out is the default policy of its kind.
 func (s *Store) Create(ctx context.Context, in user.CreateInput) (user.User, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+}
+
+// PartialBulkCreate runs Create for each item, each in its own transaction, so each item is
+// gated in its own domain. An item that fails is in Failed with its index and does not undo the
+// others. The request takes 1 to user.MaxBulkItems items.
+func (s *Store) PartialBulkCreate(ctx context.Context, items []user.CreateInput) (query.Partial[int, user.User], error) {
+	if len(items) == 0 || len(items) > user.MaxBulkItems {
+		return query.Partial[int, user.User]{}, errcode.NewEntity(user.Type(), errcode.Create, errcode.InvalidInput).
+			WithMsg(fmt.Sprintf("a bulk create takes from 1 to %d items", user.MaxBulkItems))
+	}
+	var out query.Partial[int, user.User]
+	for i, in := range items {
+		created, err := s.Create(ctx, in)
+		if err != nil {
+			out.Failed = append(out.Failed, query.Failure[int]{ID: i, Err: err})
+			continue
+		}
+		out.Successes = append(out.Successes, created)
+	}
+	return out, nil
 }
 
 // createWrite is the write of Create. The audit entry names the user it made.

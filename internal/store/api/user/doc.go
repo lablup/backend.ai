@@ -6,6 +6,11 @@
 //     the preset roles and the domain and global scopes that own and govern the user, and the
 //     first state in the transition history. The gate is the CREATE of the user type in the
 //     domain. A password is hashed with Deps.Hasher; a user with no password stores NULL.
+//   - PartialBulkCreate runs Create for each item in its own transaction and returns the items
+//     that failed with their index.
+//   - UnblockLogin deletes the login_failures rows of the email and the username of a user
+//     under the global UPDATE of the user type, as the global action of main
+//     does, and returns the user.
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
 //     forms and GlobalSearch are one line each that calls internal/store/api/standard with
 //     userRows. GlobalSearch returns the ready users when the filter names no state.

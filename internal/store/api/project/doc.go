@@ -6,6 +6,8 @@
 //     the preset roles and the domain and global scopes that own and govern the project, and
 //     the first state in the transition history. The gate is the CREATE of the project type in
 //     the domain. A project created here is general.
+//   - PartialBulkCreate runs Create for each item in its own transaction and returns the items
+//     that failed with their index.
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
 //     forms and GlobalSearch are one line each that calls internal/store/api/standard with
 //     projectRows. GlobalSearch returns the ready projects when the filter names no state.

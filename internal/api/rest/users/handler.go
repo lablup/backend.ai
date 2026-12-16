@@ -2,6 +2,7 @@ package usersrest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -43,6 +44,27 @@ type Stores struct {
 // response that lists them.
 type StorageAssignments interface {
 	UserAssignmentLists(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, storagegroup.UserAssignmentList], error)
+}
+
+// Renderer renders a user as the JSON of the User schema, with its assignments, for a tag whose
+// response is a user.
+type Renderer struct {
+	h *Handler
+}
+
+// NewRenderer returns the Renderer of stores.
+func NewRenderer(stores Stores) Renderer {
+	return Renderer{h: &Handler{ops: stores.Ops, storage: stores.Storage}}
+}
+
+// UserJSON returns the JSON of u. As after a write, a user whose assignments are not readable has
+// empty lists.
+func (r Renderer) UserJSON(ctx context.Context, u user.User) ([]byte, error) {
+	out, err := r.h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
@@ -264,10 +286,6 @@ func (h *Handler) GetMyUser(ctx context.Context, _ gen.GetMyUserRequestObject) (
 	return gen.GetMyUser200JSONResponse(out), nil
 }
 
-func notImplemented(op errcode.Operation) error {
-	return errcode.NewEntity(user.Type(), op, errcode.NotImplemented)
-}
-
 // AdminAggregateUsers computes the values of the users in total and for each group.
 func (h *Handler) AdminAggregateUsers(ctx context.Context, req gen.AdminAggregateUsersRequestObject) (gen.AdminAggregateUsersResponseObject, error) {
 	var in user.AggregateInput
@@ -330,9 +348,30 @@ func (h *Handler) GetMyClientIp(ctx context.Context, _ gen.GetMyClientIpRequestO
 	return gen.GetMyClientIp200JSONResponse(gen.MyClientIp{ClientIp: ip.String()}), nil
 }
 
-// PartialBulkCreateUser is not implemented: the user store has no partial bulk create yet.
-func (h *Handler) PartialBulkCreateUser(context.Context, gen.PartialBulkCreateUserRequestObject) (gen.PartialBulkCreateUserResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
+// PartialBulkCreateUser creates each user of the items. The users that were created are listed
+// with their assignments, and each item that was not is in failed with its position.
+func (h *Handler) PartialBulkCreateUser(ctx context.Context, req gen.PartialBulkCreateUserRequestObject) (gen.PartialBulkCreateUserResponseObject, error) {
+	items := make([]user.CreateInput, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		in, err := createInput(it)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = in
+	}
+	res, err := h.ops.PartialBulkCreate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	succ, err := h.responses(ctx, res.Successes, false)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkCreateUserPayload{Successes: succ, Failed: make([]gen.PartialBulkCreateFailure, 0, len(res.Failed))}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkCreateFailure{Index: f.ID, Message: userapi.FailureMessage(f.Err)})
+	}
+	return gen.PartialBulkCreateUser200JSONResponse(out), nil
 }
 
 // ScopedSearchUsers reads one page of the users of the scopes.

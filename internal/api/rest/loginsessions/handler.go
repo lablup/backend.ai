@@ -13,20 +13,40 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/loginsession"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/user"
 )
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops loginsessionapi.Ops
+	ops      loginsessionapi.Ops
+	users    Users
+	renderer Renderer
+}
+
+// Users clears the failed login records of a user.
+type Users interface {
+	UnblockLogin(ctx context.Context, id entity.UserID) (user.User, error)
+}
+
+// Renderer renders a user as the JSON of the User schema.
+type Renderer interface {
+	UserJSON(ctx context.Context, u user.User) ([]byte, error)
+}
+
+// Stores are what the routes of the tag call: the Ops of the login sessions, the user store
+// that unblocks a login, and the renderer of the user it answers with.
+type Stores struct {
+	Ops      loginsessionapi.Ops
+	Users    Users
+	Renderer Renderer
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops loginsessionapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, users: stores.Users, renderer: stores.Renderer}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -141,9 +161,17 @@ func (h *Handler) RevokeUserLoginSessions(ctx context.Context, req gen.RevokeUse
 	return gen.RevokeUserLoginSessions200JSONResponse(out), nil
 }
 
-// UnblockUserLogin is not implemented: the table of the failed login records does not exist.
-func (h *Handler) UnblockUserLogin(context.Context, gen.UnblockUserLoginRequestObject) (gen.UnblockUserLoginResponseObject, error) {
-	return nil, errcode.NewEntity(loginsession.Type(), errcode.Update, errcode.NotImplemented).WithMsg("unblocking a login is not implemented")
+// UnblockUserLogin clears the failed login records of a user and answers the user.
+func (h *Handler) UnblockUserLogin(ctx context.Context, req gen.UnblockUserLoginRequestObject) (gen.UnblockUserLoginResponseObject, error) {
+	u, err := h.users.UnblockLogin(ctx, entity.NewID[entity.UserKind](req.UserId))
+	if err != nil {
+		return nil, err
+	}
+	raw, err := h.renderer.UserJSON(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return rawUserResponse(raw), nil
 }
 
 func sessionID(id openapi_types.UUID) entity.LoginSessionID {
@@ -202,4 +230,14 @@ func orders(keys []gen.LoginSessionOrderBy) ([]query.Order[loginsession.OrderFie
 		out = append(out, query.Order[loginsession.OrderField]{Field: loginsession.OrderCreatedAt, Direction: d})
 	}
 	return out, nil
+}
+
+// rawUserResponse answers 200 with the JSON of the User schema the renderer made.
+type rawUserResponse []byte
+
+func (r rawUserResponse) VisitUnblockUserLoginResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, err := w.Write(r)
+	return err
 }

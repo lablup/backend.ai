@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/userapi"
 	"github.com/lablup/backend.ai/internal/domain/bootstrapscript"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -40,8 +41,29 @@ func (r *mutationResolver) CreateUser(ctx context.Context, input gen.CreateUserI
 
 // PartialBulkCreateUser is the resolver for the partialBulkCreateUser field.
 func (r *mutationResolver) PartialBulkCreateUser(ctx context.Context, input gen.PartialBulkCreateUserInput) (*gen.PartialBulkCreateUserPayload, error) {
-	var zero *gen.PartialBulkCreateUserPayload
-	return zero, notImplemented("Mutation", "partialBulkCreateUser", "PartialBulkCreateUserPayload")
+	items := make([]user.CreateInput, len(input.Items))
+	for i, it := range input.Items {
+		in, err := userCreateInput(*it)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = in
+	}
+	res, err := r.Users.PartialBulkCreate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkCreateUserPayload{
+		Successes: make([]*gen.User, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkCreateFailure, 0, len(res.Failed)),
+	}
+	for _, u := range res.Successes {
+		out.Successes = append(out.Successes, userNode(u))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkCreateFailure{Index: f.ID, Message: userapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // UpdateUser is the resolver for the updateUser field.

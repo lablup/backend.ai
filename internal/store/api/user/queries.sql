@@ -123,3 +123,7 @@ SELECT user_id, resource_group_id, resource_policy_id, session_profile_id, creat
 FROM user_resource_group_assignments
 WHERE user_id = ANY(@ids::uuid[])
 ORDER BY user_id, resource_group_id;
+
+-- name: DeleteLoginFailures :exec
+DELETE FROM login_failures
+WHERE login_name = ANY(@names::text[]);

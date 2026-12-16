@@ -156,6 +156,16 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 	return i, err
 }
 
+const deleteLoginFailures = `-- name: DeleteLoginFailures :exec
+DELETE FROM login_failures
+WHERE login_name = ANY($1::text[])
+`
+
+func (q *Queries) DeleteLoginFailures(ctx context.Context, db DBTX, names []string) error {
+	_, err := db.Exec(ctx, deleteLoginFailures, names)
+	return err
+}
+
 const deleteUserLoginSessions = `-- name: DeleteUserLoginSessions :exec
 DELETE FROM login_sessions
 WHERE user_id = $1

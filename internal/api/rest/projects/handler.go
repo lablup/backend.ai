@@ -61,17 +61,7 @@ func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Valida
 
 // CreateProject creates a general project in a domain.
 func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectRequestObject) (gen.CreateProjectResponseObject, error) {
-	b := req.Body
-	p, err := h.ops.Create(ctx, project.CreateInput{
-		DomainID:         entity.NewID[entity.DomainKind](b.DomainId),
-		Name:             b.Name,
-		Description:      b.Description,
-		IntegrationName:  b.IntegrationName,
-		ResourcePolicyID: idOf[entity.ResourcePolicyKind](b.ResourcePolicyId),
-		StoragePolicyID:  idOf[entity.StoragePolicyKind](b.StoragePolicyId),
-		StorageProfileID: idOf[entity.StorageProfileKind](b.StorageProfileId),
-		SessionProfileID: idOf[entity.SessionProfileKind](b.SessionProfileId),
-	})
+	p, err := h.ops.Create(ctx, createInput(*req.Body))
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +70,19 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 		return nil, err
 	}
 	return gen.CreateProject201JSONResponse(out), nil
+}
+
+func createInput(b gen.CreateProjectInput) project.CreateInput {
+	return project.CreateInput{
+		DomainID:         entity.NewID[entity.DomainKind](b.DomainId),
+		Name:             b.Name,
+		Description:      b.Description,
+		IntegrationName:  b.IntegrationName,
+		ResourcePolicyID: idOf[entity.ResourcePolicyKind](b.ResourcePolicyId),
+		StoragePolicyID:  idOf[entity.StoragePolicyKind](b.StoragePolicyId),
+		StorageProfileID: idOf[entity.StorageProfileKind](b.StorageProfileId),
+		SessionProfileID: idOf[entity.SessionProfileKind](b.SessionProfileId),
+	}
 }
 
 // GetProject reads one project.
@@ -261,10 +264,6 @@ func (h *Handler) LeaveProjectUsers(ctx context.Context, req gen.LeaveProjectUse
 	return gen.LeaveProjectUsers200JSONResponse(gen.ProjectMembershipPayload{ChangedUserIds: uuids(changed)}), nil
 }
 
-func notImplemented(op errcode.Operation) error {
-	return errcode.NewEntity(project.Type(), op, errcode.NotImplemented)
-}
-
 // AdminAggregateProjects computes the values of the projects in total and for each group.
 func (h *Handler) AdminAggregateProjects(ctx context.Context, req gen.AdminAggregateProjectsRequestObject) (gen.AdminAggregateProjectsResponseObject, error) {
 	var in project.AggregateInput
@@ -352,9 +351,26 @@ func (h *Handler) ScopedSearchProjects(ctx context.Context, req gen.ScopedSearch
 	return gen.ScopedSearchProjects200JSONResponse(out), nil
 }
 
-// PartialBulkCreateProject is not implemented: the project store has no partial bulk create yet.
-func (h *Handler) PartialBulkCreateProject(context.Context, gen.PartialBulkCreateProjectRequestObject) (gen.PartialBulkCreateProjectResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
+// PartialBulkCreateProject creates each project of the items. The projects that were created
+// are listed with their assignments, and each item that was not is in failed with its position.
+func (h *Handler) PartialBulkCreateProject(ctx context.Context, req gen.PartialBulkCreateProjectRequestObject) (gen.PartialBulkCreateProjectResponseObject, error) {
+	items := make([]project.CreateInput, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		items[i] = createInput(it)
+	}
+	res, err := h.ops.PartialBulkCreate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	succ, err := h.responses(ctx, res.Successes, false)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkCreateProjectPayload{Successes: succ, Failed: make([]gen.PartialBulkCreateFailure, 0, len(res.Failed))}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkCreateFailure{Index: f.ID, Message: projectapi.FailureMessage(f.Err)})
+	}
+	return gen.PartialBulkCreateProject200JSONResponse(out), nil
 }
 
 // AdminSearchProjectsCursor reads the projects after a cursor.
