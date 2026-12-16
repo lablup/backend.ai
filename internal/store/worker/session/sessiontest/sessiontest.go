@@ -36,9 +36,11 @@ func New(t *testing.T, pool *pgxpool.Pool) *Env {
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, 'cpu', 'count')`, pgx.NamedArgs{"p1": e.Slot})
 		e.Exec(tx, `INSERT INTO domains (id, name, state) VALUES (@p1, @p2, 'ready')`, pgx.NamedArgs{"p1": e.Domain, "p2": "d-" + e.Domain.String()})
+		policy := uuid.Must(uuid.NewV7())
+		e.Exec(tx, `INSERT INTO resource_policies (id, name, default_for_unspecified) VALUES (@p1, @p2, 'UNLIMITED')`, pgx.NamedArgs{"p1": policy, "p2": "default-" + policy.String()})
 		e.Exec(tx, `INSERT INTO users (id, username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
-			VALUES (@p1, @p2, @p3, @p4, 'user', 'p', false, gen_random_uuid(), gen_random_uuid())`,
-			pgx.NamedArgs{"p1": e.User, "p2": "u-" + e.User.String(), "p3": e.User.String() + "@example.com", "p4": e.Domain})
+			VALUES (@p1, @p2, @p3, @p4, 'user', 'p', false, @p5, gen_random_uuid())`,
+			pgx.NamedArgs{"p1": e.User, "p2": "u-" + e.User.String(), "p3": e.User.String() + "@example.com", "p4": e.Domain, "p5": policy})
 		e.Exec(tx, `INSERT INTO projects (id, name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
 			VALUES (@p1, @p2, '{}', '{}', 'default', 'general', @p3)`, pgx.NamedArgs{"p1": e.Project, "p2": "p-" + e.Project.String(), "p3": e.Domain})
 	})
@@ -195,7 +197,7 @@ func (e *Env) AddKernel(sessionID uuid.UUID, index int) uuid.UUID {
 	id := uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
-			SELECT @p1, @p2, g.id, @p3, @p3, 'sub' || @p3::text, 'pending', now(), now() FROM kernel_groups g WHERE g.session_id = @p2`, pgx.NamedArgs{"p1": id, "p2": sessionID, "p3": index})
+			SELECT @p1, @p2, g.id, @p3::int, @p3::int, 'sub' || @p3::int::text, 'pending', now(), now() FROM kernel_groups g WHERE g.session_id = @p2`, pgx.NamedArgs{"p1": id, "p2": sessionID, "p3": index})
 		e.Exec(tx, `INSERT INTO resource_allocations (kernel_id, requested, resource_slot_type_id) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": id, "p2": CPUPerSession, "p3": e.Slot})
 		e.Exec(tx, `UPDATE sessions SET cluster_size = (SELECT count(*) FROM kernels WHERE session_id = @p1) WHERE id = @p1`, pgx.NamedArgs{"p1": sessionID})
 	})
@@ -236,7 +238,7 @@ func (e *Env) Observe(kernel uuid.UUID, state, body string) {
 	e.T.Helper()
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
-			VALUES ('kernel', @p1::text, 'kernel', @p1, @p2, now() - interval '1 minute', @p3::jsonb)`, pgx.NamedArgs{"p1": kernel, "p2": state, "p3": body})
+			VALUES ('kernel', @p1::uuid::text, 'kernel', @p1::uuid, @p2, now() - interval '1 minute', @p3::jsonb)`, pgx.NamedArgs{"p1": kernel, "p2": state, "p3": body})
 	})
 }
 
