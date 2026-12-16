@@ -13,7 +13,9 @@ import (
 	namespaceservice "github.com/lablup/backend.ai/internal/service/containerregistrynamespace"
 )
 
-var target = registryclient.Target{Type: "harbor2", URL: "https://a.example.com", Namespace: "library"}
+func target() registryclient.Target {
+	return registryclient.Target{Type: "harbor2", URL: "https://a.example.com", Namespace: "library"}
+}
 
 // fakeStore decides each call with err and counts the calls.
 type fakeStore struct {
@@ -24,12 +26,12 @@ type fakeStore struct {
 
 func (f *fakeStore) QuotaTarget(context.Context, entity.ContainerRegistryNamespaceID) (registryclient.Target, error) {
 	f.reads++
-	return target, f.err
+	return target(), f.err
 }
 
 func (f *fakeStore) ChangeQuota(context.Context, entity.ContainerRegistryNamespaceID) (registryclient.Target, error) {
 	f.changes++
-	return target, f.err
+	return target(), f.err
 }
 
 func newID() entity.ContainerRegistryNamespaceID {
@@ -102,7 +104,7 @@ func TestSetQuotaRejectsALimitBelowTheMinimum(t *testing.T) {
 
 func TestARegistryThatFailsIsAnInternalError(t *testing.T) {
 	registry := registryclient.NewFake()
-	registry.FailQuota(target, errors.New("harbor down"))
+	registry.FailQuota(target(), errors.New("harbor down"))
 	s := newService(t, &fakeStore{}, registry)
 	_, err := s.GetQuota(t.Context(), newID())
 	wantKind(t, "a registry that fails", err, errcode.Internal)

@@ -38,8 +38,7 @@ type Store struct {
 
 // New returns a Store on the primary pool.
 func New(pool *pgxpool.Pool) (*Store, error) {
-	switch {
-	case pool == nil:
+	if pool == nil {
 		return nil, errors.New("worker credential store: pool is required")
 	}
 	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
