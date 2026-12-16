@@ -23,7 +23,7 @@ const resourceGroupFields = `name resourceInfo { capacity { slotName } }`
 func postResourceGroup(t *testing.T, f *resourcegroupapitest.Fake, query string) response {
 	t.Helper()
 	root := &resolver.Resolver{}
-	root.UseResourceGroups(f)
+	root.UseResourceGroups(f.Stores())
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
 	body, err := json.Marshal(map[string]any{"query": query})
 	if err != nil {

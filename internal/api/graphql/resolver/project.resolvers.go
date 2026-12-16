@@ -178,8 +178,7 @@ func (r *projectResolver) ContainerRegistries(ctx context.Context, obj *gen.Proj
 
 // ResourceGroups is the resolver for the resourceGroups field.
 func (r *projectResolver) ResourceGroups(ctx context.Context, obj *gen.Project, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("Project", "resourceGroups", "ResourceGroupPage")
+	return r.projectResourceGroups(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Deployments is the resolver for the deployments field.

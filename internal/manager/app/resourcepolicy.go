@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	resourcepoliciesrest "github.com/lablup/backend.ai/internal/api/rest/resourcepolicies"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -17,9 +18,17 @@ type resourcePolicySlot struct {
 	emptySlot
 
 	store *resourcepolicystore.Store
+	// assignments are the replace of the resource group assignments, served on the routes of
+	// this tag.
+	assignments resourcegroupapi.Stores
 }
 
 func (s *resourcePolicySlot) build(d storeDeps) error {
+	groups, err := slotOf[*resourceGroupSlot](d)
+	if err != nil {
+		return err
+	}
+	s.assignments = groups.stores()
 	store, err := resourcepolicystore.New(resourcepolicystore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -35,7 +44,12 @@ func (s *resourcePolicySlot) build(d storeDeps) error {
 }
 
 func (s *resourcePolicySlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	resourcepoliciesrest.Mount(mux, baseURL, s.store, v)
+	resourcepoliciesrest.Mount(mux, baseURL, resourcepoliciesrest.Deps{
+		Policies: s.store,
+		Assignments: resourcepoliciesrest.Assignments{
+			Domains: s.assignments.DomainAssignments, Projects: s.assignments.ProjectAssignments, Users: s.assignments.UserAssignments,
+		},
+	}, v)
 }
 
 func (s *resourcePolicySlot) connect(r *resolver.Resolver) error {

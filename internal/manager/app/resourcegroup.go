@@ -39,13 +39,27 @@ func (s *resourceGroupSlot) build(d storeDeps) error {
 }
 
 func (s *resourceGroupSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	resourcegroupsrest.Mount(mux, baseURL, resourcegroupapi.Stores{ResourceGroups: s.store}, v)
+	resourcegroupsrest.Mount(mux, baseURL, s.stores(), v)
+}
+
+// stores returns the stores of the resource group, its relations and its assignments.
+func (s *resourceGroupSlot) stores() resourcegroupapi.Stores {
+	return resourcegroupapi.Stores{
+		ResourceGroups:     s.store,
+		Domains:            s.store.Domains(),
+		Projects:           s.store.Projects(),
+		Users:              s.store.Users(),
+		StorageVolumes:     s.store.StorageVolumes(),
+		DomainAssignments:  s.store.DomainAssignments(),
+		ProjectAssignments: s.store.ProjectAssignments(),
+		UserAssignments:    s.store.UserAssignments(),
+	}
 }
 
 func (s *resourceGroupSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the resource group store is not built")
 	}
-	r.UseResourceGroups(s.store)
+	r.UseResourceGroups(s.stores())
 	return nil
 }

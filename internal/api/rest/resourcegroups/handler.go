@@ -22,14 +22,18 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops resourcegroupapi.Ops
+	ops      resourcegroupapi.Ops
+	domains  resourcegroupapi.RelationOps[entity.DomainKind]
+	projects resourcegroupapi.RelationOps[entity.ProjectKind]
+	users    resourcegroupapi.RelationOps[entity.UserKind]
+	volumes  resourcegroupapi.StorageVolumeOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, stores resourcegroupapi.Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.ResourceGroups}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.ResourceGroups, domains: stores.Domains, projects: stores.Projects, users: stores.Users, volumes: stores.StorageVolumes}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

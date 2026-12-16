@@ -8,6 +8,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	"github.com/lablup/backend.ai/internal/api/resourcepolicyapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/resourcepolicies/gen"
@@ -22,13 +23,29 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops resourcepolicyapi.Ops
+	ops         resourcepolicyapi.Ops
+	assignments Assignments
+}
+
+// Assignments runs the replace of the resource group assignments of the domains, the projects
+// and the users.
+type Assignments struct {
+	Domains  resourcegroupapi.AssignmentOps[entity.DomainKind]
+	Projects resourcegroupapi.AssignmentOps[entity.ProjectKind]
+	Users    resourcegroupapi.AssignmentOps[entity.UserKind]
+}
+
+// Deps is what Mount serves: the operations of the resource policy and the replace of the
+// resource group assignments.
+type Deps struct {
+	Policies    resourcepolicyapi.Ops
+	Assignments Assignments
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops resourcepolicyapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops},
+func Mount(mux *http.ServeMux, baseURL string, d Deps, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: d.Policies, assignments: d.Assignments},
 		[]gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  problem.RequestError,
 			ResponseErrorHandlerFunc: problem.ResponseError,

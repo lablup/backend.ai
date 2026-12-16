@@ -253,8 +253,7 @@ func (r *userResolver) SSHKeys(ctx context.Context, obj *gen.User, filter *gen.S
 
 // ResourceGroups is the resolver for the resourceGroups field.
 func (r *userResolver) ResourceGroups(ctx context.Context, obj *gen.User, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("User", "resourceGroups", "ResourceGroupPage")
+	return r.userResourceGroups(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // BootstrapScripts is the resolver for the bootstrapScripts field.
