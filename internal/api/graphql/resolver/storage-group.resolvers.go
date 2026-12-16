@@ -177,8 +177,7 @@ func (r *queryResolver) AdminStorageGroupAggregate(ctx context.Context, filter *
 
 // StorageVolumes is the resolver for the storageVolumes field.
 func (r *storageGroupResolver) StorageVolumes(ctx context.Context, obj *gen.StorageGroup, filter *gen.StorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit *int, offset *int) (*gen.StorageVolumePage, error) {
-	var zero *gen.StorageVolumePage
-	return zero, notImplemented("StorageGroup", "storageVolumes", "StorageVolumePage")
+	return r.storageVolumesInGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

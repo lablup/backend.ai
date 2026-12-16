@@ -229,8 +229,7 @@ func (r *runtimeVariantResolver) Presets(ctx context.Context, obj *gen.RuntimeVa
 
 // DeploymentRevisionPresets is the resolver for the deploymentRevisionPresets field.
 func (r *runtimeVariantResolver) DeploymentRevisionPresets(ctx context.Context, obj *gen.RuntimeVariant, filter *gen.DeploymentRevisionPresetFilter, orderBy []*gen.DeploymentRevisionPresetOrderBy, limit *int, offset *int) (*gen.DeploymentRevisionPresetPage, error) {
-	var zero *gen.DeploymentRevisionPresetPage
-	return zero, notImplemented("RuntimeVariant", "deploymentRevisionPresets", "DeploymentRevisionPresetPage")
+	return r.runtimeVariantDeploymentPresetPageOf(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

@@ -96,8 +96,7 @@ func (r *storageBackendResolver) StorageVolumes(ctx context.Context, obj *gen.St
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *storageBackendResolver) EntityLabels(ctx context.Context, obj *gen.StorageBackend, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("StorageBackend", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, storagebackend.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StorageBackend returns gen.StorageBackendResolver implementation.

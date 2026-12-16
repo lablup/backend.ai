@@ -144,8 +144,15 @@ func (r *queryResolver) AdminStorageProfileAggregate(ctx context.Context, filter
 
 // DefaultStorageVolume is the resolver for the defaultStorageVolume field.
 func (r *storageProfileResolver) DefaultStorageVolume(ctx context.Context, obj *gen.StorageProfile) (*gen.StorageVolume, error) {
-	var zero *gen.StorageVolume
-	return zero, notImplemented("StorageProfile", "defaultStorageVolume", "StorageVolume")
+	if obj.DefaultStorageVolumeID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, storageVolumeTypeName, *obj.DefaultStorageVolumeID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.StorageVolume)
+	return v, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

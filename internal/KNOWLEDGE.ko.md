@@ -29,6 +29,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | label 은 붙은 entity 의 field 다. entity 를 읽을 수 있으면 label 도 읽고, label 검색은 권한 판정을 더하지 않는다 | `internal/store/api/search/labels.go`, `internal/store/api/entitylabel` |
 | 여러 부모 아래의 목록에서 하위 종류의 권한을 부모마다 그 scope 에서 판정하는 경우는 `ScopeEachRequirement` 다. 허용되지 않은 부모의 목록은 비고 다른 부모는 실패하지 않는다. `ScopeRequirement` 는 하나라도 거부되면 전체가 거부된다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
+| 부모 아래 목록이 받은 부모 id 필터(`RolePresetId`, `RoleId`, `VfolderId`)는 버리지 않고 부모 id 와 함께(AND) 적용한다. 다른 부모의 id 를 주면 결과가 빈다 | `internal/store/api/rolepreset/search.go`, `internal/store/api/role/search.go`, `internal/store/api/vfolder/search.go` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
 

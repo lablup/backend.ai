@@ -21,14 +21,28 @@ func (r *domainResourceGroupAssignmentResolver) ResourceGroup(ctx context.Contex
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *domainResourceGroupAssignmentResolver) ResourcePolicy(ctx context.Context, obj *gen.DomainResourceGroupAssignment) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("DomainResourceGroupAssignment", "resourcePolicy", "ResourcePolicy")
+	if obj.ResourcePolicyID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, resourcePolicyTypeName, *obj.ResourcePolicyID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ResourcePolicy)
+	return v, nil
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *domainResourceGroupAssignmentResolver) SessionProfile(ctx context.Context, obj *gen.DomainResourceGroupAssignment) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("DomainResourceGroupAssignment", "sessionProfile", "SessionProfile")
+	if obj.SessionProfileID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, sessionProfileTypeName, *obj.SessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.SessionProfile)
+	return v, nil
 }
 
 // AdminCreateResourcePolicy is the resolver for the adminCreateResourcePolicy field.
@@ -102,14 +116,28 @@ func (r *projectResourceGroupAssignmentResolver) ResourceGroup(ctx context.Conte
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *projectResourceGroupAssignmentResolver) ResourcePolicy(ctx context.Context, obj *gen.ProjectResourceGroupAssignment) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("ProjectResourceGroupAssignment", "resourcePolicy", "ResourcePolicy")
+	if obj.ResourcePolicyID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, resourcePolicyTypeName, *obj.ResourcePolicyID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ResourcePolicy)
+	return v, nil
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *projectResourceGroupAssignmentResolver) SessionProfile(ctx context.Context, obj *gen.ProjectResourceGroupAssignment) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("ProjectResourceGroupAssignment", "sessionProfile", "SessionProfile")
+	if obj.SessionProfileID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, sessionProfileTypeName, *obj.SessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.SessionProfile)
+	return v, nil
 }
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
@@ -193,14 +221,28 @@ func (r *userResourceGroupAssignmentResolver) ResourceGroup(ctx context.Context,
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *userResourceGroupAssignmentResolver) ResourcePolicy(ctx context.Context, obj *gen.UserResourceGroupAssignment) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("UserResourceGroupAssignment", "resourcePolicy", "ResourcePolicy")
+	if obj.ResourcePolicyID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, resourcePolicyTypeName, *obj.ResourcePolicyID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ResourcePolicy)
+	return v, nil
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *userResourceGroupAssignmentResolver) SessionProfile(ctx context.Context, obj *gen.UserResourceGroupAssignment) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("UserResourceGroupAssignment", "sessionProfile", "SessionProfile")
+	if obj.SessionProfileID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, sessionProfileTypeName, *obj.SessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.SessionProfile)
+	return v, nil
 }
 
 // DomainResourceGroupAssignment returns gen.DomainResourceGroupAssignmentResolver implementation.

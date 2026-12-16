@@ -310,6 +310,7 @@ func permissionRelationCond(r role.PermissionRelation) search.Cond {
 	child := func(f role.PermissionFilter) search.Cond {
 		var cs []search.Cond
 		cs = append(cs, plainUUIDConds(schema.PermissionsID, f.FieldID)...)
+		cs = append(cs, uuidConds(schema.PermissionsRoleID, f.RoleID)...)
 		if f.EntityType != nil {
 			cs = append(cs, search.Match(schema.PermissionsEntityType, *f.EntityType))
 		}

@@ -45,7 +45,9 @@ type PermissionRelation struct {
 
 // PermissionFilter is the filter on the fields of a permission under a role.
 type PermissionFilter struct {
-	FieldID    *query.UUIDFilter
+	FieldID *query.UUIDFilter
+	// RoleID applies together with the role the permission is under.
+	RoleID     *query.UUIDFilter
 	EntityType *query.StringFilter
 	Permission *query.EnumFilter[int]
 	AllFields  *bool

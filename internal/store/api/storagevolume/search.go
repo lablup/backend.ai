@@ -246,3 +246,72 @@ func (volumeBackend) ParentOf(v storagevolume.Volume) entity.StorageBackendID {
 	}
 	return *v.StorageBackendID
 }
+
+// ListUnderStorageGroups reads one page of the volumes under each storage group of
+// in.Groups in one statement, the way ListUnderBackends does for backends.
+func (s *Store) ListUnderStorageGroups(ctx context.Context, in storagevolume.GroupListInput) ([]storagevolume.StorageGroupList, error) {
+	return pipeline.ReadScopeEach(ctx, s.std.Pipeline, groupListRead{s: s, in: in})
+}
+
+// groupListRead is the read of ListUnderStorageGroups.
+type groupListRead struct {
+	s  *Store
+	in storagevolume.GroupListInput
+}
+
+func (groupListRead) Requirement() rbac.ScopeEachRequirement {
+	return rbac.ScopeEachRequirement{Op: storagevolume.ListUnderGroupsOperation()}
+}
+
+func (groupListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r groupListRead) Parents() []entity.StorageGroupID { return r.in.Groups }
+
+func (groupListRead) Empty(parent entity.StorageGroupID) storagevolume.StorageGroupList {
+	return storagevolume.StorageGroupList{StorageGroupID: parent, Page: query.Result[storagevolume.Volume]{Items: []storagevolume.Volume{}}}
+}
+
+func (r groupListRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) ([]storagevolume.StorageGroupList, error) {
+	s := r.s
+	parents := make([]entity.StorageGroupID, len(g.Scopes))
+	for i, sc := range g.Scopes {
+		id, err := entity.As[entity.StorageGroupKind](sc)
+		if err != nil {
+			return nil, errcode.NewEntity(storagevolume.Type(), errcode.Search, errcode.Internal).Wrap(err)
+		}
+		parents[i] = id
+	}
+	q, err := s.searchQuery(storagevolume.SearchInput{Filter: r.in.Filter, Order: r.in.Order, Page: r.in.Page, Skip: r.in.Skip})
+	if err != nil {
+		return nil, err
+	}
+	pages, err := search.Partitioned(ctx, s.searcher, tx, search.Partition[storagevolume.Volume, entity.StorageGroupID]{
+		Parents:   parents,
+		Column:    schema.StorageVolumesStorageGroupID,
+		Query:     q,
+		ParentKey: volumeStorageGroup{},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]storagevolume.StorageGroupList, len(parents))
+	for i, p := range parents {
+		page, ok := pages[p]
+		if !ok {
+			page = query.Result[storagevolume.Volume]{Items: []storagevolume.Volume{}}
+		}
+		out[i] = storagevolume.StorageGroupList{StorageGroupID: p, Page: page}
+	}
+	return out, nil
+}
+
+// volumeStorageGroup names the storage group of a volume row of a partitioned search. A
+// volume with no storage group is not in the search.
+type volumeStorageGroup struct{}
+
+func (volumeStorageGroup) ParentOf(v storagevolume.Volume) entity.StorageGroupID {
+	if v.StorageGroupID == nil {
+		return entity.StorageGroupID{}
+	}
+	return *v.StorageGroupID
+}

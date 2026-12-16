@@ -385,7 +385,7 @@ func permissionFilter(f gen.RolePermissionPresetFilter) (rolepreset.PermissionFi
 		return rolepreset.PermissionFilter{}, err
 	}
 	return rolepreset.PermissionFilter{
-		FieldID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), EntityType: restfilter.String((*restfilter.StringInput)(f.EntityType)),
+		FieldID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), PresetID: restfilter.UUID((*restfilter.UUIDInput)(f.RolePresetId)), EntityType: restfilter.String((*restfilter.StringInput)(f.EntityType)),
 		Bit: bit, CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
 	}, nil
 }

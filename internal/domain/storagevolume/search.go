@@ -73,6 +73,15 @@ type ListInput struct {
 	Skip     query.Skip
 }
 
+// GroupListInput is the input of the list under storage groups.
+type GroupListInput struct {
+	Groups []entity.StorageGroupID
+	Filter Filter
+	Order  []query.Order[OrderField]
+	Page   query.Page
+	Skip   query.Skip
+}
+
 // GroupField is a field the aggregate groups by.
 type GroupField int
 
@@ -115,4 +124,11 @@ type AggregateInput struct {
 type BackendList struct {
 	BackendID entity.StorageBackendID
 	Page      query.Result[Volume]
+}
+
+// StorageGroupList is the page of the volumes of one storage group; it is empty for a storage
+// group in which the caller may not read volumes.
+type StorageGroupList struct {
+	StorageGroupID entity.StorageGroupID
+	Page           query.Result[Volume]
 }

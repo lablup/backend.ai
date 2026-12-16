@@ -134,6 +134,7 @@ func autoMountFilter(f gen.VFolderAutoMountFilter) (vfolder.AutoMountFilter, err
 	var err error
 	out.EntityID, out.ProjectID = restfilter.UUID((*restfilter.UUIDInput)(f.Id)), restfilter.UUID((*restfilter.UUIDInput)(f.ProjectId))
 	out.UserID = restfilter.UUID((*restfilter.UUIDInput)(f.UserId))
+	out.VFolderID = restfilter.UUID((*restfilter.UUIDInput)(f.VfolderId))
 	out.MountDestination = restfilter.String((*restfilter.StringInput)(f.MountDestination))
 	if out.MountPermission, err = restfilter.EnumFilter[gen.VFolderMountPermission, vfolder.MountPermission](vfolderapi.InvalidFilter, (*restfilter.EnumInput[gen.VFolderMountPermission])(f.MountPermission)); err != nil {
 		return out, err

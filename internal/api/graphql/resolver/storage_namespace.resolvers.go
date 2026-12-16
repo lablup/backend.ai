@@ -88,8 +88,7 @@ func (r *storageNamespaceResolver) ArtifactStorage(ctx context.Context, obj *gen
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *storageNamespaceResolver) EntityLabels(ctx context.Context, obj *gen.StorageNamespace, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("StorageNamespace", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, storagenamespace.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StorageNamespace returns gen.StorageNamespaceResolver implementation.

@@ -121,6 +121,32 @@ func presetIDConds(f *query.UUIDFilter) []search.Cond {
 	return cs
 }
 
+func permissionPresetIDConds(f *query.UUIDFilter) []search.Cond {
+	col := schema.RolePermissionPresetsRolePresetID
+	id := entity.NewID[entity.RolePresetKind]
+	ids := func(vs []uuid.UUID) []entity.RolePresetID {
+		out := make([]entity.RolePresetID, len(vs))
+		for i, v := range vs {
+			out[i] = id(v)
+		}
+		return out
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, id(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.NotOrNull(col, search.Eq(col, id(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, search.In(col, ids(f.In)))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.NotOrNull(col, search.In(col, ids(f.NotIn))))
+	}
+	return cs
+}
+
 func uuidConds(col schema.Col[uuid.UUID], f *query.UUIDFilter) []search.Cond {
 	eqs := func(vs []uuid.UUID) []search.Cond {
 		out := make([]search.Cond, len(vs))
@@ -149,6 +175,9 @@ func permissionCond(f rolepreset.PermissionFilter) search.Cond {
 	var cs []search.Cond
 	if f.FieldID != nil {
 		cs = append(cs, uuidConds(schema.RolePermissionPresetsID, f.FieldID)...)
+	}
+	if f.PresetID != nil {
+		cs = append(cs, permissionPresetIDConds(f.PresetID)...)
 	}
 	if f.EntityType != nil {
 		cs = append(cs, search.Match(schema.RolePermissionPresetsEntityType, *f.EntityType))

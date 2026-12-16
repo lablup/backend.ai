@@ -243,6 +243,29 @@ func TestGetUpdateAndSearch(t *testing.T) {
 	}
 }
 
+func TestListUnderStorageGroups(t *testing.T) {
+	e := newEnv(t)
+	one, two := e.group(t), e.group(t)
+	e.volume(t, "in-one-a", &one)
+	e.volume(t, "in-one-b", &one)
+	e.volume(t, "in-two", &two)
+	e.volume(t, "no-group", nil)
+	lists, err := e.store.ListUnderStorageGroups(e.admin, storagevolume.GroupListInput{
+		Groups: []entity.StorageGroupID{entity.NewID[entity.StorageGroupKind](one), entity.NewID[entity.StorageGroupKind](two)},
+	})
+	if err != nil || len(lists) != 2 {
+		t.Fatalf("ListUnderStorageGroups() = %+v, %v", lists, err)
+	}
+	if lists[0].Page.Total != 2 || len(lists[0].Page.Items) != 2 || lists[1].Page.Total != 1 || len(lists[1].Page.Items) != 1 {
+		t.Errorf("the pages of the groups = %+v", lists)
+	}
+	if _, err := e.store.ListUnderStorageGroups(e.admin, storagevolume.GroupListInput{
+		Groups: []entity.StorageGroupID{entity.NewID[entity.StorageGroupKind](one), entity.NewID[entity.StorageGroupKind](one)},
+	}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a group named twice = %v, want InvalidInput", err)
+	}
+}
+
 // userWithUpdate is a user who holds UPDATE on every storage volume and is not a superadmin.
 func (e env) userWithUpdate(t *testing.T) context.Context {
 	t.Helper()

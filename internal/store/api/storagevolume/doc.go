@@ -12,6 +12,7 @@
 //   - GlobalAggregate computes the volumes in total and by group with the gate and the filter of
 //     GlobalSearch.
 //   - ListUnderBackends reads one page of the volumes under each of several storage backends.
+//   - ListUnderStorageGroups reads one page of the volumes under each of several storage groups.
 //   - MyPermissions reads the permissions the storage policies of the acting user, the projects
 //     of the user and the domain allow on each ready volume. It reads the assignment tables with
 //     one statement and has no store of its own for them.

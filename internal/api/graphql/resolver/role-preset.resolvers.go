@@ -199,7 +199,7 @@ func (r *rolePresetResolver) Roles(ctx context.Context, obj *gen.RolePreset, fil
 	if filter != nil {
 		in.Filter = roleBaseFilter(roleFilterFields{
 			EntityID: filter.EntityID, Name: filter.Name, Description: filter.Description, Source: filter.Source, State: filter.State,
-			AutoAssign: filter.AutoAssign, ScopeType: filter.ScopeType, ScopeID: filter.ScopeID, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
+			AutoAssign: filter.AutoAssign, ScopeType: filter.ScopeType, ScopeID: filter.ScopeID, RolePresetID: filter.RolePresetID, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
 		})
 	}
 	return r.loadersOf(ctx).presetRoles.load(ctx, obj.EntityID, name, in)
@@ -207,8 +207,7 @@ func (r *rolePresetResolver) Roles(ctx context.Context, obj *gen.RolePreset, fil
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *rolePresetResolver) EntityLabels(ctx context.Context, obj *gen.RolePreset, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("RolePreset", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, rolepreset.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // RolePreset returns gen.RolePresetResolver implementation.
