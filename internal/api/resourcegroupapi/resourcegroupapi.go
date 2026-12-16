@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Ops are the operations of the resource group the API calls. The store methods document the
@@ -24,7 +25,13 @@ type Ops interface {
 	capability.GlobalAggregator[resourcegroup.AggregateInput]
 	// Info reads the resources of each resource group of ids from its alive agents.
 	Info(ctx context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error)
+	// ListSessions reads one page of the session ids under each resource group of the input,
+	// of the sessions the caller may read; a resource group the caller may not read is in Failed.
+	ListSessions(ctx context.Context, in SessionListInput) (resourcegroup.SessionLists, error)
 }
+
+// SessionListInput is the input of Ops.ListSessions.
+type SessionListInput = resourcegroup.SessionListInput[session.Filter, session.OrderField]
 
 // RelationOps are the operations of the relation of resource groups and the scopes of one
 // kind (domains, projects or users) the API calls. A link of a pair related already is a

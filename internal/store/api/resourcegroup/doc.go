@@ -26,6 +26,8 @@
 //   - StorageVolumes returns the store of the relation of a resource group and a storage
 //     volume: Link, Unlink, Update, Enable, Disable, BulkGet, GlobalSearch and List. It writes
 //     no permission graph edge; one volume of a group is the default (a second is a conflict).
+//   - ListSessions reads the ids of the sessions of resource groups, one page for each, behind
+//     the READ of each resource group and of each session (pipeline.ReadNested).
 //   - DomainAssignments, ProjectAssignments and UserAssignments return an AssignmentStore whose
 //     Replace replaces the resource policy and session profile assignments of a scope in one
 //     transaction, behind the update bit of the resource policy type on the global singleton.

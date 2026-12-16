@@ -26,6 +26,9 @@ type Ops interface {
 	// ListUnderBackends reads one page of the volumes under each backend of the input; the
 	// list of a backend the caller may not read is empty.
 	ListUnderBackends(ctx context.Context, in storagevolume.ListInput) ([]storagevolume.BackendList, error)
+	// ListUnderStorageGroups reads one page of the volumes under each storage group of the
+	// input; the list of a storage group the caller may not read is empty.
+	ListUnderStorageGroups(ctx context.Context, in storagevolume.GroupListInput) ([]storagevolume.StorageGroupList, error)
 	// MyPermissions lists the ready volumes the acting user has permissions on.
 	MyPermissions(ctx context.Context) ([]storagevolume.MyPermission, error)
 }

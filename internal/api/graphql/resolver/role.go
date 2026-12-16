@@ -168,38 +168,63 @@ func roleBaseFilter(f roleFilterFields) role.Filter {
 	return out
 }
 
-func adminRoleFilter(f gen.AdminRoleFilter) role.Filter {
+func adminRoleFilter(f gen.AdminRoleFilter) (role.Filter, error) {
+	if f.RolePreset != nil {
+		return role.Filter{}, roleapi.InvalidFilter(roleapi.UnsupportedRelationFilter)
+	}
 	out := roleBaseFilter(roleFilterFields{
 		f.EntityID, f.Name, f.Description, f.Source, f.State, f.AutoAssign, f.ScopeType, f.ScopeID,
 		f.RolePresetID, f.CreatedAt, f.UpdatedAt, f.Users, f.Permissions,
 	})
-	for _, n := range f.And {
-		out.And = append(out.And, adminRoleFilter(*n))
+	out.Labels = entityLabelRelationFilter(f.Labels)
+	var err error
+	if out.And, err = nestedRoleFilters(f.And, adminRoleFilter); err != nil {
+		return role.Filter{}, err
 	}
-	for _, n := range f.Or {
-		out.Or = append(out.Or, adminRoleFilter(*n))
+	if out.Or, err = nestedRoleFilters(f.Or, adminRoleFilter); err != nil {
+		return role.Filter{}, err
 	}
-	for _, n := range f.Not {
-		out.Not = append(out.Not, adminRoleFilter(*n))
+	if out.Not, err = nestedRoleFilters(f.Not, adminRoleFilter); err != nil {
+		return role.Filter{}, err
 	}
-	return out
+	return out, nil
 }
 
-func scopedRoleFilter(f gen.ScopedRoleFilter) role.Filter {
+func scopedRoleFilter(f gen.ScopedRoleFilter) (role.Filter, error) {
+	if f.RolePreset != nil {
+		return role.Filter{}, roleapi.InvalidFilter(roleapi.UnsupportedRelationFilter)
+	}
 	out := roleBaseFilter(roleFilterFields{
 		f.EntityID, f.Name, f.Description, f.Source, f.State, f.AutoAssign, f.ScopeType, f.ScopeID,
 		f.RolePresetID, f.CreatedAt, f.UpdatedAt, f.Users, f.Permissions,
 	})
-	for _, n := range f.And {
-		out.And = append(out.And, scopedRoleFilter(*n))
+	out.Labels = entityLabelRelationFilter(f.Labels)
+	var err error
+	if out.And, err = nestedRoleFilters(f.And, scopedRoleFilter); err != nil {
+		return role.Filter{}, err
 	}
-	for _, n := range f.Or {
-		out.Or = append(out.Or, scopedRoleFilter(*n))
+	if out.Or, err = nestedRoleFilters(f.Or, scopedRoleFilter); err != nil {
+		return role.Filter{}, err
 	}
-	for _, n := range f.Not {
-		out.Not = append(out.Not, scopedRoleFilter(*n))
+	if out.Not, err = nestedRoleFilters(f.Not, scopedRoleFilter); err != nil {
+		return role.Filter{}, err
 	}
-	return out
+	return out, nil
+}
+
+func nestedRoleFilters[F any](list []*F, conv func(F) (role.Filter, error)) ([]role.Filter, error) {
+	if list == nil {
+		return nil, nil
+	}
+	out := make([]role.Filter, len(list))
+	for i, f := range list {
+		c, err := conv(*f)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = c
+	}
+	return out, nil
 }
 
 func roleUserFilter(f *gen.RoleUserFilter) role.UserFilter {
@@ -549,7 +574,7 @@ func rolePermissionFilter(f *gen.PermissionFilter) *role.PermissionFilter {
 		return nil
 	}
 	return &role.PermissionFilter{
-		FieldID: uuidFilter(f.FieldID), EntityType: stringFilter(f.EntityType),
+		FieldID: uuidFilter(f.FieldID), RoleID: uuidFilter(f.RoleID), EntityType: stringFilter(f.EntityType),
 		Permission: permissionBitFilter(f.Permission), AllFields: f.AllFields, CreatedAt: timeFilter(f.CreatedAt),
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 )
 
 // CreateSessionTemplate is the resolver for the createSessionTemplate field.
@@ -275,8 +276,7 @@ func (r *sessionTemplateResolver) KernelGroups(ctx context.Context, obj *gen.Ses
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *sessionTemplateResolver) EntityLabels(ctx context.Context, obj *gen.SessionTemplate, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("SessionTemplate", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, sessiontemplate.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Image is the resolver for the image field.

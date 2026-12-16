@@ -169,7 +169,9 @@ func (r *queryResolver) AdminRoles(ctx context.Context, filter *gen.AdminRoleFil
 	}
 	in := role.SearchInput{Page: page, Skip: pageSkip(ctx), Order: roleOrders(orderBy)}
 	if filter != nil {
-		in.Filter = adminRoleFilter(*filter)
+		if in.Filter, err = adminRoleFilter(*filter); err != nil {
+			return nil, err
+		}
 	}
 	res, err := r.Roles.GlobalSearch(ctx, in)
 	if err != nil {
@@ -181,8 +183,11 @@ func (r *queryResolver) AdminRoles(ctx context.Context, filter *gen.AdminRoleFil
 // AdminRolesConnection is the resolver for the adminRolesConnection field.
 func (r *queryResolver) AdminRolesConnection(ctx context.Context, filter *gen.AdminRoleFilter, first *int, after *string) (*gen.RoleConnection, error) {
 	in := role.CursorInput{First: first, After: after}
+	var err error
 	if filter != nil {
-		in.Filter = adminRoleFilter(*filter)
+		if in.Filter, err = adminRoleFilter(*filter); err != nil {
+			return nil, err
+		}
 	}
 	page, err := r.Roles.GlobalCursorSearch(ctx, in)
 	if err != nil {
@@ -199,7 +204,9 @@ func (r *queryResolver) ScopedRoles(ctx context.Context, scope gen.RoleScope, fi
 	}
 	in := role.SearchInput{Page: page, Skip: pageSkip(ctx), Order: roleOrders(orderBy)}
 	if filter != nil {
-		in.Filter = scopedRoleFilter(*filter)
+		if in.Filter, err = scopedRoleFilter(*filter); err != nil {
+			return nil, err
+		}
 	}
 	res, err := r.Roles.ScopedSearch(ctx, roleScopes(scope), in)
 	if err != nil {
@@ -263,10 +270,12 @@ func (r *queryResolver) MyRoleUsers(ctx context.Context, filter *gen.ScopedRoleU
 // AdminRoleAggregate is the resolver for the adminRoleAggregate field.
 func (r *queryResolver) AdminRoleAggregate(ctx context.Context, filter *gen.AdminRoleFilter, groupBy *gen.RoleGroupBy, orderBy []*gen.RoleAggregateOrderBy, limit *int) (*gen.RoleAggregate, error) {
 	in := role.AggregateInput{Limit: limit, Order: roleAggregateOrders(orderBy)}
-	if filter != nil {
-		in.Filter = adminRoleFilter(*filter)
-	}
 	var err error
+	if filter != nil {
+		if in.Filter, err = adminRoleFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
 	if in.GroupBy, err = roleGroups(groupBy); err != nil {
 		return nil, err
 	}
@@ -312,8 +321,7 @@ func (r *roleResolver) Users(ctx context.Context, obj *gen.Role, filter *gen.Rol
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *roleResolver) EntityLabels(ctx context.Context, obj *gen.Role, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Role", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, role.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Role is the resolver for the role field.

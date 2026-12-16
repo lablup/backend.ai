@@ -350,3 +350,23 @@ func (r *Resolver) storageVolumesUnder(ctx context.Context, parent uuid.UUID, fi
 	}
 	return r.loadersOf(ctx).storageVolumes.load(ctx, parent, name, in)
 }
+
+// storageVolumesInGroup returns the page of the volumes of one storage group.
+func (r *Resolver) storageVolumesInGroup(ctx context.Context, group uuid.UUID, filter *gen.StorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit, offset *int) (*gen.StorageVolumePage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagevolume.GroupListInput{Groups: []entity.StorageGroupID{storageGroupID(group)}, Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = plainStorageVolumeFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageVolumeOrders(orderBy)
+	}
+	lists, err := r.StorageVolumes.ListUnderStorageGroups(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumePage(lists[0].Page), nil
+}

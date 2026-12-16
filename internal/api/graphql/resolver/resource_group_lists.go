@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -157,4 +158,83 @@ func (l *resourceGroupLoaders) resourceGroup(ctx context.Context, id uuid.UUID) 
 		return rg, nil
 	}
 	return nil, errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.NotFound).WithMsg("resource group " + id.String() + " does not exist")
+}
+
+// resourceGroupSessions reads the page of the sessions of one resource group: the store lists
+// the ids of the sessions the caller may read, and the nodes come from the node loader in one
+// batch. A resource group the caller may not read is the error of the field.
+func (r *Resolver) resourceGroupSessions(ctx context.Context, group uuid.UUID, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit, offset *int) (*gen.SessionPage, error) {
+	si, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	in := resourcegroupapi.SessionListInput{ResourceGroups: []entity.ResourceGroupID{resourceGroupID(group)}, Order: si.Order, Page: si.Page, Skip: si.Skip}
+	if filter != nil {
+		if in.Filter, err = scopedSessionFilter(sessionFilterScoped(*filter)); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.ResourceGroups.ListSessions(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range res.Failed {
+		return nil, f.Err
+	}
+	page := res.Successes[0].Page
+	out := &gen.SessionPage{Items: make([]*gen.Session, 0, len(page.Items)), TotalCount: page.Total}
+	loader, ok := r.loadersOf(ctx).nodes[sessionTypeName]
+	if !ok || len(page.Items) == 0 {
+		return out, nil
+	}
+	keys := make([]nodeKey, len(page.Items))
+	for i, id := range page.Items {
+		keys[i] = nodeKey{First: id.UUID()}
+	}
+	nodes, err := loader.LoadAll(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nodes {
+		if v, ok := n.(*gen.Session); ok {
+			out.Items = append(out.Items, v)
+		}
+	}
+	return out, nil
+}
+
+// resourceGroupDeployments reads the page of the deployments of one resource group, as a global
+// search with the resource group as one more condition.
+func (r *Resolver) resourceGroupDeployments(ctx context.Context, group uuid.UUID, filter *gen.DeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit, offset *int) (*gen.DeploymentPage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deployment.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	in.Filter = deployment.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &group}}
+	if filter != nil {
+		f, err := adminDeploymentFilter(gen.AdminDeploymentFilter{
+			EntityID: filter.EntityID, Name: filter.Name, DomainID: filter.DomainID, ProjectID: filter.ProjectID,
+			ResourceGroupID: filter.ResourceGroupID, CreatorID: filter.CreatorID, OwnerID: filter.OwnerID,
+			DesiredState: filter.DesiredState, State: filter.State, Strategy: filter.Strategy, ReplicaCount: filter.ReplicaCount,
+			DesiredReplicaCount: filter.DesiredReplicaCount, OpenToPublic: filter.OpenToPublic, URL: filter.URL, Tags: filter.Tags,
+			CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt, TerminatedAt: filter.TerminatedAt,
+		})
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = deployment.Filter{And: []deployment.Filter{f, in.Filter}}
+	}
+	if orderBy != nil {
+		in.Order = deploymentOrders(orderBy)
+	}
+	res, err := r.Deployments.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.DeploymentPage{Items: make([]*gen.Deployment, 0, len(res.Items)), TotalCount: res.Total}
+	for _, d := range res.Items {
+		out.Items = append(out.Items, deploymentNode(d))
+	}
+	return out, nil
 }

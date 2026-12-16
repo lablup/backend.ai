@@ -198,6 +198,9 @@ WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
   AND (cardinality(@included::uuid[]) = 0 OR storage_volume_id = ANY(@included::uuid[]))
   AND NOT (storage_volume_id = ANY(@excluded::uuid[]));
 
+-- name: ListSessionIDsOfResourceGroups :many
+SELECT id FROM sessions WHERE resource_group_id = ANY(@resource_group_ids::uuid[]);
+
 -- name: ExistingResourcePolicies :many
 SELECT id FROM resource_policies WHERE id = ANY(@ids::uuid[]);
 

@@ -39,8 +39,7 @@ func (r *artifactStorageResolver) Namespaces(ctx context.Context, obj *gen.Artif
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *artifactStorageResolver) EntityLabels(ctx context.Context, obj *gen.ArtifactStorage, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ArtifactStorage", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, artifactstorage.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateArtifactStorage is the resolver for the adminCreateArtifactStorage field.

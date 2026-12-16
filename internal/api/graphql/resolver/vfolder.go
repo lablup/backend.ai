@@ -469,6 +469,7 @@ func (r *Resolver) vfolderScopedInput(ctx context.Context, filter *gen.ScopedVFo
 func vfolderAutoMountFilter(f gen.VFolderAutoMountFilter) (vfolder.AutoMountFilter, error) {
 	var out vfolder.AutoMountFilter
 	out.EntityID, out.ProjectID, out.UserID = uuidFilter(f.EntityID), uuidFilter(f.ProjectID), uuidFilter(f.UserID)
+	out.VFolderID = uuidFilter(f.VfolderID)
 	out.MountDestination = stringFilter(f.MountDestination)
 	if s := f.MountPermission; s != nil {
 		perm, err := vfolderPermissionFilter(enumFilter[gen.VFolderMountPermission, vfolder.MountPermission](s.Equals, s.NotEquals, s.In, s.NotIn))

@@ -480,3 +480,46 @@ func sizesOf(l role.PresetRolesLists) map[entity.RolePresetID][2]int {
 	}
 	return out
 }
+
+// The role id of a permission in a relation filter applies together with the join of the
+// permission to the role: another role id matches no role.
+func TestSearchPermissionsRelationKeepsTheRoleID(t *testing.T) {
+	e := newEnv(t)
+	d := e.domain(t)
+	mine, err := e.roles.Create(e.admin, role.CreateInput{Name: "mine-" + suffix(), Scope: role.OwnerScope{ID: d.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.roles.Create(e.admin, role.CreateInput{Name: "other-" + suffix(), Scope: role.OwnerScope{ID: d.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []role.Role{mine, other} {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'role', $2)`, r.ID.UUID(), int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	search := func(permissionRole entity.RoleID) []string {
+		t.Helper()
+		id := permissionRole.UUID()
+		name := "mine-"
+		res, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Filter: role.Filter{
+			Name:        &query.StringFilter{StartsWith: &name},
+			Permissions: &role.PermissionRelation{Some: &role.PermissionFilter{RoleID: &query.UUIDFilter{Equals: &id}}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, len(res.Items))
+		for i, r := range res.Items {
+			names[i] = r.Name
+		}
+		return names
+	}
+	if got := search(mine.ID); len(got) != 1 || got[0] != mine.Name {
+		t.Errorf("the role id of the role = %v, want the role", got)
+	}
+	if got := search(other.ID); len(got) != 0 {
+		t.Errorf("the role id of another role = %v, want no role", got)
+	}
+}

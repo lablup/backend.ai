@@ -33,6 +33,12 @@ func ListOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "list_storage_volumes", errcode.Search)}
 }
 
+// ListUnderGroupsOperation is the list under each of several storage groups: the bit for the
+// volume type in each storage group as a scope.
+func ListUnderGroupsOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "list_storage_volumes_in_groups", errcode.Search)}
+}
+
 // UpdateOperation is the update of one volume.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_storage_volume", errcode.Update)}

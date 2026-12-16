@@ -268,14 +268,25 @@ func (r *queryResolver) AdminResourceGroupStorageVolumes(ctx context.Context, fi
 
 // SchedulingProfile is the resolver for the schedulingProfile field.
 func (r *resourceGroupResolver) SchedulingProfile(ctx context.Context, obj *gen.ResourceGroup) (*gen.SchedulingProfile, error) {
-	var zero *gen.SchedulingProfile
-	return zero, notImplemented("ResourceGroup", "schedulingProfile", "SchedulingProfile")
+	n, err := r.presetRelationNode(ctx, schedulingProfileTypeName, obj.SchedulingProfileID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.SchedulingProfile)
+	return v, nil
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *resourceGroupResolver) SessionProfile(ctx context.Context, obj *gen.ResourceGroup) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("ResourceGroup", "sessionProfile", "SessionProfile")
+	if obj.SessionProfileID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, sessionProfileTypeName, *obj.SessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.SessionProfile)
+	return v, nil
 }
 
 // Domains is the resolver for the domains field.
@@ -310,14 +321,12 @@ func (r *resourceGroupResolver) StorageVolumes(ctx context.Context, obj *gen.Res
 
 // Sessions is the resolver for the sessions field.
 func (r *resourceGroupResolver) Sessions(ctx context.Context, obj *gen.ResourceGroup, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("ResourceGroup", "sessions", "SessionPage")
+	return r.resourceGroupSessions(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Deployments is the resolver for the deployments field.
 func (r *resourceGroupResolver) Deployments(ctx context.Context, obj *gen.ResourceGroup, filter *gen.DeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
-	var zero *gen.DeploymentPage
-	return zero, notImplemented("ResourceGroup", "deployments", "DeploymentPage")
+	return r.resourceGroupDeployments(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // IdleCheckers is the resolver for the idleCheckers field.
@@ -357,8 +366,7 @@ func (r *resourceGroupResolver) UserUsageBuckets(ctx context.Context, obj *gen.R
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *resourceGroupResolver) EntityLabels(ctx context.Context, obj *gen.ResourceGroup, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ResourceGroup", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, resourcegroup.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ResourceGroup returns gen.ResourceGroupResolver implementation.

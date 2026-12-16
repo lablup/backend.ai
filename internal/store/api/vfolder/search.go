@@ -258,6 +258,7 @@ func autoMountChildCond(f vfolder.AutoMountFilter) search.Cond {
 		cs = append(cs, search.Match(schema.VfolderAutoMountsMountDestination, *f.MountDestination))
 	}
 	cs = append(cs, uuidConds(schema.VfolderAutoMountsID, f.EntityID, false)...)
+	cs = append(cs, uuidConds(schema.VfolderAutoMountsVfolderID, f.VFolderID, false)...)
 	cs = append(cs, uuidConds(schema.VfolderAutoMountsProjectID, f.ProjectID, true)...)
 	cs = append(cs, uuidConds(schema.VfolderAutoMountsUserID, f.UserID, true)...)
 	if f.MountPermission != nil {
@@ -265,6 +266,15 @@ func autoMountChildCond(f vfolder.AutoMountFilter) search.Cond {
 	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.VfolderAutoMountsState, f.State, false))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.VfolderAutoMountsCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.VfolderAutoMountsUpdatedAt, *f.UpdatedAt))
+	}
+	if f.DeletedAt != nil {
+		cs = append(cs, search.Time(schema.VfolderAutoMountsDeletedAt, *f.DeletedAt))
 	}
 	return search.And(cs...)
 }

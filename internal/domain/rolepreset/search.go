@@ -64,7 +64,9 @@ func (in SearchInput) OffsetPage() query.Page { return in.Page }
 
 // PermissionFilter selects the permission presets of one preset.
 type PermissionFilter struct {
-	FieldID    *query.UUIDFilter
+	FieldID *query.UUIDFilter
+	// PresetID applies together with the preset the list is of.
+	PresetID   *query.UUIDFilter
 	EntityType *query.StringFilter
 	Bit        *query.EnumFilter[int]
 	CreatedAt  *query.TimeFilter

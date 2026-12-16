@@ -115,8 +115,7 @@ func (r *queryResolver) AdminSessionProfileAggregate(ctx context.Context, filter
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *sessionProfileResolver) EntityLabels(ctx context.Context, obj *gen.SessionProfile, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("SessionProfile", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, sessionprofile.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Image is the resolver for the image field.
@@ -134,8 +133,12 @@ func (r *sessionProfileKernelResolver) Image(ctx context.Context, obj *gen.Sessi
 
 // Vfolder is the resolver for the vfolder field.
 func (r *sessionProfileMountResolver) Vfolder(ctx context.Context, obj *gen.SessionProfileMount) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("SessionProfileMount", "vfolder", "VFolder")
+	n, err := r.presetRelationNode(ctx, vfolderTypeName, obj.VfolderID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.VFolder)
+	return v, nil
 }
 
 // SessionProfile returns gen.SessionProfileResolver implementation.

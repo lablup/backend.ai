@@ -45,7 +45,9 @@ type AutoMountRelationFilter struct {
 // AutoMountFilter is the filter of the auto mounts of a vfolder. The conditions that are set
 // apply together.
 type AutoMountFilter struct {
-	EntityID         *query.UUIDFilter
+	EntityID *query.UUIDFilter
+	// VFolderID applies together with the vfolder the relation is of.
+	VFolderID        *query.UUIDFilter
 	ProjectID        *query.UUIDFilter
 	UserID           *query.UUIDFilter
 	MountDestination *query.StringFilter
@@ -58,7 +60,7 @@ type AutoMountFilter struct {
 
 // IsEmpty reports whether the filter sets no condition.
 func (f AutoMountFilter) IsEmpty() bool {
-	return f.EntityID == nil && f.ProjectID == nil && f.UserID == nil && f.MountDestination == nil &&
+	return f.EntityID == nil && f.VFolderID == nil && f.ProjectID == nil && f.UserID == nil && f.MountDestination == nil &&
 		f.MountPermission == nil && f.State == nil && f.CreatedAt == nil && f.UpdatedAt == nil && f.DeletedAt == nil
 }
 

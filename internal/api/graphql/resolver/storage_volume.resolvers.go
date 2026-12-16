@@ -162,8 +162,7 @@ func (r *storageVolumeResolver) StorageGroup(ctx context.Context, obj *gen.Stora
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *storageVolumeResolver) EntityLabels(ctx context.Context, obj *gen.StorageVolume, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("StorageVolume", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, storagevolume.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StorageVolume returns gen.StorageVolumeResolver implementation.

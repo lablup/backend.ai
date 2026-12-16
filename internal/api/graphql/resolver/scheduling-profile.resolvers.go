@@ -165,8 +165,7 @@ func (r *schedulingProfileResolver) ResourceGroups(ctx context.Context, obj *gen
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *schedulingProfileResolver) EntityLabels(ctx context.Context, obj *gen.SchedulingProfile, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("SchedulingProfile", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, schedulingprofile.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // SchedulingProfile returns gen.SchedulingProfileResolver implementation.

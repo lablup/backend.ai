@@ -162,7 +162,7 @@ func permissionRelation(f *gen.PermissionRelationFilter) (*role.PermissionRelati
 			return nil, err
 		}
 		return &role.PermissionFilter{
-			FieldID: restfilter.UUID((*restfilter.UUIDInput)(in.Id)), EntityType: restfilter.String((*restfilter.StringInput)(in.EntityType)),
+			FieldID: restfilter.UUID((*restfilter.UUIDInput)(in.Id)), RoleID: restfilter.UUID((*restfilter.UUIDInput)(in.RoleId)), EntityType: restfilter.String((*restfilter.StringInput)(in.EntityType)),
 			Permission: bit, AllFields: in.AllFields, CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(in.CreatedAt)),
 		}, nil
 	}
