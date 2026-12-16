@@ -618,7 +618,7 @@ type HarborWebhookRepository struct {
 	// Name The name of the repository.
 	Name *string `json:"name,omitempty"`
 
-	// Namespace The Harbor project of the repository. It has to equal the namespace of the receiving row.
+	// Namespace The Harbor project of the repository. It selects the namespaces whose secret the Authorization header is compared with.
 	Namespace *string `json:"namespace,omitempty"`
 }
 
@@ -1085,7 +1085,7 @@ type UpdateContainerRegistryNamespaceQuotaInput struct {
 
 // ReceiveContainerRegistryNamespaceHarborWebhookParams defines parameters for ReceiveContainerRegistryNamespaceHarborWebhook.
 type ReceiveContainerRegistryNamespaceHarborWebhookParams struct {
-	// Authorization The webhook secret the namespace issued. A missing or wrong value answers 401.
+	// Authorization The webhook secret a namespace issued. A missing or wrong value answers 401.
 	Authorization *string `json:"Authorization,omitempty"`
 }
 
@@ -1104,6 +1104,9 @@ type ScopedSearchContainerRegistryNamespacesJSONRequestBody = ScopedSearchContai
 // AdminSearchContainerRegistryNamespacesJSONRequestBody defines body for AdminSearchContainerRegistryNamespaces for application/json ContentType.
 type AdminSearchContainerRegistryNamespacesJSONRequestBody = AdminSearchContainerRegistryNamespacesInput
 
+// ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody defines body for ReceiveContainerRegistryNamespaceHarborWebhook for application/json ContentType.
+type ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody = HarborWebhookEvent
+
 // UpdateContainerRegistryNamespaceJSONRequestBody defines body for UpdateContainerRegistryNamespace for application/json ContentType.
 type UpdateContainerRegistryNamespaceJSONRequestBody = UpdateContainerRegistryNamespaceInput
 
@@ -1115,9 +1118,6 @@ type UpdateContainerRegistryNamespaceQuotaJSONRequestBody = UpdateContainerRegis
 
 // ScanContainerRegistryNamespaceJSONRequestBody defines body for ScanContainerRegistryNamespace for application/json ContentType.
 type ScanContainerRegistryNamespaceJSONRequestBody = ScanContainerRegistryNamespaceInput
-
-// ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody defines body for ReceiveContainerRegistryNamespaceHarborWebhook for application/json ContentType.
-type ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody = HarborWebhookEvent
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1136,6 +1136,9 @@ type ServerInterface interface {
 	// AdminSearchContainerRegistryNamespaces Search container registry namespaces (a superadmin or a monitor). With no limit the page has 10 namespaces.
 	// (POST /v2/container-registry-namespaces/search)
 	AdminSearchContainerRegistryNamespaces(w http.ResponseWriter, r *http.Request)
+	// ReceiveContainerRegistryNamespaceHarborWebhook Receive a Harbor webhook (harbor2 only). It takes no user authentication: the Authorization header is the webhook secret a namespace issued, and the namespace is the one of the harbor2 servers that carries the project of the event and whose stored hash the secret matches. PUSH_ARTIFACT makes a scan row with a reference for each artifact, at most 100; any other kind is ignored.
+	// (POST /v2/container-registry-namespaces/webhooks/harbor)
+	ReceiveContainerRegistryNamespaceHarborWebhook(w http.ResponseWriter, r *http.Request, params ReceiveContainerRegistryNamespaceHarborWebhookParams)
 	// GetContainerRegistryNamespace Get a container registry namespace.
 	// (GET /v2/container-registry-namespaces/{container_registry_namespace_id})
 	GetContainerRegistryNamespace(w http.ResponseWriter, r *http.Request, containerRegistryNamespaceId openapi_types.UUID)
@@ -1163,9 +1166,6 @@ type ServerInterface interface {
 	// IssueContainerRegistryNamespaceWebhookSecret Issue a webhook secret for a container registry namespace (superadmin only). Backend.AI generates a 256-bit random value, shows it in this answer only and stores its hash; an issued secret is replaced. An entity extension that receives no webhook (only harbor2 does) is rejected.
 	// (POST /v2/container-registry-namespaces/{container_registry_namespace_id}/webhook-secret)
 	IssueContainerRegistryNamespaceWebhookSecret(w http.ResponseWriter, r *http.Request, containerRegistryNamespaceId openapi_types.UUID)
-	// ReceiveContainerRegistryNamespaceHarborWebhook Receive a Harbor webhook (harbor2 only). It takes no user authentication: the Authorization header is compared with the stored hash of the webhook secret. PUSH_ARTIFACT makes a scan row with a reference for each artifact; any other kind is ignored.
-	// (POST /v2/container-registry-namespaces/{container_registry_namespace_id}/webhooks/harbor)
-	ReceiveContainerRegistryNamespaceHarborWebhook(w http.ResponseWriter, r *http.Request, containerRegistryNamespaceId openapi_types.UUID, params ReceiveContainerRegistryNamespaceHarborWebhookParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1238,6 +1238,47 @@ func (siw *ServerInterfaceWrapper) AdminSearchContainerRegistryNamespaces(w http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminSearchContainerRegistryNamespaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReceiveContainerRegistryNamespaceHarborWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveContainerRegistryNamespaceHarborWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReceiveContainerRegistryNamespaceHarborWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Authorization" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Authorization")]; found {
+		var Authorization string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Authorization", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Authorization", valueList[0], &Authorization, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Authorization", Err: err})
+			return
+		}
+
+		params.Authorization = &Authorization
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveContainerRegistryNamespaceHarborWebhook(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1481,56 +1522,6 @@ func (siw *ServerInterfaceWrapper) IssueContainerRegistryNamespaceWebhookSecret(
 	handler.ServeHTTP(w, r)
 }
 
-// ReceiveContainerRegistryNamespaceHarborWebhook operation middleware
-func (siw *ServerInterfaceWrapper) ReceiveContainerRegistryNamespaceHarborWebhook(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "container_registry_namespace_id" -------------
-	var containerRegistryNamespaceId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "container_registry_namespace_id", r.PathValue("container_registry_namespace_id"), &containerRegistryNamespaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "container_registry_namespace_id", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ReceiveContainerRegistryNamespaceHarborWebhookParams
-
-	headers := r.Header
-
-	// ------------- Optional header parameter "Authorization" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Authorization")]; found {
-		var Authorization string
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Authorization", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Authorization", valueList[0], &Authorization, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Authorization", Err: err})
-			return
-		}
-
-		params.Authorization = &Authorization
-
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReceiveContainerRegistryNamespaceHarborWebhook(w, r, containerRegistryNamespaceId, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1661,11 +1652,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v2/container-registry-namespaces/{container_registry_namespace_id}/quota", wrapper.UpdateContainerRegistryNamespaceQuota)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/{container_registry_namespace_id}/scan", wrapper.ScanContainerRegistryNamespace)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/{container_registry_namespace_id}/webhook-secret", wrapper.IssueContainerRegistryNamespaceWebhookSecret)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/{container_registry_namespace_id}/webhooks/harbor", wrapper.ReceiveContainerRegistryNamespaceHarborWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/aggregate", wrapper.AdminAggregateContainerRegistryNamespaces)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/partial-bulk-purge", wrapper.PartialBulkPurgeContainerRegistryNamespace)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/scoped/search", wrapper.ScopedSearchContainerRegistryNamespaces)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/search", wrapper.AdminSearchContainerRegistryNamespaces)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/container-registry-namespaces/webhooks/harbor", wrapper.ReceiveContainerRegistryNamespaceHarborWebhook)
 
 	return m
 }
@@ -1944,6 +1935,65 @@ func (response AdminSearchContainerRegistryNamespaces403ApplicationProblemPlusJS
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReceiveContainerRegistryNamespaceHarborWebhookRequestObject struct {
+	Params ReceiveContainerRegistryNamespaceHarborWebhookParams
+	Body   *ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody
+}
+
+type ReceiveContainerRegistryNamespaceHarborWebhookResponseObject interface {
+	VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error
+}
+
+type ReceiveContainerRegistryNamespaceHarborWebhook204Response struct {
+}
+
+func (response ReceiveContainerRegistryNamespaceHarborWebhook204Response) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReceiveContainerRegistryNamespaceHarborWebhook400ApplicationProblemPlusJSONResponse Problem
+
+func (response ReceiveContainerRegistryNamespaceHarborWebhook400ApplicationProblemPlusJSONResponse) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReceiveContainerRegistryNamespaceHarborWebhook401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReceiveContainerRegistryNamespaceHarborWebhook401ApplicationProblemPlusJSONResponse) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReceiveContainerRegistryNamespaceHarborWebhook409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReceiveContainerRegistryNamespaceHarborWebhook409ApplicationProblemPlusJSONResponse) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2612,52 +2662,6 @@ func (response IssueContainerRegistryNamespaceWebhookSecret409ApplicationProblem
 	return err
 }
 
-type ReceiveContainerRegistryNamespaceHarborWebhookRequestObject struct {
-	ContainerRegistryNamespaceId openapi_types.UUID `json:"container_registry_namespace_id"`
-	Params                       ReceiveContainerRegistryNamespaceHarborWebhookParams
-	Body                         *ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody
-}
-
-type ReceiveContainerRegistryNamespaceHarborWebhookResponseObject interface {
-	VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error
-}
-
-type ReceiveContainerRegistryNamespaceHarborWebhook204Response struct {
-}
-
-func (response ReceiveContainerRegistryNamespaceHarborWebhook204Response) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type ReceiveContainerRegistryNamespaceHarborWebhook400ApplicationProblemPlusJSONResponse Problem
-
-func (response ReceiveContainerRegistryNamespaceHarborWebhook400ApplicationProblemPlusJSONResponse) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReceiveContainerRegistryNamespaceHarborWebhook401ApplicationProblemPlusJSONResponse Problem
-
-func (response ReceiveContainerRegistryNamespaceHarborWebhook401ApplicationProblemPlusJSONResponse) VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// AdminCreateContainerRegistryNamespace Create a container registry namespace (superadmin only).
@@ -2675,6 +2679,9 @@ type StrictServerInterface interface {
 	// AdminSearchContainerRegistryNamespaces Search container registry namespaces (a superadmin or a monitor). With no limit the page has 10 namespaces.
 	// (POST /v2/container-registry-namespaces/search)
 	AdminSearchContainerRegistryNamespaces(ctx context.Context, request AdminSearchContainerRegistryNamespacesRequestObject) (AdminSearchContainerRegistryNamespacesResponseObject, error)
+	// ReceiveContainerRegistryNamespaceHarborWebhook Receive a Harbor webhook (harbor2 only). It takes no user authentication: the Authorization header is the webhook secret a namespace issued, and the namespace is the one of the harbor2 servers that carries the project of the event and whose stored hash the secret matches. PUSH_ARTIFACT makes a scan row with a reference for each artifact, at most 100; any other kind is ignored.
+	// (POST /v2/container-registry-namespaces/webhooks/harbor)
+	ReceiveContainerRegistryNamespaceHarborWebhook(ctx context.Context, request ReceiveContainerRegistryNamespaceHarborWebhookRequestObject) (ReceiveContainerRegistryNamespaceHarborWebhookResponseObject, error)
 	// GetContainerRegistryNamespace Get a container registry namespace.
 	// (GET /v2/container-registry-namespaces/{container_registry_namespace_id})
 	GetContainerRegistryNamespace(ctx context.Context, request GetContainerRegistryNamespaceRequestObject) (GetContainerRegistryNamespaceResponseObject, error)
@@ -2702,9 +2709,6 @@ type StrictServerInterface interface {
 	// IssueContainerRegistryNamespaceWebhookSecret Issue a webhook secret for a container registry namespace (superadmin only). Backend.AI generates a 256-bit random value, shows it in this answer only and stores its hash; an issued secret is replaced. An entity extension that receives no webhook (only harbor2 does) is rejected.
 	// (POST /v2/container-registry-namespaces/{container_registry_namespace_id}/webhook-secret)
 	IssueContainerRegistryNamespaceWebhookSecret(ctx context.Context, request IssueContainerRegistryNamespaceWebhookSecretRequestObject) (IssueContainerRegistryNamespaceWebhookSecretResponseObject, error)
-	// ReceiveContainerRegistryNamespaceHarborWebhook Receive a Harbor webhook (harbor2 only). It takes no user authentication: the Authorization header is compared with the stored hash of the webhook secret. PUSH_ARTIFACT makes a scan row with a reference for each artifact; any other kind is ignored.
-	// (POST /v2/container-registry-namespaces/{container_registry_namespace_id}/webhooks/harbor)
-	ReceiveContainerRegistryNamespaceHarborWebhook(ctx context.Context, request ReceiveContainerRegistryNamespaceHarborWebhookRequestObject) (ReceiveContainerRegistryNamespaceHarborWebhookResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -2897,6 +2901,39 @@ func (sh *strictHandler) AdminSearchContainerRegistryNamespaces(w http.ResponseW
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminSearchContainerRegistryNamespacesResponseObject); ok {
 		if err := validResponse.VisitAdminSearchContainerRegistryNamespacesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReceiveContainerRegistryNamespaceHarborWebhook operation middleware
+func (sh *strictHandler) ReceiveContainerRegistryNamespaceHarborWebhook(w http.ResponseWriter, r *http.Request, params ReceiveContainerRegistryNamespaceHarborWebhookParams) {
+	var request ReceiveContainerRegistryNamespaceHarborWebhookRequestObject
+
+	request.Params = params
+
+	var body ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReceiveContainerRegistryNamespaceHarborWebhook(ctx, request.(ReceiveContainerRegistryNamespaceHarborWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReceiveContainerRegistryNamespaceHarborWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReceiveContainerRegistryNamespaceHarborWebhookResponseObject); ok {
+		if err := validResponse.VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3162,40 +3199,6 @@ func (sh *strictHandler) IssueContainerRegistryNamespaceWebhookSecret(w http.Res
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(IssueContainerRegistryNamespaceWebhookSecretResponseObject); ok {
 		if err := validResponse.VisitIssueContainerRegistryNamespaceWebhookSecretResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ReceiveContainerRegistryNamespaceHarborWebhook operation middleware
-func (sh *strictHandler) ReceiveContainerRegistryNamespaceHarborWebhook(w http.ResponseWriter, r *http.Request, containerRegistryNamespaceId openapi_types.UUID, params ReceiveContainerRegistryNamespaceHarborWebhookParams) {
-	var request ReceiveContainerRegistryNamespaceHarborWebhookRequestObject
-
-	request.ContainerRegistryNamespaceId = containerRegistryNamespaceId
-	request.Params = params
-
-	var body ReceiveContainerRegistryNamespaceHarborWebhookJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ReceiveContainerRegistryNamespaceHarborWebhook(ctx, request.(ReceiveContainerRegistryNamespaceHarborWebhookRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ReceiveContainerRegistryNamespaceHarborWebhook")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ReceiveContainerRegistryNamespaceHarborWebhookResponseObject); ok {
-		if err := validResponse.VisitReceiveContainerRegistryNamespaceHarborWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

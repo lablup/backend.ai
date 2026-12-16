@@ -60,6 +60,8 @@ func Status(k errcode.Kind) int {
 		return http.StatusConflict
 	case errcode.NotImplemented:
 		return http.StatusNotImplemented
+	case errcode.BadGateway:
+		return http.StatusBadGateway
 	case errcode.Internal:
 		return http.StatusInternalServerError
 	}

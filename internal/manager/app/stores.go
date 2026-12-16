@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
@@ -69,6 +70,8 @@ type storeDeps struct {
 	secrets *secret.Pool
 	// metrics is the metric store of the metric preset runs.
 	metrics metricpresetservice.MetricStore
+	// registry calls the container registries.
+	registry registryclient.Client
 	// artifactStorage is the name of the storage an artifact revision is imported to when the
 	// request names no vfolder.
 	artifactStorage string

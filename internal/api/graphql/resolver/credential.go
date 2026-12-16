@@ -26,10 +26,15 @@ import (
 type credentialResolvers struct {
 	// Credentials runs the operations of the credential.
 	Credentials registryapi.CredentialOps
+	// CredentialCheck runs the check of a credential against its registry.
+	CredentialCheck registryapi.CredentialCheckOps
 }
 
 // UseCredentials sets the operations of the credential.
 func (r *Resolver) UseCredentials(ops registryapi.CredentialOps) { r.Credentials = ops }
+
+// UseCredentialCheck sets the check operation of the credential.
+func (r *Resolver) UseCredentialCheck(ops registryapi.CredentialCheckOps) { r.CredentialCheck = ops }
 
 func (*credentialResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[credentialTypeName] = dataloadgen.NewLoader(r.credentialNodes, opts...)

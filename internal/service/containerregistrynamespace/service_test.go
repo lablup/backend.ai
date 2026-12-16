@@ -103,10 +103,10 @@ func TestSetQuotaRejectsALimitBelowTheMinimum(t *testing.T) {
 	}
 }
 
-func TestARegistryThatFailsIsAnInternalError(t *testing.T) {
+func TestARegistryThatFailsIsABadGateway(t *testing.T) {
 	registry := registryclient.NewFake()
 	registry.FailQuota(target(), errors.New("harbor down"))
 	s := newService(t, &fakeStore{}, registry)
 	_, err := s.GetQuota(t.Context(), newID())
-	wantKind(t, "a registry that fails", err, errcode.Internal)
+	wantKind(t, "a registry that fails", err, errcode.BadGateway)
 }

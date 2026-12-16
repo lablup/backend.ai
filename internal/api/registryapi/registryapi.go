@@ -80,6 +80,14 @@ type CredentialOps interface {
 	Types(ctx context.Context) ([]credential.TypeInfo, error)
 }
 
+// CredentialCheckOps are the check operation of the credential the API calls. It calls the
+// registry after the decision.
+type CredentialCheckOps interface {
+	// Check asks the registry the credential serves which namespaces its login reaches and
+	// replaces the access relation with the answer.
+	Check(ctx context.Context, id entity.CredentialID) (credential.Credential, error)
+}
+
 // QuotaOps are the quota operations of the container registry namespace the API calls. Each
 // calls the registry after the decision.
 type QuotaOps interface {
@@ -99,7 +107,8 @@ type ScanOps interface {
 	// ListByNamespace reads one page of the scans under each namespace of the input in one
 	// read; a namespace the caller may not read is in Failed.
 	ListByNamespace(ctx context.Context, in registrynamespace.ScanListInput) (query.Partial[entity.ContainerRegistryNamespaceID, registrynamespace.ScanList], error)
-	// Receive handles a Harbor webhook. It takes no user: the secret in the input is the proof.
+	// Receive handles a Harbor webhook. It takes no user: the secret in the input is the proof,
+	// and it selects the namespace the event is for.
 	Receive(ctx context.Context, in registrynamespace.WebhookInput) error
 }
 

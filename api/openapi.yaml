@@ -12222,7 +12222,7 @@ components:
           description: The name of the repository.
           type: string
         namespace:
-          description: The Harbor project of the repository. It has to equal the namespace of the receiving row.
+          description: The Harbor project of the repository. It selects the namespaces whose secret the Authorization header is compared with.
           type: string
       type: object
     HarborWebhookResource:
@@ -37901,46 +37901,6 @@ paths:
       summary: Issue a webhook secret for a container registry namespace (superadmin only). Backend.AI generates a 256-bit random value, shows it in this answer only and stores its hash; an issued secret is replaced. An entity extension that receives no webhook (only harbor2 does) is rejected.
       tags:
         - container-registry-namespaces
-  /v2/container-registry-namespaces/{container_registry_namespace_id}/webhooks/harbor:
-    post:
-      operationId: receiveContainerRegistryNamespaceHarborWebhook
-      parameters:
-        - in: path
-          name: container_registry_namespace_id
-          required: true
-          schema:
-            format: uuid
-            type: string
-        - description: The webhook secret the namespace issued. A missing or wrong value answers 401.
-          in: header
-          name: Authorization
-          required: false
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HarborWebhookEvent'
-        required: true
-      responses:
-        "204":
-          description: The event is handled, or ignored.
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The namespace of the event differs from the namespace of the row.
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The Authorization header is missing, differs from the stored hash, the namespace has no stored hash, or no such namespace.
-      summary: 'Receive a Harbor webhook (harbor2 only). It takes no user authentication: the Authorization header is compared with the stored hash of the webhook secret. PUSH_ARTIFACT makes a scan row with a reference for each artifact; any other kind is ignored.'
-      tags:
-        - container-registry-namespaces
   /v2/container-registry-namespaces/aggregate:
     post:
       operationId: adminAggregateContainerRegistryNamespaces
@@ -38069,6 +38029,46 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The caller is neither a superadmin nor a monitor.
       summary: Search container registry namespaces (a superadmin or a monitor). With no limit the page has 10 namespaces.
+      tags:
+        - container-registry-namespaces
+  /v2/container-registry-namespaces/webhooks/harbor:
+    post:
+      operationId: receiveContainerRegistryNamespaceHarborWebhook
+      parameters:
+        - description: The webhook secret a namespace issued. A missing or wrong value answers 401.
+          in: header
+          name: Authorization
+          required: false
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HarborWebhookEvent'
+        required: true
+      responses:
+        "204":
+          description: The event is handled, or ignored.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The event names more than 100 tags.
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The Authorization header is missing, or matches no stored hash of a harbor2 namespace of the project of the event.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The namespace or its server is not ready, or its purge is requested or under way.
+      summary: 'Receive a Harbor webhook (harbor2 only). It takes no user authentication: the Authorization header is the webhook secret a namespace issued, and the namespace is the one of the harbor2 servers that carries the project of the event and whose stored hash the secret matches. PUSH_ARTIFACT makes a scan row with a reference for each artifact, at most 100; any other kind is ignored.'
       tags:
         - container-registry-namespaces
   /v2/credential-container-registries/link:
@@ -38297,13 +38297,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The credential serves no server, or its purge is requested or under way.
+          description: The credential serves no server, its purge is requested or under way, or the registry refuses the credential. The msg tells which.
         "502":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The registry cannot be reached or refuses the account.
+          description: The registry cannot be reached or answers with an error that is not a refusal.
       summary: Ask the registry which namespaces of the server the account of the credential reaches and replace the access relation with the answer.
       tags:
         - credentials

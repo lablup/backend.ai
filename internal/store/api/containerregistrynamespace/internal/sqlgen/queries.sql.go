@@ -185,6 +185,33 @@ func (q *Queries) GetContainerRegistryTypeOfNamespace(ctx context.Context, db DB
 	return type_, err
 }
 
+const getNamespaceLogin = `-- name: GetNamespaceLogin :one
+SELECT c.type, c.settings, c.secret
+FROM container_registry_namespaces n
+JOIN container_registry_credentials rc ON rc.registry_id = n.registry_id
+JOIN credentials c ON c.id = rc.credential_id AND c.state = 'ready' AND c.desired_state IS NULL
+LEFT JOIN container_registry_credential_namespaces cn ON cn.credential_id = c.id AND cn.namespace_id = n.id
+WHERE n.id = $1
+ORDER BY (cn.credential_id IS NULL), c.created_at, c.id
+LIMIT 1
+`
+
+type GetNamespaceLoginRow struct {
+	Type     string
+	Settings []byte
+	Secret   string
+}
+
+// The login of the namespace: a credential that serves its server and reaches the namespace
+// first, else the oldest one that serves the server. A credential whose purge is requested or
+// under way is not used.
+func (q *Queries) GetNamespaceLogin(ctx context.Context, db DBTX, id entity.ContainerRegistryNamespaceID) (GetNamespaceLoginRow, error) {
+	row := db.QueryRow(ctx, getNamespaceLogin, id)
+	var i GetNamespaceLoginRow
+	err := row.Scan(&i.Type, &i.Settings, &i.Secret)
+	return i, err
+}
+
 const getProjectForRelation = `-- name: GetProjectForRelation :one
 SELECT state, desired_state
 FROM projects

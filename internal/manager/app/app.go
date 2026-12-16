@@ -11,8 +11,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
+	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
@@ -186,6 +188,8 @@ type Server struct {
 	secrets *secret.Pool
 	// metrics is the metric store of the metric preset runs.
 	metrics metricpresetservice.MetricStore
+	// registry calls the container registries.
+	registry registryclient.Client
 	// artifactStorage is the name of the storage artifacts are imported to by default.
 	artifactStorage string
 	http            *http.Server
@@ -221,6 +225,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
 		metrics:           c.metrics,
+		registry:          containerregistryservice.New(containerregistryservice.Options{}),
 		artifactStorage:   c.artifactStorage,
 		networkDriver:     c.networkDriver,
 		storageProxies:    c.storageProxies,
@@ -279,6 +284,7 @@ func (s *Server) Start(ctx context.Context) error {
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage, networkDriver: s.networkDriver,
 		storageProxies: s.storageProxies,
+		registry:       s.registry,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

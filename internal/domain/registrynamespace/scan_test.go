@@ -73,10 +73,10 @@ func TestWebhookSecret(t *testing.T) {
 	if len(a.Value) != 64 || len(a.Hash) != 32 {
 		t.Errorf("secret = %d hex digits, hash = %d bytes", len(a.Value), len(a.Hash))
 	}
-	if !registrynamespace.SecretMatches(a.Value, a.Hash) {
+	if !registrynamespace.HashMatches(registrynamespace.HashSecret(a.Value), a.Hash) {
 		t.Error("the secret does not match its hash")
 	}
-	if !registrynamespace.SecretMatches(b.Value, a.Hash) {
+	if !registrynamespace.HashMatches(registrynamespace.HashSecret(b.Value), a.Hash) {
 		t.Error("the same bytes make the same secret")
 	}
 	if _, err := registrynamespace.NewWebhookSecret(r); err == nil {
@@ -84,7 +84,7 @@ func TestWebhookSecret(t *testing.T) {
 	}
 }
 
-func TestSecretMatches(t *testing.T) {
+func TestHashMatches(t *testing.T) {
 	stored := registrynamespace.HashSecret("s3cret")
 	tests := []struct {
 		name   string
@@ -99,8 +99,8 @@ func TestSecretMatches(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := registrynamespace.SecretMatches(tt.header, tt.stored); got != tt.want {
-				t.Errorf("SecretMatches() = %v", got)
+			if got := registrynamespace.HashMatches(registrynamespace.HashSecret(tt.header), tt.stored); got != tt.want {
+				t.Errorf("HashMatches() = %v", got)
 			}
 		})
 	}
@@ -129,9 +129,9 @@ func TestScanErrorKinds(t *testing.T) {
 		{"scan off", registrynamespace.ScanOff(errcode.Create, "local"), errcode.Conflict},
 		{"no webhook", registrynamespace.NoWebhook("docker"), errcode.InvalidInput},
 		{"no quota", registrynamespace.NoQuota(errcode.Read, "docker"), errcode.Conflict},
-		{"quota failed", registrynamespace.QuotaFailed(errcode.Update, "boom"), errcode.Internal},
+		{"quota failed", registrynamespace.QuotaFailed(errcode.Update, "boom"), errcode.BadGateway},
 		{"unauthorized", registrynamespace.WebhookUnauthorized(), errcode.Unauthorized},
-		{"mismatch", registrynamespace.WebhookNamespaceMismatch(), errcode.InvalidInput},
+		{"too many tags", registrynamespace.WebhookTooMany(), errcode.InvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -394,6 +394,51 @@ func (q *Queries) MarkScansFailed(ctx context.Context, db DBTX, ids []uuid.UUID)
 	return items, nil
 }
 
+const namespaceCredentials = `-- name: NamespaceCredentials :many
+SELECT DISTINCT ON (n.id) n.id AS namespace_id, c.type, c.settings, c.secret
+FROM container_registry_namespaces n
+JOIN container_registry_credentials rc ON rc.registry_id = n.registry_id
+JOIN credentials c ON c.id = rc.credential_id AND c.state = 'ready' AND c.desired_state IS NULL
+LEFT JOIN container_registry_credential_namespaces cn ON cn.credential_id = c.id AND cn.namespace_id = n.id
+WHERE n.id = ANY($1::uuid[])
+ORDER BY n.id, (cn.credential_id IS NULL), c.created_at, c.id
+`
+
+type NamespaceCredentialsRow struct {
+	NamespaceID entity.ContainerRegistryNamespaceID
+	Type        string
+	Settings    []byte
+	Secret      string
+}
+
+// The login of each namespace: a credential that serves its server and reaches the namespace
+// first, else the oldest one that serves the server. A credential whose purge is requested or
+// under way is not used.
+func (q *Queries) NamespaceCredentials(ctx context.Context, db DBTX, namespaceIds []uuid.UUID) ([]NamespaceCredentialsRow, error) {
+	rows, err := db.Query(ctx, namespaceCredentials, namespaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NamespaceCredentialsRow{}
+	for rows.Next() {
+		var i NamespaceCredentialsRow
+		if err := rows.Scan(
+			&i.NamespaceID,
+			&i.Type,
+			&i.Settings,
+			&i.Secret,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const scanPageCandidates = `-- name: ScanPageCandidates :many
 SELECT s.id
 FROM container_registry_namespace_scans s

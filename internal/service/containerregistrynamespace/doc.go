@@ -7,6 +7,7 @@
 //   - SetQuota and DeleteQuota decide the change with Store.ChangeQuota, which records it in
 //     the audit log in its own transaction, then call the registry. A registry that fails after
 //     the audit entry is QuotaFailed.
-//   - The registry is a registryclient.QuotaClient; nil is registryclient.Unconfigured, and
-//     registryclient.Fake is the one the tests use.
+//   - The registry is a registryclient.QuotaClient (the client of internal/service/containerregistry
+//     in the servers); nil is registryclient.Unconfigured, and registryclient.Fake is the one
+//     the tests use. The target carries the login of the namespace, which the store reads.
 package namespaceservice

@@ -100,27 +100,6 @@ func (q *Queries) GetScanOwner(ctx context.Context, db DBTX, id uuid.UUID) (enti
 	return namespace_id, err
 }
 
-const getWebhookTarget = `-- name: GetWebhookTarget :one
-SELECT n.namespace, n.webhook_secret_hash, r.type
-FROM container_registry_namespaces n
-JOIN container_registries r ON r.id = n.registry_id
-WHERE n.id = $1
-`
-
-type GetWebhookTargetRow struct {
-	Namespace         string
-	WebhookSecretHash []byte
-	Type              string
-}
-
-// A read of the check of a webhook, with no lock: it runs in a read-only transaction.
-func (q *Queries) GetWebhookTarget(ctx context.Context, db DBTX, id entity.ContainerRegistryNamespaceID) (GetWebhookTargetRow, error) {
-	row := db.QueryRow(ctx, getWebhookTarget, id)
-	var i GetWebhookTargetRow
-	err := row.Scan(&i.Namespace, &i.WebhookSecretHash, &i.Type)
-	return i, err
-}
-
 const insertScan = `-- name: InsertScan :one
 INSERT INTO container_registry_namespace_scans (namespace_id, reference, desired_state, state)
 VALUES ($1, $2::varchar, 'succeeded', 'pending')
@@ -164,6 +143,41 @@ func (q *Queries) InsertScan(ctx context.Context, db DBTX, arg InsertScanParams)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listWebhookTargets = `-- name: ListWebhookTargets :many
+SELECT n.id, n.webhook_secret_hash
+FROM container_registry_namespaces n
+JOIN container_registries r ON r.id = n.registry_id
+WHERE n.namespace = $1 AND r.type = 'harbor2' AND n.webhook_secret_hash IS NOT NULL
+ORDER BY n.created_at, n.id
+`
+
+type ListWebhookTargetsRow struct {
+	ID                entity.ContainerRegistryNamespaceID
+	WebhookSecretHash []byte
+}
+
+// The namespaces of the harbor2 servers that carry the project of an event and have a webhook
+// secret. The secret decides which of them the event is for.
+func (q *Queries) ListWebhookTargets(ctx context.Context, db DBTX, namespace string) ([]ListWebhookTargetsRow, error) {
+	rows, err := db.Query(ctx, listWebhookTargets, namespace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWebhookTargetsRow{}
+	for rows.Next() {
+		var i ListWebhookTargetsRow
+		if err := rows.Scan(&i.ID, &i.WebhookSecretHash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const scanTypeEnabled = `-- name: ScanTypeEnabled :one

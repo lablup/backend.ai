@@ -78,3 +78,22 @@ SELECT state FROM projects WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: UserState :one
 SELECT state FROM users WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: GetCredentialServer :one
+-- The server a credential serves.
+SELECT r.id, r.type, r.url, r.ssl_verify, r.settings, r.state, r.desired_state
+FROM container_registry_credentials rc
+JOIN container_registries r ON r.id = rc.registry_id
+WHERE rc.credential_id = @credential_id;
+
+-- name: DeleteCredentialAccess :exec
+DELETE FROM container_registry_credential_namespaces
+WHERE credential_id = @credential_id;
+
+-- name: InsertCredentialAccess :execrows
+-- A namespace of the server whose purge is not requested and whose name the registry answered.
+INSERT INTO container_registry_credential_namespaces (credential_id, namespace_id)
+SELECT @credential_id, n.id
+FROM container_registry_namespaces n
+WHERE n.registry_id = @registry_id AND n.namespace = ANY(@names::text[]) AND n.desired_state IS NULL
+ON CONFLICT DO NOTHING;

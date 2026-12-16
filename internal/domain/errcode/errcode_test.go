@@ -35,7 +35,7 @@ func TestIsKind(t *testing.T) {
 	if !errors.Is(err, errcode.NotFound) {
 		t.Fatal("expected NotFound")
 	}
-	for _, k := range []errcode.Kind{errcode.Conflict, errcode.Forbidden, errcode.InvalidInput, errcode.NotImplemented, errcode.Unauthorized, errcode.Internal} {
+	for _, k := range []errcode.Kind{errcode.Conflict, errcode.Forbidden, errcode.InvalidInput, errcode.NotImplemented, errcode.Unauthorized, errcode.BadGateway, errcode.Internal} {
 		if errors.Is(err, k) {
 			t.Errorf("must not match %s", k)
 		}

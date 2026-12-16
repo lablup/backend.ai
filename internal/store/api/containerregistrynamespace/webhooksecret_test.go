@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
@@ -22,7 +25,7 @@ func TestIssueWebhookSecretStoresOnlyTheHash(t *testing.T) {
 	if err := e.pool.QueryRow(t.Context(), `SELECT webhook_secret_hash FROM container_registry_namespaces WHERE id = $1`, ns.UUID()).Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
-	if !registrynamespace.SecretMatches(issued.Secret, hash) || string(hash) == issued.Secret {
+	if !registrynamespace.HashMatches(registrynamespace.HashSecret(issued.Secret), hash) || string(hash) == issued.Secret {
 		t.Fatalf("the stored hash %x does not belong to the secret", hash)
 	}
 }
@@ -55,6 +58,32 @@ func TestQuotaTargetNamesTheRegistryNamespace(t *testing.T) {
 	docker := e.newNamespaceOfType(t, "d.example.com", "docker")
 	_, err = e.store.QuotaTarget(e.admin, docker)
 	wantKind(t, "a type with no quota", err, errcode.Conflict)
+}
+
+func TestQuotaTargetCarriesTheLoginOfTheNamespace(t *testing.T) {
+	e := newEnv(t)
+	ns := e.newNamespace(t, "login.example.com")
+	target, err := e.store.QuotaTarget(e.admin, ns)
+	if err != nil || !target.Credential.IsZero() {
+		t.Fatalf("a namespace no credential serves has the login %v, err = %v", target.Credential, err)
+	}
+	var cred uuid.UUID
+	if err := e.pool.QueryRow(t.Context(),
+		`INSERT INTO credentials (name, type, settings, secret) VALUES ($1, 'basic', '{"username":"admin"}', '{"password":"pw"}') RETURNING id`,
+		"cred-"+uuid.Must(uuid.NewV7()).String()).Scan(&cred); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO container_registry_credentials (credential_id, registry_id)
+		SELECT $1, registry_id FROM container_registry_namespaces WHERE id = $2`, cred, ns.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	target, err = e.store.QuotaTarget(e.admin, ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := target.Credential; c.Kind != registryclient.KindBasic || c.Username != "admin" || c.Secret != "pw" {
+		t.Fatalf("login = %+v", c)
+	}
 }
 
 func TestChangeQuotaIsAuditedAndRefusesAPurgedNamespace(t *testing.T) {

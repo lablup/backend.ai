@@ -178,9 +178,9 @@ func NoQuota(code errcode.Operation, typ string) error {
 	return errcode.NewEntity(Type(), code, errcode.Conflict).WithMsg(fmt.Sprintf("the %s registry type has no quota", typ))
 }
 
-// QuotaFailed is the error of a registry that refused a quota call, with its reason.
+// QuotaFailed is the bad gateway of a registry that failed a quota call, with its reason.
 func QuotaFailed(code errcode.Operation, reason string) error {
-	return errcode.NewEntity(Type(), code, errcode.Internal).WithMsg("the registry failed the quota call: " + reason)
+	return errcode.NewEntity(Type(), code, errcode.BadGateway).WithMsg("the registry failed the quota call: " + reason)
 }
 
 // WebhookUnauthorized is the answer to a webhook whose secret is missing or wrong, and to a
@@ -189,15 +189,13 @@ func WebhookUnauthorized() error {
 	return errcode.NewEntity(Type(), errcode.Create, errcode.Unauthorized).WithMsg("the webhook secret is missing or wrong")
 }
 
-// WebhookNamespaceMismatch is the invalid input of an event whose namespace is not the row's.
-func WebhookNamespaceMismatch() error {
-	return invalid(errcode.Create, "the namespace of the event differs from the namespace of the row")
-}
+// MaxWebhookReferences is the number of tags one event may name.
+const MaxWebhookReferences = 100
 
-// WebhookWriteMissing is the answer to a verified push event: the scan for it cannot be
-// written, as the API server has no write that takes no user.
-func WebhookWriteMissing() error {
-	return errcode.NewEntity(ScanType(), errcode.Create, errcode.NotImplemented).WithMsg("a webhook cannot write a scan yet")
+// WebhookTooMany is the invalid input of an event that names more than MaxWebhookReferences
+// tags.
+func WebhookTooMany() error {
+	return invalid(errcode.Create, fmt.Sprintf("an event may name at most %d tags", MaxWebhookReferences))
 }
 
 // WebhookSecret is a secret and the SHA-256 hash that is stored.
@@ -226,13 +224,10 @@ func HashSecret(secret string) []byte {
 	return sum[:]
 }
 
-// SecretMatches reports whether the header is the secret whose hash is stored. A header or a
-// hash that is empty never matches.
-func SecretMatches(header string, stored []byte) bool {
-	if header == "" || len(stored) == 0 {
-		return false
-	}
-	return subtle.ConstantTimeCompare(HashSecret(header), stored) == 1
+// HashMatches reports whether the hash of a header equals the stored hash, in constant time. A
+// stored hash that is empty never matches.
+func HashMatches(hash, stored []byte) bool {
+	return len(stored) > 0 && subtle.ConstantTimeCompare(hash, stored) == 1
 }
 
 // WebhookEvent is what a scan needs of a Harbor webhook body.
@@ -275,10 +270,9 @@ type IssuedSecret struct {
 	Namespace Namespace
 }
 
-// WebhookInput is a Harbor webhook as the store sees it: the namespace of the path, the
-// Authorization header and the event.
+// WebhookInput is a Harbor webhook as the store sees it: the Authorization header and the
+// event. The namespace is the one whose project the event names and whose secret the header is.
 type WebhookInput struct {
-	NamespaceID entity.ContainerRegistryNamespaceID
 	// Secret is the value of the Authorization header.
 	Secret string
 	Event  WebhookEvent
