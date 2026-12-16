@@ -9,114 +9,160 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/usagebucket"
 )
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *domainUsageBucketResolver) ResourceGroup(ctx context.Context, obj *gen.DomainUsageBucket) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("DomainUsageBucket", "resourceGroup", "ResourceGroup")
+	return relatedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, obj.ResourceGroupID)
 }
 
 // Domain is the resolver for the domain field.
 func (r *domainUsageBucketResolver) Domain(ctx context.Context, obj *gen.DomainUsageBucket) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("DomainUsageBucket", "domain", "Domain")
+	return relatedNode[*gen.Domain](ctx, r.Resolver, domainTypeName, obj.DomainID)
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *projectUsageBucketResolver) ResourceGroup(ctx context.Context, obj *gen.ProjectUsageBucket) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("ProjectUsageBucket", "resourceGroup", "ResourceGroup")
+	return relatedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, obj.ResourceGroupID)
 }
 
 // Domain is the resolver for the domain field.
 func (r *projectUsageBucketResolver) Domain(ctx context.Context, obj *gen.ProjectUsageBucket) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("ProjectUsageBucket", "domain", "Domain")
+	return relatedNode[*gen.Domain](ctx, r.Resolver, domainTypeName, obj.DomainID)
 }
 
 // Project is the resolver for the project field.
 func (r *projectUsageBucketResolver) Project(ctx context.Context, obj *gen.ProjectUsageBucket) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("ProjectUsageBucket", "project", "Project")
+	return relatedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // AdminDomainUsageBuckets is the resolver for the adminDomainUsageBuckets field.
 func (r *queryResolver) AdminDomainUsageBuckets(ctx context.Context, filter *gen.AdminDomainUsageBucketFilter, orderBy []*gen.DomainUsageBucketOrderBy, limit *int, offset *int) (*gen.DomainUsageBucketPage, error) {
-	var zero *gen.DomainUsageBucketPage
-	return zero, notImplemented("Query", "adminDomainUsageBuckets", "DomainUsageBucketPage")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = adminDomainUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.searchDomainUsageBuckets(ctx, nil, f, orderBy, limit, offset)
 }
 
 // ScopedDomainUsageBuckets is the resolver for the scopedDomainUsageBuckets field.
 func (r *queryResolver) ScopedDomainUsageBuckets(ctx context.Context, scope gen.DomainUsageBucketScope, filter *gen.ScopedDomainUsageBucketFilter, orderBy []*gen.DomainUsageBucketOrderBy, limit *int, offset *int) (*gen.DomainUsageBucketPage, error) {
-	var zero *gen.DomainUsageBucketPage
-	return zero, notImplemented("Query", "scopedDomainUsageBuckets", "DomainUsageBucketPage")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = scopedDomainUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.searchDomainUsageBuckets(ctx, usageScopes(scope.ResourceGroupIds), f, orderBy, limit, offset)
 }
 
 // AdminDomainUsageBucketAggregate is the resolver for the adminDomainUsageBucketAggregate field.
 func (r *queryResolver) AdminDomainUsageBucketAggregate(ctx context.Context, filter *gen.AdminDomainUsageBucketFilter, groupBy *gen.DomainUsageBucketGroupBy, orderBy []*gen.DomainUsageBucketAggregateOrderBy, limit *int) (*gen.DomainUsageBucketAggregate, error) {
-	var zero *gen.DomainUsageBucketAggregate
-	return zero, notImplemented("Query", "adminDomainUsageBucketAggregate", "DomainUsageBucketAggregate")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = adminDomainUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.aggregateDomainUsageBuckets(ctx, f, groupBy, orderBy, limit)
 }
 
 // AdminProjectUsageBuckets is the resolver for the adminProjectUsageBuckets field.
 func (r *queryResolver) AdminProjectUsageBuckets(ctx context.Context, filter *gen.AdminProjectUsageBucketFilter, orderBy []*gen.ProjectUsageBucketOrderBy, limit *int, offset *int) (*gen.ProjectUsageBucketPage, error) {
-	var zero *gen.ProjectUsageBucketPage
-	return zero, notImplemented("Query", "adminProjectUsageBuckets", "ProjectUsageBucketPage")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = adminProjectUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.searchProjectUsageBuckets(ctx, nil, f, orderBy, limit, offset)
 }
 
 // ScopedProjectUsageBuckets is the resolver for the scopedProjectUsageBuckets field.
 func (r *queryResolver) ScopedProjectUsageBuckets(ctx context.Context, scope gen.ProjectUsageBucketScope, filter *gen.ScopedProjectUsageBucketFilter, orderBy []*gen.ProjectUsageBucketOrderBy, limit *int, offset *int) (*gen.ProjectUsageBucketPage, error) {
-	var zero *gen.ProjectUsageBucketPage
-	return zero, notImplemented("Query", "scopedProjectUsageBuckets", "ProjectUsageBucketPage")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = scopedProjectUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.searchProjectUsageBuckets(ctx, usageScopes(scope.ResourceGroupIds), f, orderBy, limit, offset)
 }
 
 // AdminProjectUsageBucketAggregate is the resolver for the adminProjectUsageBucketAggregate field.
 func (r *queryResolver) AdminProjectUsageBucketAggregate(ctx context.Context, filter *gen.AdminProjectUsageBucketFilter, groupBy *gen.ProjectUsageBucketGroupBy, orderBy []*gen.ProjectUsageBucketAggregateOrderBy, limit *int) (*gen.ProjectUsageBucketAggregate, error) {
-	var zero *gen.ProjectUsageBucketAggregate
-	return zero, notImplemented("Query", "adminProjectUsageBucketAggregate", "ProjectUsageBucketAggregate")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = adminProjectUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.aggregateProjectUsageBuckets(ctx, f, groupBy, orderBy, limit)
 }
 
 // AdminUserUsageBuckets is the resolver for the adminUserUsageBuckets field.
 func (r *queryResolver) AdminUserUsageBuckets(ctx context.Context, filter *gen.AdminUserUsageBucketFilter, orderBy []*gen.UserUsageBucketOrderBy, limit *int, offset *int) (*gen.UserUsageBucketPage, error) {
-	var zero *gen.UserUsageBucketPage
-	return zero, notImplemented("Query", "adminUserUsageBuckets", "UserUsageBucketPage")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = adminUserUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.searchUserUsageBuckets(ctx, nil, f, orderBy, limit, offset)
 }
 
 // ScopedUserUsageBuckets is the resolver for the scopedUserUsageBuckets field.
 func (r *queryResolver) ScopedUserUsageBuckets(ctx context.Context, scope gen.UserUsageBucketScope, filter *gen.ScopedUserUsageBucketFilter, orderBy []*gen.UserUsageBucketOrderBy, limit *int, offset *int) (*gen.UserUsageBucketPage, error) {
-	var zero *gen.UserUsageBucketPage
-	return zero, notImplemented("Query", "scopedUserUsageBuckets", "UserUsageBucketPage")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = scopedUserUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.searchUserUsageBuckets(ctx, usageScopes(scope.ResourceGroupIds), f, orderBy, limit, offset)
 }
 
 // AdminUserUsageBucketAggregate is the resolver for the adminUserUsageBucketAggregate field.
 func (r *queryResolver) AdminUserUsageBucketAggregate(ctx context.Context, filter *gen.AdminUserUsageBucketFilter, groupBy *gen.UserUsageBucketGroupBy, orderBy []*gen.UserUsageBucketAggregateOrderBy, limit *int) (*gen.UserUsageBucketAggregate, error) {
-	var zero *gen.UserUsageBucketAggregate
-	return zero, notImplemented("Query", "adminUserUsageBucketAggregate", "UserUsageBucketAggregate")
+	var f usagebucket.Filter
+	if filter != nil {
+		var err error
+		if f, err = adminUserUsageBucketFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	return r.aggregateUserUsageBuckets(ctx, f, groupBy, orderBy, limit)
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *userUsageBucketResolver) ResourceGroup(ctx context.Context, obj *gen.UserUsageBucket) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("UserUsageBucket", "resourceGroup", "ResourceGroup")
+	return relatedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, obj.ResourceGroupID)
 }
 
 // Domain is the resolver for the domain field.
 func (r *userUsageBucketResolver) Domain(ctx context.Context, obj *gen.UserUsageBucket) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("UserUsageBucket", "domain", "Domain")
+	return relatedNode[*gen.Domain](ctx, r.Resolver, domainTypeName, obj.DomainID)
 }
 
 // User is the resolver for the user field.
 func (r *userUsageBucketResolver) User(ctx context.Context, obj *gen.UserUsageBucket) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("UserUsageBucket", "user", "User")
+	return relatedNode[*gen.User](ctx, r.Resolver, userTypeName, obj.UserID)
 }
 
 // Project is the resolver for the project field.
 func (r *userUsageBucketResolver) Project(ctx context.Context, obj *gen.UserUsageBucket) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("UserUsageBucket", "project", "Project")
+	return relatedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // DomainUsageBucket returns gen.DomainUsageBucketResolver implementation.

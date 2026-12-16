@@ -403,6 +403,12 @@ sql:
         <<: *go
         out: internal/store/api/auditlog/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/usagebucket/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/usagebucket/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/metricpresetcategory/queries.sql
     gen:
       go:
