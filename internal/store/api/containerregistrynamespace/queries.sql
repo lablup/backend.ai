@@ -34,3 +34,53 @@ SELECT r.type
 FROM container_registry_namespaces n
 JOIN container_registries r ON r.id = n.registry_id
 WHERE n.id = @id;
+
+-- name: GetProjectForRelation :one
+SELECT state, desired_state
+FROM projects
+WHERE id = @id;
+
+-- name: InsertProjectRegistryRelation :execrows
+INSERT INTO project_container_registry_relations (project_id, namespace_id, is_default)
+VALUES (@project_id, @namespace_id, @is_default)
+ON CONFLICT (project_id, namespace_id) DO NOTHING;
+
+-- name: DeleteProjectRegistryRelation :execrows
+DELETE FROM project_container_registry_relations
+WHERE project_id = @project_id AND namespace_id = @namespace_id;
+
+-- name: GetProjectRegistryRelation :one
+SELECT is_default
+FROM project_container_registry_relations
+WHERE project_id = @project_id AND namespace_id = @namespace_id;
+
+-- name: ProjectHasOtherDefault :one
+SELECT EXISTS (
+    SELECT 1
+    FROM project_container_registry_relations
+    WHERE project_id = @project_id AND is_default AND namespace_id <> @namespace_id
+)::boolean AS taken;
+
+-- name: ClearProjectDefaults :execrows
+UPDATE project_container_registry_relations
+SET is_default = false
+WHERE project_id = @project_id AND is_default AND namespace_id <> @namespace_id;
+
+-- name: SetProjectRegistryDefault :execrows
+UPDATE project_container_registry_relations
+SET is_default = @is_default
+WHERE project_id = @project_id AND namespace_id = @namespace_id;
+
+-- name: ListRelatedProjectNamespaces :many
+SELECT DISTINCT namespace_id
+FROM project_container_registry_relations
+WHERE project_id = ANY(@project_ids::uuid[])
+    AND (cardinality(@included::uuid[]) = 0 OR namespace_id = ANY(@included::uuid[]))
+    AND NOT (namespace_id = ANY(@excluded::uuid[]));
+
+-- name: ListRelatedNamespaceProjects :many
+SELECT DISTINCT project_id
+FROM project_container_registry_relations
+WHERE namespace_id = ANY(@namespace_ids::uuid[])
+    AND (cardinality(@included::uuid[]) = 0 OR project_id = ANY(@included::uuid[]))
+    AND NOT (project_id = ANY(@excluded::uuid[]));

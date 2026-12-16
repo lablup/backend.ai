@@ -43,6 +43,8 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[registrynamespace.Namespace]
 	orders   search.OrderMap[registrynamespace.OrderField]
+
+	projectSearcher *search.Searcher[registrynamespace.ProjectRelation]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -72,6 +74,14 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	projectSpec, err := search.NewSpec(search.SpecOptions{
+		Table:  schema.ProjectContainerRegistryRelations,
+		Entity: registrynamespace.ProjectType(),
+		Key:    []schema.AnyCol{schema.ProjectContainerRegistryRelationsProjectID, schema.ProjectContainerRegistryRelationsNamespaceID},
+	})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
@@ -81,6 +91,8 @@ func New(d Deps) (*Store, error) {
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, namespaceScanner{}),
+
+		projectSearcher: search.New(projectSpec, projectScanner{}),
 		orders: search.OrderMap[registrynamespace.OrderField]{
 			registrynamespace.OrderCreatedAt: search.Col(schema.ContainerRegistryNamespacesCreatedAt),
 			registrynamespace.OrderUpdatedAt: search.Col(schema.ContainerRegistryNamespacesUpdatedAt),

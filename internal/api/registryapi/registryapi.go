@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
@@ -34,6 +35,21 @@ type NamespaceOps interface {
 	capability.GlobalOffsetSearcher[registrynamespace.SearchInput, registrynamespace.Namespace]
 	capability.GlobalAggregator[registrynamespace.AggregateInput]
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
+}
+
+// ProjectOps are the operations of the relation of projects and container registry namespaces
+// the API calls. A link of a pair related already is a conflict, and an unlink, a change of the
+// default or a read of a pair that is not related is not found.
+type ProjectOps interface {
+	capability.Linker[registrynamespace.ProjectRelation]
+	capability.GlobalOffsetSearcher[registrynamespace.ProjectSearchInput, registrynamespace.ProjectRelation]
+	// UpdateDefault sets or clears the default of a relation.
+	UpdateDefault(ctx context.Context, item registrynamespace.ProjectRelation) (registrynamespace.ProjectRelation, error)
+	// ListByProject reads one page of the relations under each project of the input in one
+	// read; a project the caller may not read is in Failed.
+	ListByProject(ctx context.Context, in registrynamespace.ProjectListInput) (query.Partial[entity.ProjectID, registrynamespace.ProjectList], error)
+	// ListByNamespace reads one page of the relations under each namespace of the input.
+	ListByNamespace(ctx context.Context, in registrynamespace.NamespaceProjectListInput) (query.Partial[entity.ContainerRegistryNamespaceID, registrynamespace.NamespaceProjectList], error)
 }
 
 // UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty.

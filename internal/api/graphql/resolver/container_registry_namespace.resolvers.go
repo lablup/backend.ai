@@ -32,8 +32,7 @@ func (r *containerRegistryNamespaceResolver) Images(ctx context.Context, obj *ge
 
 // Projects is the resolver for the projects field.
 func (r *containerRegistryNamespaceResolver) Projects(ctx context.Context, obj *gen.ContainerRegistryNamespace, filter *gen.ProjectContainerRegistryFilter, limit *int, offset *int) (*gen.ProjectContainerRegistryPage, error) {
-	var zero *gen.ProjectContainerRegistryPage
-	return zero, notImplemented("ContainerRegistryNamespace", "projects", "ProjectContainerRegistryPage")
+	return r.namespaceProjectList(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // Scans is the resolver for the scans field.
