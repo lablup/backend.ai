@@ -19,6 +19,8 @@ import (
 // fields too: the replica group and the replica, which have a state and no desired_state.
 type deploymentSlot struct{}
 
+func deploymentMachine() deploymentSlot { return deploymentSlot{} }
+
 func (deploymentSlot) table() string { return "deployments" }
 
 func (deploymentSlot) entityType() entity.Type { return deployment.Type() }

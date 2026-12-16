@@ -163,21 +163,6 @@ func TestScaleRuleDecide(t *testing.T) {
 	}
 }
 
-func TestScaleRuleCooledDown(t *testing.T) {
-	now := time.Date(2026, 1, 1, 0, 10, 0, 0, time.UTC)
-	last := now.Add(-time.Minute)
-	rule := deployment.ScaleRule{Cooldown: 2 * time.Minute, LastTriggeredAt: &last}
-	if rule.CooledDown(now) {
-		t.Fatal("a rule triggered a minute ago is cooled down within 2 minutes")
-	}
-	if !rule.CooledDown(now.Add(time.Minute)) {
-		t.Fatal("a rule is cooled down once the cooldown has passed")
-	}
-	if !(deployment.ScaleRule{Cooldown: time.Hour}).CooledDown(now) {
-		t.Fatal("a rule that never triggered is cooled down")
-	}
-}
-
 func TestTargetCount(t *testing.T) {
 	desired := int32(5)
 	if got := deployment.TargetCount(3, &desired); got != 5 {

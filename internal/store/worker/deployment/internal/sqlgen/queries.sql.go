@@ -37,7 +37,8 @@ func (q *Queries) ApplyAutoScale(ctx context.Context, db DBTX, arg ApplyAutoScal
 const autoScaleRules = `-- name: AutoScaleRules :many
 SELECT r.id, r.deployment_id, r.metric_preset_id, (r.min_threshold IS NOT NULL)::bool AS has_min, COALESCE(r.min_threshold, 0)::float8 AS min_threshold,
     (r.max_threshold IS NOT NULL)::bool AS has_max, COALESCE(r.max_threshold, 0)::float8 AS max_threshold,
-    r.step_size, r.cooldown_seconds, r.min_replicas, r.max_replicas, r.last_triggered_at,
+    r.step_size, r.min_replicas, r.max_replicas,
+    (r.last_triggered_at IS NULL OR r.last_triggered_at + make_interval(secs => r.cooldown_seconds) <= now())::bool AS cooled_down,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas
 FROM deployment_auto_scaling_rules r
 JOIN deployments d ON d.id = r.deployment_id
@@ -46,19 +47,18 @@ ORDER BY r.deployment_id, r.created_at, r.id
 `
 
 type AutoScaleRulesRow struct {
-	ID              uuid.UUID
-	DeploymentID    entity.DeploymentID
-	MetricPresetID  entity.MetricPresetID
-	HasMin          bool
-	MinThreshold    float64
-	HasMax          bool
-	MaxThreshold    float64
-	StepSize        int32
-	CooldownSeconds int32
-	MinReplicas     pgtype.Int4
-	MaxReplicas     pgtype.Int4
-	LastTriggeredAt pgtype.Timestamptz
-	Replicas        int32
+	ID             uuid.UUID
+	DeploymentID   entity.DeploymentID
+	MetricPresetID entity.MetricPresetID
+	HasMin         bool
+	MinThreshold   float64
+	HasMax         bool
+	MaxThreshold   float64
+	StepSize       int32
+	MinReplicas    pgtype.Int4
+	MaxReplicas    pgtype.Int4
+	CooledDown     bool
+	Replicas       int32
 }
 
 func (q *Queries) AutoScaleRules(ctx context.Context, db DBTX, deploymentIds []uuid.UUID) ([]AutoScaleRulesRow, error) {
@@ -79,10 +79,9 @@ func (q *Queries) AutoScaleRules(ctx context.Context, db DBTX, deploymentIds []u
 			&i.HasMax,
 			&i.MaxThreshold,
 			&i.StepSize,
-			&i.CooldownSeconds,
 			&i.MinReplicas,
 			&i.MaxReplicas,
-			&i.LastTriggeredAt,
+			&i.CooledDown,
 			&i.Replicas,
 		); err != nil {
 			return nil, err
@@ -292,7 +291,7 @@ WITH old AS (
     FROM replica_groups g
     WHERE g.deployment_id = ANY($1::uuid[]) AND g.state <> 'terminated'
     ORDER BY g.id
-    FOR UPDATE
+    FOR NO KEY UPDATE
 )
 UPDATE replica_groups g
 SET state = 'terminated', state_changed_at = now(), updated_at = now(),
@@ -335,7 +334,7 @@ WITH old AS (
     FROM replicas r
     WHERE r.deployment_id = ANY($1::uuid[]) AND r.state <> 'terminated'
     ORDER BY r.id
-    FOR UPDATE
+    FOR NO KEY UPDATE
 )
 UPDATE replicas r
 SET state = 'terminated', traffic = 'inactive', state_changed_at = now(), updated_at = now()
@@ -511,8 +510,9 @@ SELECT g.id
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_state = 'ready'
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
-        (g.state = 'ready' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <> g.desired_current_replica_count)
+        ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <> g.desired_current_replica_count)
         OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) > g.desired_current_replica_count)
         OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <> g.desired_target_replica_count)
     )
@@ -957,6 +957,40 @@ func (q *Queries) GroupStepTargets(ctx context.Context, db DBTX, arg GroupStepTa
 	return items, nil
 }
 
+const groupsOfReplicas = `-- name: GroupsOfReplicas :many
+SELECT r.id AS replica_id, g.id AS group_id, g.state AS group_state
+FROM replicas r
+JOIN replica_groups g ON g.id = r.replica_group_id
+WHERE r.id = ANY($1::uuid[])
+ORDER BY g.id, r.id
+`
+
+type GroupsOfReplicasRow struct {
+	ReplicaID  uuid.UUID
+	GroupID    uuid.UUID
+	GroupState string
+}
+
+func (q *Queries) GroupsOfReplicas(ctx context.Context, db DBTX, ids []uuid.UUID) ([]GroupsOfReplicasRow, error) {
+	rows, err := db.Query(ctx, groupsOfReplicas, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GroupsOfReplicasRow{}
+	for rows.Next() {
+		var i GroupsOfReplicasRow
+		if err := rows.Scan(&i.ReplicaID, &i.GroupID, &i.GroupState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertReplica = `-- name: InsertReplica :one
 INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
 VALUES ($1, $2, $3, 'creating', now(), 'inactive')
@@ -1059,7 +1093,7 @@ SELECT d.id
 FROM deployments d
 WHERE d.id = ANY($1::uuid[]) AND d.state = $2::text AND d.desired_state = 'ready'
 ORDER BY d.id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockDeployingParams struct {
@@ -1092,7 +1126,7 @@ SELECT d.id
 FROM deployments d
 WHERE d.id = ANY($1::uuid[]) AND d.state = $2::text AND d.desired_state = $3::text
 ORDER BY d.id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockDeploymentsParams struct {
@@ -1126,7 +1160,7 @@ SELECT g.id
 FROM replica_groups g
 WHERE g.id = ANY($1::uuid[]) AND g.state = $2::text
 ORDER BY g.id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockReplicaGroupsParams struct {
@@ -1159,7 +1193,7 @@ SELECT r.id
 FROM replicas r
 WHERE r.id = ANY($1::uuid[]) AND r.state = $2::text
 ORDER BY r.id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockReplicasParams struct {
@@ -1511,7 +1545,7 @@ WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_
         ((d.strategy = 'rolling' OR pg.current_revision_id IS NULL) AND pg.target_revision_id IS NOT NULL
             AND pg.target_revision_id <> d.target_revision_id)
         OR (d.strategy <> 'rolling' AND pg.current_revision_id IS NOT NULL
-            AND ((tg.id IS NOT NULL AND tg.target_revision_id IS DISTINCT FROM d.target_revision_id)
+            AND ((tg.id IS NOT NULL AND COALESCE(tg.target_revision_id, tg.current_revision_id) IS DISTINCT FROM d.target_revision_id)
                 OR (tg.id IS NULL AND d.target_revision_id IS DISTINCT FROM pg.current_revision_id)))
     )
     AND ($1::uuid[] IS NULL OR d.id = ANY($1::uuid[]))
@@ -2986,7 +3020,7 @@ WITH old AS (
     FROM replicas r
     WHERE r.id = ANY($1::uuid[]) AND r.state IN ('creating', 'running')
     ORDER BY r.id
-    FOR UPDATE
+    FOR NO KEY UPDATE
 )
 UPDATE replicas r
 SET state = 'terminating', traffic = 'inactive', state_changed_at = now(), updated_at = now()
@@ -3050,8 +3084,13 @@ FROM deployments d
 JOIN replica_groups tg ON tg.id = d.target_replica_group_id
 LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
-    AND (tg.traffic_weight = 100 OR d.strategy = 'canary'
-        OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'))
+    AND (tg.traffic_weight = 100
+        OR (d.strategy = 'canary'
+            AND COALESCE(tg.traffic_weight_changed_at, tg.state_changed_at)
+                + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())
+        OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'
+            AND tg.state_changed_at
+                + make_interval(secs => COALESCE((d.strategy_settings ->> 'promote_delay_seconds')::int, 0)) <= now()))
     AND ($1::uuid[] IS NULL OR d.id = ANY($1::uuid[]))
     AND ($2::uuid[] IS NULL OR NOT d.id = ANY($2::uuid[]))
     AND NOT EXISTS (

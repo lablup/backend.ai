@@ -110,7 +110,12 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 			return err
 		}
 		moved = replicaIDs(done)
-		return s.history.Record(ctx, tx, history.Changes{States: replicaChanges(step, met)})
+		groups, err := s.backoffGroups(ctx, tx, step, met)
+		if err != nil {
+			return err
+		}
+		return s.history.Record(ctx, tx, history.Changes{
+			States: append(replicaChanges(step, met), groups.States...), Failures: groups.Failures})
 	})
 	if err != nil {
 		return nil, err
@@ -119,6 +124,58 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 		s.notify(groupType(), deploymentType())
 	}
 	return moved, nil
+}
+
+// backoffGroups ties the backoff of the scaling of a group to its replicas: a replica that
+// failed gives its group a failure row of the scale phase, and a replica that began running
+// ends the failures of its group.
+func (s *Store) backoffGroups(ctx context.Context, tx pgx.Tx, step deployment.ReplicaStep, met []ReplicaHit) (history.Changes, error) {
+	failedStep := step.Phase == deployment.PhaseFailCreating
+	failed := make(map[uuid.UUID]bool, len(met))
+	anyFailed := false
+	ids := make([]uuid.UUID, 0, len(met))
+	for _, h := range met {
+		ids = append(ids, h.ID.UUID())
+		failed[h.ID.UUID()] = failedStep || h.Failed
+		anyFailed = anyFailed || failed[h.ID.UUID()]
+	}
+	if !anyFailed && step.To != deployment.ReplicaRunning {
+		return history.Changes{}, nil
+	}
+	code, message := deployment.CodeReplicaSessionEnded, "the session of a replica ended"
+	if failedStep {
+		code, message = deployment.CodeReplicaStartFailed, "the session of a replica ended before it ran"
+	}
+	groups, err := s.q.GroupsOfReplicas(ctx, tx, ids)
+	if err != nil {
+		return history.Changes{}, fmt.Errorf("read the replica groups of the replicas: %w", err)
+	}
+	var c history.Changes
+	var order []uuid.UUID
+	state := make(map[uuid.UUID]string, len(groups))
+	hit := make(map[uuid.UUID]bool, len(groups))
+	for _, g := range groups {
+		if _, ok := state[g.GroupID]; !ok {
+			order = append(order, g.GroupID)
+			state[g.GroupID] = g.GroupState
+		}
+		hit[g.GroupID] = hit[g.GroupID] || failed[g.ReplicaID]
+	}
+	for _, id := range order {
+		key := phaseKey{state[id], deployment.PhaseScale}
+		target := groupIDs([]uuid.UUID{id})[0].Runtime()
+		if hit[id] {
+			c.Failures = append(c.Failures, failure(target, key, code, message))
+		}
+		if step.To == deployment.ReplicaRunning {
+			done, err := s.completions(ctx, tx, []entity.RuntimeID{target}, key)
+			if err != nil {
+				return history.Changes{}, err
+			}
+			c.States = append(c.States, done...)
+		}
+	}
+	return c, nil
 }
 
 func (s *Store) applyReplicaMove(ctx context.Context, tx pgx.Tx, step deployment.ReplicaStep, met []uuid.UUID) ([]uuid.UUID, error) {

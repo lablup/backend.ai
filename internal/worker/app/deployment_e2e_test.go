@@ -47,14 +47,25 @@ func (fakeSessions) Terminate(ctx context.Context, tx pgx.Tx, ids []entity.Sessi
 	return err
 }
 
+// rejectSessions refuses every session creation, as the rules of the session creation do for a
+// request over a quota.
+type rejectSessions struct{ fakeSessions }
+
+func (rejectSessions) Create(context.Context, pgx.Tx, deployment.ReplicaSession) (deployment.SessionResult, error) {
+	return deployment.SessionResult{Rejected: "the project is over its session quota", Code: "quota_exceeded"}, nil
+}
+
 // harness runs the Steps and the Actions of the three Machines one pass at a time, as the
 // loop of the worker does, and plays the sessions.
 type harness struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	ctx    context.Context
-	fix    *pgxpool.Conn
-	steps  []func()
+	t     *testing.T
+	pool  *pgxpool.Pool
+	ctx   context.Context
+	fix   *pgxpool.Conn
+	store *workerdeployment.Store
+	steps []func()
+	// retry lets an Action ask for a retry: the test makes a session creation fail.
+	retry  bool
 	domain uuid.UUID
 	owner  uuid.UUID
 	proj   uuid.UUID
@@ -63,13 +74,18 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessWith(t, fakeSessions{})
+}
+
+func newHarnessWith(t *testing.T, sessions workerdeployment.Sessions) *harness {
+	t.Helper()
 	pool := dbtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workerdeployment.New(pool, wake, workerdeployment.Collaborators{Sessions: fakeSessions{}})
+	store, err := workerdeployment.New(pool, wake, workerdeployment.Collaborators{Sessions: sessions})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +106,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(conn.Release)
-	h := &harness{t: t, pool: pool, ctx: ctx, fix: conn}
+	h := &harness{t: t, pool: pool, ctx: ctx, fix: conn, store: store}
 	h.steps = []func(){
 		func() { runMachine(h, deployments) },
 		func() { runMachine(h, groups) },
@@ -335,7 +351,7 @@ func runWork[S, D ~string](h *harness, m reconcile.Machine[S, D], w work[S, D]) 
 		h.t.Fatalf("apply %s: %v", w.phase, err)
 	}
 	for _, r := range results {
-		if r.Kind == reconcile.Retry {
+		if r.Kind == reconcile.Retry && !h.retry {
 			h.t.Fatalf("apply %s asked for a retry", w.phase)
 		}
 	}
@@ -432,5 +448,173 @@ func TestADeploymentNotReadyInTimeRollsBackAndRecordsWhy(t *testing.T) {
 	}
 	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state <> 'terminated' AND revision_id <> $2`, d.id, d.current); n != 0 {
 		t.Fatalf("%d replicas of the failed revision remain", n)
+	}
+}
+
+func TestABlueGreenOrCanaryNotReadyInTimeRollsBackToThePrimaryGroup(t *testing.T) {
+	for _, c := range []struct{ strategy, settings string }{
+		{deployment.StrategyBlueGreen, `{}`},
+		{deployment.StrategyCanary, `{"step_weight": 25, "step_interval_seconds": 3600}`},
+	} {
+		t.Run(c.strategy, func(t *testing.T) {
+			h := newHarness(t)
+			d := h.newDeployed(c.strategy, c.settings, 2)
+			h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1 WHERE id = $1`, d.id)
+			h.activate(d.id, 2, c.strategy, c.settings)
+			h.settle(false, func() bool { return h.depState(d.id) == "deploying" && h.targetGroup(d.id) != uuid.Nil })
+			tg := h.targetGroup(d.id)
+			h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 hour' WHERE id = $1`, d.id)
+			h.settle(false, func() bool { return h.depState(d.id) == "ready" })
+			if got := h.text(`SELECT target_revision_id::text FROM deployments WHERE id = $1`, d.id); got != d.current.String() {
+				t.Fatalf("target revision after the rollback = %s, want the previous %s", got, d.current)
+			}
+			if got := h.text(`SELECT primary_replica_group_id::text FROM deployments WHERE id = $1`, d.id); got != d.group.String() {
+				t.Fatalf("primary group = %s, want the old group %s", got, d.group)
+			}
+			if w := h.weight(d.group); w != 100 {
+				t.Fatalf("weight of the primary group = %d, want 100", w)
+			}
+			if got := h.text(`SELECT state FROM replica_groups WHERE id = $1`, tg); got != "terminated" {
+				t.Fatalf("state of the target group = %s, want terminated", got)
+			}
+			if got := h.text(`SELECT result || ' ' || error_code FROM transition_history WHERE target_id = $1 AND to_state = 'rolling_back'`, d.id); got != "failure deploying_timeout" {
+				t.Fatalf("history of the rollback = %q, want failure deploying_timeout", got)
+			}
+		})
+	}
+}
+
+func TestANewTargetGivesTheTrafficBackToThePrimaryGroup(t *testing.T) {
+	h := newHarness(t)
+	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
+	d := h.newDeployed(deployment.StrategyCanary, settings, 2)
+	h.activate(d.id, 2, deployment.StrategyCanary, settings)
+	h.settle(true, func() bool {
+		tg := h.targetGroup(d.id)
+		return tg != uuid.Nil && h.text(`SELECT state FROM replica_groups WHERE id = $1`, tg) == "ready"
+	})
+	old := h.targetGroup(d.id)
+	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours', traffic_weight_changed_at = now() - interval '2 hours' WHERE id = $1`, old)
+	h.round(true)
+	if w := h.weight(d.group); w != 75 {
+		t.Fatalf("weight of the primary group = %d, want 75", w)
+	}
+	h.activate(d.id, 3, deployment.StrategyCanary, settings)
+	h.round(false)
+	if got := h.targetGroup(d.id); got == uuid.Nil || got == old {
+		t.Fatalf("target group = %s, want a new group other than %s", got, old)
+	}
+	if w := h.weight(d.group); w != 100 {
+		t.Fatalf("weight of the primary group after a new target = %d, want 100", w)
+	}
+}
+
+func TestReactivatingTheCurrentRevisionWhileDeployingFillsTheCurrentSide(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
+	h.settle(false, func() bool {
+		return h.count(`SELECT count(*) FROM replicas WHERE revision_id = $1 AND state = 'creating'`, next) > 0
+	})
+	h.exec(`UPDATE replicas SET state = 'terminated', traffic = 'inactive' WHERE id = (SELECT id FROM replicas WHERE revision_id = $1 AND state = 'running' LIMIT 1)`, d.current)
+	h.exec(`UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, d.id, d.current)
+	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
+	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'running' AND traffic = 'active' AND revision_id = $2`, d.id, d.current); n != 2 {
+		t.Fatalf("replicas of the current revision that serve = %d, want 2", n)
+	}
+	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state <> 'terminated' AND revision_id = $2`, d.id, next); n != 0 {
+		t.Fatalf("%d replicas of the abandoned revision remain", n)
+	}
+}
+
+func TestAFailedReplicaBacksOffTheScalingOfItsGroupUntilAReplicaRuns(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
+	h.settle(false, func() bool {
+		return h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'creating'`, d.id) == 3
+	})
+	group := h.scan(`SELECT primary_replica_group_id FROM deployments WHERE id = $1`, d.id)
+	replica := h.scan(`SELECT id FROM replicas WHERE deployment_id = $1 ORDER BY id LIMIT 1`, d.id)
+	h.exec(`UPDATE sessions SET state = 'cancelled', desired_state = 'terminated', terminated_at = now(), state_changed_at = now() WHERE replica_id = $1`, replica)
+	h.steps[2]()
+	if got := h.text(`SELECT state FROM replicas WHERE id = $1`, replica); got != "terminated" {
+		t.Fatalf("state of the replica whose session ended = %s, want terminated", got)
+	}
+	const failures = `SELECT count(*) FROM transition_history WHERE target_id = $1 AND target_type = 'replica_group' AND phase = 'scale' AND result = 'failure' AND error_code = 'session_start_failed'`
+	if n := h.count(failures, group); n != 1 {
+		t.Fatalf("scale failure rows of the group = %d, want 1", n)
+	}
+	in := func(b deployment.Backoff) bool {
+		ids, err := h.store.ScaleCandidates(h.ctx, deployment.GroupDeploying, deployment.Scan[deployment.ReplicaGroupKind]{Backoff: b, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range ids {
+			if id.UUID() == group {
+				return true
+			}
+		}
+		return false
+	}
+	if in(deployment.Backoff{Base: time.Hour, Max: time.Hour}) {
+		t.Fatal("the group is a candidate of the scaling within the backoff of its failure")
+	}
+	if !in(deployment.Backoff{}) {
+		t.Fatal("the group is not a candidate of the scaling with no backoff, but it lacks a replica")
+	}
+	h.round(true)
+	h.round(true)
+	const completions = `SELECT count(*) FROM transition_history WHERE target_id = $1 AND target_type = 'replica_group' AND phase = 'scale' AND from_state = to_state AND result = 'success'`
+	if n := h.count(completions, group); n != 1 {
+		t.Fatalf("scale completion rows of the group once a replica ran = %d, want 1", n)
+	}
+	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
+}
+
+func TestARejectedSessionCreationEndsItsReplicaWithTheResultFailure(t *testing.T) {
+	h := newHarnessWith(t, rejectSessions{})
+	h.retry = true
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
+	h.settle(false, func() bool {
+		return h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'terminated'`, d.id) > 0
+	})
+	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state <> 'terminated'`, d.id); n != 0 {
+		t.Fatalf("%d replicas of a refused creation are not terminated", n)
+	}
+	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'terminated'`, d.id); n == 0 {
+		t.Fatal("no replica was made for the refused creation")
+	}
+	if n := h.count(`SELECT count(*) FROM sessions WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, d.id); n != 0 {
+		t.Fatalf("%d sessions exist for a refused creation", n)
+	}
+	ended := `SELECT count(*) FROM transition_history h JOIN replicas r ON r.id = h.target_id
+		WHERE r.deployment_id = $1 AND h.target_type = 'replica' AND h.from_state = 'creating' AND h.to_state = 'terminated'
+			AND h.result = 'failure' AND h.error_code = 'quota_exceeded'`
+	if n := h.count(ended, d.id); n == 0 {
+		t.Fatal("the history has no failed move of the replica from creating to terminated")
+	}
+	group := h.scan(`SELECT primary_replica_group_id FROM deployments WHERE id = $1`, d.id)
+	if n := h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase = 'scale' AND result = 'failure' AND error_code = 'quota_exceeded'`, group); n == 0 {
+		t.Fatal("the group has no scale failure row")
+	}
+}
+
+func TestAForcedTerminationEndsTheGroupsReplicasAndSessionsAtOnce(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
+	h.settle(false, func() bool {
+		return h.count(`SELECT count(*) FROM replicas WHERE revision_id = $1 AND state = 'creating'`, next) > 0
+	})
+	h.exec(`UPDATE deployments SET desired_state = 'terminated', force_requested_at = now() WHERE id = $1`, d.id)
+	h.settle(false, func() bool { return h.depState(d.id) == "terminated" })
+	if n := h.count(`SELECT count(*) FROM replica_groups WHERE deployment_id = $1 AND state <> 'terminated'`, d.id); n != 0 {
+		t.Fatalf("%d replica groups remain", n)
+	}
+	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state <> 'terminated'`, d.id); n != 0 {
+		t.Fatalf("%d replicas remain", n)
+	}
+	if n := h.count(`SELECT count(*) FROM sessions s JOIN replicas r ON r.id = s.replica_id WHERE r.deployment_id = $1 AND s.state NOT IN ('terminated', 'cancelled')`, d.id); n != 0 {
+		t.Fatalf("%d sessions of the replicas are not ended", n)
 	}
 }

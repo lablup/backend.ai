@@ -58,7 +58,7 @@ type ScaleInput struct {
 	Want Counts
 	Live Counts
 	// FillCurrent tells that the current side is filled when it falls short: it is not
-	// while the group deploys.
+	// while the group deploys toward a target revision.
 	FillCurrent bool
 	// HasTarget tells that the group has a target revision to fill.
 	HasTarget bool
@@ -156,21 +156,13 @@ func PlanTraffic(in TrafficInput) (TrafficPlan, error) {
 
 // ScaleRule is an auto scaling rule of a deployment.
 type ScaleRule struct {
-	ID              uuid.UUID
-	MetricPresetID  entity.MetricPresetID
-	MinThreshold    *float64
-	MaxThreshold    *float64
-	StepSize        int32
-	Cooldown        time.Duration
-	MinReplicas     *int32
-	MaxReplicas     *int32
-	LastTriggeredAt *time.Time
-}
-
-// CooledDown reports whether the cooldown after the last time the rule changed the count has
-// passed at now.
-func (r ScaleRule) CooledDown(now time.Time) bool {
-	return r.LastTriggeredAt == nil || !r.LastTriggeredAt.Add(r.Cooldown).After(now)
+	ID             uuid.UUID
+	MetricPresetID entity.MetricPresetID
+	MinThreshold   *float64
+	MaxThreshold   *float64
+	StepSize       int32
+	MinReplicas    *int32
+	MaxReplicas    *int32
 }
 
 // Decide returns the replica count after the rule reads value, and whether it differs from

@@ -77,7 +77,8 @@ func (s *Store) prepareScan(ctx context.Context, db sqlgen.DBTX, sc scan) ([]sql
 // PrepareTargets makes the replica group of the target revision of the deploying deployments
 // of ids. A rolling deployment, and the first deployment, aim the primary group at the
 // revision; blue_green and canary give a new group (and the session group of its sessions)
-// to the target and let the group of an older target end. It returns the ids it changed.
+// to the target and let the group of an older target end, with the primary group taking all
+// the traffic again. It returns the ids it changed.
 func (s *Store) PrepareTargets(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error) {
 	var prepared []entity.DeploymentID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -115,6 +116,7 @@ func (s *Store) prepare(ctx context.Context, tx pgx.Tx, r sqlgen.PrepareTargetsR
 			TargetRevision: r.TargetRevisionID.UUID, Replicas: r.Replicas, ID: r.PrimaryGroupID.UUID}); err != nil {
 			return fmt.Errorf("aim the replica group of %s at the target revision: %w", r.ID, err)
 		}
+		// state_changed_at is the clock of deploying_timeout_seconds.
 		if err := s.q.RestartDeployingClock(ctx, tx, r.ID); err != nil {
 			return fmt.Errorf("restart the deploying clock of %s: %w", r.ID, err)
 		}
@@ -123,6 +125,9 @@ func (s *Store) prepare(ctx context.Context, tx pgx.Tx, r sqlgen.PrepareTargetsR
 	if r.TargetGroupID.Valid {
 		if err := s.q.ClearTargetGroup(ctx, tx, r.ID); err != nil {
 			return fmt.Errorf("let the replica group of the old target of %s end: %w", r.ID, err)
+		}
+		if err := s.q.SetGroupWeight(ctx, tx, sqlgen.SetGroupWeightParams{Weight: deployment.MaxTrafficWeight, ID: r.PrimaryGroupID.UUID}); err != nil {
+			return fmt.Errorf("give the primary replica group of %s all the traffic: %w", r.ID, err)
 		}
 	}
 	sg, err := row.Create(ctx, s.graph, tx, sessionGroupCreator{q: s.q, project: r.ProjectID, owner: r.OwnerID})
@@ -384,7 +389,6 @@ func (s *Store) decideScale(ctx context.Context, ids []entity.DeploymentID) ([]s
 	if err != nil {
 		return nil, fmt.Errorf("read the auto scaling rules: %w", err)
 	}
-	now := time.Now()
 	decided := make(map[entity.DeploymentID]struct{}, len(ids))
 	var out []scaleDecision
 	for _, r := range rules {
@@ -392,7 +396,7 @@ func (s *Store) decideScale(ctx context.Context, ids []entity.DeploymentID) ([]s
 			continue
 		}
 		rule := scaleRule(r)
-		if !rule.CooledDown(now) {
+		if !r.CooledDown {
 			continue
 		}
 		value, ok, err := s.collab.Metrics.Value(ctx, r.MetricPresetID, r.DeploymentID)
@@ -415,7 +419,6 @@ func (s *Store) decideScale(ctx context.Context, ids []entity.DeploymentID) ([]s
 func scaleRule(r sqlgen.AutoScaleRulesRow) deployment.ScaleRule {
 	rule := deployment.ScaleRule{
 		ID: r.ID, MetricPresetID: r.MetricPresetID, StepSize: r.StepSize,
-		Cooldown:    time.Duration(r.CooldownSeconds) * time.Second,
 		MinReplicas: int4Pointer(r.MinReplicas), MaxReplicas: int4Pointer(r.MaxReplicas),
 	}
 	if r.HasMin {
@@ -423,9 +426,6 @@ func scaleRule(r sqlgen.AutoScaleRulesRow) deployment.ScaleRule {
 	}
 	if r.HasMax {
 		rule.MaxThreshold = &r.MaxThreshold
-	}
-	if r.LastTriggeredAt.Valid {
-		rule.LastTriggeredAt = &r.LastTriggeredAt.Time
 	}
 	return rule
 }

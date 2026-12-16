@@ -54,25 +54,26 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 			return fmt.Errorf("read the replica groups to scale: %w", err)
 		}
 		var c history.Changes
+		var ended []history.StateChange
 		for _, f := range facts {
-			rejected, err := s.scaleGroup(ctx, tx, f, &c)
+			made, err := s.scaleGroup(ctx, tx, f)
 			if err != nil {
 				return err
 			}
+			c.States = append(c.States, made.changes...)
+			ended = append(ended, made.ended...)
 			id := groupIDs([]uuid.UUID{f.ID})[0]
-			if rejected != nil {
+			if made.rejected != nil {
 				out.Rejected = append(out.Rejected, id)
-				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseScale}, rejected.code, rejected.message))
+				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseScale}, made.rejected.code, made.rejected.message))
 				continue
 			}
 			out.Changed = append(out.Changed, id)
 		}
-		done, err := s.completions(ctx, tx, groupRuntimes(groupUUIDs(out.Changed)), phaseKey{string(from), deployment.PhaseScale})
-		if err != nil {
+		if err := s.history.Record(ctx, tx, c); err != nil {
 			return err
 		}
-		c.States = append(c.States, done...)
-		return s.history.Record(ctx, tx, c)
+		return s.history.Record(ctx, tx, history.Changes{States: ended})
 	})
 	if err != nil {
 		return deployment.Scaled{}, err
@@ -89,32 +90,48 @@ type rejection struct {
 	message string
 }
 
-// scaleGroup creates and ends the replicas of one group and adds their history rows to c.
-func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, c *history.Changes) (*rejection, error) {
+// scaled is what the scaling of one group did: the rows of the replicas it made and ended,
+// and the reason a session creation was refused. ended holds the rows of the replicas whose
+// session creation was refused; they are recorded after changes, as a second row of the
+// same replica.
+type scaled struct {
+	rejected *rejection
+	changes  []history.StateChange
+	ended    []history.StateChange
+}
+
+// scaleGroup creates and ends the replicas of one group.
+func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow) (scaled, error) {
 	plan := deployment.PlanScale(deployment.ScaleInput{
 		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
 		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
-		FillCurrent: f.State == string(deployment.GroupReady),
+		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
 		HasTarget:   f.TargetRevisionID.Valid,
 	})
+	var out scaled
 	stopped, err := s.stop(ctx, tx, f, plan)
 	if err != nil {
-		return nil, err
+		return scaled{}, err
 	}
-	c.States = append(c.States, stopped...)
+	out.changes = append(out.changes, stopped...)
 	for _, side := range []struct {
 		revision uuid.NullUUID
 		n        int32
 	}{{f.CurrentRevisionID, plan.CreateCurrent}, {f.TargetRevisionID, plan.CreateTarget}} {
 		for range side.n {
 			made, err := s.create(ctx, tx, f, side.revision.UUID)
-			if err != nil || made.rejected != nil {
-				return made.rejected, err
+			if err != nil {
+				return scaled{}, err
 			}
-			c.States = append(c.States, made.change)
+			out.changes = append(out.changes, made.change)
+			if made.rejected != nil {
+				out.rejected = made.rejected
+				out.ended = append(out.ended, made.ended)
+				return out, nil
+			}
 		}
 	}
-	return nil, nil
+	return out, nil
 }
 
 // stop ends the surplus replicas of the plan and returns their history rows.
@@ -146,41 +163,61 @@ func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow
 	return changes, nil
 }
 
-// created is the replica a creation made, or the reason the session creation was refused.
+// created is the replica a creation made. When the session creation was refused, rejected
+// is the reason and ended is the row of the replica that ended with it.
 type created struct {
 	rejected *rejection
 	change   history.StateChange
+	ended    history.StateChange
 }
 
-// create makes one replica and its session in a savepoint. A refusal of the session creation
-// takes the replica back and returns the reason.
+// create makes one replica and then its session in a savepoint. A refusal of the session
+// creation takes the session back and ends the replica with the result failure.
 func (s *Store) create(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, revision uuid.UUID) (created, error) {
-	sp, err := tx.Begin(ctx)
-	if err != nil {
-		return created{}, fmt.Errorf("begin the replica of %s: %w", f.ID, err)
-	}
-	defer func() { _ = sp.Rollback(ctx) }()
-	id, err := s.q.InsertReplica(ctx, sp, sqlgen.InsertReplicaParams{
+	id, err := s.q.InsertReplica(ctx, tx, sqlgen.InsertReplicaParams{
 		DeploymentID: f.DeploymentID, ReplicaGroupID: f.ID, RevisionID: uuid.NullUUID{UUID: revision, Valid: true}})
 	if err != nil {
 		return created{}, fmt.Errorf("create the replica of %s: %w", f.ID, err)
 	}
-	in, err := s.sessionInput(ctx, sp, f, revision)
+	replica := replicaIDs([]uuid.UUID{id})[0]
+	out := created{change: stateChange(replica.Runtime(), "", string(deployment.ReplicaCreating))}
+	in, err := s.sessionInput(ctx, tx, f, revision)
 	if err != nil {
 		return created{}, err
 	}
-	in.ReplicaID = replicaIDs([]uuid.UUID{id})[0]
+	in.ReplicaID = replica
+	rejected, err := s.createSession(ctx, tx, in)
+	if err != nil || rejected == nil {
+		return out, err
+	}
+	if _, err := s.q.MoveReplicasToTerminated(ctx, tx, sqlgen.MoveReplicasToTerminatedParams{
+		Ids: []uuid.UUID{id}, FromState: string(deployment.ReplicaCreating)}); err != nil {
+		return created{}, fmt.Errorf("end the replica %s whose session was refused: %w", id, err)
+	}
+	out.rejected = rejected
+	out.ended = withFailure(stateChange(replica.Runtime(), string(deployment.ReplicaCreating), string(deployment.ReplicaTerminated)), rejected.code, rejected.message)
+	return out, nil
+}
+
+// createSession makes the session of a replica in a savepoint and returns the reason it was
+// refused, or nil.
+func (s *Store) createSession(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (*rejection, error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin the session of the replica %s: %w", in.ReplicaID, err)
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
 	res, err := s.collab.Sessions.Create(ctx, sp, in)
 	if err != nil {
-		return created{}, fmt.Errorf("create the session of the replica %s: %w", id, err)
+		return nil, fmt.Errorf("create the session of the replica %s: %w", in.ReplicaID, err)
 	}
 	if res.Rejected != "" {
-		return created{rejected: &rejection{code: res.Code, message: res.Rejected}}, nil
+		return &rejection{code: res.Code, message: res.Rejected}, nil
 	}
 	if err := sp.Commit(ctx); err != nil {
-		return created{}, fmt.Errorf("keep the replica of %s: %w", f.ID, err)
+		return nil, fmt.Errorf("keep the session of the replica %s: %w", in.ReplicaID, err)
 	}
-	return created{change: stateChange(in.ReplicaID.Runtime(), "", string(deployment.ReplicaCreating))}, nil
+	return nil, nil
 }
 
 // sessionInput reads the revision of a replica group and builds what the session creation
