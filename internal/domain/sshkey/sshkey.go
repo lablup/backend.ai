@@ -54,13 +54,13 @@ func keyTypes() map[string]struct{} {
 }
 
 // ParsePublicKey checks that s is one line in the OpenSSH public key format, `<type> <base64>
-// [comment]`: a known key type, a blob that decodes and starts with the same type. It returns
+// [comment]`: a known key type, a blob that decodes, starts with the same type and has a body of the form of that type with nothing after it. It returns
 // the line with no surrounding space.
 func ParsePublicKey(s string) (string, error) {
 	line := strings.TrimSpace(s)
 	switch {
 	case line == "" || len(line) > MaxPublicKeyLength:
-		return "", invalid(errcode.Create, fmt.Sprintf("a public key is 1 to %d characters", MaxPublicKeyLength))
+		return "", invalid(errcode.Create, fmt.Sprintf("a public key is 1 to %d bytes", MaxPublicKeyLength))
 	case strings.ContainsAny(line, "\r\n"):
 		return "", invalid(errcode.Create, "a public key is one line")
 	}
@@ -82,6 +82,9 @@ func ParsePublicKey(s string) (string, error) {
 	n := int(binary.BigEndian.Uint32(blob))
 	if n != len(fields[0]) || len(blob) < lenSize+n || string(blob[lenSize:lenSize+n]) != fields[0] {
 		return "", invalid(errcode.Create, "the key type of the blob is not the type of the line")
+	}
+	if err := checkBody(fields[0], blob[lenSize+n:]); err != nil {
+		return "", invalid(errcode.Create, fmt.Sprintf("the %s key body is malformed", fields[0]))
 	}
 	return line, nil
 }

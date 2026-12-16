@@ -27,6 +27,16 @@ func requestUser(ctx context.Context) (entity.UserID, bool) {
 	return u.ID, ok
 }
 
+// denyActingAs refuses a request that runs as another user than its requester: the sessions
+// of a user are not read on behalf of another. The requirement forms decide for the acting user
+// only, so the check is at the entry of the read.
+func denyActingAs(ctx context.Context, op errcode.Operation) error {
+	if a, ok := requestctx.ActorFrom(ctx); ok && a.Kind == requestctx.ActorKindUser && a.Requester.ID != a.ActedAs.ID {
+		return errcode.NewEntity(loginsession.Type(), op, errcode.Forbidden).WithMsg("the sessions are not read on behalf of another user")
+	}
+	return nil
+}
+
 func noActor(op errcode.Operation) error {
 	return errcode.NewEntity(loginsession.Type(), op, errcode.Unauthorized).WithMsg("no acting user")
 }
@@ -84,21 +94,19 @@ func (s *Store) revoke(ctx context.Context, tx pgx.Tx, id entity.LoginSessionID)
 }
 
 // writeHistory writes n rows of the revoke of the sessions of user: revoked_by_user when the
-// acting user is the user, else revoked_by_admin. The domain is that of the user.
+// requester is the user, else revoked_by_admin. The domain is that of the user.
 func (s *Store) writeHistory(ctx context.Context, tx pgx.Tx, user entity.UserID, n int) error {
 	domainID, err := s.q.LockLoginSessionUser(ctx, tx, user)
 	if err != nil {
 		return db.TranslateError(err, loginsession.Type(), errcode.Update)
 	}
 	result := resultRevokedByAdmin
-	if actor, ok := requestUser(ctx); ok && actor == user {
+	if a, ok := requestctx.ActorFrom(ctx); ok && a.Requester.ID == user {
 		result = resultRevokedByUser
 	}
-	for range n {
-		err := s.q.InsertLoginHistory(ctx, tx, sqlgen.InsertLoginHistoryParams{UserID: user, DomainID: &domainID, Result: result})
-		if err != nil {
-			return db.TranslateError(err, loginsession.Type(), errcode.Update)
-		}
+	err = s.q.InsertLoginHistory(ctx, tx, sqlgen.InsertLoginHistoryParams{UserID: user, DomainID: &domainID, Result: result, Count: int32(n)})
+	if err != nil {
+		return db.TranslateError(err, loginsession.Type(), errcode.Update)
 	}
 	return nil
 }

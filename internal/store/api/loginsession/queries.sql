@@ -34,4 +34,5 @@ FOR SHARE;
 
 -- name: InsertLoginHistory :exec
 INSERT INTO login_history (user_id, domain_id, result)
-VALUES (@user_id, @domain_id, @result);
+SELECT @user_id, @domain_id, @result
+FROM generate_series(1, @count::int);

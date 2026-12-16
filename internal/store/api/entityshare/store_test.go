@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitysharestore "github.com/lablup/backend.ai/internal/store/api/entityshare"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -238,8 +239,8 @@ func TestLeaveGivesTheShareBack(t *testing.T) {
 func TestAnotherUserCannotAnswerTheShare(t *testing.T) {
 	f := newFixture(t)
 	share := f.offer(t, nil)
-	if _, err := f.store.Accept(actorCtx(f.other, rbac.User), share.ID); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("Accept by another user: %v, want Forbidden", err)
+	if _, err := f.store.Accept(actorCtx(f.other, rbac.User), share.ID); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Accept by another user: %v, want NotFound", err)
 	}
 }
 
@@ -290,5 +291,37 @@ func TestMySearchFindsTheSharesOfTheSharerAndTheRecipient(t *testing.T) {
 	res, err = f.store.MySearch(actorCtx(f.sharer, rbac.Superadmin), entityshare.MySearchInput{Sides: []entityshare.Side{entityshare.SideSharer}})
 	if err != nil || len(res.Items) != 1 {
 		t.Fatalf("sharer MySearch = %+v, %v; want the offer", res, err)
+	}
+}
+
+// entity_shares has an index on (created_at, id) only: the order by updated_at is left out.
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	f := newFixture(t)
+	spec, orders := entitysharestore.SpecOf(f.store)
+	delete(orders, entityshare.OrderUpdatedAt)
+	searchtest.CheckOrderIndexes(t, f.pool, spec, orders)
+}
+
+func TestOfferAgainToAnAcceptedRecipientThatOwnsTheTargetLeavesTheGraph(t *testing.T) {
+	f := newFixture(t)
+	share := f.offer(t, nil)
+	if _, err := f.store.Accept(actorCtx(f.recipient, rbac.User), share.ID); err != nil {
+		t.Fatal(err)
+	}
+	// The personal project comes to own the vfolder: the own edge must stay uncapped.
+	exec(t, f.pool, `UPDATE entity_memberships SET capped = false WHERE member_entity_id = (SELECT id FROM virtual_entities WHERE entity_id = $1)
+		AND virtual_entity_id = (SELECT id FROM virtual_entities WHERE entity_id = $2)`, f.vfolder.UUID, f.personal.UUID)
+	read := rbac.PermissionRead
+	if _, err := f.store.Create(actorCtx(f.sharer, rbac.Superadmin), entityshare.CreateInput{
+		Target: f.vfolder, Recipient: entityshare.Recipient{User: &f.recipient}, Cap: &read,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var capped bool
+	err := f.pool.QueryRow(t.Context(), `SELECT capped FROM entity_memberships
+		WHERE member_entity_id = (SELECT id FROM virtual_entities WHERE entity_id = $1)
+		AND virtual_entity_id = (SELECT id FROM virtual_entities WHERE entity_id = $2)`, f.vfolder.UUID, f.personal.UUID).Scan(&capped)
+	if err != nil || capped {
+		t.Fatalf("capped = %v, %v; want the own edge left as it is", capped, err)
 	}
 }

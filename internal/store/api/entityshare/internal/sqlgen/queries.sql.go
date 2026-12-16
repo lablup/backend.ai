@@ -311,15 +311,28 @@ func (q *Queries) SelectOwnerOf(ctx context.Context, db DBTX, arg SelectOwnerOfP
 	return owns, err
 }
 
-const selectPersonalProject = `-- name: SelectPersonalProject :one
+const selectPersonalProject = `-- name: SelectPersonalProject :many
 SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal'
 `
 
-func (q *Queries) SelectPersonalProject(ctx context.Context, db DBTX, userID *entity.UserID) (entity.ProjectID, error) {
-	row := db.QueryRow(ctx, selectPersonalProject, userID)
-	var id entity.ProjectID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) SelectPersonalProject(ctx context.Context, db DBTX, userID *entity.UserID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, selectPersonalProject, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectProjectType = `-- name: SelectProjectType :one

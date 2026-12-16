@@ -55,7 +55,7 @@ RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipi
 -- name: SelectProjectType :one
 SELECT type FROM projects WHERE id = @id;
 
--- name: SelectPersonalProject :one
+-- name: SelectPersonalProject :many
 SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 
 -- name: SelectEntityNode :one

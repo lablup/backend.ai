@@ -1,15 +1,19 @@
 package resolver
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -71,5 +75,31 @@ func TestEntityShareCreateInputKeepsThePermissionsAndTheRecipient(t *testing.T) 
 func TestCamelCaseOfAnEntityType(t *testing.T) {
 	if got := camelCase("login_client_type"); got != "LoginClientType" {
 		t.Fatalf("camelCase = %q", got)
+	}
+}
+
+type failingGet struct {
+	entityshareapi.Ops
+	err error
+}
+
+func (f failingGet) Get(context.Context, entity.EntityShareID) (entityshare.EntityShare, error) {
+	return entityshare.EntityShare{}, f.err
+}
+
+func TestEntityShareNodesAnswerNilForARefusalAndReturnOtherErrors(t *testing.T) {
+	key := []nodeKey{{First: uuid.Must(uuid.NewV7())}}
+	for _, kind := range []errcode.Kind{errcode.NotFound, errcode.Forbidden, errcode.InvalidInput} {
+		r := &Resolver{}
+		r.EntityShares = failingGet{err: errcode.NewEntity(entityshare.Type(), errcode.Read, kind)}
+		out, errs := r.entityShareNodes(t.Context(), key)
+		if errs != nil || len(out) != 1 || out[0] != nil {
+			t.Errorf("%s: nodes = %v, %v; want a nil node", kind, out, errs)
+		}
+	}
+	r := &Resolver{}
+	r.EntityShares = failingGet{err: errors.New("database is down")}
+	if _, errs := r.entityShareNodes(t.Context(), key); len(errs) != 1 {
+		t.Fatalf("errs = %v, want the error returned", errs)
 	}
 }

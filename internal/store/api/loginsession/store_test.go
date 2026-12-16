@@ -2,6 +2,7 @@ package loginsessionstore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginsessionstore "github.com/lablup/backend.ai/internal/store/api/loginsession"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -238,4 +240,41 @@ func TestAnotherUserDoesNotReachTheSessions(t *testing.T) {
 			t.Fatalf("GlobalSearch = %+v, %v; want the sessions", res.Items, err)
 		}
 	})
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	spec, orders := loginsessionstore.SpecOf(newStore(t, pool))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+func TestSessionsAreNotReadOnBehalfOfAnotherUser(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	owner := insertUser(t, pool, "ls-acting")
+	insertSession(t, pool, owner, 7)
+	admin := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
+	as := requestctx.ActorUser{ID: owner, Role: rbac.User}
+	ctx := requestctx.WithActor(actorCtx(owner, rbac.User), requestctx.UserActor(admin, as))
+	if _, err := s.ScopedSearch(ctx, loginsession.ScopedSearchInput{UserIDs: []entity.UserID{owner}}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("ScopedSearch as another user = %v, want Forbidden", err)
+	}
+	if _, err := s.GlobalSearch(ctx, loginsession.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("GlobalSearch as another user = %v, want Forbidden", err)
+	}
+}
+
+func TestRevokeAsAnotherUserIsRecordedAsTheAdmin(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	owner := insertUser(t, pool, "ls-acting-revoke")
+	id := insertSession(t, pool, owner, 8)
+	admin := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
+	ctx := requestctx.WithActor(actorCtx(owner, rbac.Superadmin), requestctx.UserActor(admin, requestctx.ActorUser{ID: owner, Role: rbac.Superadmin}))
+	if _, err := s.Revoke(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := historyResults(t, pool, owner); len(got) != 1 || got[0] != "revoked_by_admin" {
+		t.Fatalf("history = %v, want revoked_by_admin", got)
+	}
 }

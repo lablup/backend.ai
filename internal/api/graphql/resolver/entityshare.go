@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -165,7 +166,7 @@ func entityShareCreateInput(in gen.CreateEntityShareInput) (entityshare.CreateIn
 
 // entityShareNodes is the batch function of the EntityShare loader: it reads each share and
 // answers one node per key, in the order of keys. A share that is missing or unreadable, and a
-// key that is not of a row, is a nil node.
+// key that is not of a row, is a nil node. The store has no bulk get yet, so each key is a read.
 func (r *Resolver) entityShareNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
 	for i, k := range keys {
@@ -173,10 +174,13 @@ func (r *Resolver) entityShareNodes(ctx context.Context, keys []nodeKey) ([]gen.
 			continue
 		}
 		v, err := r.EntityShares.Get(ctx, entityShareID(k.First))
-		if err != nil {
-			continue
+		switch kind, _ := errcode.KindOf(err); {
+		case err == nil:
+			out[i] = entityShareNode(v)
+		case kind == errcode.NotFound, kind == errcode.Forbidden, kind == errcode.InvalidInput:
+		default:
+			return nil, []error{err}
 		}
-		out[i] = entityShareNode(v)
 	}
 	return out, nil
 }

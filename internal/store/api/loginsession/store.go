@@ -127,6 +127,9 @@ func (s *Store) searchQuery(in loginsession.SearchInput) (search.Query, error) {
 // GlobalSearch reads one page of the sessions of every user. The gate is the global READ of the
 // sessions.
 func (s *Store) GlobalSearch(ctx context.Context, in loginsession.SearchInput) (query.Result[loginsession.LoginSession], error) {
+	if err := denyActingAs(ctx, errcode.Search); err != nil {
+		return query.Result[loginsession.LoginSession]{}, err
+	}
 	return pipeline.Read(ctx, s.env, globalRead{s: s, in: in})
 }
 
@@ -153,6 +156,9 @@ func (r globalRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 // user, or the global read of the sessions when it does not pass (rbac.FieldRequirement). A user
 // who may not read another user is refused.
 func (s *Store) ScopedSearch(ctx context.Context, in loginsession.ScopedSearchInput) (query.Result[loginsession.LoginSession], error) {
+	if err := denyActingAs(ctx, errcode.Search); err != nil {
+		return query.Result[loginsession.LoginSession]{}, err
+	}
 	if err := in.Validate(); err != nil {
 		return query.Result[loginsession.LoginSession]{}, err
 	}

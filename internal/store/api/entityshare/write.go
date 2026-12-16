@@ -44,11 +44,14 @@ func (s *Store) graphScope(ctx context.Context, tx pgx.Tx, recipient entity.Runt
 		return recipient, nil
 	}
 	uid := entity.NewID[entity.UserKind](recipient.UUID)
-	pid, err := s.q.SelectPersonalProject(ctx, tx, &uid)
+	pids, err := s.q.SelectPersonalProject(ctx, tx, &uid)
 	if err != nil {
 		return entity.RuntimeID{}, db.TranslateError(err, entityshare.Type(), op)
 	}
-	return pid.Runtime(), nil
+	if len(pids) == 0 {
+		return entity.RuntimeID{}, errcode.NewEntity(entityshare.Type(), op, errcode.NotFound).WithMsg("the user has no personal project")
+	}
+	return pids[0].Runtime(), nil
 }
 
 // Create offers a share. A live share of the same target and recipient is not duplicated: an
@@ -94,11 +97,9 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		return s.replaceOffer(ctx, tx, live[0].ID, o)
 	}
 	if scope := p.scope; scope != nil {
-		owns, err := s.q.SelectOwnerOf(ctx, tx, sqlgen.SelectOwnerOfParams{
-			ScopeType: string(scope.Type), ScopeID: scope.UUID, TargetType: string(in.Target.Type), TargetID: in.Target.UUID,
-		})
+		owns, err := s.owns(ctx, tx, *scope, in.Target)
 		if err != nil {
-			return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), errcode.Create)
+			return entityshare.EntityShare{}, err
 		}
 		if owns {
 			return entityshare.EntityShare{}, s.conflict(errcode.Create, "the recipient already owns the target")
@@ -176,13 +177,29 @@ func (s *Store) replaceOffer(ctx context.Context, tx pgx.Tx, id entity.EntitySha
 	if err != nil {
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), errcode.Create)
 	}
-	if entityshare.Status(row.Status) == entityshare.StatusAccepted && scope != nil {
+	if entityshare.Status(row.Status) != entityshare.StatusAccepted || scope == nil {
+		return shareOf(row), nil
+	}
+	owns, err := s.owns(ctx, tx, *scope, in.Target)
+	if err != nil {
+		return entityshare.EntityShare{}, err
+	}
+	if !owns {
 		link := graph.Link{Scope: *scope, Entity: in.Target}
 		if err := s.graph.ResetShare(ctx, tx, link, capOrFull(in.Cap)); err != nil {
 			return entityshare.EntityShare{}, err
 		}
 	}
 	return shareOf(row), nil
+}
+
+// owns reports whether the scope owns the target: a share of an owned entity is not written to
+// the graph, which would turn the own edge into a capped one.
+func (s *Store) owns(ctx context.Context, tx pgx.Tx, scope, target entity.RuntimeID) (bool, error) {
+	owns, err := s.q.SelectOwnerOf(ctx, tx, sqlgen.SelectOwnerOfParams{
+		ScopeType: string(scope.Type), ScopeID: scope.UUID, TargetType: string(target.Type), TargetID: target.UUID,
+	})
+	return owns, db.TranslateError(err, entityshare.Type(), errcode.Create)
 }
 
 func (s *Store) insertOffer(ctx context.Context, tx pgx.Tx, o offer) (entityshare.EntityShare, error) {
@@ -283,7 +300,8 @@ func (s *Store) Revoke(ctx context.Context, id entity.EntityShareID) (entityshar
 // respond finds the recipient of the share, which names the scope the gate decides, and
 // writes the transition. The recipient is read again under the lock of the write, so a share
 // that changed in between is not answered. A share with no recipient entity, an offer to an
-// email address, is not found.
+// email address, is not found, and so is a share of another recipient for a caller that is not
+// a superadmin: the answer does not tell whether the share exists.
 func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transition) (entityshare.EntityShare, error) {
 	row, err := s.q.GetEntityShare(ctx, s.env.Pools.Primary(), id)
 	if err != nil {
@@ -293,7 +311,23 @@ func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transiti
 	if cur.Recipient == nil {
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
-	return pipeline.Write(ctx, s.env, respondWrite{s: s, id: id, recipient: *cur.Recipient, t: t})
+	v, err := pipeline.Write(ctx, s.env, respondWrite{s: s, id: id, recipient: *cur.Recipient, t: t})
+	if refused(err) && !isSuperadmin(ctx) {
+		return entityshare.EntityShare{}, s.notFound(t.code)
+	}
+	return v, err
+}
+
+// refused reports whether err is the refusal the gate returns as it is.
+func refused(err error) bool {
+	e, ok := err.(*errcode.Error)
+	return ok && e.Kind == errcode.Forbidden
+}
+
+// isSuperadmin reports whether the acting user is a superadmin, who is told a refusal as it is.
+func isSuperadmin(ctx context.Context) bool {
+	u, ok := requestctx.ActingUser(ctx)
+	return ok && u.Role == rbac.Superadmin
 }
 
 type respondWrite struct {

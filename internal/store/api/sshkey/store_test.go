@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/sshkey"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	sshkeystore "github.com/lablup/backend.ai/internal/store/api/sshkey"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -111,7 +112,9 @@ func key(n int) string {
 	typ := "ssh-ed25519"
 	blob := []byte{0, 0, 0, byte(len(typ))}
 	blob = append(blob, typ...)
-	blob = append(blob, 0, 0, 0, 4, 0, 0, 0, byte(n))
+	blob = append(blob, 0, 0, 0, 32)
+	blob = append(blob, make([]byte, 31)...)
+	blob = append(blob, byte(n))
 	return fmt.Sprintf("%s %s test-%d", typ, base64.StdEncoding.EncodeToString(blob), n)
 }
 
@@ -238,4 +241,14 @@ func TestAKeyThatCannotBeParsedIsInvalidInput(t *testing.T) {
 	if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
 		t.Fatalf("Create = %v, want InvalidInput", err)
 	}
+}
+
+// The orders of ssh_keypairs have no index (created_at, id) or (updated_at): every order is left
+// out until a migration adds them.
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	spec, orders := sshkeystore.SpecOf(newStore(t, pool))
+	delete(orders, sshkey.OrderCreatedAt)
+	delete(orders, sshkey.OrderUpdatedAt)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

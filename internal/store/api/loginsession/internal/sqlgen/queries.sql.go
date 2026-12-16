@@ -46,17 +46,24 @@ func (q *Queries) GetLoginSession(ctx context.Context, db DBTX, id uuid.UUID) (G
 
 const insertLoginHistory = `-- name: InsertLoginHistory :exec
 INSERT INTO login_history (user_id, domain_id, result)
-VALUES ($1, $2, $3)
+SELECT $1, $2, $3
+FROM generate_series(1, $4::int)
 `
 
 type InsertLoginHistoryParams struct {
 	UserID   entity.UserID
 	DomainID *entity.DomainID
 	Result   string
+	Count    int32
 }
 
 func (q *Queries) InsertLoginHistory(ctx context.Context, db DBTX, arg InsertLoginHistoryParams) error {
-	_, err := db.Exec(ctx, insertLoginHistory, arg.UserID, arg.DomainID, arg.Result)
+	_, err := db.Exec(ctx, insertLoginHistory,
+		arg.UserID,
+		arg.DomainID,
+		arg.Result,
+		arg.Count,
+	)
 	return err
 }
 

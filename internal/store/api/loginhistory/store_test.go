@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	loginhistorystore "github.com/lablup/backend.ai/internal/store/api/loginhistory"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -193,4 +194,10 @@ func TestTheClientAddressIsMaskedByThePolicy(t *testing.T) {
 	if err != nil || len(res.Items) != 1 || res.Items[0].ClientIP == nil || *res.Items[0].ClientIP != "192.0.2.0" {
 		t.Fatalf("MySearch = %+v, %v; want the address cut to /24", res.Items, err)
 	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	spec, orders := loginhistorystore.SpecOf(newStore(t, pool))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
