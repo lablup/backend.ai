@@ -32,14 +32,12 @@ func (r *containerRegistryNamespaceResolver) Images(ctx context.Context, obj *ge
 
 // Projects is the resolver for the projects field.
 func (r *containerRegistryNamespaceResolver) Projects(ctx context.Context, obj *gen.ContainerRegistryNamespace, filter *gen.ProjectContainerRegistryFilter, limit *int, offset *int) (*gen.ProjectContainerRegistryPage, error) {
-	var zero *gen.ProjectContainerRegistryPage
-	return zero, notImplemented("ContainerRegistryNamespace", "projects", "ProjectContainerRegistryPage")
+	return r.namespaceProjectList(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // Scans is the resolver for the scans field.
 func (r *containerRegistryNamespaceResolver) Scans(ctx context.Context, obj *gen.ContainerRegistryNamespace, limit *int, offset *int) (*gen.ContainerRegistryNamespaceScanPage, error) {
-	var zero *gen.ContainerRegistryNamespaceScanPage
-	return zero, notImplemented("ContainerRegistryNamespace", "scans", "ContainerRegistryNamespaceScanPage")
+	return r.namespaceScanList(ctx, obj.EntityID, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -87,8 +85,13 @@ func (r *mutationResolver) UpdateContainerRegistryNamespaceIsGlobal(ctx context.
 
 // IssueContainerRegistryNamespaceWebhookSecret is the resolver for the issueContainerRegistryNamespaceWebhookSecret field.
 func (r *mutationResolver) IssueContainerRegistryNamespaceWebhookSecret(ctx context.Context, id uuid.UUID) (*gen.IssueContainerRegistryNamespaceWebhookSecretPayload, error) {
-	var zero *gen.IssueContainerRegistryNamespaceWebhookSecretPayload
-	return zero, notImplemented("Mutation", "issueContainerRegistryNamespaceWebhookSecret", "IssueContainerRegistryNamespaceWebhookSecretPayload")
+	issued, err := r.ContainerRegistryNamespaces.IssueWebhookSecret(ctx, containerRegistryNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.IssueContainerRegistryNamespaceWebhookSecretPayload{
+		NamespaceID: issued.Namespace.ID.UUID(), Namespace: containerRegistryNamespaceNode(issued.Namespace), Secret: issued.Secret,
+	}, nil
 }
 
 // PurgeContainerRegistryNamespace is the resolver for the purgeContainerRegistryNamespace field.
@@ -105,20 +108,33 @@ func (r *mutationResolver) PartialBulkPurgeContainerRegistryNamespace(ctx contex
 
 // ScanContainerRegistryNamespace is the resolver for the scanContainerRegistryNamespace field.
 func (r *mutationResolver) ScanContainerRegistryNamespace(ctx context.Context, id uuid.UUID, input *gen.ScanContainerRegistryNamespaceInput) (*gen.ContainerRegistryNamespaceScan, error) {
-	var zero *gen.ContainerRegistryNamespaceScan
-	return zero, notImplemented("Mutation", "scanContainerRegistryNamespace", "ContainerRegistryNamespaceScan")
+	var in registrynamespace.ScanInput
+	if input != nil {
+		in.Reference = input.Reference
+	}
+	v, err := r.ContainerRegistryNamespaceScans.Request(ctx, containerRegistryNamespaceID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceScanNode(v), nil
 }
 
 // UpdateContainerRegistryNamespaceQuota is the resolver for the updateContainerRegistryNamespaceQuota field.
 func (r *mutationResolver) UpdateContainerRegistryNamespaceQuota(ctx context.Context, id uuid.UUID, input gen.UpdateContainerRegistryNamespaceQuotaInput) (*gen.ContainerRegistryNamespaceQuota, error) {
-	var zero *gen.ContainerRegistryNamespaceQuota
-	return zero, notImplemented("Mutation", "updateContainerRegistryNamespaceQuota", "ContainerRegistryNamespaceQuota")
+	q, err := r.ContainerRegistryNamespaces.SetQuota(ctx, containerRegistryNamespaceID(id), input.LimitBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ContainerRegistryNamespaceQuota{LimitBytes: q.LimitBytes}, nil
 }
 
 // DeleteContainerRegistryNamespaceQuota is the resolver for the deleteContainerRegistryNamespaceQuota field.
 func (r *mutationResolver) DeleteContainerRegistryNamespaceQuota(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespaceQuota, error) {
-	var zero *gen.ContainerRegistryNamespaceQuota
-	return zero, notImplemented("Mutation", "deleteContainerRegistryNamespaceQuota", "ContainerRegistryNamespaceQuota")
+	q, err := r.ContainerRegistryNamespaces.DeleteQuota(ctx, containerRegistryNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ContainerRegistryNamespaceQuota{LimitBytes: q.LimitBytes}, nil
 }
 
 // ContainerRegistryNamespace is the resolver for the containerRegistryNamespace field.
@@ -185,8 +201,11 @@ func (r *queryResolver) AdminContainerRegistryNamespaceAggregate(ctx context.Con
 
 // ContainerRegistryNamespaceQuota is the resolver for the containerRegistryNamespaceQuota field.
 func (r *queryResolver) ContainerRegistryNamespaceQuota(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespaceQuota, error) {
-	var zero *gen.ContainerRegistryNamespaceQuota
-	return zero, notImplemented("Query", "containerRegistryNamespaceQuota", "ContainerRegistryNamespaceQuota")
+	q, err := r.ContainerRegistryNamespaces.GetQuota(ctx, containerRegistryNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ContainerRegistryNamespaceQuota{LimitBytes: q.LimitBytes}, nil
 }
 
 // ContainerRegistryNamespace returns gen.ContainerRegistryNamespaceResolver implementation.

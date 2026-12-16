@@ -9,54 +9,112 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
 // LinkProjectContainerRegistry is the resolver for the linkProjectContainerRegistry field.
 func (r *mutationResolver) LinkProjectContainerRegistry(ctx context.Context, input gen.ProjectContainerRegistryLinkInput) (*gen.ProjectContainerRegistry, error) {
-	var zero *gen.ProjectContainerRegistry
-	return zero, notImplemented("Mutation", "linkProjectContainerRegistry", "ProjectContainerRegistry")
+	rel, err := r.ProjectRegistries.Link(ctx, projectRelationLink(&input))
+	if err != nil {
+		return nil, err
+	}
+	return projectRelationNode(rel), nil
 }
 
 // UnlinkProjectContainerRegistry is the resolver for the unlinkProjectContainerRegistry field.
 func (r *mutationResolver) UnlinkProjectContainerRegistry(ctx context.Context, input gen.ProjectContainerRegistryPairInput) (*gen.UnlinkedProjectContainerRegistry, error) {
-	var zero *gen.UnlinkedProjectContainerRegistry
-	return zero, notImplemented("Mutation", "unlinkProjectContainerRegistry", "UnlinkedProjectContainerRegistry")
+	rel, err := r.ProjectRegistries.Unlink(ctx, projectRelationPair(&input))
+	if err != nil {
+		return nil, err
+	}
+	return unlinkedProjectRelation(rel), nil
 }
 
 // PartialBulkLinkProjectContainerRegistry is the resolver for the partialBulkLinkProjectContainerRegistry field.
 func (r *mutationResolver) PartialBulkLinkProjectContainerRegistry(ctx context.Context, input gen.PartialBulkLinkProjectContainerRegistryInput) (*gen.PartialBulkLinkProjectContainerRegistryPayload, error) {
-	var zero *gen.PartialBulkLinkProjectContainerRegistryPayload
-	return zero, notImplemented("Mutation", "partialBulkLinkProjectContainerRegistry", "PartialBulkLinkProjectContainerRegistryPayload")
+	items := make([]registrynamespace.ProjectRelation, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = projectRelationLink(it)
+	}
+	res, err := r.ProjectRegistries.PartialBulkLink(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkLinkProjectContainerRegistryPayload{
+		Successes: make([]*gen.ProjectContainerRegistry, 0, len(res.Successes)),
+		Failed:    projectRelationFailures(res.Failed),
+	}
+	for _, rel := range res.Successes {
+		out.Successes = append(out.Successes, projectRelationNode(rel))
+	}
+	return out, nil
 }
 
 // PartialBulkUnlinkProjectContainerRegistry is the resolver for the partialBulkUnlinkProjectContainerRegistry field.
 func (r *mutationResolver) PartialBulkUnlinkProjectContainerRegistry(ctx context.Context, input gen.PartialBulkUnlinkProjectContainerRegistryInput) (*gen.PartialBulkUnlinkProjectContainerRegistryPayload, error) {
-	var zero *gen.PartialBulkUnlinkProjectContainerRegistryPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkProjectContainerRegistry", "PartialBulkUnlinkProjectContainerRegistryPayload")
+	items := make([]registrynamespace.ProjectRelation, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = projectRelationPair(it)
+	}
+	res, err := r.ProjectRegistries.PartialBulkUnlink(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkUnlinkProjectContainerRegistryPayload{
+		Successes: make([]*gen.UnlinkedProjectContainerRegistry, 0, len(res.Successes)),
+		Failed:    projectRelationFailures(res.Failed),
+	}
+	for _, rel := range res.Successes {
+		out.Successes = append(out.Successes, unlinkedProjectRelation(rel))
+	}
+	return out, nil
 }
 
 // UpdateProjectContainerRegistry is the resolver for the updateProjectContainerRegistry field.
 func (r *mutationResolver) UpdateProjectContainerRegistry(ctx context.Context, input gen.UpdateProjectContainerRegistryInput) (*gen.ProjectContainerRegistry, error) {
-	var zero *gen.ProjectContainerRegistry
-	return zero, notImplemented("Mutation", "updateProjectContainerRegistry", "ProjectContainerRegistry")
+	rel, err := r.ProjectRegistries.UpdateDefault(ctx, projectRelation(input.ProjectID, input.NamespaceID, input.IsDefault))
+	if err != nil {
+		return nil, err
+	}
+	return projectRelationNode(rel), nil
 }
 
 // Project is the resolver for the project field.
 func (r *projectContainerRegistryResolver) Project(ctx context.Context, obj *gen.ProjectContainerRegistry) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("ProjectContainerRegistry", "project", "Project")
+	n, err := r.loadersOf(ctx).nodes[projectTypeName].Load(ctx, nodeKey{First: obj.ProjectID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Project)
+	return v, nil
 }
 
 // Namespace is the resolver for the namespace field.
 func (r *projectContainerRegistryResolver) Namespace(ctx context.Context, obj *gen.ProjectContainerRegistry) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("ProjectContainerRegistry", "namespace", "ContainerRegistryNamespace")
+	n, err := r.loadersOf(ctx).nodes[containerRegistryNamespaceTypeName].Load(ctx, nodeKey{First: obj.NamespaceID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ContainerRegistryNamespace)
+	return v, nil
 }
 
 // AdminProjectContainerRegistries is the resolver for the adminProjectContainerRegistries field.
 func (r *queryResolver) AdminProjectContainerRegistries(ctx context.Context, filter *gen.AdminProjectContainerRegistryFilter, limit *int, offset *int) (*gen.ProjectContainerRegistryPage, error) {
-	var zero *gen.ProjectContainerRegistryPage
-	return zero, notImplemented("Query", "adminProjectContainerRegistries", "ProjectContainerRegistryPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := registrynamespace.ProjectSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = globalProjectRelationFilter(*filter)
+	}
+	res, err := r.ProjectRegistries.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectRelationPage(res), nil
 }
 
 // ProjectContainerRegistry returns gen.ProjectContainerRegistryResolver implementation.

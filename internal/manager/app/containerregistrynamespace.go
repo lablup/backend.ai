@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	namespacestore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace"
+	scanstore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespacescan"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
@@ -17,9 +18,14 @@ import (
 type containerRegistryNamespaceSlot struct {
 	emptySlot
 	store *namespacestore.Store
+	scans *scanstore.Store
 }
 
 func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
+	scans, err := slotOf[*containerRegistryNamespaceScanSlot](d)
+	if err != nil {
+		return err
+	}
 	store, err := namespacestore.New(namespacestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -33,11 +39,12 @@ func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
 		return err
 	}
 	s.store = store
+	s.scans = scans.store
 	return nil
 }
 
 func (s *containerRegistryNamespaceSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	namespacesrest.Mount(mux, baseURL, s.store, v)
+	namespacesrest.Mount(mux, baseURL, namespacesrest.Ops{Namespaces: s.store, Scans: s.scans}, v)
 }
 
 func (s *containerRegistryNamespaceSlot) connect(r *resolver.Resolver) error {

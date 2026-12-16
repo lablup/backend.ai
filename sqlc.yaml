@@ -541,7 +541,7 @@ sql:
   # containerregistrynamespace
   # - {<<: *store, queries: internal/store/api/containerregistrynamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/api/containerregistrynamespace/internal/sqlgen}}}
   # containerregistrynamespacescan
-  # - {<<: *store, queries: internal/store/api/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/api/containerregistrynamespacescan/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/api/containerregistrynamespacescan/internal/sqlgen}}}
   # credential
   # - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
   # deploymentrevisionpreset
@@ -650,7 +650,7 @@ sql:
   # worker containerregistry
   # - {<<: *store, queries: internal/store/worker/containerregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistry/internal/sqlgen}}}
   # worker containerregistrynamespacescan
-  # - {<<: *store, queries: internal/store/worker/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespacescan/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespacescan/internal/sqlgen}}}
   # worker containerregistrynamespace
   # - {<<: *store, queries: internal/store/worker/containerregistrynamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespace/internal/sqlgen}}}
   # worker credential

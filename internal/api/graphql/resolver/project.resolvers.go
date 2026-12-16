@@ -171,8 +171,7 @@ func (r *projectResolver) Users(ctx context.Context, obj *gen.Project, filter *g
 
 // ContainerRegistries is the resolver for the containerRegistries field.
 func (r *projectResolver) ContainerRegistries(ctx context.Context, obj *gen.Project, filter *gen.ProjectContainerRegistryFilter, limit *int, offset *int) (*gen.ProjectContainerRegistryPage, error) {
-	var zero *gen.ProjectContainerRegistryPage
-	return zero, notImplemented("Project", "containerRegistries", "ProjectContainerRegistryPage")
+	return r.projectRegistryList(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // ResourceGroups is the resolver for the resourceGroups field.
