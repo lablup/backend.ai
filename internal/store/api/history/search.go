@@ -1,7 +1,7 @@
 package historystore
 
 import (
-	"cmp"
+	"bytes"
 	"context"
 	"fmt"
 	"slices"
@@ -279,7 +279,7 @@ func newerCursor(a, b search.Cursor) int {
 	if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
 		return c
 	}
-	return cmp.Compare(b.ID.String(), a.ID.String())
+	return bytes.Compare(b.ID[:], a.ID[:])
 }
 
 // targetCond matches the records of the target.

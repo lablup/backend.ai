@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -241,20 +242,31 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
+// A user who can update the template cannot name a resource group the user cannot read. The
+// same user updates the template when the update names no reference.
 func TestUpdateNeedsTheReadOfWhatItNames(t *testing.T) {
 	e := newEnv(t)
 	e.addSlot(t, "cpu")
 	made, err := e.store.Create(e.admin, input("references"))
 	require.NoError(t, err)
-	// A user with no permission on the image or the resource group the update names.
+	var profile, group uuid.UUID
+	require.NoError(t, e.pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp-'||gen_random_uuid()::text, 'fifo', '{}') RETURNING id`).Scan(&profile))
+	require.NoError(t, e.pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-'||gen_random_uuid()::text, $1) RETURNING id`, profile).Scan(&group))
+
 	u := requestctx.ActorUser{ID: e.userID, Role: rbac.User}
 	plain := requestctx.WithActor(e.admin, requestctx.UserActor(u, u))
-	image := entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))
-	groups := []sessiontemplate.KernelGroup{{Role: "main", ReplicaCount: 1, ImageID: &image}}
-	_, err = e.store.Update(plain, made.ID, sessiontemplate.UpdateInput{KernelGroups: groups})
-	require.Error(t, err)
-	res, err := e.store.PartialBulkUpdate(plain, []sessiontemplate.UpdateItem{{ID: made.ID, Input: sessiontemplate.UpdateInput{KernelGroups: groups}}})
+	named := sessiontemplate.UpdateInput{ResourceGroupID: patch.Set(entity.NewID[entity.ResourceGroupKind](group))}
+
+	_, err = e.store.Update(plain, made.ID, named)
+	require.ErrorIs(t, err, errcode.Forbidden)
+	res, err := e.store.PartialBulkUpdate(plain, []sessiontemplate.UpdateItem{{ID: made.ID, Input: named}})
 	require.NoError(t, err)
 	require.Empty(t, res.Successes)
 	require.Len(t, res.Failed, 1)
+	require.ErrorIs(t, res.Failed[0].Err, errcode.Forbidden)
+
+	plainInput := sessiontemplate.UpdateInput{Name: ptr("renamed")}
+	got, err := e.store.Update(plain, made.ID, plainInput)
+	require.NoError(t, err)
+	require.Equal(t, "renamed", got.Name)
 }

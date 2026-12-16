@@ -132,3 +132,24 @@ func TestApplyClusterSizeMakesMainAndSubFromTheMainGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got.KernelGroups, 1)
 }
+
+func TestApplyFillsTheStartupCommandWhenTheRequestGivesKernelGroups(t *testing.T) {
+	tpl := template()
+	mine := []session.KernelGroupInput{{Role: "main", ReplicaCount: ptr(int32(1)), ImageID: tpl.KernelGroups[0].ImageID}}
+	got, err := sessiontemplateapi.Apply(tpl, session.CreateInput{KernelGroups: mine})
+	require.NoError(t, err)
+	require.Equal(t, mine, got.KernelGroups)
+	require.Equal(t, &session.BatchInput{StartupCommand: "python train.py"}, got.Batch)
+	require.NoError(t, got.Validate())
+
+	own := &session.BatchInput{StartupCommand: "python mine.py"}
+	got, err = sessiontemplateapi.Apply(tpl, session.CreateInput{KernelGroups: mine, Batch: own})
+	require.NoError(t, err)
+	require.Equal(t, own, got.Batch)
+}
+
+func TestApplyRefusesAClusterSizeThatIsNotPositive(t *testing.T) {
+	zero := int32(0)
+	_, err := sessiontemplateapi.Apply(template(), session.CreateInput{ClusterSize: &zero})
+	require.Error(t, err)
+}

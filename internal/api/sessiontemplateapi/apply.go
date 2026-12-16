@@ -43,12 +43,15 @@ func Apply(t sessiontemplate.SessionTemplate, in session.CreateInput) (session.C
 	if len(in.AgentIDs) == 0 {
 		in.AgentIDs = t.AgentIDs
 	}
-	if len(in.KernelGroups) > 0 {
-		return in, nil
+	groups, err := groupsOf(t, in.KernelGroup, in.ClusterSize)
+	if err != nil {
+		return in, err
 	}
-	groups, startup := groupsOf(t, in.KernelGroup, in.ClusterSize)
-	in.KernelGroups, in.KernelGroup, in.ClusterSize = groups, session.KernelGroupInput{}, nil
+	if len(in.KernelGroups) == 0 {
+		in.KernelGroups, in.KernelGroup, in.ClusterSize = groups, session.KernelGroupInput{}, nil
+	}
 	if *in.Kind == session.KindBatch && in.Batch == nil {
+		startup := startupOf(t)
 		if startup == nil {
 			return in, invalid("the session template has no startup command for a batch session")
 		}
@@ -72,35 +75,44 @@ func kindOf(t sessiontemplate.SessionTemplate, given *session.Kind) (*session.Ki
 
 // groupsOf converts the kernel groups of the template, with the values the request gives on the
 // top level put on every group. A cluster size gives the main group and the sub group of the
-// template main group instead. It returns the startup command of the main group.
-func groupsOf(t sessiontemplate.SessionTemplate, top session.KernelGroupInput, size *int32) ([]session.KernelGroupInput, *string) {
+// template main group instead.
+func groupsOf(t sessiontemplate.SessionTemplate, top session.KernelGroupInput, size *int32) ([]session.KernelGroupInput, error) {
 	var groups []session.KernelGroupInput
-	var startup *string
 	for _, g := range t.KernelGroups {
 		out := override(groupInput(g), top)
-		if g.Role == sessiontemplate.MainRole {
-			startup = g.StartupCommand
-			if size != nil {
-				return clusterGroups(out, *size), startup
-			}
+		if g.Role == sessiontemplate.MainRole && size != nil {
+			return clusterGroups(out, *size)
 		}
 		groups = append(groups, out)
 	}
-	return groups, startup
+	return groups, nil
+}
+
+// startupOf is the startup command of the main group of the template.
+func startupOf(t sessiontemplate.SessionTemplate) *string {
+	for _, g := range t.KernelGroups {
+		if g.Role == sessiontemplate.MainRole {
+			return g.StartupCommand
+		}
+	}
+	return nil
 }
 
 // clusterGroups is the main group of one replica and, for a size over 1, the sub group of the
 // other replicas with the same settings.
-func clusterGroups(main session.KernelGroupInput, size int32) []session.KernelGroupInput {
+func clusterGroups(main session.KernelGroupInput, size int32) ([]session.KernelGroupInput, error) {
+	if size <= 0 {
+		return nil, invalid(fmt.Sprintf("clusterSize %d is not positive", size))
+	}
 	one := int32(1)
 	main.Role, main.ReplicaCount = session.MainRole, &one
-	if size <= 1 {
-		return []session.KernelGroupInput{main}
+	if size == 1 {
+		return []session.KernelGroupInput{main}, nil
 	}
 	rest := size - 1
 	sub := main
 	sub.Role, sub.ReplicaCount = session.SubRole, &rest
-	return []session.KernelGroupInput{main, sub}
+	return []session.KernelGroupInput{main, sub}, nil
 }
 
 func groupInput(g sessiontemplate.KernelGroup) session.KernelGroupInput {

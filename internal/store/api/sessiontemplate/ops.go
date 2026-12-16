@@ -196,8 +196,7 @@ func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 // PartialBulkUpdate updates each template of items. An item that fails is in Failed and does
 // not undo the others. A bulk write has no References, so an item that names a resource group,
 // an agent, an image or a virtual folder runs as an Update of its own, and the other items run
-// as one bulk write. An error of an item that is not an entity error is returned as the error
-// of the call; the items done before it stay committed.
+// as one bulk write. Any error of an item is in Failed, as it is in the standard bulk update.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []sessiontemplate.UpdateItem) (query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate], error) {
 	var plain, named []sessiontemplate.UpdateItem
 	for _, it := range items {
@@ -234,9 +233,6 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []sessiontemplate.U
 	for _, it := range named {
 		t, err := s.Update(ctx, it.ID, it.Input)
 		if err != nil {
-			if _, ok := err.(*errcode.Error); !ok {
-				return query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate]{}, err
-			}
 			failed[it.ID] = query.Failure[entity.SessionTemplateID]{ID: it.ID, Err: err}
 			continue
 		}
