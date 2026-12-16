@@ -601,9 +601,9 @@ sql:
   # network
   - {<<: *store, queries: internal/store/api/network/queries.sql, gen: {go: {<<: *go, out: internal/store/api/network/internal/sqlgen}}}
   # notificationchannel
-  # - {<<: *store, queries: internal/store/api/notificationchannel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/notificationchannel/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/notificationchannel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/notificationchannel/internal/sqlgen}}}
   # notificationrule
-  # - {<<: *store, queries: internal/store/api/notificationrule/queries.sql, gen: {go: {<<: *go, out: internal/store/api/notificationrule/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/notificationrule/queries.sql, gen: {go: {<<: *go, out: internal/store/api/notificationrule/internal/sqlgen}}}
   # permission
   - {<<: *store, queries: internal/store/api/permission/queries.sql, gen: {go: {<<: *go, out: internal/store/api/permission/internal/sqlgen}}}
   # projectcontainerregistry
