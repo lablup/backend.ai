@@ -439,6 +439,12 @@ sql:
         <<: *go
         out: internal/store/api/session/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/secretreencrypt/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/secretreencrypt/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/project/queries.sql
     gen:
       go:
