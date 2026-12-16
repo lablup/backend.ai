@@ -12,24 +12,36 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops imageapi.Ops
+	ops    imageapi.Ops
+	scans  imageapi.ScanOps
+	agents imageapi.InstalledAgentsOps
+}
+
+// Ops are the operations the routes of the tag call: the image, the scan of its namespace and
+// the agents it is installed on.
+type Ops struct {
+	Images imageapi.Ops
+	Scans  imageapi.ScanOps
+	Agents imageapi.InstalledAgentsOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops imageapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops.Images, scans: ops.Scans, agents: ops.Agents}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -219,20 +231,82 @@ func (h *Handler) RemoveImageAlias(ctx context.Context, req gen.RemoveImageAlias
 	return gen.RemoveImageAlias200JSONResponse(gen.RemovedImageAlias{Id: a.ID.UUID(), ImageId: a.ImageID.UUID(), Alias: a.Alias}), nil
 }
 
-// PurgeAgentImages is not implemented: the images of an agent belong to the agent entity.
+// PurgeAgentImages is not implemented: the agent has no action that removes images from its host.
 func (h *Handler) PurgeAgentImages(context.Context, gen.PurgeAgentImagesRequestObject) (gen.PurgeAgentImagesResponseObject, error) {
 	return nil, imageapi.NotImplemented(errcode.Purge, "PurgeAgentImages")
 }
 
-// SearchImageInstalledAgents is not implemented: the agents of an image belong to the agent
-// entity.
-func (h *Handler) SearchImageInstalledAgents(context.Context, gen.SearchImageInstalledAgentsRequestObject) (gen.SearchImageInstalledAgentsResponseObject, error) {
-	return nil, imageapi.NotImplemented(errcode.Search, "SearchImageInstalledAgents")
+// SearchImageInstalledAgents reads one page of the agents the image is installed on.
+func (h *Handler) SearchImageInstalledAgents(ctx context.Context, req gen.SearchImageInstalledAgentsRequestObject) (gen.SearchImageInstalledAgentsResponseObject, error) {
+	var args pageinput.Args
+	if b := req.Body; b != nil {
+		args = pageinput.Args{Limit: b.Limit, Offset: b.Offset}
+	}
+	page, err := args.Page()
+	if err != nil {
+		return nil, err
+	}
+	if h.agents == nil {
+		return nil, errcode.NewEntity(image.EntityType(), errcode.Search, errcode.Internal).WithMsg("the agent operations are not set")
+	}
+	id := imageID(req.ImageId)
+	if _, err := h.ops.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	res, err := imageapi.InstalledAgents(ctx, h.agents, id, page)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchImageInstalledAgents200JSONResponse(agentPage(res)), nil
 }
 
-// ScanImage is not implemented: the scan belongs to the container registry namespace.
-func (h *Handler) ScanImage(context.Context, gen.ScanImageRequestObject) (gen.ScanImageResponseObject, error) {
-	return nil, imageapi.NotImplemented(errcode.Update, "ScanImage")
+// ScanImage asks for the scan of the image and its tag in its namespace.
+func (h *Handler) ScanImage(ctx context.Context, req gen.ScanImageRequestObject) (gen.ScanImageResponseObject, error) {
+	if h.scans == nil {
+		return nil, errcode.NewEntity(image.EntityType(), errcode.Update, errcode.Internal).WithMsg("the namespace scan operations are not set")
+	}
+	v, err := imageapi.RequestScan(ctx, h.ops, h.scans, imageID(req.ImageId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScanImage202JSONResponse(scanResponse(v)), nil
+}
+
+func scanResponse(v registrynamespace.Scan) gen.ContainerRegistryNamespaceScan {
+	out := gen.ContainerRegistryNamespaceScan{
+		Id: v.ID.UUID(), NamespaceId: v.NamespaceID.UUID(), Reference: v.Reference,
+		ScannedCount: v.ScannedCount, SkippedCount: v.SkippedCount, FailedCount: v.FailedCount,
+		State: gen.ContainerRegistryNamespaceScanState(v.State), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+	}
+	if v.DesiredState != registrynamespace.ScanNoRequest {
+		d := gen.ContainerRegistryNamespaceScanDesiredState(v.DesiredState)
+		out.DesiredState = &d
+	}
+	return out
+}
+
+func agentPage(res query.Result[agent.Agent]) gen.AgentPage {
+	out := gen.AgentPage{Items: make([]gen.Agent, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		a := gen.Agent{
+			Id: v.ID.UUID(), Name: v.Name, ResourceGroupId: v.ResourceGroupID.UUID(), Schedulable: v.Schedulable,
+			Status: gen.AgentStatus(v.Status), FirstContactAt: v.FirstContactAt, Region: v.Region, Addr: v.Addr, PublicHost: v.PublicHost,
+			Architecture: v.Architecture, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+			ComputePlugins: make([]gen.AgentComputePlugin, len(v.ComputePlugins)),
+			Resources:      make([]gen.AgentResource, len(v.Resources)),
+		}
+		for i, p := range v.ComputePlugins {
+			a.ComputePlugins[i] = gen.AgentComputePlugin{PluginName: p.Name, Value: p.Value}
+		}
+		for i, r := range v.Resources {
+			a.Resources[i] = gen.AgentResource{
+				Id: r.ID.UUID(), AgentId: r.AgentID.UUID(), SlotName: r.SlotName, Capacity: r.Capacity, Prereserved: r.Prereserved,
+				Reserved: r.Reserved, Used: r.Used, Free: r.Free, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			}
+		}
+		out.Items = append(out.Items, a)
+	}
+	return out
 }
 
 func imageID(id openapi_types.UUID) entity.ImageID { return entity.NewID[entity.ImageKind](id) }

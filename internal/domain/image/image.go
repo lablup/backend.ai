@@ -1,9 +1,11 @@
 package image
 
 import (
+	"strings"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 )
 
@@ -72,6 +74,21 @@ type Image struct {
 	LastUsedAt   time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+// ScanReference is the reference of the one image and tag a namespace scan reads for the
+// image: `<repository>:<tag>`, the form of a registry webhook event. Image is
+// `<namespace>/<repository>`, so the namespace (Project) is cut off. An image with no tag has no
+// reference and is an invalid input.
+func (i Image) ScanReference() (string, error) {
+	if i.Tag == nil || *i.Tag == "" {
+		return "", invalid(errcode.Update, "an image with no tag has no scan reference")
+	}
+	repo := i.Image
+	if i.Project != nil && *i.Project != "" {
+		repo = strings.TrimPrefix(repo, *i.Project+"/")
+	}
+	return repo + ":" + *i.Tag, nil
 }
 
 // Alias is an alias of an image, another name that finds it.

@@ -3,6 +3,7 @@ package appconfigstore_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -229,4 +230,30 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, aspec, aorders)
 	fspec, forders := appconfigstore.FragmentSpecOf(e.fragments)
 	searchtest.CheckOrderIndexes(t, e.pool, fspec, forders)
+}
+
+func TestSearchByDefinitionReadsTheItemsOfThatDefinition(t *testing.T) {
+	e := newEnv(t)
+	mine, err := e.defs.Create(e.admin, appconfig.DefinitionCreateInput{Name: "mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.defs.Create(e.admin, appconfig.DefinitionCreateInput{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := e.allow.Create(e.admin, appconfig.AllowListItemCreateInput{DefinitionID: mine.ID, ScopeType: appconfig.ScopePublic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.allow.Create(e.admin, appconfig.AllowListItemCreateInput{DefinitionID: other.ID, ScopeType: appconfig.ScopePublic}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.allow.SearchByDefinition(e.admin, appconfig.AllowListItemDefinitionSearchInput{DefinitionID: mine.ID})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != item.ID || res.Total != 1 {
+		t.Fatalf("SearchByDefinition = %+v, %v; want only the item of the definition", res, err)
+	}
+	if _, err := e.allow.SearchByDefinition(userCtx(rbac.User), appconfig.AllowListItemDefinitionSearchInput{DefinitionID: mine.ID}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("SearchByDefinition without READ of the definition = %v, want Forbidden", err)
+	}
 }

@@ -17,14 +17,36 @@ import (
 
 // AllowListItems is the resolver for the allowListItems field.
 func (r *appConfigDefinitionResolver) AllowListItems(ctx context.Context, obj *gen.AppConfigDefinition, filter *gen.AppConfigAllowListItemFilter, orderBy []*gen.AppConfigAllowListItemOrderBy, limit *int, offset *int) (*gen.AppConfigAllowListItemPage, error) {
-	var zero *gen.AppConfigAllowListItemPage
-	return zero, notImplemented("AppConfigDefinition", "allowListItems", "AppConfigAllowListItemPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := appconfig.AllowListItemDefinitionSearchInput{
+		DefinitionID:             appConfigDefinitionID(obj.EntityID),
+		AllowListItemSearchInput: appconfig.AllowListItemSearchInput{Page: page, Skip: pageSkip(ctx)},
+	}
+	if filter != nil {
+		if in.Filter, err = appConfigAllowListItemFilter(adminAllowListItemFilter(*filter)); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = appConfigAllowListItemOrders(orderBy)
+	}
+	res, err := r.AppConfigAllowListItems.SearchByDefinition(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.AppConfigAllowListItemPage{Items: make([]*gen.AppConfigAllowListItem, 0, len(res.Items)), TotalCount: res.Total}
+	for _, it := range res.Items {
+		out.Items = append(out.Items, appConfigAllowListItemNode(it))
+	}
+	return out, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *appConfigDefinitionResolver) EntityLabels(ctx context.Context, obj *gen.AppConfigDefinition, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("AppConfigDefinition", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, appconfig.DefinitionType(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateAppConfigDefinition is the resolver for the adminCreateAppConfigDefinition field.

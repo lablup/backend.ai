@@ -255,6 +255,32 @@ func (q *Queries) ListImageLimits(ctx context.Context, db DBTX, imageIds []uuid.
 	return items, nil
 }
 
+const listImageSessionIDs = `-- name: ListImageSessionIDs :many
+SELECT DISTINCT kernel_groups.session_id
+FROM kernel_groups
+WHERE kernel_groups.image_id = $1
+`
+
+func (q *Queries) ListImageSessionIDs(ctx context.Context, db DBTX, imageID *entity.ImageID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, listImageSessionIDs, imageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var session_id entity.SessionID
+		if err := rows.Scan(&session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicNamespaceIDs = `-- name: ListPublicNamespaceIDs :many
 SELECT id
 FROM container_registry_namespaces

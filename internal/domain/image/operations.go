@@ -45,6 +45,11 @@ func NamespaceListOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "list_namespace_images", errcode.Search)}
 }
 
+// ListSessionsOperation is the list of the sessions that run an image: the READ of the image.
+func ListSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_image_sessions", errcode.Search)}
+}
+
 // ListAliasesOperation is the list of the aliases under several images. The permission is
 // asked of each image.
 func ListAliasesOperation() rbac.BulkOp {
