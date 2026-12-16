@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/retentionpolicy"
+	"github.com/lablup/backend.ai/internal/domain/retentionsweep"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 )
 
@@ -21,7 +22,6 @@ func (c *clock) After(time.Duration) <-chan time.Time { return make(chan time.Ti
 
 type deleteCall struct {
 	category retentionpolicy.Category
-	cutoff   time.Time
 	limit    int
 }
 
@@ -31,6 +31,8 @@ type fakeStore struct {
 	rows     map[string]int
 	skip     map[string]bool
 	fail     map[string]bool
+	partial  map[string]bool
+	stuck    map[string]bool
 	calls    []deleteCall
 	swept    []entity.RetentionPolicyID
 }
@@ -39,17 +41,20 @@ func (s *fakeStore) Enabled(context.Context) ([]retentionpolicy.Policy, error) {
 	return s.policies, nil
 }
 
-func (s *fakeStore) Delete(_ context.Context, c retentionpolicy.Category, cutoff time.Time, limit int) (int, bool, error) {
-	s.calls = append(s.calls, deleteCall{c, cutoff, limit})
+func (s *fakeStore) Delete(_ context.Context, p retentionpolicy.Policy, limit int) (retentionsweep.Result, error) {
+	c := string(p.Category)
+	s.calls = append(s.calls, deleteCall{p.Category, limit})
 	switch {
-	case s.skip[string(c)]:
-		return 0, false, nil
-	case s.fail[string(c)]:
-		return 0, true, errors.New("boom")
+	case s.skip[c]:
+		return retentionsweep.Result{}, nil
+	case s.fail[c]:
+		return retentionsweep.Result{}, errors.New("boom")
+	case s.stuck[c]:
+		return retentionsweep.Result{Supported: true, More: true, Complete: true}, nil
 	}
-	n := min(s.rows[string(c)], limit)
-	s.rows[string(c)] -= n
-	return n, true, nil
+	n := min(s.rows[c], limit)
+	s.rows[c] -= n
+	return retentionsweep.Result{Supported: true, Deleted: n, More: s.rows[c] > 0, Complete: !s.partial[c]}, nil
 }
 
 func (s *fakeStore) MarkSwept(_ context.Context, id entity.RetentionPolicyID) error {
@@ -61,21 +66,20 @@ func policy(c retentionpolicy.Category, days int) retentionpolicy.Policy {
 	return retentionpolicy.Policy{ID: entity.NewID[entity.RetentionPolicyKind](uuid.Must(uuid.NewV7())), Category: c, RetentionPeriodDays: days, Enabled: true}
 }
 
-func newJob(t *testing.T, s *fakeStore, opts retentionjob.Options) (*retentionjob.Job, time.Time) {
+func newJob(t *testing.T, s *fakeStore, opts retentionjob.Options) *retentionjob.Job {
 	t.Helper()
-	now := time.Unix(1_700_000_000, 0)
-	j, err := retentionjob.New(s, opts, &clock{now: now})
+	j, err := retentionjob.New(s, opts, &clock{now: time.Unix(1_700_000_000, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return j, now
+	return j
 }
 
 // A category is deleted in batches up to the cutoff of its period and recorded when done.
 func TestSweepsInBatchesAndRecords(t *testing.T) {
 	p := policy(retentionpolicy.CategorySessions, 30)
 	s := &fakeStore{policies: []retentionpolicy.Policy{p}, rows: map[string]int{string(p.Category): 250}}
-	j, now := newJob(t, s, retentionjob.Options{Batch: 100})
+	j := newJob(t, s, retentionjob.Options{Batch: 100})
 	if err := j.Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +87,8 @@ func TestSweepsInBatchesAndRecords(t *testing.T) {
 		t.Errorf("calls = %d, rows left = %d, want 3 calls and none left", len(s.calls), s.rows[string(p.Category)])
 	}
 	for _, c := range s.calls {
-		if want := now.Add(-30 * 24 * time.Hour); !c.cutoff.Equal(want) || c.limit != 100 {
-			t.Errorf("call = %+v, want cutoff %s and limit 100", c, want)
+		if c.limit != 100 {
+			t.Errorf("call = %+v, want limit 100", c)
 		}
 	}
 	if len(s.swept) != 1 || s.swept[0] != p.ID {
@@ -102,7 +106,7 @@ func TestSkipsAndContinuesAfterAFailure(t *testing.T) {
 		skip:     map[string]bool{string(skipped.Category): true},
 		fail:     map[string]bool{string(failed.Category): true},
 	}
-	j, _ := newJob(t, s, retentionjob.Options{})
+	j := newJob(t, s, retentionjob.Options{})
 	if err := j.Once(t.Context()); err == nil {
 		t.Error("Once() error = nil, want the failure of the category")
 	}
@@ -118,7 +122,7 @@ func TestMaxRows(t *testing.T) {
 		policies: []retentionpolicy.Policy{a, b},
 		rows:     map[string]int{string(a.Category): 500, string(b.Category): 50},
 	}
-	j, _ := newJob(t, s, retentionjob.Options{Batch: 100, MaxRows: 200})
+	j := newJob(t, s, retentionjob.Options{Batch: 100, MaxRows: 200})
 	if err := j.Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +136,43 @@ func TestMaxRows(t *testing.T) {
 	}
 	if s.rows[string(a.Category)] != 0 || s.rows[string(b.Category)] != 0 || !slices.Contains(s.swept, a.ID) || !slices.Contains(s.swept, b.ID) {
 		t.Errorf("rows = %v, swept = %v, want both categories swept", s.rows, s.swept)
+	}
+}
+
+// A category the store sweeps in part is deleted but not recorded as swept; so is a category
+// whose rows cannot be deleted now.
+func TestNotRecordedUnlessWhole(t *testing.T) {
+	part, stuck := policy(retentionpolicy.CategoryLogs, 1), policy(retentionpolicy.CategorySessions, 1)
+	s := &fakeStore{
+		policies: []retentionpolicy.Policy{part, stuck},
+		rows:     map[string]int{string(part.Category): 5},
+		partial:  map[string]bool{string(part.Category): true},
+		stuck:    map[string]bool{string(stuck.Category): true},
+	}
+	if err := newJob(t, s, retentionjob.Options{}).Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.rows[string(part.Category)] != 0 || len(s.swept) != 0 {
+		t.Errorf("rows = %v, swept = %v, want the partial category deleted and nothing recorded", s.rows, s.swept)
+	}
+	if n := len(s.calls); n != 2 {
+		t.Errorf("calls = %d, want 2: the stuck category is not asked again", n)
+	}
+}
+
+// The batch shrinks to what the pass may still delete.
+func TestMaxRowsShrinksTheBatch(t *testing.T) {
+	p := policy(retentionpolicy.CategoryLogs, 1)
+	s := &fakeStore{policies: []retentionpolicy.Policy{p}, rows: map[string]int{string(p.Category): 500}}
+	if err := newJob(t, s, retentionjob.Options{Batch: 100, MaxRows: 250}).Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var limits []int
+	for _, c := range s.calls {
+		limits = append(limits, c.limit)
+	}
+	if !slices.Equal(limits, []int{100, 100, 50}) {
+		t.Errorf("limits = %v, want [100 100 50]", limits)
 	}
 }
 

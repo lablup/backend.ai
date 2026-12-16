@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -93,9 +94,24 @@ func TestWebhookSendFailures(t *testing.T) {
 	}
 }
 
-func TestWebhookSupports(t *testing.T) {
-	w := notificationjob.NewWebhook(nil)
-	if !w.Supports("webhook") || w.Supports("email") {
-		t.Error("Supports must be true for webhook and false for email")
+func TestWebhookTypes(t *testing.T) {
+	if got := notificationjob.NewWebhook(nil).Types(); len(got) != 1 || got[0] != "webhook" {
+		t.Errorf("Types() = %v, want [webhook]", got)
+	}
+}
+
+// The body of a failed answer is kept as text a text column stores: no invalid UTF-8, no NUL.
+func TestWebhookFailureBodyIsStorable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("bad\xff\x00gateway\xc3"))
+	}))
+	defer srv.Close()
+	err := notificationjob.NewWebhook(nil).Send(t.Context(), webhookMessage(t, `{"url":"`+srv.URL+`"}`, ""))
+	if err == nil {
+		t.Fatal("Send() error = nil, want an error")
+	}
+	if msg := err.Error(); !utf8.ValidString(msg) || strings.ContainsRune(msg, 0) || !strings.Contains(msg, "badgateway") {
+		t.Errorf("error = %q, want valid UTF-8 without NUL and with the readable part of the body", msg)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/retentionpolicy"
+	"github.com/lablup/backend.ai/internal/domain/retentionsweep"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
 
@@ -19,9 +20,9 @@ const Name = "retention"
 type Store interface {
 	// Enabled returns the enabled policies, the least recently swept first.
 	Enabled(ctx context.Context) ([]retentionpolicy.Policy, error)
-	// Delete deletes at most limit rows of each table of the category older than cutoff and
-	// returns the number deleted. It returns false for a category it does not sweep.
-	Delete(ctx context.Context, category retentionpolicy.Category, cutoff time.Time, limit int) (int, bool, error)
+	// Delete deletes at most limit rows of each table of the category of the policy that are
+	// past its period.
+	Delete(ctx context.Context, p retentionpolicy.Policy, limit int) (retentionsweep.Result, error)
 	// MarkSwept records that the category of the policy was swept to the end.
 	MarkSwept(ctx context.Context, id entity.RetentionPolicyID) error
 }
@@ -133,24 +134,31 @@ func (j *Job) Once(ctx context.Context) error {
 }
 
 // sweep deletes the records of the category of p until none is left or limit rows are
-// deleted (zero is no limit), and records the sweep when none is left. It returns the number
-// of rows deleted.
+// deleted (zero is no limit). It records the sweep when the category is deleted whole and
+// none is left. It returns the number of rows deleted.
 func (j *Job) sweep(ctx context.Context, p retentionpolicy.Policy, limit int) (int, error) {
-	cutoff := j.clock.Now().Add(-time.Duration(p.RetentionPeriodDays) * 24 * time.Hour)
 	total := 0
 	for {
-		n, supported, err := j.store.Delete(ctx, p.Category, cutoff, j.opts.Batch)
+		size := j.opts.Batch
+		if limit > 0 {
+			size = min(size, limit-total)
+		}
+		res, err := j.store.Delete(ctx, p, size)
 		if err != nil {
 			return total, err
 		}
-		if !supported {
+		if !res.Supported {
 			return total, nil
 		}
-		total += n
-		if n < j.opts.Batch {
-			return total, j.store.MarkSwept(ctx, p.ID)
+		total += res.Deleted
+		if !res.More {
+			if res.Complete {
+				return total, j.store.MarkSwept(ctx, p.ID)
+			}
+			return total, nil
 		}
-		if limit > 0 && total >= limit {
+		// Rows are left but none could be deleted now (another transaction holds them).
+		if res.Deleted == 0 || (limit > 0 && total >= limit) {
 			return total, nil
 		}
 		if err := ctx.Err(); err != nil {

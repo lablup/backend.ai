@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -68,8 +69,8 @@ func NewWebhook(client *http.Client) *Webhook {
 	return &Webhook{client: &c}
 }
 
-// Supports is true for a webhook channel.
-func (*Webhook) Supports(channelType string) bool { return channelType == webhookType }
+// Types is the webhook channel type.
+func (*Webhook) Types() []string { return []string{webhookType} }
 
 // Send posts the message. The error never holds the url or a header value of the channel.
 func (w *Webhook) Send(ctx context.Context, m notificationdispatch.Message) error {
@@ -128,7 +129,12 @@ func (w *Webhook) Send(ctx context.Context, m notificationdispatch.Message) erro
 		return nil
 	}
 	head, _ := io.ReadAll(io.LimitReader(resp.Body, failureBodyLimit))
-	return fmt.Errorf("the webhook answered %d: %s", resp.StatusCode, string(head))
+	return fmt.Errorf("the webhook answered %d: %s", resp.StatusCode, storable(string(head)))
+}
+
+// storable returns s as text a text column keeps: invalid UTF-8 is dropped and so is NUL.
+func storable(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
 }
 
 func successCodes(s webhookSettings) []int {

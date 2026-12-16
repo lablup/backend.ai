@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
@@ -16,8 +17,9 @@ const Name = "notification"
 
 // Store collects and records the deliveries.
 type Store interface {
-	// Collect adds the deliveries of the new state changes and returns how many.
-	Collect(ctx context.Context, overlap time.Duration) (int, error)
+	// Collect adds the deliveries of the new state changes to the channels of channelTypes and
+	// returns how many.
+	Collect(ctx context.Context, overlap time.Duration, channelTypes []string) (int, error)
 	// Due returns at most limit pending deliveries whose next attempt has come.
 	Due(ctx context.Context, limit int) ([]notificationdispatch.Due, error)
 	// Succeeded records that the delivery was sent.
@@ -30,8 +32,8 @@ type Store interface {
 
 // Sender sends a message to a channel. It is the call to the outside.
 type Sender interface {
-	// Supports tells whether the sender sends to the channel type.
-	Supports(channelType string) bool
+	// Types are the channel types the sender sends to.
+	Types() []string
 	// Send sends the message. An error is a failed attempt.
 	Send(ctx context.Context, m notificationdispatch.Message) error
 }
@@ -146,7 +148,7 @@ func (j *Job) Run(ctx context.Context) error {
 // joined and do not stop the pass.
 func (j *Job) Once(ctx context.Context) error {
 	var errs []error
-	if _, err := j.store.Collect(ctx, j.opts.Overlap); err != nil {
+	if _, err := j.store.Collect(ctx, j.opts.Overlap, j.sender.Types()); err != nil {
 		errs = append(errs, err)
 	}
 	due, err := j.store.Due(ctx, j.opts.Batch)
@@ -169,7 +171,7 @@ func (j *Job) deliver(ctx context.Context, d notificationdispatch.Due) error {
 	if d.Fault != "" {
 		return j.store.Failed(ctx, d.Ref(), d.Fault)
 	}
-	if !j.sender.Supports(d.Channel.Type) {
+	if !slices.Contains(j.sender.Types(), d.Channel.Type) {
 		return j.store.Failed(ctx, d.Ref(), fmt.Sprintf("no sender for the channel type %q", d.Channel.Type))
 	}
 	msg, err := d.Render()
@@ -183,6 +185,7 @@ func (j *Job) deliver(ctx context.Context, d notificationdispatch.Due) error {
 }
 
 func (j *Job) failedAttempt(ctx context.Context, d notificationdispatch.Due, sendErr error) error {
+	slog.DebugContext(ctx, "notification attempt failed", "rule", d.RuleID, "history", d.HistoryID, "attempt", d.Attempts+1, "error", sendErr)
 	attempts := d.Attempts + 1
 	next, again := notificationdispatch.Retry(attempts, j.clock.Now(), notificationdispatch.Backoff{MaxAttempts: j.opts.MaxAttempts, Base: j.opts.BackoffBase, Max: j.opts.BackoffMax})
 	if !again {

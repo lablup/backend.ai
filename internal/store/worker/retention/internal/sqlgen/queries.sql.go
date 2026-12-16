@@ -15,16 +15,16 @@ import (
 
 const deleteAuditLogs = `-- name: DeleteAuditLogs :execrows
 DELETE FROM audit_logs
-WHERE id IN (SELECT a.id FROM audit_logs a WHERE a.created_at < $1 ORDER BY a.created_at, a.id LIMIT $2)
+WHERE id IN (SELECT a.id FROM audit_logs a WHERE a.created_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY a.created_at, a.id LIMIT $2)
 `
 
 type DeleteAuditLogsParams struct {
-	Cutoff pgtype.Timestamptz
-	Lim    int32
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
 }
 
 func (q *Queries) DeleteAuditLogs(ctx context.Context, db DBTX, arg DeleteAuditLogsParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteAuditLogs, arg.Cutoff, arg.Lim)
+	result, err := db.Exec(ctx, deleteAuditLogs, arg.PolicyID, arg.Lim)
 	if err != nil {
 		return 0, err
 	}
@@ -33,16 +33,16 @@ func (q *Queries) DeleteAuditLogs(ctx context.Context, db DBTX, arg DeleteAuditL
 
 const deleteErrorLogs = `-- name: DeleteErrorLogs :execrows
 DELETE FROM error_logs
-WHERE id IN (SELECT e.id FROM error_logs e WHERE e.created_at < $1 ORDER BY e.created_at, e.id LIMIT $2)
+WHERE id IN (SELECT e.id FROM error_logs e WHERE e.created_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY e.created_at, e.id LIMIT $2)
 `
 
 type DeleteErrorLogsParams struct {
-	Cutoff pgtype.Timestamptz
-	Lim    int32
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
 }
 
 func (q *Queries) DeleteErrorLogs(ctx context.Context, db DBTX, arg DeleteErrorLogsParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteErrorLogs, arg.Cutoff, arg.Lim)
+	result, err := db.Exec(ctx, deleteErrorLogs, arg.PolicyID, arg.Lim)
 	if err != nil {
 		return 0, err
 	}
@@ -51,16 +51,16 @@ func (q *Queries) DeleteErrorLogs(ctx context.Context, db DBTX, arg DeleteErrorL
 
 const deleteKernelUsageRecords = `-- name: DeleteKernelUsageRecords :execrows
 DELETE FROM kernel_usage_records
-WHERE id IN (SELECT k.id FROM kernel_usage_records k WHERE k.period_end < $1 ORDER BY k.period_end, k.id LIMIT $2)
+WHERE id IN (SELECT k.id FROM kernel_usage_records k WHERE k.period_end < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY k.period_end, k.id LIMIT $2)
 `
 
 type DeleteKernelUsageRecordsParams struct {
-	Cutoff pgtype.Timestamptz
-	Lim    int32
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
 }
 
 func (q *Queries) DeleteKernelUsageRecords(ctx context.Context, db DBTX, arg DeleteKernelUsageRecordsParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteKernelUsageRecords, arg.Cutoff, arg.Lim)
+	result, err := db.Exec(ctx, deleteKernelUsageRecords, arg.PolicyID, arg.Lim)
 	if err != nil {
 		return 0, err
 	}
@@ -82,16 +82,35 @@ func (q *Queries) DeleteKernelsOfSessions(ctx context.Context, db DBTX, sessionI
 
 const deleteLoginHistory = `-- name: DeleteLoginHistory :execrows
 DELETE FROM login_history
-WHERE id IN (SELECT l.id FROM login_history l WHERE l.created_at < $1 ORDER BY l.created_at, l.id LIMIT $2)
+WHERE id IN (SELECT l.id FROM login_history l WHERE l.created_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY l.created_at, l.id LIMIT $2)
 `
 
 type DeleteLoginHistoryParams struct {
-	Cutoff pgtype.Timestamptz
-	Lim    int32
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
 }
 
 func (q *Queries) DeleteLoginHistory(ctx context.Context, db DBTX, arg DeleteLoginHistoryParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteLoginHistory, arg.Cutoff, arg.Lim)
+	result, err := db.Exec(ctx, deleteLoginHistory, arg.PolicyID, arg.Lim)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteLoginSessions = `-- name: DeleteLoginSessions :execrows
+DELETE FROM login_sessions
+WHERE id IN (SELECT l.id FROM login_sessions l WHERE l.invalidated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY l.invalidated_at, l.id LIMIT $2)
+`
+
+type DeleteLoginSessionsParams struct {
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
+}
+
+// Only a session that was invalidated has invalidated_at.
+func (q *Queries) DeleteLoginSessions(ctx context.Context, db DBTX, arg DeleteLoginSessionsParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteLoginSessions, arg.PolicyID, arg.Lim)
 	if err != nil {
 		return 0, err
 	}
@@ -110,6 +129,20 @@ func (q *Queries) DeleteSessions(ctx context.Context, db DBTX, ids []uuid.UUID) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const hasFinishedSessions = `-- name: HasFinishedSessions :one
+SELECT EXISTS (
+    SELECT 1 FROM sessions s
+    WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1)
+)::boolean AS present
+`
+
+func (q *Queries) HasFinishedSessions(ctx context.Context, db DBTX, policyID entity.RetentionPolicyID) (bool, error) {
+	row := db.QueryRow(ctx, hasFinishedSessions, policyID)
+	var present bool
+	err := row.Scan(&present)
+	return present, err
 }
 
 const listEnabledPolicies = `-- name: ListEnabledPolicies :many
@@ -154,20 +187,20 @@ func (q *Queries) ListEnabledPolicies(ctx context.Context, db DBTX) ([]ListEnabl
 const lockFinishedSessions = `-- name: LockFinishedSessions :many
 SELECT s.id
 FROM sessions s
-WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < $1
+WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1)
 ORDER BY s.terminated_at, s.id
 LIMIT $2
 FOR UPDATE OF s SKIP LOCKED
 `
 
 type LockFinishedSessionsParams struct {
-	Cutoff pgtype.Timestamptz
-	Lim    int32
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
 }
 
 // A finished session is terminated or cancelled; its terminated_at is set.
 func (q *Queries) LockFinishedSessions(ctx context.Context, db DBTX, arg LockFinishedSessionsParams) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, lockFinishedSessions, arg.Cutoff, arg.Lim)
+	rows, err := db.Query(ctx, lockFinishedSessions, arg.PolicyID, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

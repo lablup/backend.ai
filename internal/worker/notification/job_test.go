@@ -30,9 +30,14 @@ type record struct {
 type fakeStore struct {
 	records []*record
 	collect func(*fakeStore)
+	// collectTypes sees the channel types Collect was asked for.
+	collectTypes func([]string)
 }
 
-func (s *fakeStore) Collect(context.Context, time.Duration) (int, error) {
+func (s *fakeStore) Collect(_ context.Context, _ time.Duration, types []string) (int, error) {
+	if s.collectTypes != nil {
+		s.collectTypes(types)
+	}
 	if s.collect != nil {
 		s.collect(s)
 	}
@@ -85,14 +90,7 @@ type fakeSender struct {
 	err   error
 }
 
-func (f *fakeSender) Supports(t string) bool {
-	for _, s := range f.types {
-		if s == t {
-			return true
-		}
-	}
-	return false
-}
+func (f *fakeSender) Types() []string { return f.types }
 
 func (f *fakeSender) Send(_ context.Context, m notificationdispatch.Message) error {
 	if f.err != nil {
@@ -205,6 +203,20 @@ func TestCollectsBeforeSending(t *testing.T) {
 	}
 	if len(sender.sent) != 1 {
 		t.Errorf("sent %d messages, want 1", len(sender.sent))
+	}
+}
+
+// A rule whose channel type has no sender is not collected: Types of the sender is what the
+// store is asked for.
+func TestCollectsForTheTypesOfTheSender(t *testing.T) {
+	var got []string
+	s := &fakeStore{}
+	s.collectTypes = func(types []string) { got = types }
+	if err := newJob(t, s, &fakeSender{types: []string{"webhook"}}, notificationjob.Options{}).Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "webhook" {
+		t.Errorf("collected for %v, want [webhook]", got)
 	}
 }
 

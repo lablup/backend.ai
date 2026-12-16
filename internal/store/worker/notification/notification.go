@@ -19,10 +19,6 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/notification/internal/sqlgen"
 )
 
-// channelExtensionKind is the entity kind of the enabled states of the channel types in
-// entity_extensions.
-const channelExtensionKind = "notification_channel"
-
 // Store keeps the deliveries. Build it with New.
 type Store struct {
 	pool   *pgxpool.Pool
@@ -42,16 +38,17 @@ func New(pool *pgxpool.Pool, secrets *secret.Pool) (*Store, error) {
 	return &Store{pool: pool, q: sqlgen.New(), secret: col}, nil
 }
 
-// Collect adds the deliveries of the new state changes of every enabled rule and returns how
-// many it added. A rule whose collection failed does not stop the others; the errors are
-// joined.
-func (s *Store) Collect(ctx context.Context, overlap time.Duration) (int, error) {
-	types := notificationdispatch.Sendable()
-	names := make([]string, 0, len(types))
-	for _, t := range types {
-		names = append(names, string(t))
-	}
-	rules, err := s.q.ListCollectableRules(ctx, s.pool, names)
+// channelKind is the entity kind of the enabled states of the channel types in
+// entity_extensions.
+func channelKind() string { return string(entity.NotificationChannelKind{}.Type()) }
+
+// Collect adds the deliveries of the new state changes of every enabled rule to a channel of
+// channelTypes and returns how many it added. The read position of a rule that adds none (its
+// rule type is not sent, or its channel is of another type, disabled or off) moves all the
+// same, so a delivery added later does not report the past. A rule whose collection failed
+// does not stop the others; the errors are joined.
+func (s *Store) Collect(ctx context.Context, overlap time.Duration, channelTypes []string) (int, error) {
+	rules, err := s.q.ListCollectableRules(ctx, s.pool)
 	if err != nil {
 		return 0, fmt.Errorf("list the notification rules: %w", err)
 	}
@@ -60,9 +57,12 @@ func (s *Store) Collect(ctx context.Context, overlap time.Duration) (int, error)
 	for _, r := range rules {
 		sel, ok := notificationdispatch.RuleType(r.RuleType).Selector()
 		if !ok {
+			if err := s.q.AdvanceRule(ctx, s.pool, sqlgen.AdvanceRuleParams{OverlapSeconds: overlap.Seconds(), ID: r.ID}); err != nil {
+				errs = append(errs, fmt.Errorf("move the read position of the notification rule %s: %w", r.ID, err))
+			}
 			continue
 		}
-		n, err := s.collectRule(ctx, r.ID, sel, overlap)
+		n, err := s.collectRule(ctx, r.ID, sel, collectScope{overlap: overlap, channelTypes: channelTypes})
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -72,18 +72,24 @@ func (s *Store) Collect(ctx context.Context, overlap time.Duration) (int, error)
 	return added, errors.Join(errs...)
 }
 
-func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, sel notificationdispatch.Selector, overlap time.Duration) (int, error) {
+// collectScope is how a collection reads: how far back from the position and for which channel types.
+type collectScope struct {
+	overlap      time.Duration
+	channelTypes []string
+}
+
+func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, sel notificationdispatch.Selector, scope collectScope) (int, error) {
 	var added int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		toState := pgtype.Text{String: sel.ToState, Valid: sel.ToState != ""}
 		n, err := s.q.CollectDeliveries(ctx, tx, sqlgen.CollectDeliveriesParams{
-			RuleID: id, ChannelKind: channelExtensionKind, TargetType: sel.TargetType, ToState: toState,
+			RuleID: id, ChannelTypes: scope.channelTypes, ChannelKind: channelKind(), TargetType: sel.TargetType, ToState: toState,
 		})
 		if err != nil {
 			return fmt.Errorf("collect the deliveries of the notification rule %s: %w", id, err)
 		}
 		added = int(n)
-		if err := s.q.AdvanceRule(ctx, tx, sqlgen.AdvanceRuleParams{OverlapSeconds: overlap.Seconds(), ID: id}); err != nil {
+		if err := s.q.AdvanceRule(ctx, tx, sqlgen.AdvanceRuleParams{OverlapSeconds: scope.overlap.Seconds(), ID: id}); err != nil {
 			return fmt.Errorf("move the read position of the notification rule %s: %w", id, err)
 		}
 		return nil
@@ -94,9 +100,10 @@ func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, s
 	return added, nil
 }
 
-// Due returns at most limit pending deliveries whose next attempt has come.
+// Due returns at most limit pending deliveries whose next attempt has come and whose rule,
+// channel and channel type are on.
 func (s *Store) Due(ctx context.Context, limit int) ([]notificationdispatch.Due, error) {
-	rows, err := s.q.ListDue(ctx, s.pool, int32(min(limit, math.MaxInt32)))
+	rows, err := s.q.ListDue(ctx, s.pool, sqlgen.ListDueParams{ChannelKind: channelKind(), Lim: int32(min(limit, math.MaxInt32))})
 	if err != nil {
 		return nil, fmt.Errorf("list the due deliveries: %w", err)
 	}

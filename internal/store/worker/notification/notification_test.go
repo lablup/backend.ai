@@ -1,6 +1,7 @@
 package workernotification_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,9 @@ import (
 )
 
 const overlap = 2 * time.Hour
+
+// channelTypes are the channel types the test sender sends.
+func channelTypes() []string { return []string{"webhook", "email"} }
 
 type env struct {
 	pool  *pgxpool.Pool
@@ -126,7 +130,7 @@ func TestCollectDueAndRecord(t *testing.T) {
 	e.history(t, historyRow{"session", session, "pending", "running", "success", 30 * time.Minute})
 	terminated := e.history(t, historyRow{"session", session, "running", "terminated", "success", 10 * time.Minute})
 
-	added, err := e.store.Collect(t.Context(), overlap)
+	added, err := e.store.Collect(t.Context(), overlap, channelTypes())
 	if err != nil || added != 1 {
 		t.Fatalf("Collect() = %d, %v, want 1", added, err)
 	}
@@ -147,7 +151,7 @@ func TestCollectDueAndRecord(t *testing.T) {
 	if due, err := e.store.Due(t.Context(), 10); err != nil || len(due) != 0 {
 		t.Errorf("Due() after the send = %+v, %v, want none", due, err)
 	}
-	if added, err := e.store.Collect(t.Context(), overlap); err != nil || added != 0 {
+	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 0 {
 		t.Errorf("Collect() again = %d, %v, want 0", added, err)
 	}
 	var status string
@@ -173,7 +177,7 @@ func TestCollectPicksOnlyTheRuleTypesRows(t *testing.T) {
 	e.history(t, historyRow{"session", session, "running", "terminated", "success", 7 * time.Minute})
 	e.history(t, historyRow{"deployment", uuid.Must(uuid.NewV7()), "creating", "running", "success", 6 * time.Minute})
 
-	added, err := e.store.Collect(t.Context(), overlap)
+	added, err := e.store.Collect(t.Context(), overlap, channelTypes())
 	if err != nil || added != 1 {
 		t.Fatalf("Collect() = %d, %v, want 1", added, err)
 	}
@@ -198,7 +202,7 @@ func TestCollectSkipsDisabled(t *testing.T) {
 	e.exec(t, `INSERT INTO entity_extensions (kind, name, enabled) VALUES ('notification_channel', 'email', false)`)
 	disabledType := e.rule(t, e.channel(t, "email", true, ""), "session.terminated")
 
-	added, err := e.store.Collect(t.Context(), overlap)
+	added, err := e.store.Collect(t.Context(), overlap, channelTypes())
 	if err != nil || added != 0 {
 		t.Fatalf("Collect() = %d, %v, want 0", added, err)
 	}
@@ -217,7 +221,7 @@ func TestRetryAndFailed(t *testing.T) {
 	session := e.session(t, "s")
 	history := e.history(t, historyRow{"session", session, "running", "terminated", "success", 10 * time.Minute})
 	ref := notificationdispatch.Ref{Rule: ruleID(rule), History: history}
-	if _, err := e.store.Collect(t.Context(), overlap); err != nil {
+	if _, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.store.Retry(t.Context(), ref, time.Now().Add(time.Hour), "down"); err != nil {
@@ -243,5 +247,58 @@ func TestRetryAndFailed(t *testing.T) {
 	}
 	if status != "failed" || reason != "gave up" {
 		t.Errorf("delivery = %s, %q, want failed and the reason", status, reason)
+	}
+}
+
+// A rule of a channel type no sender sends and a rule of a rule type the worker does not send add
+// no delivery, and their read position moves, so a sender added later does not report the past.
+func TestCollectMovesThePositionOfARuleItDoesNotSend(t *testing.T) {
+	e := newEnv(t)
+	session := e.session(t, "s")
+	e.history(t, historyRow{"session", session, "running", "terminated", "success", 10 * time.Minute})
+	noSender := e.rule(t, e.channel(t, "email", true, ""), "session.terminated")
+	notSent := e.rule(t, e.channel(t, "webhook", true, ""), "artifact.download.completed")
+
+	added, err := e.store.Collect(t.Context(), time.Minute, []string{"webhook"})
+	if err != nil || added != 0 {
+		t.Fatalf("Collect() = %d, %v, want 0", added, err)
+	}
+	for name, rule := range map[string]uuid.UUID{"channel type": noSender, "rule type": notSent} {
+		var moved bool
+		if err := e.pool.QueryRow(t.Context(), `SELECT delivered_until > now() - interval '5 minutes' FROM notification_rules WHERE id = $1`, rule).Scan(&moved); err != nil {
+			t.Fatal(err)
+		}
+		if !moved || e.deliveries(t, rule) != 0 {
+			t.Errorf("%s: moved = %v, deliveries = %d, want a moved position and no delivery", name, moved, e.deliveries(t, rule))
+		}
+	}
+}
+
+// A pending delivery whose rule or channel was turned off after it was added is not due.
+func TestDueLeavesOutADeliveryOfARuleThatIsOff(t *testing.T) {
+	e := newEnv(t)
+	channel := e.channel(t, "webhook", true, "")
+	rule := e.rule(t, channel, "session.terminated")
+	session := e.session(t, "s")
+	e.history(t, historyRow{"session", session, "running", "terminated", "success", 10 * time.Minute})
+	if _, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil {
+		t.Fatal(err)
+	}
+	for name, off := range map[string]string{
+		"rule":    `UPDATE notification_rules SET enabled = false WHERE id = $1`,
+		"channel": `UPDATE notification_channels SET enabled = false WHERE id = $1`,
+	} {
+		id := rule
+		if name == "channel" {
+			id = channel
+		}
+		e.exec(t, off, id)
+		if due, err := e.store.Due(t.Context(), 10); err != nil || len(due) != 0 {
+			t.Errorf("%s off: Due() = %+v, %v, want none", name, due, err)
+		}
+		e.exec(t, strings.Replace(off, "false", "true", 1), id)
+	}
+	if due, err := e.store.Due(t.Context(), 10); err != nil || len(due) != 1 {
+		t.Errorf("all on: Due() = %+v, %v, want one delivery", due, err)
 	}
 }

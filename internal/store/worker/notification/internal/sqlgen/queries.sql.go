@@ -36,27 +36,29 @@ const collectDeliveries = `-- name: CollectDeliveries :execrows
 INSERT INTO notification_deliveries (rule_id, history_id, history_created_at, target_type, target_id, next_attempt_at)
 SELECT r.id, h.id, h.created_at, h.target_type, h.target_id, now()
 FROM notification_rules r
-JOIN notification_channels c ON c.id = r.channel_id AND c.enabled
+JOIN notification_channels c ON c.id = r.channel_id AND c.enabled AND c.type = ANY($1::text[])
 JOIN transition_history h ON h.created_at >= r.delivered_until AND h.created_at < now()
-WHERE r.id = $1 AND r.enabled
-    AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = $2::text AND e.name = c.type AND NOT e.enabled)
-    AND h.target_type = $3::text AND h.category = 'state' AND h.result = 'success'
+WHERE r.id = $2 AND r.enabled
+    AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = $3::text AND e.name = c.type AND NOT e.enabled)
+    AND h.target_type = $4::text AND h.category = 'state' AND h.result = 'success'
     AND h.from_state IS DISTINCT FROM h.to_state
-    AND ($4::text IS NULL OR h.to_state = $4::text)
+    AND ($5::text IS NULL OR h.to_state = $5::text)
 ON CONFLICT (rule_id, history_id) DO NOTHING
 `
 
 type CollectDeliveriesParams struct {
-	RuleID      entity.NotificationRuleID
-	ChannelKind string
-	TargetType  string
-	ToState     pgtype.Text
+	ChannelTypes []string
+	RuleID       entity.NotificationRuleID
+	ChannelKind  string
+	TargetType   string
+	ToState      pgtype.Text
 }
 
 // Adds a delivery for each state change the rule picks from its read position on. A rule of a
-// disabled channel or of a disabled channel type adds none; its position still moves.
+// disabled channel, of a disabled channel type or of a channel type no sender sends adds none.
 func (q *Queries) CollectDeliveries(ctx context.Context, db DBTX, arg CollectDeliveriesParams) (int64, error) {
 	result, err := db.Exec(ctx, collectDeliveries,
+		arg.ChannelTypes,
 		arg.RuleID,
 		arg.ChannelKind,
 		arg.TargetType,
@@ -71,7 +73,7 @@ func (q *Queries) CollectDeliveries(ctx context.Context, db DBTX, arg CollectDel
 const listCollectableRules = `-- name: ListCollectableRules :many
 SELECT r.id, r.rule_type
 FROM notification_rules r
-WHERE r.enabled AND r.rule_type = ANY($1::text[])
+WHERE r.enabled
 ORDER BY r.id
 `
 
@@ -80,8 +82,8 @@ type ListCollectableRulesRow struct {
 	RuleType string
 }
 
-func (q *Queries) ListCollectableRules(ctx context.Context, db DBTX, ruleTypes []string) ([]ListCollectableRulesRow, error) {
-	rows, err := db.Query(ctx, listCollectableRules, ruleTypes)
+func (q *Queries) ListCollectableRules(ctx context.Context, db DBTX) ([]ListCollectableRulesRow, error) {
+	rows, err := db.Query(ctx, listCollectableRules)
 	if err != nil {
 		return nil, err
 	}
@@ -117,9 +119,16 @@ LEFT JOIN deployments dep ON d.target_type = 'deployment' AND dep.id = d.target_
 LEFT JOIN domains dom ON dom.id = dep.domain_id
 LEFT JOIN resource_groups rg ON rg.id = dep.resource_group_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= now()
+    AND r.enabled AND c.enabled
+    AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = $1::text AND e.name = c.type AND NOT e.enabled)
 ORDER BY d.next_attempt_at, d.rule_id, d.history_id
-LIMIT $1
+LIMIT $2
 `
+
+type ListDueParams struct {
+	ChannelKind string
+	Lim         int32
+}
 
 type ListDueRow struct {
 	RuleID           entity.NotificationRuleID
@@ -144,8 +153,8 @@ type ListDueRow struct {
 	ResourceGroup    string
 }
 
-func (q *Queries) ListDue(ctx context.Context, db DBTX, lim int32) ([]ListDueRow, error) {
-	rows, err := db.Query(ctx, listDue, lim)
+func (q *Queries) ListDue(ctx context.Context, db DBTX, arg ListDueParams) ([]ListDueRow, error) {
+	rows, err := db.Query(ctx, listDue, arg.ChannelKind, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

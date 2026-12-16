@@ -1,16 +1,16 @@
 -- name: ListCollectableRules :many
 SELECT r.id, r.rule_type
 FROM notification_rules r
-WHERE r.enabled AND r.rule_type = ANY(@rule_types::text[])
+WHERE r.enabled
 ORDER BY r.id;
 
 -- name: CollectDeliveries :execrows
 -- Adds a delivery for each state change the rule picks from its read position on. A rule of a
--- disabled channel or of a disabled channel type adds none; its position still moves.
+-- disabled channel, of a disabled channel type or of a channel type no sender sends adds none.
 INSERT INTO notification_deliveries (rule_id, history_id, history_created_at, target_type, target_id, next_attempt_at)
 SELECT r.id, h.id, h.created_at, h.target_type, h.target_id, now()
 FROM notification_rules r
-JOIN notification_channels c ON c.id = r.channel_id AND c.enabled
+JOIN notification_channels c ON c.id = r.channel_id AND c.enabled AND c.type = ANY(@channel_types::text[])
 JOIN transition_history h ON h.created_at >= r.delivered_until AND h.created_at < now()
 WHERE r.id = @rule_id AND r.enabled
     AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = @channel_kind::text AND e.name = c.type AND NOT e.enabled)
@@ -43,6 +43,8 @@ LEFT JOIN deployments dep ON d.target_type = 'deployment' AND dep.id = d.target_
 LEFT JOIN domains dom ON dom.id = dep.domain_id
 LEFT JOIN resource_groups rg ON rg.id = dep.resource_group_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= now()
+    AND r.enabled AND c.enabled
+    AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = @channel_kind::text AND e.name = c.type AND NOT e.enabled)
 ORDER BY d.next_attempt_at, d.rule_id, d.history_id
 LIMIT @lim;
 

@@ -152,3 +152,23 @@ func TestDisabledPolicyKeepsItsRows(t *testing.T) {
 		t.Errorf("the disabled policy is recorded as swept")
 	}
 }
+
+// An enabled logs policy deletes the old audit logs and keeps the new ones; the category is not
+// deleted whole (the deliveries of the notifications are not), so it is not recorded as swept.
+func TestLogsAreNotRecordedAsSwept(t *testing.T) {
+	pool := dbtest.New(t)
+	for _, age := range []string{"90 days", "1 day"} {
+		execSQL(t, pool, `INSERT INTO audit_logs (operation, action_name, action_id, description, status, created_at)
+			VALUES ('create', 'x', gen_random_uuid(), 'd', 'success', now() - $1::interval)`, age)
+	}
+	setPolicy(t, pool, policySpec{"logs", 30, true})
+	if err := realJob(t, pool).Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_logs`); n != 1 {
+		t.Errorf("audit logs = %d, want 1", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM retention_policies WHERE category = 'logs' AND last_swept_at IS NOT NULL`); n != 0 {
+		t.Errorf("the logs policy is recorded as swept, want not")
+	}
+}

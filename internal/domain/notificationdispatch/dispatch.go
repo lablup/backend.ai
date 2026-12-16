@@ -106,11 +106,35 @@ type Message struct {
 	Body      string
 }
 
-// templateVars are the values a message template reads: `.RuleType`, `.Timestamp` and `.Data`.
-type templateVars struct {
+// Vars are the values a message template reads.
+type Vars struct {
 	RuleType  string
 	Timestamp string
 	Data      map[string]string
+}
+
+// Renderer makes the text of a message from a template and its values. The template syntax is
+// the one of the implementation.
+type Renderer interface {
+	Render(template string, vars Vars) (string, error)
+}
+
+// NewRenderer returns the Renderer the worker uses.
+func NewRenderer() Renderer { return textRenderer{} }
+
+// textRenderer renders with text/template; a value Vars does not have is an error.
+type textRenderer struct{}
+
+func (textRenderer) Render(src string, vars Vars) (string, error) {
+	t, err := template.New("message").Option("missingkey=error").Parse(src)
+	if err != nil {
+		return "", fmt.Errorf("parse the message template: %w", err)
+	}
+	var buf bytes.Buffer
+	if err := t.Execute(&buf, vars); err != nil {
+		return "", fmt.Errorf("render the message: %w", err)
+	}
+	return buf.String(), nil
 }
 
 // Ref returns the reference of the delivery.
@@ -119,16 +143,12 @@ func (d Due) Ref() Ref { return Ref{Rule: d.RuleID, History: d.HistoryID} }
 // Render makes the message of d, stamped with the time of its history row. A template that does not parse or that names a value Data does
 // not have is an error.
 func (d Due) Render() (Message, error) {
-	t, err := template.New("message").Option("missingkey=error").Parse(d.Template)
+	vars := Vars{RuleType: string(d.RuleType), Timestamp: d.HistoryCreatedAt.UTC().Format(time.RFC3339), Data: d.Data}
+	body, err := NewRenderer().Render(d.Template, vars)
 	if err != nil {
-		return Message{}, fmt.Errorf("parse the message template: %w", err)
+		return Message{}, err
 	}
-	var buf bytes.Buffer
-	vars := templateVars{RuleType: string(d.RuleType), Timestamp: d.HistoryCreatedAt.UTC().Format(time.RFC3339), Data: d.Data}
-	if err := t.Execute(&buf, vars); err != nil {
-		return Message{}, fmt.Errorf("render the message: %w", err)
-	}
-	return Message{HistoryID: d.HistoryID, Channel: d.Channel, Body: buf.String()}, nil
+	return Message{HistoryID: d.HistoryID, Channel: d.Channel, Body: body}, nil
 }
 
 // Retry says when a delivery that failed for the attempts-th time is tried again: Base times

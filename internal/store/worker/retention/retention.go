@@ -5,15 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/retentionpolicy"
+	"github.com/lablup/backend.ai/internal/domain/retentionsweep"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/retention/internal/sqlgen"
 )
@@ -61,56 +60,81 @@ func (s *Store) MarkSwept(ctx context.Context, id entity.RetentionPolicyID) erro
 	return nil
 }
 
-// Delete deletes at most limit rows of each table of the category that are older than cutoff
-// and returns the number of rows deleted. It returns false, and deletes nothing, for a category
-// that is not swept yet.
-func (s *Store) Delete(ctx context.Context, category retentionpolicy.Category, cutoff time.Time, limit int) (int, bool, error) {
-	lim := int32(min(limit, math.MaxInt32))
-	at := pgtype.Timestamptz{Time: cutoff, Valid: true}
-	var deleted int
+// Delete deletes at most limit rows of each table of the category of the policy that are older
+// than the period of the policy, counted from the time of the database. The result tells
+// whether the category is swept, how many rows went, whether another batch is due and whether
+// the category is deleted whole.
+func (s *Store) Delete(ctx context.Context, p retentionpolicy.Policy, limit int) (retentionsweep.Result, error) {
+	b := batch{id: p.ID, lim: int32(min(limit, math.MaxInt32))}
+	var res retentionsweep.Result
 	var err error
-	switch category {
+	switch p.Category {
 	case retentionpolicy.CategoryLogs:
-		deleted, err = s.deleteLogs(ctx, at, lim)
+		res, err = s.deleteLogs(ctx, b)
 	case retentionpolicy.CategoryLogin:
-		deleted, err = count(s.q.DeleteLoginHistory(ctx, s.pool, sqlgen.DeleteLoginHistoryParams{Cutoff: at, Lim: lim}))
+		res, err = s.deleteLogin(ctx, b)
 	case retentionpolicy.CategoryUsageRecords:
-		deleted, err = count(s.q.DeleteKernelUsageRecords(ctx, s.pool, sqlgen.DeleteKernelUsageRecordsParams{Cutoff: at, Lim: lim}))
+		var n int64
+		n, err = s.q.DeleteKernelUsageRecords(ctx, s.pool, sqlgen.DeleteKernelUsageRecordsParams{PolicyID: b.id, Lim: b.lim})
+		res = retentionsweep.Result{Deleted: int(n), More: n >= int64(b.lim), Complete: true}
 	case retentionpolicy.CategorySessions:
-		deleted, err = s.deleteSessions(ctx, at, lim)
+		res, err = s.deleteSessions(ctx, b)
 	case retentionpolicy.CategoryTransitionHistory, retentionpolicy.CategoryRuntimeObservations,
 		retentionpolicy.CategoryRolesInvitations, retentionpolicy.CategoryDeployments,
 		retentionpolicy.CategoryUsageBuckets, retentionpolicy.CategoryProjects:
-		return 0, false, nil
-	default:
-		return 0, false, nil
+		return retentionsweep.Result{}, nil
 	}
 	if err != nil {
-		return 0, true, fmt.Errorf("delete the records of the category %s: %w", category, err)
+		return retentionsweep.Result{}, fmt.Errorf("delete the records of the category %s: %w", p.Category, err)
 	}
-	return deleted, true, nil
+	res.Supported = true
+	return res, nil
 }
 
-func count(n int64, err error) (int, error) { return int(n), err }
+// batch is the policy a batch follows and its size.
+type batch struct {
+	id  entity.RetentionPolicyID
+	lim int32
+}
 
-func (s *Store) deleteLogs(ctx context.Context, at pgtype.Timestamptz, lim int32) (int, error) {
-	audit, err := s.q.DeleteAuditLogs(ctx, s.pool, sqlgen.DeleteAuditLogsParams{Cutoff: at, Lim: lim})
+// deleteLogs deletes the audit logs and the error logs. The category is not whole: the
+// deliveries of the notifications (updated_at) have no index, so they are not deleted.
+func (s *Store) deleteLogs(ctx context.Context, b batch) (retentionsweep.Result, error) {
+	audit, err := s.q.DeleteAuditLogs(ctx, s.pool, sqlgen.DeleteAuditLogsParams{PolicyID: b.id, Lim: b.lim})
 	if err != nil {
-		return 0, err
+		return retentionsweep.Result{}, err
 	}
-	errLogs, err := s.q.DeleteErrorLogs(ctx, s.pool, sqlgen.DeleteErrorLogsParams{Cutoff: at, Lim: lim})
+	errLogs, err := s.q.DeleteErrorLogs(ctx, s.pool, sqlgen.DeleteErrorLogsParams{PolicyID: b.id, Lim: b.lim})
 	if err != nil {
-		return int(audit), err
+		return retentionsweep.Result{}, err
 	}
-	return int(audit + errLogs), nil
+	return retentionsweep.Result{
+		Deleted: int(audit + errLogs), More: audit >= int64(b.lim) || errLogs >= int64(b.lim),
+	}, nil
+}
+
+// deleteLogin deletes the login history and the invalidated login sessions.
+func (s *Store) deleteLogin(ctx context.Context, b batch) (retentionsweep.Result, error) {
+	history, err := s.q.DeleteLoginHistory(ctx, s.pool, sqlgen.DeleteLoginHistoryParams{PolicyID: b.id, Lim: b.lim})
+	if err != nil {
+		return retentionsweep.Result{}, err
+	}
+	sessions, err := s.q.DeleteLoginSessions(ctx, s.pool, sqlgen.DeleteLoginSessionsParams{PolicyID: b.id, Lim: b.lim})
+	if err != nil {
+		return retentionsweep.Result{}, err
+	}
+	return retentionsweep.Result{
+		Deleted: int(history + sessions), More: history >= int64(b.lim) || sessions >= int64(b.lim), Complete: true,
+	}, nil
 }
 
 // deleteSessions deletes a batch of finished sessions in one transaction: the kernels, the
 // sessions (the kernel groups and the other child rows go with them) and the graph nodes.
-func (s *Store) deleteSessions(ctx context.Context, at pgtype.Timestamptz, lim int32) (int, error) {
+// A session another transaction holds is skipped, so More comes from a read of what is left.
+func (s *Store) deleteSessions(ctx context.Context, b batch) (retentionsweep.Result, error) {
 	var deleted int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		ids, err := s.q.LockFinishedSessions(ctx, tx, sqlgen.LockFinishedSessionsParams{Cutoff: at, Lim: lim})
+		ids, err := s.q.LockFinishedSessions(ctx, tx, sqlgen.LockFinishedSessionsParams{PolicyID: b.id, Lim: b.lim})
 		if err != nil {
 			return fmt.Errorf("lock the finished sessions: %w", err)
 		}
@@ -121,10 +145,11 @@ func (s *Store) deleteSessions(ctx context.Context, at pgtype.Timestamptz, lim i
 		for _, id := range ids {
 			raw = append(raw, id.UUID())
 		}
-		if _, err := s.q.DeleteKernelsOfSessions(ctx, tx, raw); err != nil {
+		kernels, err := s.q.DeleteKernelsOfSessions(ctx, tx, raw)
+		if err != nil {
 			return fmt.Errorf("delete the kernels of the sessions: %w", err)
 		}
-		n, err := s.q.DeleteSessions(ctx, tx, raw)
+		sessions, err := s.q.DeleteSessions(ctx, tx, raw)
 		if err != nil {
 			return fmt.Errorf("delete the sessions: %w", err)
 		}
@@ -133,11 +158,15 @@ func (s *Store) deleteSessions(ctx context.Context, at pgtype.Timestamptz, lim i
 				return err
 			}
 		}
-		deleted = int(n)
+		deleted = int(kernels + sessions)
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return retentionsweep.Result{}, err
 	}
-	return deleted, nil
+	left, err := s.q.HasFinishedSessions(ctx, s.pool, b.id)
+	if err != nil {
+		return retentionsweep.Result{}, fmt.Errorf("look for finished sessions left: %w", err)
+	}
+	return retentionsweep.Result{Deleted: deleted, More: left, Complete: true}, nil
 }
