@@ -20,18 +20,22 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// testNotImplemented is the reason the test operation answers 501.
-const testNotImplemented = "sending a test message is not implemented"
-
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops notificationchannelapi.Ops
+	ops    notificationchannelapi.Ops
+	tester notificationchannelapi.Tester
+}
+
+// Deps are the operations the tag calls.
+type Deps struct {
+	Ops    notificationchannelapi.Ops
+	Tester notificationchannelapi.Tester
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops notificationchannelapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, d Deps, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: d.Ops, tester: d.Tester}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -196,9 +200,12 @@ func (h *Handler) AdminDisableNotificationChannelType(ctx context.Context, req g
 	return gen.AdminDisableNotificationChannelType200JSONResponse(typeResponse(d)), nil
 }
 
-// TestNotificationChannel is not implemented: it sends to an external service.
-func (h *Handler) TestNotificationChannel(context.Context, gen.TestNotificationChannelRequestObject) (gen.TestNotificationChannelResponseObject, error) {
-	return nil, notificationchannelapi.NotImplemented(errcode.Update, testNotImplemented)
+// TestNotificationChannel sends a test message through the channel.
+func (h *Handler) TestNotificationChannel(ctx context.Context, req gen.TestNotificationChannelRequestObject) (gen.TestNotificationChannelResponseObject, error) {
+	if err := h.tester.TestChannel(ctx, channelID(req.NotificationChannelId), req.Body.Message); err != nil {
+		return nil, err
+	}
+	return gen.TestNotificationChannel200JSONResponse{Id: req.NotificationChannelId}, nil
 }
 
 func channelID(id openapi_types.UUID) entity.NotificationChannelID {

@@ -21,10 +21,17 @@ import (
 type notificationRuleResolvers struct {
 	// NotificationRules runs the operations of the notification rule.
 	NotificationRules notificationruleapi.Ops
+	// NotificationRuleTester sends the test message of a notification rule.
+	NotificationRuleTester notificationruleapi.Tester
 }
 
 // UseNotificationRules sets the Ops of the notification rule.
 func (r *Resolver) UseNotificationRules(ops notificationruleapi.Ops) { r.NotificationRules = ops }
+
+// UseNotificationRuleTester sets the sender of the test messages of the notification rule.
+func (r *Resolver) UseNotificationRuleTester(t notificationruleapi.Tester) {
+	r.NotificationRuleTester = t
+}
 
 func (*notificationRuleResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[notificationRuleTypeName] = dataloadgen.NewLoader(r.notificationRuleNodes, opts...)

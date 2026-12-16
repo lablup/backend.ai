@@ -5,6 +5,7 @@ package notificationruleapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -44,9 +45,22 @@ func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(notificationrule.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }
 
-// NotImplemented is the error of an operation the server does not offer yet.
-func NotImplemented(op errcode.Operation, msg string) error {
-	return errcode.NewEntity(notificationrule.Type(), op, errcode.NotImplemented).WithMsg(msg)
+// Tester sends the test message of a rule. The notification service implements it.
+type Tester interface {
+	// TestRule makes the message of the rule from data and sends it through the channel of the
+	// rule. It returns the message. The caller needs the update permission on the rule and the
+	// read permission on the channel.
+	TestRule(ctx context.Context, id entity.NotificationRuleID, data map[string]string) (string, error)
+}
+
+// TestData returns the data of a test message from its JSON: an object whose values are
+// strings, as the data of a rule type is.
+func TestData(raw json.RawMessage) (map[string]string, error) {
+	var data map[string]string
+	if err := json.Unmarshal(raw, &data); err != nil || data == nil {
+		return nil, InvalidInput(errcode.Update, "data must be an object of strings")
+	}
+	return data, nil
 }
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the message

@@ -9,16 +9,20 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/notificationchannel"
+	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	notificationchannelstore "github.com/lablup/backend.ai/internal/store/api/notificationchannel"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // notificationChannelSlot is the slot of the NotificationChannel (REST tag
-// notificationchannels): the store, the REST tag and the Ops of the resolver.
+// notificationchannels): the store, the REST tag and the Ops of the resolver. It builds the
+// service of the test messages of the channels and the rules, and gives it to the slot of the
+// rules.
 type notificationChannelSlot struct {
 	emptySlot
-	store *notificationchannelstore.Store
+	store  *notificationchannelstore.Store
+	tester *notificationservice.Service
 }
 
 func (s *notificationChannelSlot) build(d storeDeps) error {
@@ -39,19 +43,37 @@ func (s *notificationChannelSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	rules, err := slotOf[*notificationRuleSlot](d)
+	if err != nil {
+		return err
+	}
+	tester, err := notificationservice.New(notificationservice.Deps{
+		Channels: st,
+		Rules:    rules.store,
+		Sender:   notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(nil)),
+	})
+	if err != nil {
+		return err
+	}
 	s.store = st
+	s.tester = tester
+	rules.tester = tester
 	return nil
 }
 
 func (s *notificationChannelSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	notificationchannelsrest.Mount(mux, baseURL, s.store, v)
+	notificationchannelsrest.Mount(mux, baseURL, notificationchannelsrest.Deps{Ops: s.store, Tester: s.tester}, v)
 }
 
 func (s *notificationChannelSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the notification channel store is not built")
 	}
+	if s.tester == nil {
+		return errors.New("the notification test service is not built")
+	}
 	r.UseNotificationChannels(s.store)
+	r.UseNotificationChannelTester(s.tester)
 	return nil
 }
 

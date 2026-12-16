@@ -1,4 +1,4 @@
-package notificationjob
+package notificationservice
 
 import (
 	"bytes"

@@ -1,6 +1,7 @@
 package notificationdispatch_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,16 +17,19 @@ func TestSelector(t *testing.T) {
 		want notificationdispatch.Selector
 		ok   bool
 	}{
-		{notificationdispatch.RuleSessionStarted, notificationdispatch.Selector{TargetType: "session", ToState: "running"}, true},
-		{notificationdispatch.RuleSessionTerminated, notificationdispatch.Selector{TargetType: "session", ToState: "terminated"}, true},
+		{notificationdispatch.RuleSessionStarted, notificationdispatch.Selector{TargetType: "session", ToStates: []string{"running"}}, true},
+		{notificationdispatch.RuleSessionTerminated, notificationdispatch.Selector{TargetType: "session", ToStates: []string{"terminated"}}, true},
 		{notificationdispatch.RuleDeploymentStateChanged, notificationdispatch.Selector{TargetType: "deployment"}, true},
-		{notificationdispatch.RuleArtifactDownloadCompleted, notificationdispatch.Selector{}, false},
+		{notificationdispatch.RuleArtifactDownloadCompleted, notificationdispatch.Selector{
+			TargetType: "artifact_revision", FromStates: []string{"pulling", "verifying"},
+			ToStates: []string{"available", "needs_approval", "failed"}, IncludeFailure: true,
+		}, true},
 		{"unknown", notificationdispatch.Selector{}, false},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.rule), func(t *testing.T) {
 			got, ok := tt.rule.Selector()
-			if got != tt.want || ok != tt.ok {
+			if !reflect.DeepEqual(got, tt.want) || ok != tt.ok {
 				t.Errorf("Selector() = %+v, %v, want %+v, %v", got, ok, tt.want, tt.ok)
 			}
 		})
