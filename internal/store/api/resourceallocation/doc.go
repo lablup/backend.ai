@@ -12,11 +12,15 @@
 //   - SearchOfKernel reads the resource allocations of one kernel. The kernel is named by its
 //     id alone, so the gate reads its session first (rbac.FieldOwnerRequirement).
 //   - EffectiveLimits, AdminEffectiveLimits and PresetAvailabilities compute what a user can
-//     assign in a project and a resource group from the resource policies of the user, the
-//     project and the domain, the quantities the sessions occupy, and the free resources of the
-//     agents of the resource group.
+//     assign in a project and a resource group from the six resource policies of the user, the
+//     project and the domain (each one's own and its assignment to the resource group), the
+//     quantities the sessions in a holding state occupy as the scheduler counts them, and the
+//     free resources of the agents of the resource group. A resource group that does not exist
+//     or is assigned to none of the project, its domain and the user is not found, and the
+//     breakdown of the project is for a superadmin and a user with the READ of its sessions.
 //
 // A filter on the resource group, and the scope of a user, a project or a domain, are read
-// into the kernel ids they select before the search. It imports internal/domain and
+// into the kernel ids they select, by one query over the kernels, sessions and projects, before
+// the search. It imports internal/domain and
 // internal/store/common and internal/store/api.
 package resourceallocationstore

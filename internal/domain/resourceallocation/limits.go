@@ -16,6 +16,8 @@ type SlotQuantity struct {
 }
 
 // ScopeUsage is the limits of one scope, the quantity its sessions occupy, and what is left.
+// The sessions that count are the ones the scheduler counts against a policy: a session in a
+// holding state (session.HoldingStates) with the requested quantity of its current kernels.
 type ScopeUsage struct {
 	Limits     []Limit
 	Used       []SlotQuantity
@@ -31,9 +33,12 @@ type GroupUsage struct {
 	MaxPerNode []SlotQuantity
 }
 
-// EffectiveLimits is what a user can assign in a project and a resource group: the minimum over
-// the scopes, and the breakdown. Project is nil when the project is not shown and ResourceGroup
-// when the agents are not shown.
+// EffectiveLimits is what a user can assign in a project and a resource group: the smallest
+// remaining quantity over the user, project and domain policies and their policies for the
+// resource group, and what is free in the resource group. User, Project and Domain break it
+// down by scope; each slot shows the policy with the least left. Project is nil unless the
+// caller is a superadmin or may read the sessions of the project, and ResourceGroup is always
+// filled.
 type EffectiveLimits struct {
 	Assignable    []Limit
 	User          ScopeUsage

@@ -44,16 +44,24 @@ func TestFits(t *testing.T) {
 		node  bool
 		want  bool
 	}{
-		"within both":        {[]resourceallocation.SlotQuantity{{SlotName: "cpu", Quantity: "4"}, {SlotName: "mem", Quantity: "16"}}, true, true},
-		"over the limit":     {[]resourceallocation.SlotQuantity{{SlotName: "cpu", Quantity: "5"}}, true, false},
-		"over the node":      {[]resourceallocation.SlotQuantity{{SlotName: "mem", Quantity: "17"}}, true, false},
-		"no node slot":       {[]resourceallocation.SlotQuantity{{SlotName: "gpu", Quantity: "1"}}, true, false},
-		"node not checked":   {[]resourceallocation.SlotQuantity{{SlotName: "mem", Quantity: "17"}}, false, true},
-		"unlisted unlimited": {[]resourceallocation.SlotQuantity{{SlotName: "gpu", Quantity: "1"}}, false, true},
+		"within both":      {[]resourceallocation.SlotQuantity{{SlotName: "cpu", Quantity: "4"}, {SlotName: "mem", Quantity: "16"}}, true, true},
+		"over the limit":   {[]resourceallocation.SlotQuantity{{SlotName: "cpu", Quantity: "5"}}, true, false},
+		"over the node":    {[]resourceallocation.SlotQuantity{{SlotName: "mem", Quantity: "17"}}, true, false},
+		"inactive slot":    {[]resourceallocation.SlotQuantity{{SlotName: "gpu", Quantity: "1"}}, true, true},
+		"node not checked": {[]resourceallocation.SlotQuantity{{SlotName: "mem", Quantity: "17"}}, false, true},
+		"unlisted ignored": {[]resourceallocation.SlotQuantity{{SlotName: "gpu", Quantity: "1"}}, false, true},
 	} {
 		if got := resourceallocation.Fits(tc.slots, limits, node, tc.node); got != tc.want {
 			t.Errorf("%s: Fits = %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+func TestFitsNeedsAnAgentForAnActiveSlot(t *testing.T) {
+	limits := []resourceallocation.Limit{{SlotName: "cpu"}, {SlotName: "mem"}}
+	node := []resourceallocation.SlotQuantity{{SlotName: "cpu", Quantity: "8"}}
+	if resourceallocation.Fits([]resourceallocation.SlotQuantity{{SlotName: "mem", Quantity: "1"}}, limits, node, true) {
+		t.Error("a slot no agent has fits")
 	}
 }
 

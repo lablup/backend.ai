@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
@@ -80,28 +81,37 @@ func nestedKernelFilters(list []*gen.AdminKernelFilter) []kernel.Filter {
 	return out
 }
 
-// kernelAgentID is the agent a kernel runs on, nil before it is placed. It reads the current
-// kernels of the session through the loader and, for a kernel of an earlier run, the kernel itself.
-func (r *Resolver) kernelAgentID(ctx context.Context, k *gen.Kernel) (*uuid.UUID, error) {
-	kernels, err := r.kernelsOf(ctx, k.SessionID)
-	if err != nil {
-		return nil, err
-	}
-	id := entity.NewFieldID[entity.KernelKind](k.FieldID)
-	for _, c := range kernels {
-		if c.ID == id {
-			return agentUUID(c.AgentID), nil
-		}
-	}
+// kernelAgentLoader batches the agent of the kernels a request reads: one bulk get under the
+// READ of the session of each kernel. A kernel that is missing or unreadable has no agent.
+type kernelAgentLoader = dataloadgen.Loader[uuid.UUID, *uuid.UUID]
+
+func (r *Resolver) kernelAgentBatch(ctx context.Context, ids []uuid.UUID) ([]*uuid.UUID, []error) {
+	out := make([]*uuid.UUID, len(ids))
 	ops, err := r.sessions()
 	if err != nil {
-		return nil, err
+		return nil, []error{err}
 	}
-	res, err := ops.BulkGetKernels(ctx, []entity.KernelID{id})
-	if err != nil || len(res.Successes) == 0 {
-		return nil, err
+	want := make([]entity.KernelID, len(ids))
+	for i, id := range ids {
+		want[i] = entity.NewFieldID[entity.KernelKind](id)
 	}
-	return agentUUID(res.Successes[0].AgentID), nil
+	res, err := ops.BulkGetKernels(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	agents := make(map[uuid.UUID]*uuid.UUID, len(res.Successes))
+	for _, k := range res.Successes {
+		agents[k.ID.UUID()] = agentUUID(k.AgentID)
+	}
+	for i, id := range ids {
+		out[i] = agents[id]
+	}
+	return out, nil
+}
+
+// kernelAgentID is the agent a kernel runs on, nil before it is placed.
+func (r *Resolver) kernelAgentID(ctx context.Context, k *gen.Kernel) (*uuid.UUID, error) {
+	return r.loadersOf(ctx).kernelAgents.Load(ctx, k.FieldID)
 }
 
 func agentUUID(id *entity.AgentID) *uuid.UUID {

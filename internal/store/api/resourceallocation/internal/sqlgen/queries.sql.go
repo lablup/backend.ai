@@ -13,17 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const getDomainPolicy = `-- name: GetDomainPolicy :one
-SELECT resource_policy_id FROM domains WHERE id = $1
-`
-
-func (q *Queries) GetDomainPolicy(ctx context.Context, db DBTX, id entity.DomainID) (*entity.ResourcePolicyID, error) {
-	row := db.QueryRow(ctx, getDomainPolicy, id)
-	var resource_policy_id *entity.ResourcePolicyID
-	err := row.Scan(&resource_policy_id)
-	return resource_policy_id, err
-}
-
 const getKernelSession = `-- name: GetKernelSession :one
 SELECT session_id FROM kernels WHERE id = $1
 `
@@ -46,31 +35,45 @@ func (q *Queries) GetPolicyDefault(ctx context.Context, db DBTX, id entity.Resou
 	return default_for_unspecified, err
 }
 
-const getProjectPolicy = `-- name: GetProjectPolicy :one
-SELECT resource_policy_id, domain_id FROM projects WHERE id = $1
+const getProjectDomain = `-- name: GetProjectDomain :one
+SELECT domain_id FROM projects WHERE id = $1
 `
 
-type GetProjectPolicyRow struct {
-	ResourcePolicyID *entity.ResourcePolicyID
-	DomainID         entity.DomainID
+func (q *Queries) GetProjectDomain(ctx context.Context, db DBTX, id entity.ProjectID) (entity.DomainID, error) {
+	row := db.QueryRow(ctx, getProjectDomain, id)
+	var domain_id entity.DomainID
+	err := row.Scan(&domain_id)
+	return domain_id, err
 }
 
-func (q *Queries) GetProjectPolicy(ctx context.Context, db DBTX, id entity.ProjectID) (GetProjectPolicyRow, error) {
-	row := db.QueryRow(ctx, getProjectPolicy, id)
-	var i GetProjectPolicyRow
-	err := row.Scan(&i.ResourcePolicyID, &i.DomainID)
-	return i, err
-}
-
-const getUserPolicy = `-- name: GetUserPolicy :one
-SELECT resource_policy_id FROM users WHERE id = $1
+const getResourceGroupUsable = `-- name: GetResourceGroupUsable :one
+SELECT (g.is_public
+    OR EXISTS (SELECT 1 FROM project_resource_group_relations pr WHERE pr.project_id = $1 AND pr.resource_group_id = g.id)
+    OR EXISTS (SELECT 1 FROM domain_resource_group_relations dr WHERE dr.domain_id = $2 AND dr.resource_group_id = g.id)
+    OR EXISTS (SELECT 1 FROM user_resource_group_relations ur WHERE ur.user_id = $3 AND ur.resource_group_id = g.id)
+)::bool AS usable
+FROM resource_groups g
+WHERE g.id = $4
 `
 
-func (q *Queries) GetUserPolicy(ctx context.Context, db DBTX, id entity.UserID) (entity.ResourcePolicyID, error) {
-	row := db.QueryRow(ctx, getUserPolicy, id)
-	var resource_policy_id entity.ResourcePolicyID
-	err := row.Scan(&resource_policy_id)
-	return resource_policy_id, err
+type GetResourceGroupUsableParams struct {
+	ProjectID entity.ProjectID
+	DomainID  entity.DomainID
+	UserID    entity.UserID
+	ID        entity.ResourceGroupID
+}
+
+// Whether the project, its domain or the user is assigned the resource group, or the group is public.
+func (q *Queries) GetResourceGroupUsable(ctx context.Context, db DBTX, arg GetResourceGroupUsableParams) (bool, error) {
+	row := db.QueryRow(ctx, getResourceGroupUsable,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.UserID,
+		arg.ID,
+	)
+	var usable bool
+	err := row.Scan(&usable)
+	return usable, err
 }
 
 const groupUsage = `-- name: GroupUsage :many
@@ -124,121 +127,38 @@ func (q *Queries) GroupUsage(ctx context.Context, db DBTX, groupID entity.Resour
 	return items, nil
 }
 
-const kernelIDsOfDomains = `-- name: KernelIDsOfDomains :many
+const kernelIDsInScope = `-- name: KernelIDsInScope :many
 SELECT k.id
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
-WHERE p.domain_id = ANY($1::uuid[])
+WHERE ($1::uuid[] IS NULL OR s.id = ANY($1::uuid[]))
+    AND ($2::uuid[] IS NULL OR s.user_id = ANY($2::uuid[]))
+    AND ($3::uuid[] IS NULL OR s.project_id = ANY($3::uuid[]))
+    AND ($4::uuid[] IS NULL OR p.domain_id = ANY($4::uuid[]))
+    AND ($5::uuid[] IS NULL OR s.resource_group_id = ANY($5::uuid[]))
 `
 
-func (q *Queries) KernelIDsOfDomains(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, kernelIDsOfDomains, domainIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type KernelIDsInScopeParams struct {
+	SessionIds []uuid.UUID
+	UserIds    []uuid.UUID
+	ProjectIds []uuid.UUID
+	DomainIds  []uuid.UUID
+	GroupIds   []uuid.UUID
 }
 
-const kernelIDsOfProjects = `-- name: KernelIDsOfProjects :many
-SELECT k.id
-FROM kernels k
-JOIN sessions s ON s.id = k.session_id
-WHERE s.project_id = ANY($1::uuid[])
-`
-
-func (q *Queries) KernelIDsOfProjects(ctx context.Context, db DBTX, projectIds []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, kernelIDsOfProjects, projectIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const kernelIDsOfResourceGroups = `-- name: KernelIDsOfResourceGroups :many
-SELECT k.id
-FROM kernels k
-JOIN sessions s ON s.id = k.session_id
-WHERE s.resource_group_id = ANY($1::uuid[])
-`
-
-func (q *Queries) KernelIDsOfResourceGroups(ctx context.Context, db DBTX, groupIds []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, kernelIDsOfResourceGroups, groupIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const kernelIDsOfSessions = `-- name: KernelIDsOfSessions :many
-SELECT id FROM kernels WHERE session_id = ANY($1::uuid[])
-`
-
-func (q *Queries) KernelIDsOfSessions(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, kernelIDsOfSessions, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const kernelIDsOfUsers = `-- name: KernelIDsOfUsers :many
-SELECT k.id
-FROM kernels k
-JOIN sessions s ON s.id = k.session_id
-WHERE s.user_id = ANY($1::uuid[])
-`
-
-func (q *Queries) KernelIDsOfUsers(ctx context.Context, db DBTX, userIds []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, kernelIDsOfUsers, userIds)
+// The kernels of the sessions of a scope: the sessions, users, projects or domains that are
+// set, and the resource groups. An unset argument leaves its condition out.
+// The scope arguments are optional, so the plan does not choose an index of the sessions.
+// @sqlc-vet-disable
+func (q *Queries) KernelIDsInScope(ctx context.Context, db DBTX, arg KernelIDsInScopeParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, kernelIDsInScope,
+		arg.SessionIds,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.GroupIds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -320,8 +240,75 @@ func (q *Queries) ListAllocationsByID(ctx context.Context, db DBTX, ids []uuid.U
 	return items, nil
 }
 
+const listApplicablePolicies = `-- name: ListApplicablePolicies :many
+SELECT 'user'::text AS scope, false AS per_group, u.resource_policy_id AS policy_id
+FROM users u
+WHERE u.id = $1 AND u.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'user', true, a.resource_policy_id
+FROM user_resource_group_assignments a
+WHERE a.user_id = $1 AND a.resource_group_id = $2 AND a.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'project', false, p.resource_policy_id
+FROM projects p
+WHERE p.id = $3 AND p.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'project', true, a.resource_policy_id
+FROM project_resource_group_assignments a
+WHERE a.project_id = $3 AND a.resource_group_id = $2 AND a.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'domain', false, d.resource_policy_id
+FROM domains d
+WHERE d.id = $4 AND d.resource_policy_id IS NOT NULL
+UNION ALL
+SELECT 'domain', true, a.resource_policy_id
+FROM domain_resource_group_assignments a
+WHERE a.domain_id = $4 AND a.resource_group_id = $2 AND a.resource_policy_id IS NOT NULL
+`
+
+type ListApplicablePoliciesParams struct {
+	UserID    entity.UserID
+	GroupID   entity.ResourceGroupID
+	ProjectID entity.ProjectID
+	DomainID  entity.DomainID
+}
+
+type ListApplicablePoliciesRow struct {
+	Scope    string
+	PerGroup bool
+	PolicyID entity.ResourcePolicyID
+}
+
+// The resource policies of the user, the project and the domain: the one of each scope (every
+// resource group together) and the one of its assignment to the resource group, as the
+// scheduler reads them.
+func (q *Queries) ListApplicablePolicies(ctx context.Context, db DBTX, arg ListApplicablePoliciesParams) ([]ListApplicablePoliciesRow, error) {
+	rows, err := db.Query(ctx, listApplicablePolicies,
+		arg.UserID,
+		arg.GroupID,
+		arg.ProjectID,
+		arg.DomainID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListApplicablePoliciesRow{}
+	for rows.Next() {
+		var i ListApplicablePoliciesRow
+		if err := rows.Scan(&i.Scope, &i.PerGroup, &i.PolicyID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPolicyLimits = `-- name: ListPolicyLimits :many
-SELECT t.slot_name, trim_scale(s.quantity)::text AS quantity
+SELECT t.slot_name, trim_scale(COALESCE(s.quantity, 0))::text AS quantity, (s.quantity IS NOT NULL)::boolean AS limited
 FROM resource_policy_slots s
 JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
 WHERE s.resource_policy_id = $1 AND s.limit_type = 'total'
@@ -330,8 +317,10 @@ WHERE s.resource_policy_id = $1 AND s.limit_type = 'total'
 type ListPolicyLimitsRow struct {
 	SlotName string
 	Quantity string
+	Limited  bool
 }
 
+// A NULL quantity of the policy is no limit.
 func (q *Queries) ListPolicyLimits(ctx context.Context, db DBTX, policyID entity.ResourcePolicyID) ([]ListPolicyLimitsRow, error) {
 	rows, err := db.Query(ctx, listPolicyLimits, policyID)
 	if err != nil {
@@ -341,7 +330,7 @@ func (q *Queries) ListPolicyLimits(ctx context.Context, db DBTX, policyID entity
 	items := []ListPolicyLimitsRow{}
 	for rows.Next() {
 		var i ListPolicyLimitsRow
-		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+		if err := rows.Scan(&i.SlotName, &i.Quantity, &i.Limited); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -449,101 +438,54 @@ func (q *Queries) ListSlotTypes(ctx context.Context, db DBTX) ([]string, error) 
 	return items, nil
 }
 
-const occupiedByDomain = `-- name: OccupiedByDomain :many
-SELECT t.slot_name, trim_scale(sum(coalesce(a.used, a.requested)))::text AS quantity
-FROM resource_allocations a
-JOIN kernels k ON k.id = a.kernel_id
-JOIN sessions s ON s.id = k.session_id
+const occupiedBy = `-- name: OccupiedBy :many
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
 JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
-WHERE a.freed_at IS NULL AND p.domain_id = $1
+WHERE s.state = ANY($1::text[])
+    AND ($2::uuid IS NULL OR s.user_id = $2::uuid)
+    AND ($3::uuid IS NULL OR s.project_id = $3::uuid)
+    AND ($4::uuid IS NULL OR p.domain_id = $4::uuid)
+    AND ($5::uuid IS NULL OR s.resource_group_id = $5::uuid)
 GROUP BY t.slot_name
 `
 
-type OccupiedByDomainRow struct {
+type OccupiedByParams struct {
+	Holding   []string
+	UserID    uuid.NullUUID
+	ProjectID uuid.NullUUID
+	DomainID  uuid.NullUUID
+	GroupID   uuid.NullUUID
+}
+
+type OccupiedByRow struct {
 	SlotName string
 	Quantity string
 }
 
-func (q *Queries) OccupiedByDomain(ctx context.Context, db DBTX, domainID entity.DomainID) ([]OccupiedByDomainRow, error) {
-	rows, err := db.Query(ctx, occupiedByDomain, domainID)
+// The quantity the sessions of a scope occupy, as the scheduler counts it against a resource
+// policy: the requested quantity of the current kernels of the sessions in a holding state.
+// Each argument that is set limits the sessions to a user, a project, a domain or a resource group.
+// The scope arguments are optional, so the plan does not choose an index of the sessions.
+// @sqlc-vet-disable
+func (q *Queries) OccupiedBy(ctx context.Context, db DBTX, arg OccupiedByParams) ([]OccupiedByRow, error) {
+	rows, err := db.Query(ctx, occupiedBy,
+		arg.Holding,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.GroupID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []OccupiedByDomainRow{}
+	items := []OccupiedByRow{}
 	for rows.Next() {
-		var i OccupiedByDomainRow
-		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const occupiedByProject = `-- name: OccupiedByProject :many
-SELECT t.slot_name, trim_scale(sum(coalesce(a.used, a.requested)))::text AS quantity
-FROM resource_allocations a
-JOIN kernels k ON k.id = a.kernel_id
-JOIN sessions s ON s.id = k.session_id
-JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
-WHERE a.freed_at IS NULL AND s.project_id = $1
-GROUP BY t.slot_name
-`
-
-type OccupiedByProjectRow struct {
-	SlotName string
-	Quantity string
-}
-
-func (q *Queries) OccupiedByProject(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]OccupiedByProjectRow, error) {
-	rows, err := db.Query(ctx, occupiedByProject, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []OccupiedByProjectRow{}
-	for rows.Next() {
-		var i OccupiedByProjectRow
-		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const occupiedByUser = `-- name: OccupiedByUser :many
-SELECT t.slot_name, trim_scale(sum(coalesce(a.used, a.requested)))::text AS quantity
-FROM resource_allocations a
-JOIN kernels k ON k.id = a.kernel_id
-JOIN sessions s ON s.id = k.session_id
-JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
-WHERE a.freed_at IS NULL AND s.user_id = $1
-GROUP BY t.slot_name
-`
-
-type OccupiedByUserRow struct {
-	SlotName string
-	Quantity string
-}
-
-func (q *Queries) OccupiedByUser(ctx context.Context, db DBTX, userID *entity.UserID) ([]OccupiedByUserRow, error) {
-	rows, err := db.Query(ctx, occupiedByUser, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []OccupiedByUserRow{}
-	for rows.Next() {
-		var i OccupiedByUserRow
+		var i OccupiedByRow
 		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
 			return nil, err
 		}

@@ -56,6 +56,18 @@ func orZero(r *big.Rat) *big.Rat {
 	return r
 }
 
+// Tighter reports whether the limit a is smaller than b. A limit of nil is no limit, which is
+// larger than any quantity.
+func Tighter(a, b Limit) bool {
+	switch {
+	case a.Quantity == nil:
+		return false
+	case b.Quantity == nil:
+		return true
+	}
+	return decimal(*a.Quantity).Cmp(decimal(*b.Quantity)) < 0
+}
+
 // Smallest is the smallest limit of each slot over the lists, in the order of the slots of the
 // first list. An unlimited limit of a list does not bound the slot, and a slot that no list
 // bounds stays unlimited.
@@ -89,9 +101,10 @@ func Smallest(lists ...[]Limit) []Limit {
 	return out
 }
 
-// Fits reports whether every quantity of the slots is within the limits and within the
-// largest free quantity of one agent. A slot with no entry in a list of limits is unlimited,
-// and one with no entry in maxPerNode has no agent to run on when maxPerNode is not nil.
+// Fits reports whether every quantity of the slots is within the limits and, when checkNode
+// is set, within the largest free quantity of one agent. A slot with no entry in limits is
+// not an active slot and is ignored, as the scheduler ignores a slot it does not know. A slot
+// with no entry in maxPerNode has no agent to run on.
 func Fits(slots []SlotQuantity, limits []Limit, maxPerNode []SlotQuantity, checkNode bool) bool {
 	limit := make(map[string]*string, len(limits))
 	for _, l := range limits {
@@ -102,8 +115,12 @@ func Fits(slots []SlotQuantity, limits []Limit, maxPerNode []SlotQuantity, check
 		node[m.SlotName] = decimal(m.Quantity)
 	}
 	for _, s := range slots {
+		q, active := limit[s.SlotName]
+		if !active {
+			continue
+		}
 		want := decimal(s.Quantity)
-		if q := limit[s.SlotName]; q != nil && want.Cmp(decimal(*q)) > 0 {
+		if q != nil && want.Cmp(decimal(*q)) > 0 {
 			return false
 		}
 		if checkNode {

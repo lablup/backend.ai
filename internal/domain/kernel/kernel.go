@@ -29,7 +29,8 @@ type Filter struct {
 }
 
 // HasState reports whether the filter, or one of its nested filters, has a condition on the
-// state.
+// state, including one under Not. The search reads the current kernels only, and a filter with a
+// condition on the state reads the kernels of earlier runs too, so the state names what it wants.
 func (f Filter) HasState() bool {
 	if f.State != nil {
 		return true

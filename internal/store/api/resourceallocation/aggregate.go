@@ -76,6 +76,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 // scopedRead is the aggregate of one scope: the gate of the scope and the rows of its kernels.
 func (s *Store) scopedRead(sc resourceallocation.AggregateScope, in resourceallocation.AggregateInput) aggregateRead {
 	r := aggregateRead{s: s, in: in}
+	groups := groupIDsOf(in.Filter.ResourceGroupID)
 	switch {
 	case sc.Session != nil:
 		id := *sc.Session
@@ -83,19 +84,19 @@ func (s *Store) scopedRead(sc resourceallocation.AggregateScope, in resourceallo
 			Owners: []rbac.SingleRequirement{{Op: resourceallocation.ScopedAggregateSessionOperation(), ID: id.Runtime()}},
 			Global: resourceallocation.AggregateOperation(),
 		}
-		r.extra = sessionKernels([]uuid.UUID{id.UUID()})
+		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{SessionIds: []uuid.UUID{id.UUID()}})
 	case sc.User != nil:
 		id := *sc.User
 		r.req = scopeRequirement(id.Runtime())
-		r.extra = s.kernelsIn(id.UUID(), s.q.KernelIDsOfUsers)
+		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{UserIds: []uuid.UUID{id.UUID()}, GroupIds: groups})
 	case sc.Project != nil:
 		id := *sc.Project
 		r.req = scopeRequirement(id.Runtime())
-		r.extra = s.kernelsIn(id.UUID(), s.q.KernelIDsOfProjects)
+		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{ProjectIds: []uuid.UUID{id.UUID()}, GroupIds: groups})
 	default:
 		id := *sc.Domain
 		r.req = scopeRequirement(id.Runtime())
-		r.extra = s.kernelsIn(id.UUID(), s.q.KernelIDsOfDomains)
+		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{DomainIds: []uuid.UUID{id.UUID()}, GroupIds: groups})
 	}
 	return r
 }
@@ -104,12 +105,16 @@ func scopeRequirement(scope entity.RuntimeID) rbac.Requirement {
 	return rbac.ScopeRequirement{Op: resourceallocation.ScopedAggregateOperation(), Scopes: []entity.RuntimeID{scope}}
 }
 
-// kernelsIn is the condition of the rows of the kernels a query reads for one id.
-func (s *Store) kernelsIn(id uuid.UUID, read func(context.Context, sqlgen.DBTX, []uuid.UUID) ([]uuid.UUID, error)) func(context.Context, pgx.Tx) (search.Cond, error) {
-	return func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
-		return kernelIn(ctx, tx, []uuid.UUID{id}, func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
-			return read(ctx, tx, ids)
-		})
+// groupIDsOf returns the resource groups a filter selects with equals or in, which the query
+// of the kernels of a scope joins on. Any other operator leaves the groups to the filter.
+func groupIDsOf(f *query.UUIDFilter) []uuid.UUID {
+	switch {
+	case f == nil:
+		return nil
+	case f.Equals != nil:
+		return []uuid.UUID{*f.Equals}
+	default:
+		return f.In
 	}
 }
 

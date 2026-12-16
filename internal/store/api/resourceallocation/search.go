@@ -20,9 +20,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// kernelsOf reads the ids of the kernels a list of ids selects.
-type kernelsOf func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error)
-
 // Search reads one page of every resource allocation. The caller needs the global READ of the
 // sessions. It reads from the standby when the standby replayed the write positions of the
 // request and records no audit entry.
@@ -45,7 +42,7 @@ func (s *Store) ScopedSearch(ctx context.Context, in resourceallocation.ScopedSe
 	}
 	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in.SearchInput,
 		req:   rbac.FieldRequirement{Owners: owners, Global: resourceallocation.SearchOperation()},
-		extra: sessionKernels(ids)})
+		extra: s.kernelsIn(sqlgen.KernelIDsInScopeParams{SessionIds: ids})})
 }
 
 // SearchOfKernel reads one page of the resource allocations of a kernel. The caller needs the
@@ -95,12 +92,10 @@ func (r kernelRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 	return []entity.RuntimeID{sid.Runtime()}, nil
 }
 
-// sessionKernels is the condition of the rows of the kernels of the sessions.
-func sessionKernels(sessions []uuid.UUID) func(context.Context, pgx.Tx) (search.Cond, error) {
+// kernelsIn is the condition of the rows of the kernels that one query reads for the scope.
+func (s *Store) kernelsIn(scope sqlgen.KernelIDsInScopeParams) func(context.Context, pgx.Tx) (search.Cond, error) {
 	return func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
-		return kernelIn(ctx, tx, sessions, func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
-			return sqlgen.New().KernelIDsOfSessions(ctx, tx, ids)
-		})
+		return s.kernelCond(ctx, tx, scope)
 	}
 }
 
@@ -192,6 +187,9 @@ func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter
 		if err != nil {
 			return search.Cond{}, err
 		}
+		if ids.HasNext {
+			return search.Cond{}, resourceallocation.Invalid(errcode.Search, "the slot name filter selects too many slot types")
+		}
 		cs = append(cs, search.In(schema.ResourceAllocationsResourceSlotTypeID, ids.Items))
 	}
 	if f.Requested != nil {
@@ -241,12 +239,9 @@ func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Fi
 // groupCond matches the rows of the kernels of the sessions in the resource groups the filter
 // names. A negated operator excludes those rows.
 func (s *Store) groupCond(ctx context.Context, tx pgx.Tx, f query.UUIDFilter) (search.Cond, error) {
-	byGroup := func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
-		return s.q.KernelIDsOfResourceGroups(ctx, tx, ids)
-	}
 	var cs []search.Cond
 	add := func(ids []uuid.UUID, negate bool) error {
-		c, err := kernelIn(ctx, tx, ids, byGroup)
+		c, err := s.kernelCond(ctx, tx, sqlgen.KernelIDsInScopeParams{GroupIds: ids})
 		if err != nil {
 			return err
 		}
@@ -282,9 +277,9 @@ func one(id *uuid.UUID) []uuid.UUID {
 	return []uuid.UUID{*id}
 }
 
-// kernelIn reads the kernels of the ids and matches the rows of those kernels.
-func kernelIn(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, of kernelsOf) (search.Cond, error) {
-	kernels, err := of(ctx, tx, ids)
+// kernelCond reads the kernels of the scope and matches the rows of those kernels.
+func (s *Store) kernelCond(ctx context.Context, tx pgx.Tx, scope sqlgen.KernelIDsInScopeParams) (search.Cond, error) {
+	kernels, err := s.q.KernelIDsInScope(ctx, tx, scope)
 	if err != nil {
 		return search.Cond{}, db.TranslateError(err, resourceallocation.Type(), errcode.Search)
 	}

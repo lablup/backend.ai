@@ -159,6 +159,9 @@ func (s *Store) slotCond(ctx context.Context, tx pgx.Tx, f kernelgroup.ResourceS
 		if err != nil {
 			return search.Cond{}, err
 		}
+		if ids.HasNext {
+			return search.Cond{}, errcode.NewEntity(kernelgroup.Type(), errcode.Search, errcode.InvalidInput).WithMsg("the slot name filter selects too many slot types")
+		}
 		cs = append(cs, search.In(schema.KernelGroupResourceSlotsResourceSlotTypeID, ids.Items))
 	}
 	return search.And(cs...), nil
