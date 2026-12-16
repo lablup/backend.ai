@@ -147,7 +147,7 @@ func TestFileTargetRefusesAVFolderThatIsNotReady(t *testing.T) {
 	if _, err := s.FileTarget(w.admin, v.ID, grantOf(t, "list")); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("a vfolder that is creating: %v, want a conflict", err)
 	}
-	w.exec(t, `UPDATE vfolders SET state = 'deleted' WHERE id = $1`, v.ID.UUID())
+	w.exec(t, `UPDATE vfolders SET state = 'deleted', deleted_at = now() WHERE id = $1`, v.ID.UUID())
 	if _, err := s.FileTarget(w.admin, v.ID, grantOf(t, "list")); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("a vfolder that is deleted: %v, want a conflict", err)
 	}
@@ -172,7 +172,7 @@ func TestFileTargetRefusesADeletedVolume(t *testing.T) {
 	w := newWorld(t, pool)
 	s := newStore(t, pool)
 	v, vol := w.readyFileVFolder(t, s)
-	w.exec(t, `UPDATE storage_volumes SET state = 'deleted' WHERE id = $1`, vol)
+	w.exec(t, `UPDATE storage_volumes SET state = 'deleted', deleted_at = now() WHERE id = $1`, vol)
 	if _, err := s.FileTarget(w.admin, v.ID, grantOf(t, "list")); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("a vfolder on a deleted volume: %v, want a conflict", err)
 	}
