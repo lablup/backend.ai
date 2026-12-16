@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -29,6 +30,8 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
+	// Graph writes the permission graph node of a deployment.
+	Graph *graph.Writer
 }
 
 // Store runs the operations of the deployment entity. Build it with New.
@@ -40,6 +43,10 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[deployment.Deployment]
 	orders   search.OrderMap[deployment.OrderField]
+
+	agentSpec     *search.Spec
+	agentSearcher *search.Searcher[deployment.Agent]
+	agentOrders   search.OrderMap[deployment.AgentOrder]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -57,19 +64,26 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("deployment store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("deployment store: Wakeup is required")
+	case d.Graph == nil:
+		return nil, errors.New("deployment store: Graph is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.Deployments,
 		Entity:    deployment.Type(),
 		ID:        schema.DeploymentsID,
 		CreatedAt: schema.DeploymentsCreatedAt,
+		Scopes: map[entity.Type]schema.AnyCol{
+			entity.DomainKind{}.Type():  schema.DeploymentsDomainID,
+			entity.ProjectKind{}.Type(): schema.DeploymentsProjectID,
+			entity.UserKind{}.Type():    schema.DeploymentsOwnerID,
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:        sqlgen.New(),
 		history:  d.History,
 		spec:     spec,
@@ -83,6 +97,9 @@ func New(d Deps) (*Store, error) {
 		},
 	}
 	s.rows = deploymentRows{s: s}
+	if err := s.initAgents(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 

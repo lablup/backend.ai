@@ -1,0 +1,91 @@
+package deploymentstore
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// activated is the deployment after an activation and whether the request changed its target
+// revision.
+type activated struct {
+	deployment deployment.Deployment
+	changed    bool
+}
+
+// ActivateRevision makes a revision of the deployment its target revision: the worker deploys
+// it. The gate is the UPDATE of the deployment. A deployment whose termination is requested is
+// a conflict, and a revision of another deployment is not found. The target revision that is
+// the revision already stays. After the commit of a change it wakes the worker.
+func (s *Store) ActivateRevision(ctx context.Context, in deployment.ActivateInput) (deployment.Deployment, error) {
+	a, err := pipeline.Write(ctx, s.std.Pipeline, activateWrite{s: s, in: in})
+	if err != nil {
+		return deployment.Deployment{}, err
+	}
+	if a.changed {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
+	return a.deployment, nil
+}
+
+type activateWrite struct {
+	s  *Store
+	in deployment.ActivateInput
+}
+
+func (w activateWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: deployment.ActivateRevisionOperation(), ID: w.in.DeploymentID.Runtime()}
+}
+
+func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (activated, error) {
+	typ, op, q := deployment.Type(), errcode.Update, w.s.q
+	cur, found, err := db.Optional(q.LockDeploymentForRevision(ctx, tx, w.in.DeploymentID))
+	switch {
+	case err != nil:
+		return activated{}, db.TranslateError(err, typ, op)
+	case !found:
+		return activated{}, deployment.NotFound(op)
+	}
+	if err := deployment.CheckActivatable(op, deployment.DesiredState(cur.DesiredState)); err != nil {
+		return activated{}, err
+	}
+	belongs, err := q.RevisionBelongsTo(ctx, tx, sqlgen.RevisionBelongsToParams{ID: w.in.RevisionID.UUID(), DeploymentID: w.in.DeploymentID})
+	switch {
+	case err != nil:
+		return activated{}, db.TranslateError(err, typ, op)
+	case !belongs:
+		return activated{}, deployment.NotFoundMsg(op, "the revision does not belong to the deployment")
+	}
+	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != w.in.RevisionID.UUID()
+	if changed {
+		if err := w.s.setTarget(ctx, tx, w.in.DeploymentID, w.in.RevisionID.UUID()); err != nil {
+			return activated{}, err
+		}
+	}
+	got, err := q.GetDeployment(ctx, tx, w.in.DeploymentID)
+	if err != nil {
+		return activated{}, db.TranslateError(err, typ, op)
+	}
+	return activated{deployment: toDeployment(got), changed: changed}, nil
+}
+
+// setTarget writes the target revision of a deployment whose termination is not requested.
+func (s *Store) setTarget(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, revision uuid.UUID) error {
+	n, err := s.q.SetTargetRevision(ctx, tx, sqlgen.SetTargetRevisionParams{ID: id, RevisionID: uuid.NullUUID{UUID: revision, Valid: true}})
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), errcode.Update)
+	}
+	if n == 0 {
+		return deployment.Conflict(errcode.Update, "the termination of the deployment is requested")
+	}
+	return nil
+}

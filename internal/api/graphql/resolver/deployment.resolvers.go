@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -17,32 +18,30 @@ import (
 
 // Domain is the resolver for the domain field.
 func (r *deploymentResolver) Domain(ctx context.Context, obj *gen.Deployment) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("Deployment", "domain", "Domain")
+	return linkedNode[*gen.Domain](ctx, r.Resolver, domainTypeName, obj.DomainID)
 }
 
 // Project is the resolver for the project field.
 func (r *deploymentResolver) Project(ctx context.Context, obj *gen.Deployment) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Deployment", "project", "Project")
+	return linkedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *deploymentResolver) ResourceGroup(ctx context.Context, obj *gen.Deployment) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Deployment", "resourceGroup", "ResourceGroup")
+	return linkedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, obj.ResourceGroupID)
 }
 
 // Creator is the resolver for the creator field.
 func (r *deploymentResolver) Creator(ctx context.Context, obj *gen.Deployment) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Deployment", "creator", "User")
+	if obj.CreatorID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.User](ctx, r.Resolver, userTypeName, *obj.CreatorID)
 }
 
 // Owner is the resolver for the owner field.
 func (r *deploymentResolver) Owner(ctx context.Context, obj *gen.Deployment) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Deployment", "owner", "User")
+	return linkedNode[*gen.User](ctx, r.Resolver, userTypeName, obj.OwnerID)
 }
 
 // TargetRevision is the resolver for the targetRevision field.
@@ -95,20 +94,42 @@ func (r *deploymentResolver) AutoScalingRules(ctx context.Context, obj *gen.Depl
 
 // Agents is the resolver for the agents field.
 func (r *deploymentResolver) Agents(ctx context.Context, obj *gen.Deployment, filter *gen.DeploymentAgentFilter, limit *int, offset *int) (*gen.DeploymentAgentPage, error) {
-	var zero *gen.DeploymentAgentPage
-	return zero, notImplemented("Deployment", "agents", "DeploymentAgentPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deployment.Search[deployment.AgentFilter, deployment.AgentOrder]{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter.AgentID = uuidFilter(filter.AgentID)
+		in.Filter.DeploymentID = uuidFilter(filter.DeploymentID)
+	}
+	res, err := r.Deployments.SearchAgents(ctx, deploymentID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.DeploymentAgentPage{Items: make([]*gen.DeploymentAgent, 0, len(res.Items)), TotalCount: res.Total}
+	for _, p := range res.Items {
+		out.Items = append(out.Items, deploymentAgentNode(p))
+	}
+	return out, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *deploymentResolver) EntityLabels(ctx context.Context, obj *gen.Deployment, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Deployment", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, deployment.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // CreateDeployment is the resolver for the createDeployment field.
 func (r *mutationResolver) CreateDeployment(ctx context.Context, input gen.CreateDeploymentInput) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("Mutation", "createDeployment", "Deployment")
+	in, err := deploymentCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Deployments.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
 }
 
 // UpdateDeployment is the resolver for the updateDeployment field.
@@ -126,8 +147,13 @@ func (r *mutationResolver) UpdateDeployment(ctx context.Context, id uuid.UUID, i
 
 // ActivateDeploymentRevision is the resolver for the activateDeploymentRevision field.
 func (r *mutationResolver) ActivateDeploymentRevision(ctx context.Context, id uuid.UUID, input gen.ActivateDeploymentRevisionInput) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("Mutation", "activateDeploymentRevision", "Deployment")
+	d, err := r.Deployments.ActivateRevision(ctx, deployment.ActivateInput{
+		DeploymentID: deploymentID(id), RevisionID: entity.NewFieldID[deployment.RevisionKind](input.RevisionID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
 }
 
 // TerminateDeployment is the resolver for the terminateDeployment field.
@@ -178,26 +204,46 @@ func (r *mutationResolver) PartialBulkTerminateDeployment(ctx context.Context, i
 
 // LinkDeploymentAgent is the resolver for the linkDeploymentAgent field.
 func (r *mutationResolver) LinkDeploymentAgent(ctx context.Context, input gen.DeploymentAgentPairInput) (*gen.DeploymentAgent, error) {
-	var zero *gen.DeploymentAgent
-	return zero, notImplemented("Mutation", "linkDeploymentAgent", "DeploymentAgent")
+	p, err := r.Deployments.LinkAgent(ctx, deployment.AgentPair{DeploymentID: deploymentID(input.DeploymentID), AgentID: entity.NewID[entity.AgentKind](input.AgentID)})
+	if err != nil {
+		return nil, err
+	}
+	return deploymentAgentNode(p), nil
 }
 
 // UnlinkDeploymentAgent is the resolver for the unlinkDeploymentAgent field.
 func (r *mutationResolver) UnlinkDeploymentAgent(ctx context.Context, input gen.DeploymentAgentPairInput) (*gen.UnlinkedDeploymentAgent, error) {
-	var zero *gen.UnlinkedDeploymentAgent
-	return zero, notImplemented("Mutation", "unlinkDeploymentAgent", "UnlinkedDeploymentAgent")
+	p, err := r.Deployments.UnlinkAgent(ctx, deployment.AgentPair{DeploymentID: deploymentID(input.DeploymentID), AgentID: entity.NewID[entity.AgentKind](input.AgentID)})
+	if err != nil {
+		return nil, err
+	}
+	return unlinkedDeploymentAgent(p), nil
 }
 
 // PartialBulkLinkDeploymentAgent is the resolver for the partialBulkLinkDeploymentAgent field.
 func (r *mutationResolver) PartialBulkLinkDeploymentAgent(ctx context.Context, input gen.PartialBulkLinkDeploymentAgentInput) (*gen.PartialBulkLinkDeploymentAgentPayload, error) {
-	var zero *gen.PartialBulkLinkDeploymentAgentPayload
-	return zero, notImplemented("Mutation", "partialBulkLinkDeploymentAgent", "PartialBulkLinkDeploymentAgentPayload")
+	res, err := r.Deployments.PartialBulkLinkAgent(ctx, deploymentAgentPairs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkLinkDeploymentAgentPayload{Successes: make([]*gen.DeploymentAgent, 0, len(res.Successes)), Failed: deploymentAgentFailures(res.Failed)}
+	for _, p := range res.Successes {
+		out.Successes = append(out.Successes, deploymentAgentNode(p))
+	}
+	return out, nil
 }
 
 // PartialBulkUnlinkDeploymentAgent is the resolver for the partialBulkUnlinkDeploymentAgent field.
 func (r *mutationResolver) PartialBulkUnlinkDeploymentAgent(ctx context.Context, input gen.PartialBulkUnlinkDeploymentAgentInput) (*gen.PartialBulkUnlinkDeploymentAgentPayload, error) {
-	var zero *gen.PartialBulkUnlinkDeploymentAgentPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkDeploymentAgent", "PartialBulkUnlinkDeploymentAgentPayload")
+	res, err := r.Deployments.PartialBulkUnlinkAgent(ctx, deploymentAgentPairs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkUnlinkDeploymentAgentPayload{Successes: make([]*gen.UnlinkedDeploymentAgent, 0, len(res.Successes)), Failed: deploymentAgentFailures(res.Failed)}
+	for _, p := range res.Successes {
+		out.Successes = append(out.Successes, unlinkedDeploymentAgent(p))
+	}
+	return out, nil
 }
 
 // CreateDeploymentAccessToken is the resolver for the createDeploymentAccessToken field.
@@ -285,32 +331,108 @@ func (r *queryResolver) AdminDeployments(ctx context.Context, filter *gen.AdminD
 
 // ScopedDeployments is the resolver for the scopedDeployments field.
 func (r *queryResolver) ScopedDeployments(ctx context.Context, scope gen.DeploymentScope, filter *gen.ScopedDeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
-	var zero *gen.DeploymentPage
-	return zero, notImplemented("Query", "scopedDeployments", "DeploymentPage")
+	var f *gen.AdminDeploymentFilter
+	if filter != nil {
+		a := adminDeploymentOf(*filter)
+		f = &a
+	}
+	in, err := deploymentSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.ScopedSearch(ctx, deploymentScope(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentPage(res), nil
 }
 
 // MyDeployments is the resolver for the myDeployments field.
 func (r *queryResolver) MyDeployments(ctx context.Context, filter *gen.ScopedDeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
-	var zero *gen.DeploymentPage
-	return zero, notImplemented("Query", "myDeployments", "DeploymentPage")
+	var f *gen.AdminDeploymentFilter
+	if filter != nil {
+		a := adminDeploymentOf(*filter)
+		f = &a
+	}
+	in, err := deploymentSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentPage(res), nil
 }
 
 // AdminDeploymentAggregate is the resolver for the adminDeploymentAggregate field.
 func (r *queryResolver) AdminDeploymentAggregate(ctx context.Context, filter *gen.AdminDeploymentFilter, groupBy *gen.DeploymentGroupBy, orderBy []*gen.DeploymentAggregateOrderBy, limit *int) (*gen.DeploymentAggregate, error) {
-	var zero *gen.DeploymentAggregate
-	return zero, notImplemented("Query", "adminDeploymentAggregate", "DeploymentAggregate")
+	in := deployment.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		if in.Filter, err = adminDeploymentFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = deploymentGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = deploymentAggregateOrders(orderBy)
+	}
+	res, err := r.Deployments.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentAggregate(in.GroupBy, res), nil
 }
 
 // ScopedDeploymentAggregates is the resolver for the scopedDeploymentAggregates field.
 func (r *queryResolver) ScopedDeploymentAggregates(ctx context.Context, scope []*gen.DeploymentAggregateScopeInput, filter *gen.ScopedDeploymentFilter, groupBy *gen.DeploymentGroupBy, orderBy []*gen.DeploymentAggregateOrderBy, limit *int) ([]*gen.ScopedDeploymentAggregate, error) {
-	var zero []*gen.ScopedDeploymentAggregate
-	return zero, notImplemented("Query", "scopedDeploymentAggregates", "ScopedDeploymentAggregate")
+	in := deployment.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		if in.Filter, err = adminDeploymentFilter(adminDeploymentOf(*filter)); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = deploymentGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = deploymentAggregateOrders(orderBy)
+	}
+	scopes := make([]deployment.Scope, len(scope))
+	for i, s := range scope {
+		scopes[i] = aggregateScopeOf(*s)
+	}
+	res, err := r.Deployments.ScopedAggregate(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.ScopedDeploymentAggregate, len(res))
+	for i, a := range res {
+		item := &gen.ScopedDeploymentAggregate{Scope: deploymentAggregateScope(a.Scope), Groups: []*gen.DeploymentAggregateGroup{}}
+		if a.Err != nil {
+			msg := deploymentapi.FailureMessage(a.Err)
+			item.Error = &msg
+		} else {
+			agg := deploymentAggregate(in.GroupBy, a.Result)
+			item.Total, item.Groups = agg.Total, agg.Groups
+		}
+		out[i] = item
+	}
+	return out, nil
 }
 
 // DeploymentStrategies is the resolver for the deploymentStrategies field.
 func (r *queryResolver) DeploymentStrategies(ctx context.Context) ([]*gen.DeploymentStrategy, error) {
-	var zero []*gen.DeploymentStrategy
-	return zero, notImplemented("Query", "deploymentStrategies", "DeploymentStrategy")
+	list := deployment.Strategies()
+	out := make([]*gen.DeploymentStrategy, len(list))
+	for i, s := range list {
+		out[i] = &gen.DeploymentStrategy{Name: s.Name, SettingsSchema: s.SettingsSchema}
+	}
+	return out, nil
 }
 
 // Deployment returns gen.DeploymentResolver implementation.

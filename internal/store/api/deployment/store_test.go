@@ -26,6 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -69,6 +70,7 @@ func newEnv(t *testing.T) *env {
 		History:   history.New(),
 		Positions: writepos.New(),
 		Wakeup:    wake,
+		Graph:     graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -26,6 +27,7 @@ func (s *deploymentSlot) build(d storeDeps) error {
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,
+		Graph:     graph.New(),
 	})
 	if err != nil {
 		return err

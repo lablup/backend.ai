@@ -20,6 +20,32 @@ type Ops interface {
 	capability.Updater[entity.DeploymentID, deployment.UpdateInput, deployment.UpdateItem, deployment.Deployment]
 	capability.GlobalOffsetSearcher[deployment.SearchInput, deployment.Deployment]
 	Terminator
+	Creator
+	Scoped
+	Agents
+}
+
+// Creator creates a deployment and changes its target revision.
+type Creator interface {
+	Create(ctx context.Context, in deployment.CreateInput) (deployment.Deployment, error)
+	ActivateRevision(ctx context.Context, in deployment.ActivateInput) (deployment.Deployment, error)
+}
+
+// Scoped is the search and the aggregate of the deployments of scopes and of the acting user.
+type Scoped interface {
+	ScopedSearch(ctx context.Context, scope deployment.Scope, in deployment.SearchInput) (query.Result[deployment.Deployment], error)
+	MySearch(ctx context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error)
+	GlobalAggregate(ctx context.Context, in deployment.AggregateInput) (query.AggregateResult, error)
+	ScopedAggregate(ctx context.Context, scopes []deployment.Scope, in deployment.AggregateInput) ([]deployment.ScopedAggregate, error)
+}
+
+// Agents is the link of agents to a deployment.
+type Agents interface {
+	LinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error)
+	UnlinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error)
+	PartialBulkLinkAgent(ctx context.Context, pairs []deployment.AgentPair) (deployment.AgentPairs, error)
+	PartialBulkUnlinkAgent(ctx context.Context, pairs []deployment.AgentPair) (deployment.AgentPairs, error)
+	SearchAgents(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.AgentFilter, deployment.AgentOrder]) (query.Result[deployment.Agent], error)
 }
 
 // Terminator is the termination request of deployments.

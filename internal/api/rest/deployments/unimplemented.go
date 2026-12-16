@@ -56,46 +56,6 @@ func (h *Handler) GetDeploymentRevision(_ context.Context, _ gen.GetDeploymentRe
 	return nil, notImplemented(errcode.Read, "GetDeploymentRevision")
 }
 
-// CreateDeployment is not implemented yet.
-func (h *Handler) CreateDeployment(_ context.Context, _ gen.CreateDeploymentRequestObject) (gen.CreateDeploymentResponseObject, error) {
-	return nil, notImplemented(errcode.Create, "CreateDeployment")
-}
-
-// PartialBulkLinkDeploymentAgent is not implemented yet.
-func (h *Handler) PartialBulkLinkDeploymentAgent(_ context.Context, _ gen.PartialBulkLinkDeploymentAgentRequestObject) (gen.PartialBulkLinkDeploymentAgentResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "PartialBulkLinkDeploymentAgent")
-}
-
-// PartialBulkUnlinkDeploymentAgent is not implemented yet.
-func (h *Handler) PartialBulkUnlinkDeploymentAgent(_ context.Context, _ gen.PartialBulkUnlinkDeploymentAgentRequestObject) (gen.PartialBulkUnlinkDeploymentAgentResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "PartialBulkUnlinkDeploymentAgent")
-}
-
-// AdminAggregateDeployments is not implemented yet.
-func (h *Handler) AdminAggregateDeployments(_ context.Context, _ gen.AdminAggregateDeploymentsRequestObject) (gen.AdminAggregateDeploymentsResponseObject, error) {
-	return nil, notImplemented(errcode.Search, "AdminAggregateDeployments")
-}
-
-// MySearchDeployments is not implemented yet.
-func (h *Handler) MySearchDeployments(_ context.Context, _ gen.MySearchDeploymentsRequestObject) (gen.MySearchDeploymentsResponseObject, error) {
-	return nil, notImplemented(errcode.Search, "MySearchDeployments")
-}
-
-// ScopedAggregateDeployments is not implemented yet.
-func (h *Handler) ScopedAggregateDeployments(_ context.Context, _ gen.ScopedAggregateDeploymentsRequestObject) (gen.ScopedAggregateDeploymentsResponseObject, error) {
-	return nil, notImplemented(errcode.Search, "ScopedAggregateDeployments")
-}
-
-// ScopedSearchDeployments is not implemented yet.
-func (h *Handler) ScopedSearchDeployments(_ context.Context, _ gen.ScopedSearchDeploymentsRequestObject) (gen.ScopedSearchDeploymentsResponseObject, error) {
-	return nil, notImplemented(errcode.Search, "ScopedSearchDeployments")
-}
-
-// ListDeploymentStrategies is not implemented yet.
-func (h *Handler) ListDeploymentStrategies(_ context.Context, _ gen.ListDeploymentStrategiesRequestObject) (gen.ListDeploymentStrategiesResponseObject, error) {
-	return nil, notImplemented(errcode.Search, "ListDeploymentStrategies")
-}
-
 // CreateDeploymentAccessToken is not implemented yet.
 func (h *Handler) CreateDeploymentAccessToken(_ context.Context, _ gen.CreateDeploymentAccessTokenRequestObject) (gen.CreateDeploymentAccessTokenResponseObject, error) {
 	return nil, notImplemented(errcode.Create, "CreateDeploymentAccessToken")
@@ -104,26 +64,6 @@ func (h *Handler) CreateDeploymentAccessToken(_ context.Context, _ gen.CreateDep
 // SearchDeploymentAccessTokens is not implemented yet.
 func (h *Handler) SearchDeploymentAccessTokens(_ context.Context, _ gen.SearchDeploymentAccessTokensRequestObject) (gen.SearchDeploymentAccessTokensResponseObject, error) {
 	return nil, notImplemented(errcode.Search, "SearchDeploymentAccessTokens")
-}
-
-// ActivateDeploymentRevision is not implemented yet.
-func (h *Handler) ActivateDeploymentRevision(_ context.Context, _ gen.ActivateDeploymentRevisionRequestObject) (gen.ActivateDeploymentRevisionResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "ActivateDeploymentRevision")
-}
-
-// LinkDeploymentAgent is not implemented yet.
-func (h *Handler) LinkDeploymentAgent(_ context.Context, _ gen.LinkDeploymentAgentRequestObject) (gen.LinkDeploymentAgentResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "LinkDeploymentAgent")
-}
-
-// SearchDeploymentAgents is not implemented yet.
-func (h *Handler) SearchDeploymentAgents(_ context.Context, _ gen.SearchDeploymentAgentsRequestObject) (gen.SearchDeploymentAgentsResponseObject, error) {
-	return nil, notImplemented(errcode.Search, "SearchDeploymentAgents")
-}
-
-// UnlinkDeploymentAgent is not implemented yet.
-func (h *Handler) UnlinkDeploymentAgent(_ context.Context, _ gen.UnlinkDeploymentAgentRequestObject) (gen.UnlinkDeploymentAgentResponseObject, error) {
-	return nil, notImplemented(errcode.Update, "UnlinkDeploymentAgent")
 }
 
 // CreateDeploymentAutoScalingRule is not implemented yet.

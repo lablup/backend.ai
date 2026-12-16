@@ -50,6 +50,14 @@ func (in UpdateInput) IsEmpty() bool {
 		in.AgentSelectionPolicy.IsOmitted()
 }
 
+// WakesWorker reports whether the input sets a field the worker reads: the replica count, the
+// strategy and its settings, the public flag, the deploying timeout and the agent selection
+// policy. A name, tags or history limit change needs no worker.
+func (in UpdateInput) WakesWorker() bool {
+	return !in.ReplicaCount.IsOmitted() || !in.Strategy.IsOmitted() || !in.StrategySettings.IsOmitted() ||
+		!in.OpenToPublic.IsOmitted() || !in.DeployingTimeoutSecs.IsOmitted() || !in.AgentSelectionPolicy.IsOmitted()
+}
+
 // Validate checks the input. A field of the update is not null.
 func (in UpdateInput) Validate() error {
 	invalid := func(msg string) error {

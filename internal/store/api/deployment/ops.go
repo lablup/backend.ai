@@ -24,15 +24,37 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.DeploymentID) (query.P
 
 // Update changes the fields a user edits: a field left out stays. A deployment whose
 // termination is requested is a conflict, and changing replica_count clears
-// desired_replica_count.
+// desired_replica_count. After the commit of a change of a field the worker reads it wakes
+// the worker.
 func (s *Store) Update(ctx context.Context, id entity.DeploymentID, in deployment.UpdateInput) (deployment.Deployment, error) {
-	return standard.Update(ctx, s.std, s.rows, deployment.UpdateItem{ID: id, Input: in})
+	d, err := standard.Update(ctx, s.std, s.rows, deployment.UpdateItem{ID: id, Input: in})
+	if err != nil {
+		return d, err
+	}
+	if in.WakesWorker() {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
+	return d, nil
 }
 
 // PartialBulkUpdate updates each deployment of items. An item that fails is in Failed and
 // does not undo the others.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []deployment.UpdateItem) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
-	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	res, err := standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	if err != nil {
+		return res, err
+	}
+	inputs := make(map[entity.DeploymentID]deployment.UpdateInput, len(items))
+	for _, it := range items {
+		inputs[it.ID] = it.Input
+	}
+	for _, d := range res.Successes {
+		if inputs[d.ID].WakesWorker() {
+			s.std.Wakeup.Notify(deployment.Type())
+			break
+		}
+	}
+	return res, nil
 }
 
 // GlobalSearch searches the deployments of the whole table (a superadmin or a monitor). It
