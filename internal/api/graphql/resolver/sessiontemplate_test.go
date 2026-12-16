@@ -90,7 +90,7 @@ func TestKernelGroupIsANodeOfItsTemplate(t *testing.T) {
 
 func TestATypeWithNoLoaderIsNotImplementedYet(t *testing.T) {
 	r := &Resolver{}
-	_, err := r.relatedTemplateNode(t.Context(), "SessionTemplate", "designatedAgents", templateAgentType, uuid.Must(uuid.NewV7()))
+	_, err := r.relatedTemplateNode(t.Context(), "SessionTemplate", "vfolder", "NoSuchType", uuid.Must(uuid.NewV7()))
 	require.ErrorIs(t, err, errcode.NotImplemented)
 }
 

@@ -220,14 +220,6 @@ func sessionTemplateUpdateInput(in gen.UpdateSessionTemplateInput) (sessiontempl
 	return out, nil
 }
 
-func agentIDs(ids []uuid.UUID) []entity.AgentID {
-	out := make([]entity.AgentID, len(ids))
-	for i, id := range ids {
-		out[i] = entity.NewID[entity.AgentKind](id)
-	}
-	return out
-}
-
 func sessionTemplateGroups(op errcode.Operation, in []*gen.SessionTemplateKernelGroupInput) ([]sessiontemplate.KernelGroup, error) {
 	out := make([]sessiontemplate.KernelGroup, len(in))
 	for i, g := range in {
