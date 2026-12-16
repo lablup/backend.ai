@@ -133,6 +133,7 @@ func (k *userKind) build(ctx context.Context, tx pgx.Tx, rows []userRow) ([]fair
 }
 
 func (k *userKind) list(ctx context.Context, tx pgx.Tx, n narrowing) ([]fairshare.UserShare, error) {
+	n = n.nonNil()
 	rows, err := k.b.q.ListUserShares(ctx, tx, sqlgen.ListUserSharesParams{ResourceGroupIds: n.groups, ProjectIds: n.projects, UserIds: n.others})
 	if err != nil {
 		return nil, db.TranslateError(err, k.shareType(), errcode.Read)
