@@ -73,7 +73,7 @@ func (q *Queries) DeleteSystemSessionEnviron(ctx context.Context, db DBTX, id en
 }
 
 const domainState = `-- name: DomainState :one
-SELECT state FROM domains WHERE id = $1
+SELECT state FROM domains WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) DomainState(ctx context.Context, db DBTX, id entity.DomainID) (string, error) {
@@ -155,7 +155,7 @@ func (q *Queries) LockSystemSessionEnviron(ctx context.Context, db DBTX, id enti
 }
 
 const projectState = `-- name: ProjectState :one
-SELECT state FROM projects WHERE id = $1
+SELECT state FROM projects WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) ProjectState(ctx context.Context, db DBTX, id entity.ProjectID) (string, error) {

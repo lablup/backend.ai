@@ -17,8 +17,11 @@ import (
 )
 
 // Create makes a session group owned by the acting user and its permission graph node,
-// created in the project. The gate is the CREATE of session groups in the project.
+// created in the project and the owner user. The gate is the CREATE of session groups in the project.
 func (s *Store) Create(ctx context.Context, in sessiongroup.CreateInput) (sessiongroup.SessionGroup, error) {
+	if err := in.Validate(); err != nil {
+		return sessiongroup.SessionGroup{}, err
+	}
 	user, ok := requestctx.ActingUser(ctx)
 	if !ok {
 		return sessiongroup.SessionGroup{}, errcode.NewEntity(sessiongroup.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
@@ -38,9 +41,6 @@ func (w createWrite) Requirement() rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessiongroup.SessionGroup, error) {
-	if err := w.in.Validate(); err != nil {
-		return sessiongroup.SessionGroup{}, err
-	}
 	return row.Create(ctx, w.s.std.Graph, tx, createSpec{q: w.s.q, in: w.in, owner: w.owner})
 }
 

@@ -60,7 +60,22 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[systemsessionenviron.SystemSessionEnviron]{}, err
 	}
+	q.Where = search.And(q.Where, scopeTypesCond(r.ids()))
 	return r.s.searcher.Scoped(ctx, tx, r.ids(), q)
+}
+
+// scopeTypesCond holds for the scope types of the scopes, the first column of the index of the
+// scope: scope_id alone matches the rows of every type.
+func scopeTypesCond(scopes []entity.RuntimeID) search.Cond {
+	var cs []search.Cond
+	seen := make(map[entity.Type]bool, len(scopes))
+	for _, sc := range scopes {
+		if !seen[sc.Type] {
+			seen[sc.Type] = true
+			cs = append(cs, search.Eq(schema.SystemSessionEnvironScopeType, string(sc.Type)))
+		}
+	}
+	return search.Or(cs...)
 }
 
 type publicRead struct {
@@ -79,7 +94,7 @@ func (r publicRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[systemsessionenviron.SystemSessionEnviron]{}, err
 	}
-	q.Where = search.And(q.Where, search.Eq(schema.SystemSessionEnvironScopeType, globalScope))
+	q.Where = search.And(q.Where, search.Eq(schema.SystemSessionEnvironScopeType, globalScope), search.Eq(schema.SystemSessionEnvironScopeID, r.s.public.UUID))
 	return r.s.searcher.Global(ctx, tx, q)
 }
 

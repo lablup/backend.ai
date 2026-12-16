@@ -13,27 +13,18 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/bootstrapscript"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // LatestRevision is the resolver for the latestRevision field.
 func (r *bootstrapScriptResolver) LatestRevision(ctx context.Context, obj *gen.BootstrapScript) (*gen.BootstrapScriptRevision, error) {
-	ops, err := r.bootstrapScripts()
-	if err != nil {
-		return nil, err
-	}
-	one := 1
-	res, err := ops.SearchRevisions(ctx, bootstrapScriptID(obj.FieldID), bootstrapscript.RevisionSearchInput{
-		Order: []query.Order[bootstrapscript.RevisionOrderField]{{Field: bootstrapscript.OrderRevisionNumber, Direction: query.Desc}},
-		Page:  query.Page{Limit: &one},
+	n, err := r.latestRevisionNode(ctx, bootstrapScriptRevisionTypeName, func() (uuid.UUID, error) {
+		return r.loadersOf(ctx).latest.scripts.Load(ctx, obj.FieldID)
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(res.Items) == 0 {
-		return nil, nil
-	}
-	return bootstrapScriptRevisionNode(res.Items[0]), nil
+	v, _ := n.(*gen.BootstrapScriptRevision)
+	return v, nil
 }
 
 // Revisions is the resolver for the revisions field.

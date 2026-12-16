@@ -94,7 +94,66 @@ func insertFixture(t *testing.T, pool *pgxpool.Pool) fixture {
 		VALUES ($1, $2, 'general', 'ready', '{}', '{}', $3) RETURNING id`, domainID, name, "pp-"+name).Scan(&projectID); err != nil {
 		t.Fatal(err)
 	}
-	return fixture{entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)}
+	f := fixture{entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)}
+	provision(t, pool, f.domain.Runtime(), f.project.Runtime(), f.user.Runtime())
+	return f
+}
+
+// provision gives each entity its graph node, which the scopes of a create need.
+func provision(t *testing.T, pool *pgxpool.Pool, ids ...entity.RuntimeID) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	for _, id := range ids {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ownerCtx is the user of the fixture as a user with no system role.
+func (e *env) ownerCtx() context.Context {
+	u := requestctx.ActorUser{ID: e.user, Role: rbac.User}
+	ctx := requestctx.WithRequestID(context.Background(), "request-2")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// grantOwner gives the user a role of its own scope that holds the bits on the session groups.
+func (e *env) grantOwner(t *testing.T, bits ...rbac.Permission) {
+	t.Helper()
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('owner-'||gen_random_uuid()::text, 'custom', 'ready', 'user', $1) RETURNING id`, e.user.UUID()).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range bits {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'session_group', $2, true)`, role, int16(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, e.user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ownByReplicaGroup makes a replica group own the session group. The deployment it names is not
+// a row of this test.
+func (e *env) ownByReplicaGroup(t *testing.T, g sessiongroup.SessionGroup) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE replica_groups DROP CONSTRAINT IF EXISTS fk_replica_groups_deployment_id_deployments`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO replica_groups (deployment_id, session_group_id, state, state_changed_at)
+		VALUES (gen_random_uuid(), $1, 'ready', now())`, g.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (e *env) create(t *testing.T) sessiongroup.SessionGroup {
@@ -139,6 +198,38 @@ func TestUpdateAndPurge(t *testing.T) {
 	}
 	if _, err := e.store.Get(e.admin, g.ID); !errors.Is(err, errcode.NotFound) {
 		t.Errorf("get after purge = %v, want not found", err)
+	}
+}
+
+func TestOwnerReadsAndUpdatesTheGroup(t *testing.T) {
+	e := newEnv(t)
+	g := e.create(t)
+	e.grantOwner(t, rbac.PermissionRead, rbac.PermissionUpdate)
+	owner := e.ownerCtx()
+	got, err := e.store.Get(owner, g.ID)
+	if err != nil || got.ID != g.ID {
+		t.Fatalf("get by the owner = %+v, %v; want the group", got, err)
+	}
+	d := sessiongroup.DirectionPack
+	upd, err := e.store.Update(owner, g.ID, sessiongroup.UpdateInput{Direction: &d})
+	if err != nil || upd.Direction != sessiongroup.DirectionPack {
+		t.Fatalf("update by the owner = %+v, %v; want the group packed", upd, err)
+	}
+}
+
+func TestAReplicaGroupOwnedGroupIsHidden(t *testing.T) {
+	e := newEnv(t)
+	g := e.create(t)
+	e.ownByReplicaGroup(t, g)
+	if _, err := e.store.Get(e.admin, g.ID); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("get = %v, want not found", err)
+	}
+	res, err := e.store.ScopedSearch(e.admin, []sessiongroup.Scope{sessiongroup.ProjectScope(e.project)}, sessiongroup.SearchInput{})
+	if err != nil || len(res.Items) != 0 {
+		t.Errorf("scoped search = %+v, %v; want no group", res.Items, err)
+	}
+	if _, err := e.store.Purge(e.admin, g.ID); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge = %v, want conflict", err)
 	}
 }
 

@@ -54,3 +54,14 @@ ORDER BY r.script_id, r.revision_number DESC;
 
 -- name: DefaultBootstrapScripts :many
 SELECT script_id FROM user_default_bootstrap_scripts WHERE script_id = ANY(@script_ids::uuid[]);
+
+-- name: ListBootstrapScriptRevisionOwners :many
+SELECT r.id, s.user_id
+FROM bootstrap_script_revisions r
+JOIN bootstrap_scripts s ON s.id = r.script_id
+WHERE r.id = ANY(@ids::uuid[]);
+
+-- name: GetBootstrapScriptRevision :one
+SELECT id, script_id, revision_number, script, creator_id, created_at
+FROM bootstrap_script_revisions
+WHERE id = @id;

@@ -259,15 +259,6 @@ func (r *Resolver) loadNode(ctx context.Context, typeName string, id uuid.UUID) 
 	return l.Load(ctx, nodeKey{First: id})
 }
 
-// sessionGroupOf reads the group a node names, for a field the node does not carry.
-func (r *Resolver) sessionGroupOf(ctx context.Context, obj *gen.SessionGroup) (sessiongroup.SessionGroup, error) {
-	ops, err := r.sessionGroups()
-	if err != nil {
-		return sessiongroup.SessionGroup{}, err
-	}
-	return ops.Get(ctx, sessionGroupID(obj.EntityID))
-}
-
 // sessionFilterScoped is the conditions of a SessionFilter as a ScopedSessionFilter.
 func sessionFilterScoped(f gen.SessionFilter) gen.ScopedSessionFilter {
 	return gen.ScopedSessionFilter{

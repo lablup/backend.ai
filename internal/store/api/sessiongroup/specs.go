@@ -15,7 +15,7 @@ import (
 )
 
 // createSpec is the row.EntityCreator of a session group: the row and its node, created in
-// the project.
+// the project and owned by the acting user.
 type createSpec struct {
 	q     *sqlgen.Queries
 	in    sessiongroup.CreateInput
@@ -36,7 +36,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (sessiongroup.Session
 func (createSpec) Target(g sessiongroup.SessionGroup) entity.RuntimeID { return g.ID.Runtime() }
 
 func (createSpec) CreatedIn(g sessiongroup.SessionGroup) []entity.RuntimeID {
-	return []entity.RuntimeID{g.ProjectID.Runtime()}
+	return []entity.RuntimeID{g.ProjectID.Runtime(), g.OwnerUserID.Runtime()}
 }
 
 func (createSpec) Preconditions() []row.Precondition { return nil }

@@ -28,6 +28,7 @@ func (r *Resolver) UseBootstrapScripts(ops bootstrapscriptapi.Ops) { r.Bootstrap
 
 func (*bootstrapScriptResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[bootstrapScriptTypeName] = dataloadgen.NewLoader(r.bootstrapScriptNodes, opts...)
+	nodes[bootstrapScriptRevisionTypeName] = dataloadgen.NewLoader(r.bootstrapScriptRevisionNodes, opts...)
 }
 
 // bootstrapScriptTypeName is the GraphQL type name of a bootstrap script, the type name of its Relay id.
@@ -104,6 +105,40 @@ func (r *Resolver) bootstrapScriptNodes(ctx context.Context, keys []nodeKey) ([]
 	for i, k := range keys {
 		if s, ok := found[k.First]; ok && k.isRow() {
 			out[i] = s
+		}
+	}
+	return out, nil
+}
+
+// bootstrapScriptRevisionNodes is the batch function of the BootstrapScriptRevision node loader:
+// one BulkGetRevisions for all the keys. A revision that is missing or unreadable, and a key that
+// is not of a row, is a nil node and no error.
+func (r *Resolver) bootstrapScriptRevisionNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []entity.BootstrapScriptRevisionID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, entity.NewFieldID[entity.BootstrapScriptRevisionKind](k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, []error{err}
+	}
+	res, err := ops.BulkGetRevisions(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.BootstrapScriptRevision, len(res.Successes))
+	for _, v := range res.Successes {
+		found[v.ID.UUID()] = bootstrapScriptRevisionNode(v)
+	}
+	for i, k := range keys {
+		if v, ok := found[k.First]; ok && k.isRow() {
+			out[i] = v
 		}
 	}
 	return out, nil

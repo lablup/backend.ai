@@ -145,6 +145,26 @@ func (q *Queries) GetBootstrapScript(ctx context.Context, db DBTX, id uuid.UUID)
 	return i, err
 }
 
+const getBootstrapScriptRevision = `-- name: GetBootstrapScriptRevision :one
+SELECT id, script_id, revision_number, script, creator_id, created_at
+FROM bootstrap_script_revisions
+WHERE id = $1
+`
+
+func (q *Queries) GetBootstrapScriptRevision(ctx context.Context, db DBTX, id uuid.UUID) (BootstrapScriptRevision, error) {
+	row := db.QueryRow(ctx, getBootstrapScriptRevision, id)
+	var i BootstrapScriptRevision
+	err := row.Scan(
+		&i.ID,
+		&i.ScriptID,
+		&i.RevisionNumber,
+		&i.Script,
+		&i.CreatorID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const latestBootstrapScriptRevisions = `-- name: LatestBootstrapScriptRevisions :many
 SELECT DISTINCT ON (r.script_id) r.script_id, r.id
 FROM bootstrap_script_revisions r
@@ -195,6 +215,38 @@ func (q *Queries) ListBootstrapScriptOwners(ctx context.Context, db DBTX, ids []
 	items := []ListBootstrapScriptOwnersRow{}
 	for rows.Next() {
 		var i ListBootstrapScriptOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBootstrapScriptRevisionOwners = `-- name: ListBootstrapScriptRevisionOwners :many
+SELECT r.id, s.user_id
+FROM bootstrap_script_revisions r
+JOIN bootstrap_scripts s ON s.id = r.script_id
+WHERE r.id = ANY($1::uuid[])
+`
+
+type ListBootstrapScriptRevisionOwnersRow struct {
+	ID     uuid.UUID
+	UserID entity.UserID
+}
+
+func (q *Queries) ListBootstrapScriptRevisionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListBootstrapScriptRevisionOwnersRow, error) {
+	rows, err := db.Query(ctx, listBootstrapScriptRevisionOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBootstrapScriptRevisionOwnersRow{}
+	for rows.Next() {
+		var i ListBootstrapScriptRevisionOwnersRow
 		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
 			return nil, err
 		}

@@ -11,7 +11,7 @@
 //   - SwitchDefault upserts the default row of the user, UnsetDefault removes it when the script
 //     is the default. The purge of the default script is a conflict.
 //   - ScopedSearch reads the scripts of users after the read of every user, or the global read.
-//   - Get, BulkGet and SearchRevisions need the update of the owner user, since they return the
+//   - Get, BulkGet, SearchRevisions and BulkGetRevisions need the update of the owner user, since they return the
 //     content of the script.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

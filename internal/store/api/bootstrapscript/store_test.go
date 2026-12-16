@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 type dropAudit struct{}
@@ -97,7 +98,37 @@ func insertFixture(t *testing.T, pool *pgxpool.Pool) fixture {
 		VALUES ($1, $2, 'general', 'ready', '{}', '{}', $3) RETURNING id`, domainID, name, "pp-"+name).Scan(&projectID); err != nil {
 		t.Fatal(err)
 	}
-	return fixture{entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)}
+	f := fixture{entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := graph.New().ProvisionGlobal(ctx, tx, f.user.Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// grantUser gives the user a role of its own scope that holds the bits on the users.
+func (e *env) grantUser(t *testing.T, bits ...rbac.Permission) {
+	t.Helper()
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('owner-'||gen_random_uuid()::text, 'custom', 'ready', 'user', $1) RETURNING id`, e.user.UUID()).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range bits {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, int16(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, e.user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (e *env) create(t *testing.T, script string) bootstrapscript.Script {
@@ -218,6 +249,42 @@ func TestScopedSearchFiltersTheDefault(t *testing.T) {
 	res, err = e.store.ScopedSearch(e.admin, []entity.UserID{e.user}, bootstrapscript.SearchInput{Filter: bootstrapscript.Filter{IsDefault: &no}})
 	if err != nil || len(res.Items) != 1 || res.Items[0].IsDefault {
 		t.Fatalf("scripts that are not the default = %+v, %v; want one", res.Items, err)
+	}
+}
+
+func TestAMissingIdAndAnotherUsersIdAnswerTheSame(t *testing.T) {
+	e := newEnv(t)
+	s := e.create(t, "a")
+	missing := entity.NewFieldID[entity.BootstrapScriptKind](uuid.Must(uuid.NewV7()))
+	for name, id := range map[string]entity.BootstrapScriptID{"missing": missing, "another user's": s.ID} {
+		if _, err := e.store.Get(e.other, id); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("get of the %s id = %v, want invalid input", name, err)
+		}
+		if _, err := e.store.SearchRevisions(e.other, id, bootstrapscript.RevisionSearchInput{}); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("revisions of the %s id = %v, want invalid input", name, err)
+		}
+	}
+}
+
+func TestTheOwnerWithNoSystemRoleCreatesAndReadsTheScript(t *testing.T) {
+	e := newEnv(t)
+	e.grantUser(t, rbac.PermissionRead, rbac.PermissionUpdate)
+	owner := ctxOf(e.user, rbac.User)
+	s, err := e.store.Create(owner, bootstrapscript.CreateInput{UserID: e.user, Script: "echo a"})
+	if err != nil {
+		t.Fatalf("create by the owner: %v", err)
+	}
+	got, err := e.store.Get(owner, s.ID)
+	if err != nil || got.ID != s.ID {
+		t.Fatalf("get by the owner = %+v, %v; want the script", got, err)
+	}
+	res, err := e.store.BulkGetRevisions(owner, []entity.BootstrapScriptRevisionID{s.LatestRevisionID})
+	if err != nil || len(res.Successes) != 1 || res.Successes[0].Script != "echo a" {
+		t.Fatalf("latest revision by the owner = %+v, %v; want the first revision", res, err)
+	}
+	res, err = e.store.BulkGetRevisions(e.other, []entity.BootstrapScriptRevisionID{s.LatestRevisionID})
+	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
+		t.Fatalf("revisions by another user = %+v, %v; want the revision in Failed", res, err)
 	}
 }
 

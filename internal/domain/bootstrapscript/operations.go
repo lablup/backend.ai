@@ -33,6 +33,11 @@ func SearchRevisionsOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: userOp(rbac.PermissionUpdate, "search_bootstrap_script_revisions", errcode.Search)}
 }
 
+// BulkGetRevisionsOperation is the partial bulk get of revisions by id: an update of the owner user of each.
+func BulkGetRevisionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: userOp(rbac.PermissionUpdate, "bulk_get_bootstrap_script_revisions", errcode.Read)}
+}
+
 // ScopedSearchOperation is the read of the scripts of a user: a read of the user.
 func ScopedSearchOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: userOp(rbac.PermissionRead, "search_bootstrap_scripts", errcode.Search)}

@@ -18,6 +18,7 @@ type Ops interface {
 	Create(ctx context.Context, in bootstrapscript.CreateInput) (bootstrapscript.Script, error)
 	Get(ctx context.Context, id entity.BootstrapScriptID) (bootstrapscript.Script, error)
 	BulkGet(ctx context.Context, ids []entity.BootstrapScriptID) (query.Partial[entity.BootstrapScriptID, bootstrapscript.Script], error)
+	BulkGetRevisions(ctx context.Context, ids []entity.BootstrapScriptRevisionID) (query.Partial[entity.BootstrapScriptRevisionID, bootstrapscript.Revision], error)
 	AddRevision(ctx context.Context, id entity.BootstrapScriptID, in bootstrapscript.RevisionInput) (bootstrapscript.Revision, error)
 	SwitchDefault(ctx context.Context, id entity.BootstrapScriptID) (bootstrapscript.Script, error)
 	UnsetDefault(ctx context.Context, id entity.BootstrapScriptID) (bootstrapscript.Script, error)

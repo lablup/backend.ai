@@ -65,7 +65,6 @@ type scopeReady struct {
 	typ systemsessionenviron.ScopeType
 	id  uuid.UUID
 	op  errcode.Operation
-	err error
 }
 
 func (p *scopeReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
@@ -76,18 +75,13 @@ func (p *scopeReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
 	} else {
 		state, err = p.q.ProjectState(ctx, tx, entity.NewID[entity.ProjectKind](p.id))
 	}
-	switch {
-	case err != nil:
-		p.err = db.TranslateError(err, systemsessionenviron.Type(), p.op)
-		return true, nil
-	case state != stateReady:
-		p.err = systemsessionenviron.ScopeNotReady(p.op)
-		return true, nil
+	if err != nil {
+		return false, db.TranslateError(err, systemsessionenviron.Type(), p.op)
 	}
-	return false, nil
+	return state != stateReady, nil
 }
 
-func (p *scopeReady) Err() error { return p.err }
+func (p *scopeReady) Err() error { return systemsessionenviron.ScopeNotReady(p.op) }
 
 // updateSpec is the row.Updater of the key. A deleted row is a conflict.
 type updateSpec struct {
@@ -122,6 +116,7 @@ type lifetimeSpec struct {
 	q       *sqlgen.Queries
 	id      entity.SystemSessionEnvironID
 	restore bool
+	public  uuid.UUID
 }
 
 func (l lifetimeSpec) op() errcode.Operation {
@@ -147,9 +142,13 @@ func (l lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[system
 	if cur.State == want {
 		return row.Updated[systemsessionenviron.SystemSessionEnviron]{Value: environRow(cur).environ(), Change: row.Unchanged}, nil
 	}
-	if l.restore && cur.ScopeType != globalScope {
+	if l.restore && (cur.ScopeType != globalScope || cur.ScopeID != l.public) {
 		p := &scopeReady{q: l.q, typ: systemsessionenviron.ScopeType(cur.ScopeType), id: cur.ScopeID, op: errcode.Restore}
-		if bad, _ := p.Violated(ctx, tx); bad {
+		bad, err := p.Violated(ctx, tx)
+		if err != nil {
+			return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, err
+		}
+		if bad {
 			return row.Updated[systemsessionenviron.SystemSessionEnviron]{}, p.Err()
 		}
 	}

@@ -38,6 +38,11 @@ func SearchRevisionsOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_auto_generated_file_revisions", errcode.Search)}
 }
 
+// BulkGetRevisionsOperation is the partial bulk get of revisions by id: a read of the file of each.
+func BulkGetRevisionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_auto_generated_file_revisions", errcode.Read)}
+}
+
 // AddRevisionOperation is the add of a revision to one file.
 func AddRevisionOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "add_auto_generated_file_revision", errcode.Update)}

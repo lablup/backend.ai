@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/bootstrapscript"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -90,6 +91,59 @@ func (r revisionsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	}
 	q := search.Query{Where: revisionCond(r.in.Filter), Order: order, Page: r.in.Page, Columns: revisionColumns(), Skip: r.in.Skip}
 	return r.s.revSearcher.Scoped(ctx, tx, []entity.RuntimeID{{Type: bootstrapscript.Type(), UUID: r.id.UUID()}}, q)
+}
+
+// BulkGetRevisions reads each revision of ids. One whose script's owner the acting user may not
+// update, or that does not exist, is in Failed. A read records no audit entry.
+func (s *Store) BulkGetRevisions(ctx context.Context, ids []entity.BootstrapScriptRevisionID) (query.Partial[entity.BootstrapScriptRevisionID, bootstrapscript.Revision], error) {
+	return pipeline.ReadBulk(ctx, s.env, bulkRevisionsRead{s: s, ids: ids})
+}
+
+// bulkRevisionsRead is the bulk read of BulkGetRevisions. The owner of a revision is the user of its script.
+type bulkRevisionsRead struct {
+	s   *Store
+	ids []entity.BootstrapScriptRevisionID
+}
+
+func (bulkRevisionsRead) Requirement() rbac.BulkRequirement {
+	return rbac.BulkRequirement{Op: bootstrapscript.BulkGetRevisionsOperation(), Kind: rbac.BulkFieldOwners}
+}
+
+func (bulkRevisionsRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r bulkRevisionsRead) Items() []entity.BootstrapScriptRevisionID { return r.ids }
+
+// Targets is not called: the owners are read by FieldOwners.
+func (bulkRevisionsRead) Targets(entity.BootstrapScriptRevisionID) []entity.RuntimeID { return nil }
+
+func (r bulkRevisionsRead) FieldOwners(ctx context.Context, tx pgx.Tx, ids []entity.BootstrapScriptRevisionID) ([]entity.RuntimeID, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := r.s.q.ListBootstrapScriptRevisionOwners(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, bootstrapscript.Type(), errcode.Read)
+	}
+	byID := make(map[uuid.UUID]entity.UserID, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row.UserID
+	}
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		if u, ok := byID[id.UUID()]; ok {
+			out[i] = u.Runtime()
+		}
+	}
+	return out, nil
+}
+
+func (r bulkRevisionsRead) Read(ctx context.Context, tx pgx.Tx, id entity.BootstrapScriptRevisionID) (bootstrapscript.Revision, error) {
+	got, err := r.s.q.GetBootstrapScriptRevision(ctx, tx, id.UUID())
+	if err != nil {
+		return bootstrapscript.Revision{}, db.TranslateError(err, bootstrapscript.Type(), errcode.Read)
+	}
+	return revisionOf(got), nil
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.

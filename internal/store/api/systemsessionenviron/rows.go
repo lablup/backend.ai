@@ -75,11 +75,11 @@ func (r systemSessionEnvironRows) UpdateRow(id entity.SystemSessionEnvironID, in
 }
 
 func (r systemSessionEnvironRows) SoftDeleteRow(id entity.SystemSessionEnvironID) row.Updater[systemsessionenviron.SystemSessionEnviron] {
-	return lifetimeSpec{q: r.s.q, id: id, restore: false}
+	return lifetimeSpec{q: r.s.q, id: id, restore: false, public: r.s.public.UUID}
 }
 
 func (r systemSessionEnvironRows) RestoreRow(id entity.SystemSessionEnvironID) row.Updater[systemsessionenviron.SystemSessionEnviron] {
-	return lifetimeSpec{q: r.s.q, id: id, restore: true}
+	return lifetimeSpec{q: r.s.q, id: id, restore: true, public: r.s.public.UUID}
 }
 
 func (r systemSessionEnvironRows) RequestPurgeRow(id entity.SystemSessionEnvironID) row.PurgeRequester[systemsessionenviron.SystemSessionEnviron] {

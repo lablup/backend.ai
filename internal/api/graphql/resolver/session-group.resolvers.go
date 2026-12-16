@@ -147,13 +147,14 @@ func (r *sessionGroupResolver) Project(ctx context.Context, obj *gen.SessionGrou
 	return v, nil
 }
 
-// Domain is the resolver for the domain field.
+// Domain is the resolver for the domain field. The domain is the one of the project node, which
+// the loaders of the request read for every group at once.
 func (r *sessionGroupResolver) Domain(ctx context.Context, obj *gen.SessionGroup) (*gen.Domain, error) {
-	g, err := r.sessionGroupOf(ctx, obj)
-	if err != nil {
+	p, err := r.Project(ctx, obj)
+	if err != nil || p == nil {
 		return nil, err
 	}
-	n, err := r.loadNode(ctx, domainTypeName, g.DomainID.UUID())
+	n, err := r.loadNode(ctx, domainTypeName, p.DomainID)
 	if err != nil {
 		return nil, err
 	}

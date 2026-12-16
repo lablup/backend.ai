@@ -36,7 +36,7 @@ RETURNING id, key, value_source, scope_type, scope_id, state, created_at, update
 DELETE FROM system_session_environ WHERE id = @id;
 
 -- name: DomainState :one
-SELECT state FROM domains WHERE id = @id;
+SELECT state FROM domains WHERE id = @id FOR SHARE;
 
 -- name: ProjectState :one
-SELECT state FROM projects WHERE id = @id;
+SELECT state FROM projects WHERE id = @id FOR SHARE;
