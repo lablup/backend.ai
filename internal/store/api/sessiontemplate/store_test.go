@@ -1,0 +1,201 @@
+package sessiontemplatestore_test
+
+import (
+	"context"
+	"net/netip"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	sessiontemplatestore "github.com/lablup/backend.ai/internal/store/api/sessiontemplate"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+)
+
+type recorder struct{}
+
+func (r *recorder) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+type env struct {
+	pool   *pgxpool.Pool
+	store  *sessiontemplatestore.Store
+	admin  context.Context
+	userID entity.UserID
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	singletons, err := rbacstore.LoadSingletons(ctx, pool)
+	require.NoError(t, err)
+	wake, err := wakeup.New(pool, wakeup.Options{})
+	require.NoError(t, err)
+	store, err := sessiontemplatestore.New(sessiontemplatestore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: &recorder{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+	})
+	require.NoError(t, err)
+	e := &env{pool: pool, store: store}
+	domain, user := e.addUser(t)
+	_ = domain
+	e.userID = entity.NewID[entity.UserKind](user)
+	c := requestctx.WithRequestID(context.Background(), "request-1")
+	c = requestctx.WithClientIP(c, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: e.userID, Role: rbac.Superadmin}
+	e.admin = requestctx.WithActor(c, requestctx.UserActor(u, u))
+	return e
+}
+
+// addUser inserts a domain and a ready user of it, each with its own policies.
+func (e *env) addUser(t *testing.T) (uuid.UUID, uuid.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	var domainID, userID uuid.UUID
+	policy := "p-" + uuid.Must(uuid.NewV7()).String()
+	require.NoError(t, e.pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`).Scan(&domainID))
+	_, err := e.pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1, 0, 0, 0, 0)`, policy)
+	require.NoError(t, err)
+	require.NoError(t, e.pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, domainID, policy).Scan(&userID))
+	return domainID, userID
+}
+
+func (e *env) addSlot(t *testing.T, name string) {
+	t.Helper()
+	_, err := e.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, name)
+	require.NoError(t, err)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func input(name string) sessiontemplate.CreateInput {
+	return sessiontemplate.CreateInput{
+		Name: name, SessionType: sessiontemplate.SessionBatch, ClusterMode: sessiontemplate.ClusterSingleNode, Tag: ptr("tag"),
+		KernelGroups: []sessiontemplate.KernelGroup{{
+			Role: "main", ReplicaCount: 1, StartupCommand: ptr("run"), Shmem: ptr(int64(64)),
+			Environ:       []sessiontemplate.Environ{{Key: "B", Value: "2"}, {Key: "A", Value: "1"}},
+			ResourceSlots: []sessiontemplate.Slot{{SlotName: "cpu", Quantity: "2"}},
+		}},
+	}
+}
+
+func TestCreateThenGetReturnsTheChildren(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	made, err := e.store.Create(e.admin, input("first"))
+	require.NoError(t, err)
+	require.Equal(t, e.userID, made.UserID)
+	require.Equal(t, lifecycle.StateReady, made.State)
+	got, err := e.store.Get(e.admin, made.ID)
+	require.NoError(t, err)
+	require.Len(t, got.KernelGroups, 1)
+	g := got.KernelGroups[0]
+	require.Equal(t, "main", g.Role)
+	require.Equal(t, []sessiontemplate.Environ{{Key: "A", Value: "1"}, {Key: "B", Value: "2"}}, g.Environ)
+	require.Len(t, g.ResourceSlots, 1)
+	require.Equal(t, "cpu", g.ResourceSlots[0].SlotName)
+}
+
+func TestCreateWithAnUnknownSlotIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	in := input("unknown-slot")
+	in.KernelGroups[0].ResourceSlots = []sessiontemplate.Slot{{SlotName: "no-such-slot", Quantity: "1"}}
+	_, err := e.store.Create(e.admin, in)
+	var ec *errcode.Error
+	require.ErrorAs(t, err, &ec)
+	require.Equal(t, errcode.InvalidInput, ec.Kind)
+}
+
+func TestUpdateReplacesTheKernelGroups(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	made, err := e.store.Create(e.admin, input("update"))
+	require.NoError(t, err)
+	groups := []sessiontemplate.KernelGroup{{Role: "main", ReplicaCount: 1}, {Role: "sub", ReplicaCount: 3}}
+	got, err := e.store.Update(e.admin, made.ID, sessiontemplate.UpdateInput{Name: ptr("renamed"), KernelGroups: groups})
+	require.NoError(t, err)
+	require.Equal(t, "renamed", got.Name)
+	require.Len(t, got.KernelGroups, 2)
+	require.Empty(t, got.KernelGroups[0].Environ)
+	require.Equal(t, "tag", *got.Tag)
+}
+
+func TestSoftDeleteRestoreAndPurge(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	made, err := e.store.Create(e.admin, input("lifetime"))
+	require.NoError(t, err)
+
+	_, err = e.store.Purge(e.admin, made.ID)
+	var ec *errcode.Error
+	require.ErrorAs(t, err, &ec)
+	require.Equal(t, errcode.Conflict, ec.Kind)
+
+	deleted, err := e.store.SoftDelete(e.admin, made.ID)
+	require.NoError(t, err)
+	require.Equal(t, lifecycle.StateDeleted, deleted.State)
+	require.NotNil(t, deleted.DeletedAt)
+
+	_, err = e.store.Update(e.admin, made.ID, sessiontemplate.UpdateInput{Name: ptr("x")})
+	require.Error(t, err)
+
+	restored, err := e.store.Restore(e.admin, made.ID)
+	require.NoError(t, err)
+	require.Equal(t, lifecycle.StateReady, restored.State)
+
+	_, err = e.store.SoftDelete(e.admin, made.ID)
+	require.NoError(t, err)
+	_, err = e.store.Purge(e.admin, made.ID)
+	require.NoError(t, err)
+	_, err = e.store.Get(e.admin, made.ID)
+	require.ErrorAs(t, err, &ec)
+	require.Equal(t, errcode.NotFound, ec.Kind)
+	var groups int
+	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM session_template_kernel_groups WHERE session_template_id = $1`, made.ID.UUID()).Scan(&groups))
+	require.Zero(t, groups)
+}
+
+func TestSearchReturnsTheReadyTemplatesByDefault(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	name := "search-" + uuid.Must(uuid.NewV7()).String()
+	ready, err := e.store.Create(e.admin, input(name+"-ready"))
+	require.NoError(t, err)
+	gone, err := e.store.Create(e.admin, input(name+"-gone"))
+	require.NoError(t, err)
+	_, err = e.store.SoftDelete(e.admin, gone.ID)
+	require.NoError(t, err)
+
+	filter := sessiontemplate.Filter{Name: &query.StringFilter{Contains: ptr(name)}}
+	res, err := e.store.GlobalSearch(e.admin, sessiontemplate.SearchInput{Filter: filter, Page: query.Page{Limit: ptr(10)}})
+	require.NoError(t, err)
+	require.Len(t, res.Items, 1)
+	require.Equal(t, ready.ID, res.Items[0].ID)
+	require.Len(t, res.Items[0].KernelGroups, 1)
+
+	state := query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}
+	filter.State = &state
+	res, err = e.store.GlobalSearch(e.admin, sessiontemplate.SearchInput{Filter: filter, Page: query.Page{Limit: ptr(10)}})
+	require.NoError(t, err)
+	require.Len(t, res.Items, 2)
+}

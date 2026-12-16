@@ -126,7 +126,9 @@ func (s Source) rule() importRule {
 	return importRule{}
 }
 
-var replicaStates = stateSet("creating", "running", "terminating", "terminated")
+func replicaStates() map[string]bool {
+	return stateSet("creating", "running", "terminating", "terminated")
+}
 
 // results maps the result of the old tables. A result not listed (skipped) has no
 // counterpart.
@@ -193,7 +195,7 @@ func declared(s Source, r importRule, category string, v *string) bool {
 	case s == SourceRoute && strings.EqualFold(category, "health"):
 		return true
 	case s == SourceRoute:
-		return replicaStates[*v]
+		return replicaStates()[*v]
 	}
 	return r.states[*v]
 }
@@ -225,6 +227,14 @@ func nonEmpty(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// ReadRequest is what a read of a source asks: rows not older than Since, after the position
+// After, at most Batch of them.
+type ReadRequest struct {
+	Since time.Time
+	After ImportPosition
+	Batch int
 }
 
 // ImportPosition is where the copy of a source stopped: the row last copied, in the order

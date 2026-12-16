@@ -93,10 +93,7 @@ func enumHolds[T comparable](f *query.EnumFilter[T], v T) search.Cond {
 	if f.Equals == nil && f.NotEquals == nil && f.In == nil && f.NotIn == nil {
 		return search.Or()
 	}
-	ok := true
-	if f.Equals != nil && *f.Equals != v {
-		ok = false
-	}
+	ok := f.Equals == nil || *f.Equals == v
 	if f.NotEquals != nil && *f.NotEquals == v {
 		ok = false
 	}

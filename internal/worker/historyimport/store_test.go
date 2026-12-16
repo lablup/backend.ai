@@ -24,7 +24,7 @@ type crashing struct {
 
 func (c *crashing) Save(ctx context.Context, s history.Source, b workerhistoryimport.Batch) error {
 	if c.left == 0 {
-		return errCrash
+		return crash{}
 	}
 	c.left--
 	return c.Store.Save(ctx, s, b)

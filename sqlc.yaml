@@ -629,7 +629,7 @@ sql:
   # session
   # - {<<: *store, queries: internal/store/api/session/queries.sql, gen: {go: {<<: *go, out: internal/store/api/session/internal/sqlgen}}}
   # sessiontemplate
-  # - {<<: *store, queries: internal/store/api/sessiontemplate/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiontemplate/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/sessiontemplate/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiontemplate/internal/sqlgen}}}
   # sshkey
   - {<<: *store, queries: internal/store/api/sshkey/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sshkey/internal/sqlgen}}}
   # storagebackend

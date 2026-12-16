@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/history"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/historyimport/internal/sqlgen"
 )
 
@@ -32,12 +33,12 @@ func New(pool *pgxpool.Pool) (*Store, error) {
 // Position returns where the copy of the source stopped; the zero position when it has not
 // started.
 func (s *Store) Position(ctx context.Context, source history.Source) (history.ImportPosition, error) {
-	row, err := s.q.GetImport(ctx, s.pool, string(source))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return history.ImportPosition{}, nil
-	}
+	row, found, err := db.Optional(s.q.GetImport(ctx, s.pool, string(source)))
 	if err != nil {
 		return history.ImportPosition{}, fmt.Errorf("read the position of %s: %w", source, err)
+	}
+	if !found {
+		return history.ImportPosition{}, nil
 	}
 	p := history.ImportPosition{Skipped: row.Skipped, Completed: row.CompletedAt.Valid}
 	if row.CreatedAt.Valid && row.ID.Valid {
@@ -117,10 +118,10 @@ func after(p history.ImportPosition) (pgtype.Timestamptz, uuid.UUID) {
 
 // Read returns up to batch rows of the source after the position, not older than since,
 // newest first.
-func (s *Store) Read(ctx context.Context, source history.Source, since time.Time, pos history.ImportPosition, batch int) ([]history.Legacy, error) {
-	at, id := after(pos)
-	since0 := pgtype.Timestamptz{Time: since, Valid: true}
-	limit := int32(min(batch, 1<<30))
+func (s *Store) Read(ctx context.Context, source history.Source, req history.ReadRequest) ([]history.Legacy, error) {
+	at, id := after(req.After)
+	since0 := pgtype.Timestamptz{Time: req.Since, Valid: true}
+	limit := int32(min(req.Batch, 1<<30))
 	var (
 		out []history.Legacy
 		err error
@@ -130,31 +131,31 @@ func (s *Store) Read(ctx context.Context, source history.Source, since time.Time
 		var rows []sqlgen.ReadSessionHistoryRow
 		rows, err = s.q.ReadSessionHistory(ctx, s.pool, sqlgen.ReadSessionHistoryParams{Since: since0, AfterCreatedAt: at, AfterID: id, Batch: limit})
 		for _, r := range rows {
-			out = append(out, legacy(r.ID, r.TargetID, r.Category, r.Phase, r.FromStatus, r.ToStatus, r.Result, r.ErrorCode, r.Message, r.SubSteps, r.Attempts, r.CreatedAt, r.UpdatedAt))
+			out = append(out, legacy(sqlgen.ReadSessionHistoryRow(r)))
 		}
 	case history.SourceKernel:
 		var rows []sqlgen.ReadKernelHistoryRow
 		rows, err = s.q.ReadKernelHistory(ctx, s.pool, sqlgen.ReadKernelHistoryParams{Since: since0, AfterCreatedAt: at, AfterID: id, Batch: limit})
 		for _, r := range rows {
-			out = append(out, legacy(r.ID, r.TargetID, r.Category, r.Phase, r.FromStatus, r.ToStatus, r.Result, r.ErrorCode, r.Message, r.SubSteps, r.Attempts, r.CreatedAt, r.UpdatedAt))
+			out = append(out, legacy(sqlgen.ReadSessionHistoryRow(r)))
 		}
 	case history.SourceDeployment:
 		var rows []sqlgen.ReadDeploymentHistoryRow
 		rows, err = s.q.ReadDeploymentHistory(ctx, s.pool, sqlgen.ReadDeploymentHistoryParams{Since: since0, AfterCreatedAt: at, AfterID: id, Batch: limit})
 		for _, r := range rows {
-			out = append(out, legacy(r.ID, r.TargetID, r.Category, r.Phase, r.FromStatus, r.ToStatus, r.Result, r.ErrorCode, r.Message, r.SubSteps, r.Attempts, r.CreatedAt, r.UpdatedAt))
+			out = append(out, legacy(sqlgen.ReadSessionHistoryRow(r)))
 		}
 	case history.SourceRoute:
 		var rows []sqlgen.ReadRouteHistoryRow
 		rows, err = s.q.ReadRouteHistory(ctx, s.pool, sqlgen.ReadRouteHistoryParams{Since: since0, AfterCreatedAt: at, AfterID: id, Batch: limit})
 		for _, r := range rows {
-			out = append(out, legacy(r.ID, r.TargetID, r.Category, r.Phase, r.FromStatus, r.ToStatus, r.Result, r.ErrorCode, r.Message, r.SubSteps, r.Attempts, r.CreatedAt, r.UpdatedAt))
+			out = append(out, legacy(sqlgen.ReadSessionHistoryRow(r)))
 		}
 	case history.SourceReplicaGroup:
 		var rows []sqlgen.ReadReplicaGroupHistoryRow
 		rows, err = s.q.ReadReplicaGroupHistory(ctx, s.pool, sqlgen.ReadReplicaGroupHistoryParams{Since: since0, AfterCreatedAt: at, AfterID: id, Batch: limit})
 		for _, r := range rows {
-			out = append(out, legacy(r.ID, r.TargetID, r.Category, r.Phase, r.FromStatus, r.ToStatus, r.Result, r.ErrorCode, r.Message, r.SubSteps, r.Attempts, r.CreatedAt, r.UpdatedAt))
+			out = append(out, legacy(sqlgen.ReadSessionHistoryRow(r)))
 		}
 	}
 	if err != nil {
@@ -163,8 +164,10 @@ func (s *Store) Read(ctx context.Context, source history.Source, since time.Time
 	return out, nil
 }
 
-func legacy(id, target uuid.UUID, category, phase string, from, to pgtype.Text, result string, code pgtype.Text, message, steps string,
-	attempts int32, created, updated pgtype.Timestamptz) history.Legacy {
+func legacy(r sqlgen.ReadSessionHistoryRow) history.Legacy {
+	id, target, category, phase, from, to := r.ID, r.TargetID, r.Category, r.Phase, r.FromStatus, r.ToStatus
+	result, code, message, steps := r.Result, r.ErrorCode, r.Message, r.SubSteps
+	attempts, created, updated := r.Attempts, r.CreatedAt, r.UpdatedAt
 	l := history.Legacy{
 		ID: id, TargetID: target, Category: category, Phase: phase, Result: result, Message: message,
 		Attempts: attempts, CreatedAt: created.Time, UpdatedAt: updated.Time,

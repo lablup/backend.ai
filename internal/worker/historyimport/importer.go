@@ -38,7 +38,7 @@ func (o Options) Validate() error {
 // Store is the store of the copy (`store/worker/historyimport`).
 type Store interface {
 	Position(ctx context.Context, source history.Source) (history.ImportPosition, error)
-	Read(ctx context.Context, source history.Source, since time.Time, pos history.ImportPosition, batch int) ([]history.Legacy, error)
+	Read(ctx context.Context, source history.Source, req history.ReadRequest) ([]history.Legacy, error)
 	Save(ctx context.Context, source history.Source, b workerhistoryimport.Batch) error
 	EnsurePartitions(ctx context.Context, since, now time.Time) error
 }
@@ -111,7 +111,7 @@ func (i *Importer) copySource(ctx context.Context, source history.Source, since 
 	}
 	var copied, skipped int
 	for {
-		rows, err := i.store.Read(ctx, source, since, pos, i.opts.Batch)
+		rows, err := i.store.Read(ctx, source, history.ReadRequest{Since: since, After: pos, Batch: i.opts.Batch})
 		if err != nil {
 			return err
 		}

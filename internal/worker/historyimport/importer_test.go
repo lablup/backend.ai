@@ -16,8 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 )
 
-var errCrash = errors.New("crash")
-
 // fake is an in-memory Store: the old rows of the sources, the position of each source and the
 // rows copied, which a repeated row would show twice.
 type fake struct {
@@ -31,8 +29,8 @@ type fake struct {
 
 func newFake() *fake {
 	return &fake{
-		old: map[history.Source][]history.Legacy{}, positions: map[history.Source]history.ImportPosition{},
-		copied: map[history.Source][]history.Imported{}, failAfter: -1,
+		old: make(map[history.Source][]history.Legacy), positions: make(map[history.Source]history.ImportPosition),
+		copied: make(map[history.Source][]history.Imported), failAfter: -1,
 	}
 }
 
@@ -46,13 +44,14 @@ func (f *fake) EnsurePartitions(_ context.Context, since, now time.Time) error {
 }
 
 // Read returns the rows after the position, newest first, as the store does.
-func (f *fake) Read(_ context.Context, s history.Source, since time.Time, pos history.ImportPosition, batch int) ([]history.Legacy, error) {
+func (f *fake) Read(_ context.Context, s history.Source, req history.ReadRequest) ([]history.Legacy, error) {
+	since, pos, batch := req.Since, req.After, req.Batch
 	var out []history.Legacy
 	for _, r := range f.old[s] {
 		if r.CreatedAt.Before(since) {
 			continue
 		}
-		if !pos.CreatedAt.IsZero() && !(r.CreatedAt.Before(pos.CreatedAt) || r.CreatedAt.Equal(pos.CreatedAt) && r.ID.String() < pos.ID.String()) {
+		if !pos.CreatedAt.IsZero() && (r.CreatedAt.After(pos.CreatedAt) || r.CreatedAt.Equal(pos.CreatedAt) && r.ID.String() >= pos.ID.String()) {
 			continue
 		}
 		out = append(out, r)
@@ -78,7 +77,7 @@ func compareID(a, b uuid.UUID) int {
 
 func (f *fake) Save(_ context.Context, s history.Source, b workerhistoryimport.Batch) error {
 	if f.failAfter == 0 {
-		return errCrash
+		return crash{}
 	}
 	if f.failAfter > 0 {
 		f.failAfter--
@@ -89,7 +88,12 @@ func (f *fake) Save(_ context.Context, s history.Source, b workerhistoryimport.B
 	return nil
 }
 
-var now = time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+// crash is the error a fake save fails with.
+type crash struct{}
+
+func (crash) Error() string { return "crash" }
+
+func clockNow() time.Time { return time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC) }
 
 // seed adds n session rows an hour apart, the newest an hour old, and one row older than the period.
 func (f *fake) seed(n int) {
@@ -97,22 +101,22 @@ func (f *fake) seed(n int) {
 	for i := range n {
 		f.old[history.SourceSession] = append(f.old[history.SourceSession], history.Legacy{
 			ID: uuid.Must(uuid.NewV7()), TargetID: uuid.Must(uuid.NewV7()), Phase: "p", To: &state, Result: "success",
-			Attempts: 1, CreatedAt: now.Add(-time.Duration(i+1) * time.Hour),
+			Attempts: 1, CreatedAt: clockNow().Add(-time.Duration(i+1) * time.Hour),
 		})
 	}
 	f.old[history.SourceSession] = append(f.old[history.SourceSession], history.Legacy{
 		ID: uuid.Must(uuid.NewV7()), TargetID: uuid.Must(uuid.NewV7()), To: &state, Result: "success",
-		Attempts: 1, CreatedAt: now.Add(-200 * 24 * time.Hour),
+		Attempts: 1, CreatedAt: clockNow().Add(-200 * 24 * time.Hour),
 	})
 	skipped := "error"
 	f.old[history.SourceKernel] = []history.Legacy{{
-		ID: uuid.Must(uuid.NewV7()), TargetID: uuid.Must(uuid.NewV7()), To: &skipped, Result: "success", Attempts: 1, CreatedAt: now.Add(-time.Hour),
+		ID: uuid.Must(uuid.NewV7()), TargetID: uuid.Must(uuid.NewV7()), To: &skipped, Result: "success", Attempts: 1, CreatedAt: clockNow().Add(-time.Hour),
 	}}
 }
 
 func importer(t *testing.T, f *fake, opts historyimport.Options) *historyimport.Importer {
 	t.Helper()
-	i, err := historyimport.New(f, opts, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return now })
+	i, err := historyimport.New(f, opts, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return clockNow() })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,9 +151,9 @@ func TestTheCopyKeepsThePeriodAndSkipsWhatIsNotCopied(t *testing.T) {
 	if !f.positions[history.SourceSession].Completed {
 		t.Error("the session copy is not completed")
 	}
-	want := now.Add(-historyimport.DefaultPeriod)
-	if !f.partition[0].Equal(want) || !f.partition[1].Equal(now) {
-		t.Errorf("partitions are ensured for %v, want %v to %v", f.partition, want, now)
+	want := clockNow().Add(-historyimport.DefaultPeriod)
+	if !f.partition[0].Equal(want) || !f.partition[1].Equal(clockNow()) {
+		t.Errorf("partitions are ensured for %v, want %v to %v", f.partition, want, clockNow())
 	}
 }
 
@@ -159,7 +163,7 @@ func TestARestartInTheMiddleOfTheCopyDoesNotRepeatARow(t *testing.T) {
 	f := newFake()
 	f.seed(25)
 	f.failAfter = 2
-	if err := importer(t, f, historyimport.Options{Batch: 10}).Run(t.Context()); !errors.Is(err, errCrash) {
+	if err := importer(t, f, historyimport.Options{Batch: 10}).Run(t.Context()); !errors.Is(err, crash{}) {
 		t.Fatalf("Run = %v, want the crash", err)
 	}
 	if got := len(f.copied[history.SourceSession]); got != 20 || f.positions[history.SourceSession].Completed {
@@ -206,8 +210,8 @@ func TestOptionsRejectANegativeValue(t *testing.T) {
 func TestACanceledContextEndsTheCopyWithoutAnError(t *testing.T) {
 	f := newFake()
 	f.seed(3)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
+	ctx, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancel()
 	f.failAfter = 0
 	if err := importer(t, f, historyimport.Options{}).Run(ctx); err != nil {
 		t.Errorf("Run = %v", err)
