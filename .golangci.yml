@@ -313,6 +313,20 @@ linters:
               desc: store/common is used by both servers and imports neither server store
             - pkg: github.com/lablup/backend.ai/internal/store/worker
               desc: store/common is used by both servers and imports neither server store
+        service:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/service/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: a service imports only domain; it calls its store through an interface it defines
+            - pkg: github.com/jackc/pgx
+              desc: a service does not import the DB driver
+            - pkg: database/sql
+              desc: a service does not import the SQL packages
         reconcile:
           list-mode: lax
           files:

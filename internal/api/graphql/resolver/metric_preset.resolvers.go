@@ -240,20 +240,38 @@ func (r *queryResolver) PublicMetricPresetCategories(ctx context.Context, filter
 
 // ScopedMetricPresetResult is the resolver for the scopedMetricPresetResult field.
 func (r *queryResolver) ScopedMetricPresetResult(ctx context.Context, id uuid.UUID, scope gen.MetricPresetScope, input *gen.ExecuteMetricPresetInput) (*gen.MetricPresetResult, error) {
-	var zero *gen.MetricPresetResult
-	return zero, notImplemented("Query", "scopedMetricPresetResult", "MetricPresetResult")
+	s, err := metricPresetScope(scope)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.MetricPresetRunner.ScopedExecute(ctx, metricPresetID(id), s, metricPresetRunInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetResultNode(res), nil
 }
 
 // AdminMetricPresetResult is the resolver for the adminMetricPresetResult field.
 func (r *queryResolver) AdminMetricPresetResult(ctx context.Context, id uuid.UUID, input *gen.ExecuteMetricPresetInput) (*gen.MetricPresetResult, error) {
-	var zero *gen.MetricPresetResult
-	return zero, notImplemented("Query", "adminMetricPresetResult", "MetricPresetResult")
+	res, err := r.MetricPresetRunner.AdminExecute(ctx, metricPresetID(id), metricPresetRunInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetResultNode(res), nil
 }
 
 // AdminMetricPresetPreview is the resolver for the adminMetricPresetPreview field.
 func (r *queryResolver) AdminMetricPresetPreview(ctx context.Context, input gen.PreviewMetricPresetInput) (*gen.MetricPresetResult, error) {
-	var zero *gen.MetricPresetResult
-	return zero, notImplemented("Query", "adminMetricPresetPreview", "MetricPresetResult")
+	res, err := r.MetricPresetRunner.AdminPreview(ctx, metricpreset.PreviewInput{
+		QueryTemplate: input.QueryTemplate,
+		Run: metricPresetRunInput(&gen.ExecuteMetricPresetInput{
+			TimeRange: input.TimeRange, FilterLabels: input.FilterLabels, GroupLabels: input.GroupLabels, TimeWindow: input.TimeWindow,
+		}),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return metricPresetResultNode(res), nil
 }
 
 // MetricPreset returns gen.MetricPresetResolver implementation.

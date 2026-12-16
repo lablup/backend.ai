@@ -575,7 +575,7 @@ type MetricPresetTimeRangeInput struct {
 // MetricPresetValue One point of a series.
 type MetricPresetValue struct {
 	// Timestamp Unix time of the point.
-	Timestamp float32 `json:"timestamp"`
+	Timestamp float64 `json:"timestamp"`
 
 	// Value The value, as text to keep the precision.
 	Value string `json:"value"`
