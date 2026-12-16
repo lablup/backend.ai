@@ -26,6 +26,13 @@ func lifetime(name string) idlechecker.CreateInput {
 func (e *env) preset(t *testing.T, target string, filter, group []string) entity.MetricPresetID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
+	// pgx sends a nil slice as NULL, and both label columns are NOT NULL.
+	if filter == nil {
+		filter = []string{}
+	}
+	if group == nil {
+		group = []string{}
+	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO metric_presets (id, name, metric_name, query_template, filter_labels, group_labels, target_type)
 		VALUES ($1, 'p', 'm', 'avg(m{${{labels}}}) by (${{group_by}})', $2, $3, $4)`, id, filter, group, target); err != nil {
 		t.Fatal(err)
