@@ -112,7 +112,7 @@ class BaseHTTPFrontend(BaseFrontend[HTTPBackend]):
                 if decoded.get("id") != str(circuit.id):
                     raise InvalidCredentials("E20009: Authorization token mismatch")
                 # Checked only after the signature is verified, so the jti cannot be forged.
-                if await self.root_context.valkey_live.exists([revoked_token_key(token, decoded)]):
+                if await self.root_context.valkey_live.exists([revoked_token_key(decoded)]):
                     raise InvalidCredentials("E20015: Authorization token revoked")
 
     @override

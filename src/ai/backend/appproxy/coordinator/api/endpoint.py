@@ -285,7 +285,7 @@ async def revoke_endpoint_tokens(
             # Expired, or not verifiable with this secret: the worker rejects it already.
             continue
         ttl = max(int(claims["exp"] - now) + 1, 1)
-        await root_ctx.valkey_live.store_live_data(revoked_token_key(token, claims), "1", ex=ttl)
+        await root_ctx.valkey_live.store_live_data(revoked_token_key(claims), "1", ex=ttl)
     return PydanticResponse(StubResponseModel(success=True))
 
 

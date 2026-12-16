@@ -62,8 +62,21 @@ class TestRevokeEndpointTokens:
         claims = jwt.decode(live_token, _JWT_SECRET, algorithms=["HS256"])
         (store_call,) = store_live_data.await_args_list
         key, _ = store_call.args
-        assert key == revoked_token_key(live_token, claims)
+        assert key == revoked_token_key(claims)
         assert 0 < store_call.kwargs["ex"] <= 601
+
+    async def test_token_without_jti_is_marked_by_its_claims(
+        self, client: Any, store_live_data: AsyncMock
+    ) -> None:
+        claims = {"id": str(uuid4()), "exp": int(time.time()) + 600}
+        legacy_token = jwt.encode(claims, _JWT_SECRET, algorithm="HS256")
+
+        resp = await self._revoke(client, [legacy_token])
+
+        assert resp.status == HTTPStatus.OK
+        (store_call,) = store_live_data.await_args_list
+        key, _ = store_call.args
+        assert key == revoked_token_key(claims)
 
     async def test_expired_token_is_skipped(
         self, client: Any, store_live_data: AsyncMock, expired_token: str

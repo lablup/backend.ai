@@ -84,12 +84,17 @@ def is_permit_valid(config: PermitHashConfig, user_id: UUID, hash: str) -> bool:
     return hmac.compare_digest(valid_hash.encode(), hash.encode("utf-8", "surrogateescape"))
 
 
-def revoked_token_key(token: str, claims: Mapping[str, Any]) -> str:
-    """Redis key marking an inference token revoked.
+def revoked_token_key(claims: Mapping[str, Any]) -> str:
+    """Redis key marking an inference token revoked, from its verified claims.
 
-    Tokens minted before the ``jti`` claim was added are keyed by the token's SHA-256.
+    Without ``jti`` the claims' SHA-256 is used: the token text changes with its encoding (trailing ``=``).
     """
-    token_id = claims.get("jti") or hashlib.sha256(token.encode()).hexdigest()
+    token_id = (
+        claims.get("jti")
+        or hashlib.sha256(
+            json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+    )
     return f"appproxy:token:revoked:{token_id}"
 
 

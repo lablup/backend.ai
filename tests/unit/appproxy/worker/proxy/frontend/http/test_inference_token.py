@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
@@ -76,12 +77,28 @@ class TestInferenceTokenRevocation:
                 _request_with(_token(jti=str(uuid4()))), MagicMock(), inference_backend
             )
 
-    async def test_token_without_jti_is_checked_by_its_hash(
+    async def test_token_without_jti_is_checked_by_its_claims(
         self, frontend: PortFrontend, inference_backend: MagicMock, exists: AsyncMock
     ) -> None:
         token = _token(jti=None)
 
         await frontend.ensure_credential(_request_with(token), MagicMock(), inference_backend)
 
-        digest = hashlib.sha256(token.encode()).hexdigest()
+        claims = jwt.decode(token, _JWT_SECRET, algorithms=["HS256"])
+        digest = hashlib.sha256(
+            json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
         exists.assert_awaited_once_with([f"appproxy:token:revoked:{digest}"])
+
+    async def test_revoked_token_without_jti_is_rejected_in_another_encoding(
+        self, frontend: PortFrontend, inference_backend: MagicMock, exists: AsyncMock
+    ) -> None:
+        token = _token(jti=None)
+        await frontend.ensure_credential(_request_with(token), MagicMock(), inference_backend)
+        (revoked_key,) = exists.await_args_list[0].args[0]
+        exists.side_effect = lambda keys: int(revoked_key in keys)
+
+        with pytest.raises(InvalidCredentials, match="E20015"):
+            await frontend.ensure_credential(
+                _request_with(token + "="), MagicMock(), inference_backend
+            )
