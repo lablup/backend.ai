@@ -581,7 +581,7 @@ sql:
   # notificationrule
   # - {<<: *store, queries: internal/store/api/notificationrule/queries.sql, gen: {go: {<<: *go, out: internal/store/api/notificationrule/internal/sqlgen}}}
   # permission
-  # - {<<: *store, queries: internal/store/api/permission/queries.sql, gen: {go: {<<: *go, out: internal/store/api/permission/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/permission/queries.sql, gen: {go: {<<: *go, out: internal/store/api/permission/internal/sqlgen}}}
   # projectcontainerregistry
   # - {<<: *store, queries: internal/store/api/projectcontainerregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/api/projectcontainerregistry/internal/sqlgen}}}
   # projectfairshare
@@ -603,9 +603,9 @@ sql:
   # retentionpolicy
   # - {<<: *store, queries: internal/store/api/retentionpolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/retentionpolicy/internal/sqlgen}}}
   # rolepreset
-  # - {<<: *store, queries: internal/store/api/rolepreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/rolepreset/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/rolepreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/rolepreset/internal/sqlgen}}}
   # role
-  # - {<<: *store, queries: internal/store/api/role/queries.sql, gen: {go: {<<: *go, out: internal/store/api/role/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/role/queries.sql, gen: {go: {<<: *go, out: internal/store/api/role/internal/sqlgen}}}
   # runtimevariant
   - {<<: *store, queries: internal/store/api/runtimevariant/queries.sql, gen: {go: {<<: *go, out: internal/store/api/runtimevariant/internal/sqlgen}}}
   # schedulingprofile
