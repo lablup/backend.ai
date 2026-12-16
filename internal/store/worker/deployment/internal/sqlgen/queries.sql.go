@@ -2802,7 +2802,7 @@ SELECT d.id
 FROM deployments d
 LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_id = pg.current_revision_id
-    AND d.target_replica_group_id IS NULL
+    AND pg.state = 'ready' AND d.target_replica_group_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM replica_groups o WHERE o.deployment_id = d.id AND o.id IS DISTINCT FROM d.primary_replica_group_id AND o.state <> 'terminated')
     AND ($1::uuid[] IS NULL OR d.id = ANY($1::uuid[]))
     AND NOT EXISTS (
