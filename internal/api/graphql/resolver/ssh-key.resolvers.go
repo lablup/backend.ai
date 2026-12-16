@@ -10,60 +10,113 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/sshkeyapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/sshkey"
 )
 
 // CreateSSHKey is the resolver for the createSshKey field.
 func (r *mutationResolver) CreateSSHKey(ctx context.Context, input gen.CreateSSHKeyInput) (*gen.SSHKey, error) {
-	var zero *gen.SSHKey
-	return zero, notImplemented("Mutation", "createSshKey", "SSHKey")
+	k, err := r.SSHKeys.Create(ctx, sshkey.CreateInput{UserID: userID(input.UserID), PublicKey: input.PublicKey})
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyNode(k), nil
 }
 
 // CreateMySSHKey is the resolver for the createMySshKey field.
 func (r *mutationResolver) CreateMySSHKey(ctx context.Context, input gen.CreateMySSHKeyInput) (*gen.SSHKey, error) {
-	var zero *gen.SSHKey
-	return zero, notImplemented("Mutation", "createMySshKey", "SSHKey")
+	k, err := r.SSHKeys.CreateMy(ctx, input.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyNode(k), nil
 }
 
 // UpdateSSHKey is the resolver for the updateSshKey field.
 func (r *mutationResolver) UpdateSSHKey(ctx context.Context, id uuid.UUID, input gen.UpdateSSHKeyInput) (*gen.SSHKey, error) {
-	var zero *gen.SSHKey
-	return zero, notImplemented("Mutation", "updateSshKey", "SSHKey")
+	k, err := r.SSHKeys.Update(ctx, sshKeyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyNode(k), nil
 }
 
 // PurgeSSHKey is the resolver for the purgeSshKey field.
 func (r *mutationResolver) PurgeSSHKey(ctx context.Context, id uuid.UUID) (*gen.SSHKey, error) {
-	var zero *gen.SSHKey
-	return zero, notImplemented("Mutation", "purgeSshKey", "SSHKey")
+	k, err := r.SSHKeys.Purge(ctx, sshKeyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyNode(k), nil
 }
 
 // PartialBulkPurgeSSHKey is the resolver for the partialBulkPurgeSshKey field.
 func (r *mutationResolver) PartialBulkPurgeSSHKey(ctx context.Context, input gen.PartialBulkPurgeSSHKeyInput) (*gen.PartialBulkSSHKeyPayload, error) {
-	var zero *gen.PartialBulkSSHKeyPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeSshKey", "PartialBulkSSHKeyPayload")
+	ids := make([]entity.SSHKeyID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = sshKeyID(id)
+	}
+	res, err := r.SSHKeys.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkSSHKeyPayload{
+		Successes: make([]*gen.SSHKey, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, k := range res.Successes {
+		out.Successes = append(out.Successes, sshKeyNode(k))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: sshkeyapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // SSHKey is the resolver for the sshKey field.
 func (r *queryResolver) SSHKey(ctx context.Context, id uuid.UUID) (*gen.SSHKey, error) {
-	var zero *gen.SSHKey
-	return zero, notImplemented("Query", "sshKey", "SSHKey")
+	k, err := r.SSHKeys.Get(ctx, sshKeyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyNode(k), nil
 }
 
 // ScopedSSHKeys is the resolver for the scopedSshKeys field.
 func (r *queryResolver) ScopedSSHKeys(ctx context.Context, scope gen.SSHKeyScope, filter *gen.ScopedSSHKeyFilter, orderBy []*gen.SSHKeyOrderBy, limit *int, offset *int) (*gen.SSHKeyPage, error) {
-	var zero *gen.SSHKeyPage
-	return zero, notImplemented("Query", "scopedSshKeys", "SSHKeyPage")
+	in, err := sshKeySearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.SSHKeys.ScopedSearch(ctx, sshkey.ScopedSearchInput{UserIDs: userIDs(scope.UserIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyPage(res), nil
 }
 
 // MySSHKeys is the resolver for the mySshKeys field.
 func (r *queryResolver) MySSHKeys(ctx context.Context, filter *gen.ScopedSSHKeyFilter, orderBy []*gen.SSHKeyOrderBy, limit *int, offset *int) (*gen.SSHKeyPage, error) {
-	var zero *gen.SSHKeyPage
-	return zero, notImplemented("Query", "mySshKeys", "SSHKeyPage")
+	in, err := sshKeySearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.SSHKeys.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sshKeyPage(res), nil
 }
 
 // User is the resolver for the user field.
 func (r *sSHKeyResolver) User(ctx context.Context, obj *gen.SSHKey) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("SSHKey", "user", "User")
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: obj.UserID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // SSHKey returns gen.SSHKeyResolver implementation.
