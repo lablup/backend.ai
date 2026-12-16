@@ -337,6 +337,12 @@ sql:
         <<: *go
         out: internal/store/common/history/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/history/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/history/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/writepos/queries.sql
     gen:
       go:
@@ -519,6 +525,12 @@ sql:
         <<: *go
         out: internal/store/common/runtimeobject/internal/sqlgen
 
+  - <<: *store
+    queries: internal/store/worker/historyimport/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/historyimport/internal/sqlgen
   # Stores of the entities that have not moved. A moved entity uncomments its own line(s) and
   # adds its queries.sql; a line is the only change in this file, so entities do not conflict.
   # API server stores:
@@ -629,7 +641,7 @@ sql:
   # session
   # - {<<: *store, queries: internal/store/api/session/queries.sql, gen: {go: {<<: *go, out: internal/store/api/session/internal/sqlgen}}}
   # sessiontemplate
-  # - {<<: *store, queries: internal/store/api/sessiontemplate/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiontemplate/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/sessiontemplate/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiontemplate/internal/sqlgen}}}
   # sshkey
   - {<<: *store, queries: internal/store/api/sshkey/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sshkey/internal/sqlgen}}}
   # storagebackend

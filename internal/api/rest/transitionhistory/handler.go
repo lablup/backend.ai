@@ -3,7 +3,6 @@ package transitionhistoryrest
 import (
 	"context"
 	"net/http"
-	"slices"
 
 	"github.com/lablup/backend.ai/internal/api/historyapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -117,6 +116,9 @@ func record(r history.Record) (gen.TransitionHistory, error) {
 		CreatedAt:  r.CreatedAt,
 		UpdatedAt:  r.UpdatedAt,
 	}
+	if r.Category == history.CategoryObservedState {
+		return out, nil
+	}
 	out.Actor = new(gen.TransitionHistoryActor)
 	if err := setActor(out.Actor, r); err != nil {
 		return gen.TransitionHistory{}, errcode.NewEntity(history.TypeOfRecord(), errcode.Search, errcode.Internal).WithMsg("the actor of a record is not encoded")
@@ -200,9 +202,6 @@ func baseFilter(f gen.TransitionHistoryFilter) (history.Filter, error) {
 		out.ActorType = enumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
 	}
 	if c := f.Category; c != nil {
-		if c.Equals != nil && *c.Equals == gen.ObservedState || c.In != nil && slices.Contains(*c.In, gen.ObservedState) {
-			return out, errcode.NewEntity(history.TypeOfRecord(), errcode.Search, errcode.NotImplemented).WithMsg("the observed_state records are not implemented")
-		}
 		out.Category = enumFilter[gen.TransitionHistoryCategory, history.Category](c.Equals, c.NotEquals, c.In, c.NotIn)
 	}
 	if r := f.Result; r != nil {
