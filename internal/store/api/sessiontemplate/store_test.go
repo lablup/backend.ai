@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	sessiontemplatestore "github.com/lablup/backend.ai/internal/store/api/sessiontemplate"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -230,4 +231,30 @@ func TestScopedSearchAndMySearchReadTheTemplatesOfTheScopes(t *testing.T) {
 		sessiontemplate.SearchInput{Filter: filter, Page: page})
 	require.NoError(t, err)
 	require.Len(t, res.Items, 2)
+}
+
+func TestOrdersUseAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := sessiontemplatestore.SpecOf(e.store)
+	// The order by name has an index on (name) only, not on (name, id) the order ends with.
+	delete(orders, sessiontemplate.OrderName)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func TestUpdateNeedsTheReadOfWhatItNames(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	made, err := e.store.Create(e.admin, input("references"))
+	require.NoError(t, err)
+	// A user with no permission on the image or the resource group the update names.
+	u := requestctx.ActorUser{ID: e.userID, Role: rbac.User}
+	plain := requestctx.WithActor(e.admin, requestctx.UserActor(u, u))
+	image := entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))
+	groups := []sessiontemplate.KernelGroup{{Role: "main", ReplicaCount: 1, ImageID: &image}}
+	_, err = e.store.Update(plain, made.ID, sessiontemplate.UpdateInput{KernelGroups: groups})
+	require.Error(t, err)
+	res, err := e.store.PartialBulkUpdate(plain, []sessiontemplate.UpdateItem{{ID: made.ID, Input: sessiontemplate.UpdateInput{KernelGroups: groups}}})
+	require.NoError(t, err)
+	require.Empty(t, res.Successes)
+	require.Len(t, res.Failed, 1)
 }

@@ -88,6 +88,20 @@ func (in UpdateInput) IsEmpty() bool {
 		in.ResourceGroupID.IsOmitted() && !in.SetAgents && in.KernelGroups == nil
 }
 
+// NamesReferences reports whether the input names an entity the acting user has to be able to
+// read: a resource group, an agent, an image or a virtual folder.
+func (in UpdateInput) NamesReferences() bool {
+	if _, ok := in.ResourceGroupID.Get(); ok || len(in.AgentIDs) > 0 {
+		return true
+	}
+	for _, g := range in.KernelGroups {
+		if g.ImageID != nil || len(g.Mounts) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
 	op := errcode.Update
@@ -235,6 +249,9 @@ func checkMounts(op errcode.Operation, mounts []Mount) error {
 		d := m.MountDestination
 		if !strings.HasPrefix(d, "/") || d == "/" || slices.Contains(strings.Split(d, "/"), "..") {
 			return invalid(op, fmt.Sprintf("mount destination %q is not an absolute path inside the container", d))
+		}
+		if ReservedMountDestination(d) {
+			return invalid(op, fmt.Sprintf("mount destination %s is a reserved path, or lies under or above one", d))
 		}
 		if slices.Contains(dests, d) {
 			return invalid(op, fmt.Sprintf("mount destination %s is given twice", d))

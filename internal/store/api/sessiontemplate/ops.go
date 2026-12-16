@@ -53,17 +53,22 @@ func (w createWrite) Requirement() rbac.Requirement {
 // References are the READ of the images, the virtual folders, the resource group and the agents
 // the template names.
 func (w createWrite) References() []rbac.Requirement {
+	return referenceReads(w.in.ResourceGroupID, w.in.AgentIDs, w.in.KernelGroups)
+}
+
+// referenceReads is the READ of each entity a template names.
+func referenceReads(group *entity.ResourceGroupID, agents []entity.AgentID, groups []sessiontemplate.KernelGroup) []rbac.Requirement {
 	var out []rbac.Requirement
 	add := func(id entity.RuntimeID) {
 		out = append(out, rbac.SingleRequirement{Op: sessiontemplate.ReferenceReadOperation(id.Type), ID: id})
 	}
-	if w.in.ResourceGroupID != nil {
-		add(w.in.ResourceGroupID.Runtime())
+	if group != nil {
+		add(group.Runtime())
 	}
-	for _, a := range w.in.AgentIDs {
+	for _, a := range agents {
 		add(a.Runtime())
 	}
-	for _, g := range w.in.KernelGroups {
+	for _, g := range groups {
 		if g.ImageID != nil {
 			add(g.ImageID.Runtime())
 		}
@@ -133,13 +138,119 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.SessionTemplateID) (qu
 
 // Update changes the fields the input gives; a null tag or resource group is cleared. Kernel
 // groups and agents that are given replace the current ones. A deleted template is a conflict.
+// The gate asks the UPDATE of the template and the READ of the resource group, the agents, the
+// images and the virtual folders the input names.
 func (s *Store) Update(ctx context.Context, id entity.SessionTemplateID, in sessiontemplate.UpdateInput) (sessiontemplate.SessionTemplate, error) {
-	return standard.Update(ctx, s.std, s.rows, sessiontemplate.UpdateItem{ID: id, Input: in})
+	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
 }
 
-// PartialBulkUpdate updates each template of items. An item that fails is in Failed.
+// updateWrite is the write of Update: the standard update with the READ of the references.
+type updateWrite struct {
+	s  *Store
+	id entity.SessionTemplateID
+	in sessiontemplate.UpdateInput
+}
+
+func (w updateWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: sessiontemplate.UpdateOperation(), ID: w.id.Runtime()}
+}
+
+func (w updateWrite) References() []rbac.Requirement {
+	var groups []sessiontemplate.KernelGroup
+	if w.in.KernelGroups != nil {
+		groups = w.in.KernelGroups
+	}
+	var agents []entity.AgentID
+	if w.in.SetAgents {
+		agents = w.in.AgentIDs
+	}
+	var rg *entity.ResourceGroupID
+	if id, ok := w.in.ResourceGroupID.Get(); ok {
+		rg = &id
+	}
+	return referenceReads(rg, agents, groups)
+}
+
+func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessiontemplate.SessionTemplate, error) {
+	in := w.in
+	if err := in.Validate(); err != nil {
+		return sessiontemplate.SessionTemplate{}, err
+	}
+	if in.IsEmpty() {
+		cur, err := w.s.rows.Read(ctx, tx, w.id, errcode.Update)
+		if err != nil {
+			return sessiontemplate.SessionTemplate{}, err
+		}
+		return cur, w.s.rows.Updatable(cur)
+	}
+	u, err := row.Update(ctx, tx, w.s.rows.UpdateRow(w.id, in))
+	if err != nil {
+		return sessiontemplate.SessionTemplate{}, err
+	}
+	if u.Change == row.Missing {
+		return sessiontemplate.SessionTemplate{}, errcode.NewEntity(sessiontemplate.Type(), errcode.Update, errcode.NotFound)
+	}
+	return u.Value, nil
+}
+
+// PartialBulkUpdate updates each template of items. An item that fails is in Failed and does
+// not undo the others. A bulk write has no References, so an item that names a resource group,
+// an agent, an image or a virtual folder runs as an Update of its own, and the other items run
+// as one bulk write. An error of an item that is not an entity error is returned as the error
+// of the call; the items done before it stay committed.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []sessiontemplate.UpdateItem) (query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate], error) {
-	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	var plain, named []sessiontemplate.UpdateItem
+	for _, it := range items {
+		if it.Input.NamesReferences() {
+			named = append(named, it)
+		} else {
+			plain = append(plain, it)
+		}
+	}
+	if len(named) == 0 {
+		return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	}
+	ids := make([]entity.SessionTemplateID, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	if err := sessiontemplate.ValidateBulkIDs(errcode.Update, ids); err != nil {
+		return query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate]{}, err
+	}
+	done := make(map[entity.SessionTemplateID]sessiontemplate.SessionTemplate, len(items))
+	failed := make(map[entity.SessionTemplateID]query.Failure[entity.SessionTemplateID], len(items))
+	if len(plain) > 0 {
+		res, err := standard.PartialBulkUpdate(ctx, s.std, s.rows, plain)
+		if err != nil {
+			return query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate]{}, err
+		}
+		for _, t := range res.Successes {
+			done[t.ID] = t
+		}
+		for _, f := range res.Failed {
+			failed[f.ID] = f
+		}
+	}
+	for _, it := range named {
+		t, err := s.Update(ctx, it.ID, it.Input)
+		if err != nil {
+			if _, ok := err.(*errcode.Error); !ok {
+				return query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate]{}, err
+			}
+			failed[it.ID] = query.Failure[entity.SessionTemplateID]{ID: it.ID, Err: err}
+			continue
+		}
+		done[it.ID] = t
+	}
+	var out query.Partial[entity.SessionTemplateID, sessiontemplate.SessionTemplate]
+	for _, it := range items {
+		if t, ok := done[it.ID]; ok {
+			out.Successes = append(out.Successes, t)
+		} else if f, ok := failed[it.ID]; ok {
+			out.Failed = append(out.Failed, f)
+		}
+	}
+	return out, nil
 }
 
 // SoftDelete changes state to deleted. A deleted template stays as it is.

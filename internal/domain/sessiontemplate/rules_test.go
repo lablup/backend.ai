@@ -86,3 +86,27 @@ func TestValidateBulkIDs(t *testing.T) {
 	require.Error(t, sessiontemplate.ValidateBulkIDs(errcode.Update, []entity.SessionTemplateID{a, a}))
 	require.NoError(t, sessiontemplate.ValidateBulkIDs(errcode.Update, []entity.SessionTemplateID{a}))
 }
+
+func TestReservedMountDestination(t *testing.T) {
+	cases := map[string]bool{
+		"/home/work":              true,
+		"/home/work/.ssh":         true,
+		"/home/work/.ssh/keys":    true,
+		"/home/work/.bashrc":      true,
+		"/home/work/.zsh_profile": true,
+		"/home/work/data":         false,
+		"data":                    false,
+		".jupyter":                true,
+		"/etc":                    true,
+		"/etc/hosts":              true,
+		"/home":                   true,
+		"/data":                   false,
+		"/mnt/data":               true,
+		"/workspace/data":         false,
+	}
+	for dest, want := range cases {
+		if got := sessiontemplate.ReservedMountDestination(dest); got != want {
+			t.Errorf("ReservedMountDestination(%q) = %v, want %v", dest, got, want)
+		}
+	}
+}
