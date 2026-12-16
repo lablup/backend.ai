@@ -523,11 +523,11 @@ sql:
   # appconfig
   # - {<<: *store, queries: internal/store/api/appconfig/queries.sql, gen: {go: {<<: *go, out: internal/store/api/appconfig/internal/sqlgen}}}
   # artifactregistry
-  # - {<<: *store, queries: internal/store/api/artifactregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifactregistry/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/artifactregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifactregistry/internal/sqlgen}}}
   # artifactrevision
-  # - {<<: *store, queries: internal/store/api/artifactrevision/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifactrevision/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/artifactrevision/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifactrevision/internal/sqlgen}}}
   # artifact
-  # - {<<: *store, queries: internal/store/api/artifact/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifact/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/artifact/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifact/internal/sqlgen}}}
   # artifactstorage
   - {<<: *store, queries: internal/store/api/artifactstorage/queries.sql, gen: {go: {<<: *go, out: internal/store/api/artifactstorage/internal/sqlgen}}}
   # auditlog
@@ -648,9 +648,9 @@ sql:
   # worker agent
   - {<<: *store, queries: internal/store/worker/agent/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/agent/internal/sqlgen}}}
   # worker artifactregistryscan
-  # - {<<: *store, queries: internal/store/worker/artifactregistryscan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/artifactregistryscan/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/artifactregistryscan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/artifactregistryscan/internal/sqlgen}}}
   # worker artifactrevision
-  # - {<<: *store, queries: internal/store/worker/artifactrevision/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/artifactrevision/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/artifactrevision/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/artifactrevision/internal/sqlgen}}}
   # worker containerregistry
   # - {<<: *store, queries: internal/store/worker/containerregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistry/internal/sqlgen}}}
   # worker containerregistrynamespacescan
