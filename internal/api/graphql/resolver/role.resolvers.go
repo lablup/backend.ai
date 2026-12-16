@@ -9,139 +9,284 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/role"
 )
 
 // CreateRole is the resolver for the createRole field.
 func (r *mutationResolver) CreateRole(ctx context.Context, input gen.CreateRoleInput) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Mutation", "createRole", "Role")
+	scope, err := roleOwnerScope(input.Scope)
+	if err != nil {
+		return nil, err
+	}
+	in := role.CreateInput{Name: input.Name, Scope: scope, Description: input.Description}
+	if input.AutoAssign != nil {
+		in.AutoAssign = *input.AutoAssign
+	}
+	got, err := r.Roles.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(got), nil
 }
 
 // UpdateRole is the resolver for the updateRole field.
 func (r *mutationResolver) UpdateRole(ctx context.Context, id uuid.UUID, input gen.UpdateRoleInput) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Mutation", "updateRole", "Role")
+	got, err := r.Roles.Update(ctx, roleID(id), roleUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(got), nil
 }
 
 // PartialBulkUpdateRole is the resolver for the partialBulkUpdateRole field.
 func (r *mutationResolver) PartialBulkUpdateRole(ctx context.Context, input gen.PartialBulkUpdateRoleInput) (*gen.PartialBulkRolePayload, error) {
-	var zero *gen.PartialBulkRolePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateRole", "PartialBulkRolePayload")
+	items := make([]role.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = role.UpdateItem{ID: roleID(it.ID), Input: roleUpdateInput(*it.Input)}
+	}
+	res, err := r.Roles.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return rolePartial(res), nil
 }
 
 // DeleteRole is the resolver for the deleteRole field.
 func (r *mutationResolver) DeleteRole(ctx context.Context, id uuid.UUID) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Mutation", "deleteRole", "Role")
+	got, err := r.Roles.SoftDelete(ctx, roleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(got), nil
 }
 
 // RestoreRole is the resolver for the restoreRole field.
 func (r *mutationResolver) RestoreRole(ctx context.Context, id uuid.UUID) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Mutation", "restoreRole", "Role")
+	got, err := r.Roles.Restore(ctx, roleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(got), nil
 }
 
 // PurgeRole is the resolver for the purgeRole field.
 func (r *mutationResolver) PurgeRole(ctx context.Context, id uuid.UUID) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Mutation", "purgeRole", "Role")
+	got, err := r.Roles.Purge(ctx, roleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(got), nil
 }
 
 // PartialBulkDeleteRole is the resolver for the partialBulkDeleteRole field.
 func (r *mutationResolver) PartialBulkDeleteRole(ctx context.Context, input gen.PartialBulkDeleteRoleInput) (*gen.PartialBulkRolePayload, error) {
-	var zero *gen.PartialBulkRolePayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteRole", "PartialBulkRolePayload")
+	res, err := r.Roles.PartialBulkSoftDelete(ctx, roleIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rolePartial(res), nil
 }
 
 // PartialBulkRestoreRole is the resolver for the partialBulkRestoreRole field.
 func (r *mutationResolver) PartialBulkRestoreRole(ctx context.Context, input gen.PartialBulkRestoreRoleInput) (*gen.PartialBulkRolePayload, error) {
-	var zero *gen.PartialBulkRolePayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreRole", "PartialBulkRolePayload")
+	res, err := r.Roles.PartialBulkRestore(ctx, roleIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rolePartial(res), nil
 }
 
 // PartialBulkPurgeRole is the resolver for the partialBulkPurgeRole field.
 func (r *mutationResolver) PartialBulkPurgeRole(ctx context.Context, input gen.PartialBulkPurgeRoleInput) (*gen.PartialBulkRolePayload, error) {
-	var zero *gen.PartialBulkRolePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeRole", "PartialBulkRolePayload")
+	res, err := r.Roles.PartialBulkPurge(ctx, roleIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rolePartial(res), nil
 }
 
 // LinkRoleUser is the resolver for the linkRoleUser field.
 func (r *mutationResolver) LinkRoleUser(ctx context.Context, input gen.RoleUserPairInput) (*gen.RoleUser, error) {
-	var zero *gen.RoleUser
-	return zero, notImplemented("Mutation", "linkRoleUser", "RoleUser")
+	got, err := r.RoleUsers.Link(ctx, roleUserPairs([]*gen.RoleUserPairInput{&input})[0])
+	if err != nil {
+		return nil, err
+	}
+	return roleUserNode(got), nil
 }
 
 // UnlinkRoleUser is the resolver for the unlinkRoleUser field.
 func (r *mutationResolver) UnlinkRoleUser(ctx context.Context, input gen.RoleUserPairInput) (*gen.UnlinkedRoleUser, error) {
-	var zero *gen.UnlinkedRoleUser
-	return zero, notImplemented("Mutation", "unlinkRoleUser", "UnlinkedRoleUser")
+	pair := roleUserPairs([]*gen.RoleUserPairInput{&input})[0]
+	if _, err := r.RoleUsers.Unlink(ctx, pair); err != nil {
+		return nil, err
+	}
+	return unlinkedRoleUser(pair), nil
 }
 
 // PartialBulkLinkRoleUser is the resolver for the partialBulkLinkRoleUser field.
 func (r *mutationResolver) PartialBulkLinkRoleUser(ctx context.Context, input gen.PartialBulkLinkRoleUserInput) (*gen.PartialBulkLinkRoleUserPayload, error) {
-	var zero *gen.PartialBulkLinkRoleUserPayload
-	return zero, notImplemented("Mutation", "partialBulkLinkRoleUser", "PartialBulkLinkRoleUserPayload")
+	res, err := r.RoleUsers.PartialBulkLink(ctx, roleUserPairs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkLinkRoleUserPayload{Successes: make([]*gen.RoleUser, len(res.Successes)), Failed: roleUserFailures(res.Failed)}
+	for i, v := range res.Successes {
+		out.Successes[i] = roleUserNode(v)
+	}
+	return out, nil
 }
 
 // PartialBulkUnlinkRoleUser is the resolver for the partialBulkUnlinkRoleUser field.
 func (r *mutationResolver) PartialBulkUnlinkRoleUser(ctx context.Context, input gen.PartialBulkUnlinkRoleUserInput) (*gen.PartialBulkUnlinkRoleUserPayload, error) {
-	var zero *gen.PartialBulkUnlinkRoleUserPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkRoleUser", "PartialBulkUnlinkRoleUserPayload")
+	res, err := r.RoleUsers.PartialBulkUnlink(ctx, roleUserPairs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkUnlinkRoleUserPayload{Successes: make([]*gen.UnlinkedRoleUser, len(res.Successes)), Failed: roleUserFailures(res.Failed)}
+	for i, v := range res.Successes {
+		out.Successes[i] = unlinkedRoleUser(v.UserPair)
+	}
+	return out, nil
 }
 
 // Role is the resolver for the role field.
 func (r *queryResolver) Role(ctx context.Context, id uuid.UUID) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("Query", "role", "Role")
+	res, err := r.Roles.Get(ctx, roleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return roleNode(res), nil
 }
 
 // AdminRoles is the resolver for the adminRoles field.
 func (r *queryResolver) AdminRoles(ctx context.Context, filter *gen.AdminRoleFilter, orderBy []*gen.RoleOrderBy, limit *int, offset *int) (*gen.RolePage, error) {
-	var zero *gen.RolePage
-	return zero, notImplemented("Query", "adminRoles", "RolePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := role.SearchInput{Page: page, Skip: pageSkip(ctx), Order: roleOrders(orderBy)}
+	if filter != nil {
+		in.Filter = adminRoleFilter(*filter)
+	}
+	res, err := r.Roles.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.RolePage{Items: roleList(res.Items), TotalCount: res.Total}, nil
 }
 
 // AdminRolesConnection is the resolver for the adminRolesConnection field.
 func (r *queryResolver) AdminRolesConnection(ctx context.Context, filter *gen.AdminRoleFilter, first *int, after *string) (*gen.RoleConnection, error) {
-	var zero *gen.RoleConnection
-	return zero, notImplemented("Query", "adminRolesConnection", "RoleConnection")
+	in := role.CursorInput{First: first, After: after}
+	if filter != nil {
+		in.Filter = adminRoleFilter(*filter)
+	}
+	page, err := r.Roles.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return roleConnection(page, connectionSkip(ctx)), nil
 }
 
 // ScopedRoles is the resolver for the scopedRoles field.
 func (r *queryResolver) ScopedRoles(ctx context.Context, scope gen.RoleScope, filter *gen.ScopedRoleFilter, orderBy []*gen.RoleOrderBy, limit *int, offset *int) (*gen.RolePage, error) {
-	var zero *gen.RolePage
-	return zero, notImplemented("Query", "scopedRoles", "RolePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := role.SearchInput{Page: page, Skip: pageSkip(ctx), Order: roleOrders(orderBy)}
+	if filter != nil {
+		in.Filter = scopedRoleFilter(*filter)
+	}
+	res, err := r.Roles.ScopedSearch(ctx, roleScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.RolePage{Items: roleList(res.Items), TotalCount: res.Total}, nil
 }
 
 // AdminRoleUsers is the resolver for the adminRoleUsers field.
 func (r *queryResolver) AdminRoleUsers(ctx context.Context, filter *gen.AdminRoleUserFilter, orderBy []*gen.RoleUserOrderBy, limit *int, offset *int) (*gen.RoleUserPage, error) {
-	var zero *gen.RoleUserPage
-	return zero, notImplemented("Query", "adminRoleUsers", "RoleUserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.RoleUsers.GlobalSearch(ctx, role.UserSearchInput{
+		Filter: adminRoleUserFilter(filter), Order: roleUserOrders(orderBy), Page: page, Skip: pageSkip(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return roleUserPage(res), nil
 }
 
 // ScopedRoleUsers is the resolver for the scopedRoleUsers field.
 func (r *queryResolver) ScopedRoleUsers(ctx context.Context, scope gen.RoleUserScope, filter *gen.ScopedRoleUserFilter, orderBy []*gen.RoleUserOrderBy, limit *int, offset *int) (*gen.RoleUserPage, error) {
-	var zero *gen.RoleUserPage
-	return zero, notImplemented("Query", "scopedRoleUsers", "RoleUserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	var scopes []role.UserScope
+	for _, id := range scope.RoleIds {
+		scopes = append(scopes, role.UserScope{ID: roleID(id).Runtime()})
+	}
+	for _, id := range scope.UserIds {
+		scopes = append(scopes, role.UserScope{ID: entity.NewID[entity.UserKind](id).Runtime()})
+	}
+	res, err := r.RoleUsers.ScopedSearch(ctx, scopes, role.UserSearchInput{
+		Filter: scopedRoleUserFilter(filter), Order: roleUserOrders(orderBy), Page: page, Skip: pageSkip(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return roleUserPage(res), nil
 }
 
 // MyRoleUsers is the resolver for the myRoleUsers field.
 func (r *queryResolver) MyRoleUsers(ctx context.Context, filter *gen.ScopedRoleUserFilter, orderBy []*gen.RoleUserOrderBy, limit *int, offset *int) (*gen.RoleUserPage, error) {
-	var zero *gen.RoleUserPage
-	return zero, notImplemented("Query", "myRoleUsers", "RoleUserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.RoleUsers.MySearch(ctx, role.UserSearchInput{
+		Filter: scopedRoleUserFilter(filter), Order: roleUserOrders(orderBy), Page: page, Skip: pageSkip(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return roleUserPage(res), nil
 }
 
 // AdminRoleAggregate is the resolver for the adminRoleAggregate field.
 func (r *queryResolver) AdminRoleAggregate(ctx context.Context, filter *gen.AdminRoleFilter, groupBy *gen.RoleGroupBy, orderBy []*gen.RoleAggregateOrderBy, limit *int) (*gen.RoleAggregate, error) {
-	var zero *gen.RoleAggregate
-	return zero, notImplemented("Query", "adminRoleAggregate", "RoleAggregate")
+	in := role.AggregateInput{Limit: limit, Order: roleAggregateOrders(orderBy)}
+	if filter != nil {
+		in.Filter = adminRoleFilter(*filter)
+	}
+	var err error
+	if in.GroupBy, err = roleGroups(groupBy); err != nil {
+		return nil, err
+	}
+	res, err := r.Roles.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return roleAggregate(in.GroupBy, res), nil
 }
 
 // Scope is the resolver for the scope field.
 func (r *roleResolver) Scope(ctx context.Context, obj *gen.Role) (gen.Node, error) {
-	var zero gen.Node
-	return zero, notImplemented("Role", "scope", "Node")
+	typeName := map[string]string{"domain": domainTypeName, "project": projectTypeName, "user": userTypeName}[obj.ScopeType]
+	l, ok := r.loadersOf(ctx).nodes[typeName]
+	if !ok {
+		return nil, nil
+	}
+	return l.Load(ctx, nodeKey{First: obj.ScopeID})
 }
 
 // RolePreset is the resolver for the rolePreset field.
@@ -158,8 +303,17 @@ func (r *roleResolver) Permissions(ctx context.Context, obj *gen.Role, filter *g
 
 // Users is the resolver for the users field.
 func (r *roleResolver) Users(ctx context.Context, obj *gen.Role, filter *gen.RoleUserFilter, limit *int, offset *int) (*gen.RoleUserPage, error) {
-	var zero *gen.RoleUserPage
-	return zero, notImplemented("Role", "users", "RoleUserPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := role.UserSearchInput{Filter: roleUserFilter(filter), Page: page, Skip: pageSkip(ctx)}
+	in.Filter.RoleID = &query.UUIDFilter{Equals: &obj.EntityID}
+	res, err := r.RoleUsers.ScopedSearch(ctx, []role.UserScope{{ID: roleID(obj.EntityID).Runtime()}}, in)
+	if err != nil {
+		return nil, err
+	}
+	return roleUserPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -170,20 +324,35 @@ func (r *roleResolver) EntityLabels(ctx context.Context, obj *gen.Role, filter *
 
 // Role is the resolver for the role field.
 func (r *roleUserResolver) Role(ctx context.Context, obj *gen.RoleUser) (*gen.Role, error) {
-	var zero *gen.Role
-	return zero, notImplemented("RoleUser", "role", "Role")
+	n, err := r.loadersOf(ctx).nodes[roleTypeName].Load(ctx, nodeKey{First: obj.RoleID})
+	if err != nil || n == nil {
+		return nil, err
+	}
+	got, _ := n.(*gen.Role)
+	return got, nil
 }
 
 // User is the resolver for the user field.
 func (r *roleUserResolver) User(ctx context.Context, obj *gen.RoleUser) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("RoleUser", "user", "User")
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: obj.UserID})
+	if err != nil || n == nil {
+		return nil, err
+	}
+	got, _ := n.(*gen.User)
+	return got, nil
 }
 
 // GrantedByUser is the resolver for the grantedByUser field.
 func (r *roleUserResolver) GrantedByUser(ctx context.Context, obj *gen.RoleUser) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("RoleUser", "grantedByUser", "User")
+	if obj.GrantedBy == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: *obj.GrantedBy})
+	if err != nil || n == nil {
+		return nil, err
+	}
+	got, _ := n.(*gen.User)
+	return got, nil
 }
 
 // Role returns gen.RoleResolver implementation.
