@@ -12,8 +12,9 @@ import (
 // under, a slot name or a slot type id; a slot not in the map is zero.
 type Quantities map[string]*big.Rat
 
-// Placement is the rule that picks the node a request fits on. The worker places a session with
-// it, and the compute schedule of the API answers with it, so the two decide the same.
+// Placement is the rule that picks the node a request fits on. The compute schedule of the API
+// answers with it. It is the rule of FindAgent of the worker, which placement_parity_test of the
+// worker store checks.
 type Placement struct {
 	Nodes []PlacementNode
 }

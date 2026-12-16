@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -61,6 +62,9 @@ func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 	}})
 	if err != nil {
 		return nil, asRead(err)
+	}
+	if err := r.s.checkDesignated(ctx, tx, r.in); err != nil {
+		return nil, err
 	}
 	placement, err := r.s.placement(ctx, tx, r.in)
 	if err != nil {
@@ -122,6 +126,27 @@ func asRead(err error) error {
 		return &c
 	}
 	return err
+}
+
+// checkDesignated refuses a designated agent that is not an agent of the resource group, as a
+// create does.
+func (s *Store) checkDesignated(ctx context.Context, tx pgx.Tx, in session.ComputeInput) error {
+	if len(in.DesignatedAgents) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(in.DesignatedAgents))
+	for i, a := range in.DesignatedAgents {
+		ids[i] = a.UUID()
+	}
+	unique := uniqueUUIDs(ids)
+	n, err := s.q.CountAgentsOfResourceGroup(ctx, tx, sqlgen.CountAgentsOfResourceGroupParams{Ids: unique, ResourceGroupID: in.ResourceGroupID})
+	if err != nil {
+		return db.TranslateError(err, session.Type(), errcode.Read)
+	}
+	if int(n) != len(unique) {
+		return errcode.NewEntity(session.Type(), errcode.Read, errcode.InvalidInput).WithMsg("an agent is not an agent of the resource group")
+	}
+	return nil
 }
 
 // placement reads the agents of the resource group and their free quantity, keyed by the name of

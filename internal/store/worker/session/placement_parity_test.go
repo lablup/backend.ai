@@ -96,6 +96,22 @@ func (p *parity) secondKernel() uuid.UUID {
 	if err := p.e.Pool.QueryRow(p.e.T.Context(), `SELECT id FROM kernel_groups WHERE session_id = $1`, p.session).Scan(&group); err != nil {
 		p.e.T.Fatal(err)
 	}
+	return p.kernelIn(group)
+}
+
+// otherGroupKernel adds a kernel in a new kernel group of the architecture.
+func (p *parity) otherGroupKernel(arch string) uuid.UUID {
+	p.e.T.Helper()
+	group := uuid.Must(uuid.NewV7())
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) VALUES (@p1, @p2, 'sub', 1, 'img', @p3)`,
+			pgx.NamedArgs{"p1": group, "p2": p.session, "p3": arch})
+	})
+	return p.kernelIn(group)
+}
+
+func (p *parity) kernelIn(group uuid.UUID) uuid.UUID {
+	p.e.T.Helper()
 	id := uuid.Must(uuid.NewV7())
 	p.e.Tx(func(tx pgx.Tx) {
 		p.e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
@@ -287,6 +303,20 @@ func TestFindAgentAndPlacementPickTheSameAgent(t *testing.T) {
 		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("1.500000")}})
 		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("1.500001")}})
 		p.same(p.kernels, false, b)
+	})
+	t.Run("strict with no designated agent", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(p.kernels, true, a)
+	})
+	t.Run("kernel groups of different architectures", func(t *testing.T) {
+		p := newParity(t)
+		other := p.otherGroupKernel("aarch64")
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{b, "aarch64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(append(p.kernels, other), false, uuid.Nil)
+		p.same(p.kernels, false, a)
 	})
 	t.Run("no agent", func(t *testing.T) {
 		p := newParity(t)

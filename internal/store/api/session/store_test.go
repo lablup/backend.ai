@@ -200,7 +200,7 @@ func (e *env) member(t *testing.T, scopeType string, scope uuid.UUID) context.Co
 	ctx := t.Context()
 	var role uuid.UUID
 	if err := e.Pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ('member-' || $2::text, 'custom', 'ready', $1, $2) RETURNING id`, scopeType, scope).Scan(&role); err != nil {
+		VALUES ('member-' || $2::uuid::text, 'custom', 'ready', $1, $2::uuid) RETURNING id`, scopeType, scope).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
@@ -355,4 +355,59 @@ func TestComputeScheduleRequiredReduction(t *testing.T) {
 	if err != nil || !fits[0].Success {
 		t.Errorf("a request of 4.0000004 = %+v, %v, want to fit like 4.000000 does", fits, err)
 	}
+}
+
+// The agents a compute schedule places on are the schedulable, alive agents of the resource
+// group: an agent that is not schedulable, not alive or of another group is left out.
+func TestComputeScheduleLeavesOutTheAgentsThatCannotTake(t *testing.T) {
+	e := newEnv(t)
+	roomy := map[uuid.UUID]string{e.CPU: "8"}
+	off := e.Agent(t, e.Group, "x86_64", roomy)
+	e.Exec(t, `UPDATE agents SET schedulable = false WHERE id = @p1`, pgx.NamedArgs{"p1": off})
+	dead := e.Agent(t, e.Group, "x86_64", roomy)
+	e.Exec(t, `UPDATE runtime_objects SET observed_state = 'lost' WHERE target_id = @p1`, pgx.NamedArgs{"p1": dead})
+	e.Agent(t, e.NewGroup(t, true), "x86_64", roomy)
+	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "2"})
+	fits, err := e.store.ComputeSchedule(e.admin, e.compute(session.SingleNode, "4"))
+	if err != nil || len(fits) != 1 || fits[0].Success {
+		t.Fatalf("fits = %+v, %v, want the kernel not to fit the one agent that can take", fits, err)
+	}
+	want := []session.SlotInput{{SlotName: "cpu", Quantity: "2.000000"}}
+	if !reflect.DeepEqual(fits[0].RequiredReduction, want) {
+		t.Errorf("reduction = %+v, want %+v", fits[0].RequiredReduction, want)
+	}
+}
+
+// A designated agent is picked first, and when the policy is strict it is the only one.
+func TestComputeScheduleDesignatedAgents(t *testing.T) {
+	e := newEnv(t)
+	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "8"})
+	named := e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "3"})
+	designated := []entity.AgentID{entity.NewID[entity.AgentKind](named)}
+
+	first := e.compute(session.MultiNode, "3", "8")
+	first.DesignatedAgents = designated
+	fits, err := e.store.ComputeSchedule(e.admin, first)
+	if err != nil || !reflect.DeepEqual(successes(fits), []bool{true, true}) {
+		t.Fatalf("designated first = %+v, %v, want both to fit", fits, err)
+	}
+
+	strict := session.AgentStrict
+	only := e.compute(session.SingleNode, "4")
+	only.DesignatedAgents, only.AgentSelectionPolicy = designated, &strict
+	fits, err = e.store.ComputeSchedule(e.admin, only)
+	if err != nil || len(fits) != 1 || fits[0].Success {
+		t.Fatalf("strict = %+v, %v, want the kernel not to fit the designated agent", fits, err)
+	}
+	preferred := session.AgentPreferred
+	only.AgentSelectionPolicy = &preferred
+	fits, err = e.store.ComputeSchedule(e.admin, only)
+	if err != nil || !fits[0].Success {
+		t.Fatalf("preferred = %+v, %v, want the kernel to fit another agent", fits, err)
+	}
+
+	elsewhere := e.Agent(t, e.NewGroup(t, true), "x86_64", map[uuid.UUID]string{e.CPU: "8"})
+	only.DesignatedAgents = []entity.AgentID{entity.NewID[entity.AgentKind](elsewhere)}
+	_, err = e.store.ComputeSchedule(e.admin, only)
+	wantKind(t, err, errcode.InvalidInput)
 }

@@ -19,7 +19,7 @@
 //     passed; the sessions of a domain are those of its projects.
 //   - GlobalAggregate and ScopedAggregates count the sessions in total and for each group.
 //   - ComputeSchedule reads the agents of a resource group and decides with session.Placement,
-//     the rule the worker places with, whether each kernel of a session that would be created
+//     the rule of FindAgent of the worker (placement_parity_test), whether each kernel of a session that would be created
 //     fits. It checks no resource policy.
 //   - AllocationsOf reads the resource allocations of the current kernels of each session of a
 //     list in one read.

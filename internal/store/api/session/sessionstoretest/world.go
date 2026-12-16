@@ -124,7 +124,7 @@ func (w *World) Agent(t *testing.T, group uuid.UUID, arch string, capacity map[u
 	var id uuid.UUID
 	w.Scan(t, &id, `INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('agent-'||gen_random_uuid()::text, @p1, '1', @p2) RETURNING id`, pgx.NamedArgs{"p1": group, "p2": arch})
 	w.Exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
-		VALUES ('node', 'agent-'||@p1::text, 'agent', @p1, 'alive', now(), '{}')`, pgx.NamedArgs{"p1": id})
+		VALUES ('node', 'agent-'||@p1::uuid::text, 'agent', @p1::uuid, 'alive', now(), '{}')`, pgx.NamedArgs{"p1": id})
 	for slot, q := range capacity {
 		w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": id, "p2": slot, "p3": q})
 	}

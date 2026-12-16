@@ -61,7 +61,7 @@ type ComputeAgentsRow struct {
 }
 
 // The agents of the resource group a session may be placed on: schedulable and with an alive
-// runtime object. The rule that picks among them is session.Placement, as in the worker.
+// runtime object. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
 func (q *Queries) ComputeAgents(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]ComputeAgentsRow, error) {
 	rows, err := db.Query(ctx, computeAgents, resourceGroupID)
 	if err != nil {

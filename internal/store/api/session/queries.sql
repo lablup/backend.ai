@@ -370,7 +370,7 @@ ORDER BY id;
 
 -- name: ComputeAgents :many
 -- The agents of the resource group a session may be placed on: schedulable and with an alive
--- runtime object. The rule that picks among them is session.Placement, as in the worker.
+-- runtime object. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
 SELECT a.id, a.architecture
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
