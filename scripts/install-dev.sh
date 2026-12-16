@@ -874,10 +874,10 @@ export APOLLO_ELV2_LICENSE=accept'
 }
 
 setup_environment() {
+  wait_for_docker
   if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
     check_fresh_install
   fi
-  wait_for_docker
 
   show_info "Setting additional git configs..."
   git config blame.ignoreRevsFile .git-blame-ignore-revs
@@ -1059,10 +1059,12 @@ set_toml() {
 }
 
 check_fresh_install() {
-  # The passwords are applied only when the data directories are initialized,
-  # so an existing installation cannot be re-keyed in place.
+  # The passwords are applied only when the data directories and the named volumes
+  # (Grafana, MinIO) are initialized, so an existing installation cannot be re-keyed in place.
+  local project=${COMPOSE_PROJECT_NAME:-$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')}
   # The data directories belong to the container users, and the HA ones live under tmp/.
   if [ -f docker-compose.halfstack.current.yml ] \
+      || [ -n "$($docker_sudo docker volume ls -q --filter "label=com.docker.compose.project=${project}")" ] \
       || [ -n "$($docker_sudo ls -A "${HALFSTACK_VOLUME_PATH}/postgres-data" "${HALFSTACK_VOLUME_PATH}/etcd-data" \
         tmp/backend.ai-halfstack-ha/postgres-data tmp/backend.ai-halfstack-ha/etcd01-data 2>/dev/null)" ]; then
     show_error "--randomize-credentials requires a fresh install. Run $(dirname $0)/delete-dev.sh first."
