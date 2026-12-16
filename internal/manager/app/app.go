@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
-	filetokenservice "github.com/lablup/backend.ai/internal/service/vfolderfiletoken"
+	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -66,7 +66,7 @@ type Options struct {
 	NetworkDriver string
 	// StorageProxies names the Storage Proxies and their file token keys. Empty means the
 	// issue of a file token is not implemented.
-	StorageProxies filetokenservice.Config
+	StorageProxies vfolderservice.Config
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -83,7 +83,7 @@ type Completed struct {
 	metrics           metricpresetservice.MetricStore
 	artifactStorage   string
 	networkDriver     string
-	storageProxies    *filetokenservice.Registry
+	storageProxies    *vfolderservice.Registry
 }
 
 // Complete fills the defaults and validates the options.
@@ -129,7 +129,7 @@ func (o Options) Complete() (Completed, error) {
 		}
 		metrics = prometheus
 	}
-	proxies, err := filetokenservice.NewRegistry(o.StorageProxies)
+	proxies, err := vfolderservice.NewRegistry(o.StorageProxies)
 	if err != nil {
 		return Completed{}, err
 	}
@@ -193,7 +193,7 @@ type Server struct {
 	// networkDriver is the name of the network driver a network is created with.
 	networkDriver string
 	// storageProxies are the Storage Proxies a file token is issued for.
-	storageProxies *filetokenservice.Registry
+	storageProxies *vfolderservice.Registry
 
 	mu      sync.Mutex
 	ln      net.Listener

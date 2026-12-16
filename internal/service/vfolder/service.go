@@ -1,22 +1,22 @@
-package vfolderfiletokenservice
+package vfolderservice
 
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
 // Store is what the service asks the database. The store of the vfolder implements it.
 type Store interface {
-	// FileTarget decides op on the vfolder for the acting user and returns where its files
-	// are. It makes no external call and records no audit entry.
-	FileTarget(ctx context.Context, id entity.VFolderID, op rbac.SingleOp) (vfolder.FileTarget, error)
+	// FileTarget decides the grant on the vfolder for the acting user and returns where its
+	// files are. It makes no external call and records no audit entry.
+	FileTarget(ctx context.Context, id entity.VFolderID, grant vfolder.FileGrant) (vfolder.FileTarget, error)
 }
 
 // Deps are the objects the service calls.
@@ -48,7 +48,8 @@ func New(d Deps) (*Service, error) {
 }
 
 // Issue signs a file token for the grant of the input on the vfolder. The acting user needs the
-// READ of the vfolder for an operation that reads and the UPDATE for one that changes files. A
+// READ of the vfolder for an operation that reads and the UPDATE for one that changes files, and
+// the storage policy of the volume must allow the operation. A
 // server with no Storage Proxy configured is not implemented; a volume no proxy serves is an
 // internal error.
 func (s *Service) Issue(ctx context.Context, id entity.VFolderID, in vfolder.FileTokenInput) (vfolder.FileToken, error) {
@@ -64,22 +65,16 @@ func (s *Service) Issue(ctx context.Context, id entity.VFolderID, in vfolder.Fil
 	if !ok {
 		return vfolder.FileToken{}, errcode.NewEntity(vfolder.Type(), code, errcode.Unauthorized)
 	}
-	var target vfolder.FileTarget
-	if grant.Reads() {
-		if target, err = s.store.FileTarget(ctx, id, vfolder.IssueFileTokenReadOperation()); err != nil {
-			return vfolder.FileToken{}, err
-		}
-	}
-	if grant.Writes() {
-		if target, err = s.store.FileTarget(ctx, id, vfolder.IssueFileTokenWriteOperation()); err != nil {
-			return vfolder.FileToken{}, err
-		}
+	target, err := s.store.FileTarget(ctx, id, grant)
+	if err != nil {
+		return vfolder.FileToken{}, err
 	}
 	p, ok := s.proxies.of(target.VolumeName)
 	if !ok {
+		slog.ErrorContext(ctx, "no storage proxy serves the volume", "volume", target.VolumeName)
 		return vfolder.FileToken{}, errcode.NewEntity(vfolder.Type(), code, errcode.Internal).WithMsg("no Storage Proxy serves the volume of the vfolder")
 	}
-	now := s.now()
+	now := s.now().Truncate(time.Second)
 	exp := now.Add(grant.TTL())
 	ops := make([]string, len(grant.Operations))
 	for i, o := range grant.Operations {

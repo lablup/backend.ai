@@ -1,12 +1,16 @@
-package vfolderfiletokenservice_test
+package vfolderservice_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,7 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
-	service "github.com/lablup/backend.ai/internal/service/vfolderfiletoken"
+	service "github.com/lablup/backend.ai/internal/service/vfolder"
 )
 
 const (
@@ -46,16 +50,17 @@ func config() service.Config {
 	}}}
 }
 
-// fakeStore grants the operations in allowed and records the operations it was asked.
+// fakeStore decides a grant: it refuses a grant that changes files unless write is set, and
+// records the grants it was asked.
 type fakeStore struct {
-	allowed []rbac.Permission
-	asked   []rbac.Permission
-	volume  string
+	write  bool
+	asked  []vfolder.FileGrant
+	volume string
 }
 
-func (f *fakeStore) FileTarget(_ context.Context, id entity.VFolderID, op rbac.SingleOp) (vfolder.FileTarget, error) {
-	f.asked = append(f.asked, op.Permission)
-	if !slices.Contains(f.allowed, op.Permission) {
+func (f *fakeStore) FileTarget(_ context.Context, id entity.VFolderID, g vfolder.FileGrant) (vfolder.FileTarget, error) {
+	f.asked = append(f.asked, g)
+	if g.Writes() && !f.write {
 		return vfolder.FileTarget{}, errcode.NewEntity(vfolder.Type(), errcode.Create, errcode.Forbidden)
 	}
 	return vfolder.FileTarget{VFolderID: id, VolumeName: f.volume, QuotaScopeID: quotaScope}, nil
@@ -145,7 +150,7 @@ func verify(token, aud string, keys map[string][]byte, now time.Time) (claims, e
 }
 
 func TestIssueSignsADownloadTokenTheStorageProxyVerifies(t *testing.T) {
-	st := &fakeStore{allowed: []rbac.Permission{rbac.PermissionRead}, volume: volume}
+	st := &fakeStore{volume: volume}
 	s := newService(t, st, config())
 	id, user := ids()
 	prefix := "data"
@@ -173,13 +178,13 @@ func TestIssueSignsADownloadTokenTheStorageProxyVerifies(t *testing.T) {
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("claims = %+v, want %+v", c, want)
 	}
-	if !slices.Equal(st.asked, []rbac.Permission{rbac.PermissionRead}) {
-		t.Errorf("the store was asked %v, want the READ only", st.asked)
+	if len(st.asked) != 1 || st.asked[0].Writes() {
+		t.Errorf("the store was asked %+v, want one read grant", st.asked)
 	}
 }
 
 func TestVerifierRejectsAForgedAnotherAudAndAnExpiredToken(t *testing.T) {
-	st := &fakeStore{allowed: []rbac.Permission{rbac.PermissionRead}, volume: volume}
+	st := &fakeStore{volume: volume}
 	s := newService(t, st, config())
 	id, user := ids()
 	tok, err := s.Issue(userCtx(user), id, vfolder.FileTokenInput{Operations: []string{"download"}})
@@ -204,21 +209,18 @@ func TestVerifierRejectsAForgedAnotherAudAndAnExpiredToken(t *testing.T) {
 
 func TestIssueForAWriteNeedsTheUpdateAndIsShortLived(t *testing.T) {
 	id, user := ids()
-	denied := &fakeStore{allowed: []rbac.Permission{rbac.PermissionRead}, volume: volume}
+	denied := &fakeStore{volume: volume}
 	if _, err := newService(t, denied, config()).Issue(userCtx(user), id, vfolder.FileTokenInput{Operations: []string{"upload"}}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("a user without the UPDATE: %v, want forbidden", err)
 	}
-	if !slices.Equal(denied.asked, []rbac.Permission{rbac.PermissionUpdate}) {
-		t.Errorf("asked %v, want the UPDATE", denied.asked)
-	}
 
-	st := &fakeStore{allowed: []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate}, volume: volume}
+	st := &fakeStore{write: true, volume: volume}
 	tok, err := newService(t, st, config()).Issue(userCtx(user), id, vfolder.FileTokenInput{Operations: []string{"download", "delete"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(st.asked, []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate}) {
-		t.Errorf("asked %v, want the READ then the UPDATE", st.asked)
+	if len(st.asked) != 1 || !st.asked[0].Reads() || !st.asked[0].Writes() {
+		t.Errorf("asked %+v, want one grant that reads and writes", st.asked)
 	}
 	c, err := verify(tok.Token, proxyName, map[string][]byte{activeKID: activeKey()}, issuedAt())
 	if err != nil {
@@ -231,7 +233,7 @@ func TestIssueForAWriteNeedsTheUpdateAndIsShortLived(t *testing.T) {
 
 func TestIssueFailures(t *testing.T) {
 	id, user := ids()
-	ok := &fakeStore{allowed: []rbac.Permission{rbac.PermissionRead}, volume: volume}
+	ok := &fakeStore{volume: volume}
 	cases := map[string]struct {
 		s    *service.Service
 		ctx  context.Context
@@ -241,7 +243,7 @@ func TestIssueFailures(t *testing.T) {
 		"invalid input":       {newService(t, ok, config()), userCtx(user), vfolder.FileTokenInput{}, errcode.InvalidInput},
 		"no proxy configured": {newService(t, ok, service.Config{}), userCtx(user), vfolder.FileTokenInput{Operations: []string{"list"}}, errcode.NotImplemented},
 		"no actor":            {newService(t, ok, config()), context.Background(), vfolder.FileTokenInput{Operations: []string{"list"}}, errcode.Unauthorized},
-		"volume not served":   {newService(t, &fakeStore{allowed: ok.allowed, volume: "other"}, config()), userCtx(user), vfolder.FileTokenInput{Operations: []string{"list"}}, errcode.Internal},
+		"volume not served":   {newService(t, &fakeStore{volume: "other"}, config()), userCtx(user), vfolder.FileTokenInput{Operations: []string{"list"}}, errcode.Internal},
 	}
 	for name, c := range cases {
 		if _, err := c.s.Issue(c.ctx, id, c.in); !errors.Is(err, c.want) {
@@ -278,5 +280,76 @@ func TestNewRegistryRejectsABadConfig(t *testing.T) {
 	}
 	if _, err := service.NewRegistry(service.Config{}); err != nil {
 		t.Errorf("no proxy: %v", err)
+	}
+}
+
+func TestIssueTruncatesTheTimeToTheSecond(t *testing.T) {
+	fractional := issuedAt().Add(987654321 * time.Nanosecond)
+	reg, err := service.NewRegistry(config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := service.New(service.Deps{Store: &fakeStore{volume: volume}, Proxies: reg, Now: func() time.Time { return fractional }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, user := ids()
+	tok, err := s.Issue(userCtx(user), id, vfolder.FileTokenInput{Operations: []string{"list"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := verify(tok.Token, proxyName, map[string][]byte{activeKID: activeKey()}, issuedAt())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok.ExpiresAt.Nanosecond() != 0 || tok.ExpiresAt.Unix() != c.Exp || c.Iat != issuedAt().Unix() {
+		t.Errorf("expires_at %v, exp %d, iat %d", tok.ExpiresAt, c.Exp, c.Iat)
+	}
+}
+
+func TestConfigRejectsWhatTheFileGetsWrong(t *testing.T) {
+	enc := base64.StdEncoding.EncodeToString
+	key := enc(activeKey())
+	write := func(body string) string {
+		path := filepath.Join(t.TempDir(), "proxies.json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	good := `{"proxies":{"p":{"client_api":"https://p.example.com","volumes":["v"],"active_kid":"k","keys":{"k":"` + key + `"}}}}`
+	c, err := service.ReadConfig(write(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.NewRegistry(c); err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	slog.New(slog.NewTextHandler(&logged, nil)).Info("config", "proxies", c)
+	if got := logged.String(); strings.Contains(got, key) || !strings.Contains(got, "kids") {
+		t.Errorf("log value = %s", got)
+	}
+	for name, body := range map[string]string{
+		"unknown key": strings.Replace(good, `"volumes"`, `"volume":["v"],"volumes"`, 1),
+		"trailing":    good + `{}`,
+		"not json":    `proxies`,
+	} {
+		if _, err := service.ReadConfig(write(body)); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+	if _, err := service.ReadConfig(filepath.Join(t.TempDir(), "none.json")); err == nil {
+		t.Error("a missing file: want an error")
+	}
+	bad := map[string]service.Proxy{
+		"no volumes":   {ClientAPI: proxyURL, ActiveKID: "k", Keys: map[string]string{"k": key}},
+		"empty volume": {ClientAPI: proxyURL, Volumes: []string{""}, ActiveKID: "k", Keys: map[string]string{"k": key}},
+		"empty kid":    {ClientAPI: proxyURL, Volumes: []string{"v"}, ActiveKID: "", Keys: map[string]string{"": key}},
+	}
+	for name, p := range bad {
+		if _, err := service.NewRegistry(service.Config{Proxies: map[string]service.Proxy{"p": p}}); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
 	}
 }

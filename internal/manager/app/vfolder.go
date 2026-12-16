@@ -7,7 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	vfoldersrest "github.com/lablup/backend.ai/internal/api/rest/vfolders"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	filetokenservice "github.com/lablup/backend.ai/internal/service/vfolderfiletoken"
+	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	vfolderstore "github.com/lablup/backend.ai/internal/store/api/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -18,7 +18,7 @@ import (
 type vFolderSlot struct {
 	emptySlot
 	store  *vfolderstore.Store
-	tokens *filetokenservice.Service
+	tokens *vfolderservice.Service
 }
 
 func (s *vFolderSlot) build(d storeDeps) error {
@@ -34,7 +34,7 @@ func (s *vFolderSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	tokens, err := filetokenservice.New(filetokenservice.Deps{Store: st, Proxies: d.storageProxies})
+	tokens, err := vfolderservice.New(vfolderservice.Deps{Store: st, Proxies: d.storageProxies})
 	if err != nil {
 		return err
 	}

@@ -109,6 +109,11 @@ func ParseOptions(args []string) (Options, error) {
 	return parseOptions(args, func(string) string { return "" }, io.Discard)
 }
 
+// ParseOptionsEnv is parseOptions for the tests, with the environment variables of getenv.
+func ParseOptionsEnv(args []string, getenv func(string) string) (Options, error) {
+	return parseOptions(args, getenv, io.Discard)
+}
+
 // SecretPool returns the secret pool of the completed options.
 func SecretPool(c Completed) *secret.Pool { return c.secrets }
 

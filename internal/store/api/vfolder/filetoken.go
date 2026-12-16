@@ -3,43 +3,82 @@ package vfolderstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/vfolder/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// FileTarget decides op, the READ or the UPDATE of the vfolder, for the acting user and returns
-// the volume the files of the vfolder are on. A vfolder that is not ready, is under a purge
-// request or has no volume is a conflict. It makes no external call and records no audit
-// entry: the token is not stored.
-func (s *Store) FileTarget(ctx context.Context, id entity.VFolderID, op rbac.SingleOp) (vfolder.FileTarget, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, fileTargetRead{s: s, id: id, op: op})
+// FileTarget decides the grant of a file token for the acting user and returns the volume the
+// files of the vfolder are on. The permission on the vfolder is the UPDATE for a grant that
+// changes files, with the READ besides it for a grant that also reads, and the READ for a
+// grant that only reads. The storage policy of the user, the owner and the domain must hold the
+// permission of each operation on the volume. A vfolder that is not ready, is under a purge
+// request, has no volume or is on a deleted volume is a conflict. It makes no external call and
+// records no audit entry: the token is not stored.
+func (s *Store) FileTarget(ctx context.Context, id entity.VFolderID, grant vfolder.FileGrant) (vfolder.FileTarget, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, fileTargetRead{s: s, id: id, grant: grant})
 }
 
 type fileTargetRead struct {
-	s  *Store
-	id entity.VFolderID
-	op rbac.SingleOp
+	s     *Store
+	id    entity.VFolderID
+	grant vfolder.FileGrant
 }
 
 func (r fileTargetRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: r.op, ID: r.id.Runtime()}
+	if r.grant.Writes() {
+		return rbac.SingleRequirement{Op: vfolder.IssueFileTokenWriteOperation(), ID: r.id.Runtime()}
+	}
+	return rbac.SingleRequirement{Op: vfolder.IssueFileTokenReadOperation(), ID: r.id.Runtime()}
+}
+
+// References is the READ of the vfolder beside the UPDATE of a grant that reads and changes files.
+func (r fileTargetRead) References() []rbac.Requirement {
+	if r.grant.Writes() && r.grant.Reads() {
+		return []rbac.Requirement{rbac.SingleRequirement{Op: vfolder.IssueFileTokenReadOperation(), ID: r.id.Runtime()}}
+	}
+	return nil
 }
 
 func (fileTargetRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r fileTargetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (vfolder.FileTarget, error) {
+	code := r.Requirement().Operation().CodeOperation
 	got, err := r.s.q.GetFileTarget(ctx, tx, r.id)
 	if err != nil {
-		return vfolder.FileTarget{}, db.TranslateError(err, vfolder.Type(), r.op.CodeOperation)
+		return vfolder.FileTarget{}, db.TranslateError(err, vfolder.Type(), code)
 	}
 	if err := vfolder.CheckFileAccessible(lifecycle.State(got.State), lifecycle.DesiredState(got.DesiredState), got.VolumeName); err != nil {
 		return vfolder.FileTarget{}, err
+	}
+	actor, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return vfolder.FileTarget{}, vfolder.ErrFileVolumeForbidden()
+	}
+	params := sqlgen.VolumeAllowsParams{ActorID: actor.ID, ProjectID: got.ProjectID, DomainID: got.DomainID}
+	if got.ProjectType == projectTypePersonal && got.ProjectCreatorID != nil {
+		params.OwnerUserID = uuid.NullUUID{UUID: got.ProjectCreatorID.UUID(), Valid: true}
+	}
+	if got.StorageGroupID != nil {
+		params.GroupID = uuid.NullUUID{UUID: got.StorageGroupID.UUID(), Valid: true}
+	}
+	for _, p := range r.grant.StoragePermissions() {
+		params.Permission = p
+		allowed, err := r.s.q.VolumeAllows(ctx, tx, params)
+		if err != nil {
+			return vfolder.FileTarget{}, db.TranslateError(err, vfolder.Type(), code)
+		}
+		if !allowed {
+			return vfolder.FileTarget{}, vfolder.ErrFileVolumeForbidden()
+		}
 	}
 	return vfolder.FileTarget{VFolderID: r.id, VolumeName: got.VolumeName, QuotaScopeID: got.QuotaScopeID}, nil
 }

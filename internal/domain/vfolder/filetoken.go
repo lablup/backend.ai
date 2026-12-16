@@ -5,11 +5,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
 // FileOperation is a file operation the Storage Proxy runs for the holder of a file token.
@@ -31,6 +31,9 @@ const (
 	FileTokenWriteTTL       = 2 * time.Minute
 	FileTokenDestructiveTTL = time.Minute
 )
+
+// MaxPathPrefixBytes is the longest path prefix.
+const MaxPathPrefixBytes = 4096
 
 // RootPath is the path prefix of a token that is not limited to a subtree.
 const RootPath = "."
@@ -90,6 +93,12 @@ func (in FileTokenInput) Validate() (FileGrant, error) {
 	}
 	g.PathPrefix = RootPath
 	if in.PathPrefix != nil && *in.PathPrefix != "" {
+		if len(*in.PathPrefix) > MaxPathPrefixBytes {
+			return FileGrant{}, invalid(errcode.Create, "path_prefix is too long")
+		}
+		if strings.ContainsFunc(*in.PathPrefix, unicode.IsControl) {
+			return FileGrant{}, invalid(errcode.Create, "path_prefix must not hold a control character")
+		}
 		p := path.Clean(*in.PathPrefix)
 		if path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") {
 			return FileGrant{}, invalid(errcode.Create, "path_prefix must be a path inside the vfolder")
@@ -119,23 +128,43 @@ func (g FileGrant) TTL() time.Duration {
 	return ttl
 }
 
-// IssueFileTokenReadOperation is the issue of a file token that reads files: the READ of the vfolder.
-func IssueFileTokenReadOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "issue_vfolder_file_token", errcode.Create)}
-}
-
-// IssueFileTokenWriteOperation is the issue of a file token that changes files: the UPDATE of
-// the vfolder.
-func IssueFileTokenWriteOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "issue_vfolder_file_token", errcode.Create)}
-}
-
 // FileTarget is where the files of a vfolder are: the volume the Storage Proxy serves them
 // from.
 type FileTarget struct {
 	VFolderID    entity.VFolderID
 	VolumeName   string
 	QuotaScopeID string
+}
+
+// The permissions of a storage policy a file operation needs, as the storage policy names them.
+const (
+	PolicyUploadFile    = "upload-file"
+	PolicyDownloadFile  = "download-file"
+	PolicyModifyVFolder = "modify-vfolder"
+)
+
+// StoragePermissions are the permissions of the storage policy the grant needs on the volume:
+// upload-file for an upload, download-file for a download and modify-vfolder for a mkdir, a
+// rename and a delete. A list needs none, as in main.
+func (g FileGrant) StoragePermissions() []string {
+	var out []string
+	add := func(p string) {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	for _, o := range g.Operations {
+		switch o {
+		case FileList:
+		case FileUpload:
+			add(PolicyUploadFile)
+		case FileDownload:
+			add(PolicyDownloadFile)
+		case FileMkdir, FileRename, FileDelete:
+			add(PolicyModifyVFolder)
+		}
+	}
+	return out
 }
 
 // CheckFileAccessible fails when the files of a vfolder in the state cannot be worked on, or

@@ -1,4 +1,4 @@
-package vfolderfiletokenservice
+package vfolderservice
 
 import (
 	"crypto/hmac"

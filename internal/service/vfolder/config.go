@@ -1,10 +1,14 @@
-package vfolderfiletokenservice
+package vfolderservice
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -21,7 +25,7 @@ type Proxy struct {
 	Volumes []string `json:"volumes"`
 	// ActiveKID is the kid of the key that signs new tokens.
 	ActiveKID string `json:"active_kid"`
-	// Keys are the signing keys by kid, base64 of at least 32 bytes. A key that is no longer
+	// Keys are the signing keys by kid, standard base64 of at least 32 bytes. A key that is no longer
 	// active stays here until the tokens it signed expire, so the Storage Proxy can verify them.
 	Keys map[string]string `json:"keys"`
 }
@@ -32,15 +36,39 @@ type Config struct {
 	Proxies map[string]Proxy `json:"proxies"`
 }
 
-// ReadConfig reads the JSON file of the section.
-func ReadConfig(file string) (Config, error) {
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return Config{}, fmt.Errorf("storage proxies file: %w", err)
+// LogValue logs the proxies with their addresses, volumes and kids; the key values are hidden.
+func (c Config) LogValue() slog.Value {
+	attrs := make([]slog.Attr, 0, len(c.Proxies))
+	for _, name := range slices.Sorted(maps.Keys(c.Proxies)) {
+		attrs = append(attrs, slog.Any(name, c.Proxies[name].LogValue()))
 	}
+	return slog.GroupValue(attrs...)
+}
+
+// LogValue logs the address, the volumes, the active kid and the kids; the key values are hidden.
+func (p Proxy) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("client_api", p.ClientAPI),
+		slog.Any("volumes", p.Volumes),
+		slog.String("active_kid", p.ActiveKID),
+		slog.Any("kids", slices.Sorted(maps.Keys(p.Keys))),
+	)
+}
+
+// ReadConfig reads the JSON file of the section. An unknown key or a second value is an error.
+func ReadConfig(file string) (Config, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return Config{}, fmt.Errorf("read the storage proxies config: %w", err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
 	var c Config
-	if err := json.Unmarshal(b, &c); err != nil {
-		return Config{}, fmt.Errorf("storage proxies file %s: %w", file, err)
+	if err := dec.Decode(&c); err != nil {
+		return Config{}, fmt.Errorf("parse the storage proxies config %s: %w", file, err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Config{}, fmt.Errorf("parse the storage proxies config %s: %w", file, errors.New("text after the JSON value"))
 	}
 	return c, nil
 }
@@ -71,11 +99,17 @@ func NewRegistry(c Config) (*Registry, error) {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, fmt.Errorf("storage proxy %q: client_api must be an absolute http or https address", name)
 		}
+		if len(p.Volumes) == 0 {
+			return nil, fmt.Errorf("storage proxy %q: volumes is empty", name)
+		}
 		if _, ok := p.Keys[p.ActiveKID]; !ok || p.ActiveKID == "" {
 			return nil, fmt.Errorf("storage proxy %q: active_kid is not in keys", name)
 		}
 		v := &proxy{name: name, clientAPI: p.ClientAPI, activeKID: p.ActiveKID, keys: map[string][]byte{}}
 		for kid, enc := range p.Keys {
+			if kid == "" {
+				return nil, fmt.Errorf("storage proxy %q: a key has an empty kid", name)
+			}
 			key, err := base64.StdEncoding.DecodeString(enc)
 			if err != nil {
 				return nil, fmt.Errorf("storage proxy %q: key %q is not base64", name, kid)
@@ -84,6 +118,9 @@ func NewRegistry(c Config) (*Registry, error) {
 				return nil, fmt.Errorf("storage proxy %q: key %q is shorter than %d bytes", name, kid, MinKeyBytes)
 			}
 			v.keys[kid] = key
+		}
+		if slices.Contains(p.Volumes, "") {
+			return nil, fmt.Errorf("storage proxy %q: a volume name is empty", name)
 		}
 		for _, vol := range slices.Compact(slices.Sorted(slices.Values(p.Volumes))) {
 			if other, dup := r.byVolume[vol]; dup {

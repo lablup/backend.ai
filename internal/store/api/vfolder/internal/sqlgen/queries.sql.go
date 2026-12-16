@@ -338,20 +338,27 @@ func (q *Queries) ForcePurgeVFolder(ctx context.Context, db DBTX, id entity.VFol
 }
 
 const getFileTarget = `-- name: GetFileTarget :one
-SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name
+SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name,
+    v.project_id, p.domain_id, p.type AS project_type, p.creator_id AS project_creator_id, sv.storage_group_id
 FROM vfolders v
-LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+JOIN projects p ON p.id = v.project_id
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id AND sv.state <> 'deleted'
 WHERE v.id = $1
 `
 
 type GetFileTargetRow struct {
-	State        string
-	DesiredState string
-	QuotaScopeID string
-	VolumeName   string
+	State            string
+	DesiredState     string
+	QuotaScopeID     string
+	VolumeName       string
+	ProjectID        entity.ProjectID
+	DomainID         entity.DomainID
+	ProjectType      string
+	ProjectCreatorID *entity.UserID
+	StorageGroupID   *entity.StorageGroupID
 }
 
-// The state of a vfolder and the volume its files are on. A vfolder with no volume has an empty volume name.
+// The state of a vfolder, the volume its files are on and the placement the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
 func (q *Queries) GetFileTarget(ctx context.Context, db DBTX, id entity.VFolderID) (GetFileTargetRow, error) {
 	row := db.QueryRow(ctx, getFileTarget, id)
 	var i GetFileTargetRow
@@ -360,6 +367,11 @@ func (q *Queries) GetFileTarget(ctx context.Context, db DBTX, id entity.VFolderI
 		&i.DesiredState,
 		&i.QuotaScopeID,
 		&i.VolumeName,
+		&i.ProjectID,
+		&i.DomainID,
+		&i.ProjectType,
+		&i.ProjectCreatorID,
+		&i.StorageGroupID,
 	)
 	return i, err
 }

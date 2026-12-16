@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"syscall"
 
-	filetokenservice "github.com/lablup/backend.ai/internal/service/vfolderfiletoken"
+	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
@@ -116,7 +116,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		o.SecretEncryption = c
 	}
 	if *proxiesFile != "" {
-		c, err := filetokenservice.ReadConfig(*proxiesFile)
+		c, err := vfolderservice.ReadConfig(*proxiesFile)
 		if err != nil {
 			return Options{}, err
 		}

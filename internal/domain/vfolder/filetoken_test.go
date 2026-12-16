@@ -3,6 +3,7 @@ package vfolder_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -40,6 +41,9 @@ func TestFileTokenInputRejects(t *testing.T) {
 		"absolute path":     {Operations: []string{"list"}, PathPrefix: ptr("/etc")},
 		"escaping path":     {Operations: []string{"list"}, PathPrefix: ptr("a/../../b")},
 		"parent path":       {Operations: []string{"list"}, PathPrefix: ptr("..")},
+		"nul":               {Operations: []string{"list"}, PathPrefix: ptr("a\x00b")},
+		"control character": {Operations: []string{"list"}, PathPrefix: ptr("a\nb")},
+		"too long":          {Operations: []string{"list"}, PathPrefix: ptr(strings.Repeat("a", vfolder.MaxPathPrefixBytes+1))},
 	} {
 		if _, err := in.Validate(); !errors.Is(err, errcode.InvalidInput) {
 			t.Errorf("%s: %v, want invalid input", name, err)
@@ -60,5 +64,27 @@ func TestCheckFileAccessible(t *testing.T) {
 		if !errors.Is(err, errcode.Conflict) {
 			t.Errorf("%s: %v, want a conflict", name, err)
 		}
+	}
+}
+
+func TestStoragePermissionsOfTheOperations(t *testing.T) {
+	g, err := vfolder.FileTokenInput{Operations: []string{"list", "upload", "download", "mkdir", "rename", "delete"}}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"upload-file", "download-file", "modify-vfolder"}
+	if got := g.StoragePermissions(); !slices.Equal(got, want) {
+		t.Errorf("permissions = %v, want %v", got, want)
+	}
+	list, _ := vfolder.FileTokenInput{Operations: []string{"list"}}.Validate()
+	if got := list.StoragePermissions(); len(got) != 0 {
+		t.Errorf("list needs %v, want none", got)
+	}
+}
+
+func TestPathPrefixIsNotDecoded(t *testing.T) {
+	g, err := vfolder.FileTokenInput{Operations: []string{"list"}, PathPrefix: ptr("a%2F..%2Fb")}.Validate()
+	if err != nil || g.PathPrefix != "a%2F..%2Fb" {
+		t.Errorf("grant = %+v, %v", g, err)
 	}
 }

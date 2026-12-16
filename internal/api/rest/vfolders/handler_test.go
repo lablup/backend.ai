@@ -1,48 +1,71 @@
 package vfoldersrest
 
 import (
+	"context"
+	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/vfolders/gen"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
-func TestResponseUsesTheNamesOfTheEnums(t *testing.T) {
-	got := response(vfolder.VFolder{
-		State: lifecycle.StateReady, UsageMode: vfolder.UsageModel,
-		DefaultMountPermission: vfolder.MountReadOnly, MountPermission: vfolder.MountReadWrite,
-		Permissions: rbac.PermissionRead | rbac.PermissionUpdate,
-	})
-	if got.State != gen.VFolderStateReady || got.UsageMode != gen.Model || got.DefaultMountPermission != gen.VFolderMountPermission("read_only") ||
-		got.MountPermission != gen.VFolderMountPermission("read_write") {
-		t.Errorf("response = %+v", got)
-	}
-	if len(got.Permissions) != 2 || got.Permissions[0] != gen.Read || got.Permissions[1] != gen.Update {
-		t.Errorf("permissions = %v, want read and update", got.Permissions)
-	}
-	if got.DesiredState != nil {
-		t.Errorf("desired state = %v, want null", *got.DesiredState)
-	}
+type fakeTokens struct {
+	id  entity.VFolderID
+	in  vfolder.FileTokenInput
+	out vfolder.FileToken
+	err error
 }
 
-func TestAutoMountFilterNamesThePermissionOfTheDomain(t *testing.T) {
-	rw, none := gen.VFolderMountPermission("read_write"), gen.VFolderMountPermission("none")
-	f, err := autoMountFilter(gen.VFolderAutoMountFilter{MountPermission: &gen.VFolderMountPermissionEnumFilter{Equals: &rw}})
+func (f *fakeTokens) Issue(_ context.Context, id entity.VFolderID, in vfolder.FileTokenInput) (vfolder.FileToken, error) {
+	f.id, f.in = id, in
+	return f.out, f.err
+}
+
+func TestIssueVFolderFileTokenPassesTheInputAndAnswersTheToken(t *testing.T) {
+	expires := time.Unix(1700000000, 0).UTC()
+	f := &fakeTokens{out: vfolder.FileToken{Token: "t", URL: "https://p.example.com", ExpiresAt: expires}}
+	h := &Handler{tokens: f}
+	id := uuid.Must(uuid.NewV7())
+	prefix := "data"
+
+	res, err := h.IssueVFolderFileToken(t.Context(), gen.IssueVFolderFileTokenRequestObject{
+		VfolderId: id, Body: &gen.IssueVFolderFileTokenJSONRequestBody{Operations: []string{"upload", "list"}, PathPrefix: &prefix},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.MountPermission == nil || f.MountPermission.Equals == nil || *f.MountPermission.Equals != vfolder.MountReadWrite {
-		t.Fatalf("filter = %+v, want rw", f.MountPermission)
+	if f.id.UUID() != id || len(f.in.Operations) != 2 || f.in.Operations[0] != "upload" || f.in.PathPrefix == nil || *f.in.PathPrefix != "data" {
+		t.Errorf("the service got id %v, input %+v", f.id, f.in)
 	}
-	if _, err := autoMountFilter(gen.VFolderAutoMountFilter{MountPermission: &gen.VFolderMountPermissionEnumFilter{Equals: &none}}); err != nil {
-		t.Errorf("none is a name of the enum: %v", err)
+	got, ok := res.(gen.IssueVFolderFileToken200JSONResponse)
+	if !ok || got.Token != "t" || got.Url != "https://p.example.com" || !got.ExpiresAt.Equal(expires) {
+		t.Errorf("response = %#v", res)
 	}
 }
 
-func TestPermissionOfRejectsAnotherName(t *testing.T) {
-	if _, err := permissionOf(gen.VFolderMountPermission("rw"), "update"); err == nil {
-		t.Error("rw is the stored value, not a name of the enum: want an error")
+func TestIssueVFolderFileTokenAnswersTheErrorOfTheService(t *testing.T) {
+	for _, c := range []struct {
+		kind   errcode.Kind
+		status int
+	}{{errcode.Forbidden, 403}, {errcode.NotFound, 404}, {errcode.Conflict, 409}, {errcode.NotImplemented, 501}} {
+		kind, status := c.kind, c.status
+		h := &Handler{tokens: &fakeTokens{err: errcode.NewEntity(vfolder.Type(), errcode.Create, kind)}}
+		_, err := h.IssueVFolderFileToken(t.Context(), gen.IssueVFolderFileTokenRequestObject{
+			VfolderId: uuid.Must(uuid.NewV7()), Body: &gen.IssueVFolderFileTokenJSONRequestBody{Operations: []string{"list"}},
+		})
+		if err == nil {
+			t.Fatalf("%s: no error", kind)
+		}
+		rec := httptest.NewRecorder()
+		problem.ResponseError(rec, httptest.NewRequest("POST", "/", nil), err)
+		if rec.Code != status {
+			t.Errorf("%s: status %d, want %d", kind, rec.Code, status)
+		}
 	}
 }
