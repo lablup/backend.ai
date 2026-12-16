@@ -69,6 +69,19 @@ type FieldOwnerRequirement struct {
 	Op SingleOp
 }
 
+// FieldOwnerCandidatesRequirement reads the field rows named by id alone whose owner is not
+// fixed: a row has several candidate owners. It passes when the acting user may read any one
+// candidate, or else when it passes Global, the read of the field rows as a whole. The
+// candidates are not part of the request: the Writer or Reader implements
+// pipeline.FieldOwnerResolver, and the pipeline reads them in the transaction before the gate.
+// A row with no candidate passes through Global only. A row that does not exist and a refusal
+// are the same InvalidInput for a caller that is not a superadmin; a caller that passes Global
+// gets the miss as it is.
+type FieldOwnerCandidatesRequirement struct {
+	Op     SingleOp
+	Global GlobalOp
+}
+
 func (r SingleRequirement) Operation() Operation   { return r.Op.Operation }
 func (r GlobalRequirement) Operation() Operation   { return r.Op.Operation }
 func (r ScopeRequirement) Operation() Operation    { return r.Op.Operation }
@@ -86,14 +99,18 @@ func (r SuperadminRequirement) Operation() Operation { return r.Op.Operation }
 func (r AnyOfRequirement) Operation() Operation      { return r.Op }
 func (r FieldOwnerRequirement) Operation() Operation { return r.Op.Operation }
 
-func (SuperadminRequirement) requirement() {}
-func (AnyOfRequirement) requirement()      {}
-func (FieldOwnerRequirement) requirement() {}
-func (SingleRequirement) requirement()     {}
-func (GlobalRequirement) requirement()     {}
-func (ScopeRequirement) requirement()      {}
-func (RelationRequirement) requirement()   {}
-func (FieldRequirement) requirement()      {}
+// Operation is the read of one candidate, the operation an error of the requirement names.
+func (r FieldOwnerCandidatesRequirement) Operation() Operation { return r.Op.Operation }
+
+func (SuperadminRequirement) requirement()           {}
+func (AnyOfRequirement) requirement()                {}
+func (FieldOwnerRequirement) requirement()           {}
+func (FieldOwnerCandidatesRequirement) requirement() {}
+func (SingleRequirement) requirement()               {}
+func (GlobalRequirement) requirement()               {}
+func (ScopeRequirement) requirement()                {}
+func (RelationRequirement) requirement()             {}
+func (FieldRequirement) requirement()                {}
 
 // MembershipRequirement puts users on a project or takes them off. It needs the bit of
 // Op for the user entity type in the project; Op of another entity type is invalid input.

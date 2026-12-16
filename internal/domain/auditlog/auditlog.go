@@ -193,6 +193,14 @@ func ScopedSearchOperation(typ entity.Type) rbac.SingleOp {
 	}}
 }
 
+// ScopeSearchOperation is the READ of one candidate owner of a record, for the scope search of
+// the record: the entity it is about, a scope it recorded or the user who triggered it.
+func ScopeSearchOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: Type(), Permission: rbac.PermissionRead, ActionName: "search_audit_log_scopes", CodeOperation: errcode.Search,
+	}}
+}
+
 // AggregateOperation is the global READ of the records for an aggregate.
 func AggregateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: rbac.Operation{

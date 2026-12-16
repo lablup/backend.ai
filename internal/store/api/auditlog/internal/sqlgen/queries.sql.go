@@ -12,6 +12,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const auditLogExists = `-- name: AuditLogExists :one
+SELECT EXISTS (SELECT 1 FROM audit_logs WHERE id = $1::uuid) AS found
+`
+
+func (q *Queries) AuditLogExists(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, auditLogExists, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const countAuditLogScopes = `-- name: CountAuditLogScopes :one
+SELECT count(*) FROM audit_log_scopes WHERE audit_log_id = $1::uuid
+`
+
+func (q *Queries) CountAuditLogScopes(ctx context.Context, db DBTX, auditLogID uuid.UUID) (int64, error) {
+	row := db.QueryRow(ctx, countAuditLogScopes, auditLogID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const listAuditLogMaskingPolicies = `-- name: ListAuditLogMaskingPolicies :many
 SELECT target_type, mode, ipv4_prefix, ipv6_prefix
 FROM client_ip_masking_policies
@@ -50,6 +72,47 @@ func (q *Queries) ListAuditLogMaskingPolicies(ctx context.Context, db DBTX) ([]L
 	return items, nil
 }
 
+const listAuditLogOwnerCandidates = `-- name: ListAuditLogOwnerCandidates :many
+SELECT entity_type::varchar AS owner_type, entity_id::uuid AS owner_id
+FROM audit_logs
+WHERE id = $1::uuid AND entity_type IS NOT NULL AND entity_id IS NOT NULL
+UNION ALL
+SELECT scope_type::varchar, scope_id::uuid
+FROM audit_log_scopes
+WHERE audit_log_id = $1::uuid
+UNION ALL
+SELECT 'user'::varchar, triggered_by::uuid
+FROM audit_logs
+WHERE id = $1::uuid
+  AND triggered_by ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+`
+
+type ListAuditLogOwnerCandidatesRow struct {
+	OwnerType string
+	OwnerID   uuid.UUID
+}
+
+// The entity the record is about, each scope it recorded and the user who triggered it.
+func (q *Queries) ListAuditLogOwnerCandidates(ctx context.Context, db DBTX, id uuid.UUID) ([]ListAuditLogOwnerCandidatesRow, error) {
+	rows, err := db.Query(ctx, listAuditLogOwnerCandidates, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditLogOwnerCandidatesRow{}
+	for rows.Next() {
+		var i ListAuditLogOwnerCandidatesRow
+		if err := rows.Scan(&i.OwnerType, &i.OwnerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditLogScopes = `-- name: ListAuditLogScopes :many
 SELECT audit_log_id, scope_type, scope_id
 FROM audit_log_scopes
@@ -73,6 +136,45 @@ func (q *Queries) ListAuditLogScopes(ctx context.Context, db DBTX, logIds []uuid
 	for rows.Next() {
 		var i ListAuditLogScopesRow
 		if err := rows.Scan(&i.AuditLogID, &i.ScopeType, &i.ScopeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pageAuditLogScopes = `-- name: PageAuditLogScopes :many
+SELECT scope_type, scope_id
+FROM audit_log_scopes
+WHERE audit_log_id = $1::uuid
+ORDER BY scope_type, scope_id
+LIMIT $3::int OFFSET $2::int
+`
+
+type PageAuditLogScopesParams struct {
+	AuditLogID uuid.UUID
+	RowOffset  int32
+	RowLimit   int32
+}
+
+type PageAuditLogScopesRow struct {
+	ScopeType string
+	ScopeID   uuid.UUID
+}
+
+func (q *Queries) PageAuditLogScopes(ctx context.Context, db DBTX, arg PageAuditLogScopesParams) ([]PageAuditLogScopesRow, error) {
+	rows, err := db.Query(ctx, pageAuditLogScopes, arg.AuditLogID, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PageAuditLogScopesRow{}
+	for rows.Next() {
+		var i PageAuditLogScopesRow
+		if err := rows.Scan(&i.ScopeType, &i.ScopeID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

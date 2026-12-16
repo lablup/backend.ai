@@ -3,20 +3,27 @@
 package auditlogapi
 
 import (
+	"context"
+
 	"github.com/lablup/backend.ai/internal/domain/auditlog"
 	"github.com/lablup/backend.ai/internal/domain/capability"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Ops are the operations of the audit log the API calls: the offset and the cursor searches of
 // every target (a superadmin, a monitor, or a role with the global READ of the records) and of
-// the target named, and the aggregate.
+// the target named, the aggregate and the scopes of one record.
 type Ops interface {
 	capability.GlobalOffsetSearcher[auditlog.SearchInput, auditlog.Record]
 	capability.ScopedOffsetSearcher[auditlog.Target, auditlog.SearchInput, auditlog.Record]
 	capability.GlobalCursorSearcher[auditlog.CursorSearchInput, auditlog.CursorPage]
 	capability.ScopedCursorSearcher[auditlog.Target, auditlog.CursorSearchInput, auditlog.CursorPage]
 	capability.GlobalAggregator[auditlog.AggregateInput]
+	// SearchScopes reads one page of the scopes of a record, for a caller that reads one
+	// candidate owner of the record or the records as a whole.
+	SearchScopes(ctx context.Context, id entity.AuditLogID, page query.Page) (query.Result[auditlog.Scope], error)
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

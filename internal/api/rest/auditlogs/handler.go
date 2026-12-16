@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/auditlog"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -115,10 +114,21 @@ func (h *Handler) ScopedSearchAuditLogsCursor(ctx context.Context, req gen.Scope
 	return gen.ScopedSearchAuditLogsCursor200JSONResponse(connection(page)), nil
 }
 
-// SearchAuditLogScopes is not implemented: its gate, the READ of any one of the candidates of
-// the record, is not a requirement the pipeline states.
-func (h *Handler) SearchAuditLogScopes(context.Context, gen.SearchAuditLogScopesRequestObject) (gen.SearchAuditLogScopesResponseObject, error) {
-	return nil, errcode.NewEntity(auditlog.Type(), errcode.Search, errcode.NotImplemented).WithMsg("the scopes of a record are not implemented")
+// SearchAuditLogScopes reads one page of the scopes of a record by offset.
+func (h *Handler) SearchAuditLogScopes(ctx context.Context, req gen.SearchAuditLogScopesRequestObject) (gen.SearchAuditLogScopesResponseObject, error) {
+	page, err := pageinput.Args{Limit: req.Body.Limit, Offset: req.Body.Offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchScopes(ctx, entity.NewFieldID[entity.AuditLogKind](req.AuditLogId), page)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.AuditLogScopePage{Items: make([]gen.AuditLogScope, len(res.Items)), TotalCount: res.Total}
+	for i, s := range res.Items {
+		out.Items[i] = gen.AuditLogScope{ScopeType: string(s.Type), ScopeId: s.ID}
+	}
+	return gen.SearchAuditLogScopes200JSONResponse(out), nil
 }
 
 func target(t gen.AuditLogTargetInput) auditlog.Target {
