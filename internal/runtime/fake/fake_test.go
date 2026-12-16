@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	domainagent "github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -95,5 +96,29 @@ func TestANetworkIsCreatedAndDeleted(t *testing.T) {
 	got, _ = n.Observe(t.Context(), []string{name})
 	if got[0].State != network.ObservedAbsent {
 		t.Fatalf("state = %s, want absent", got[0].State)
+	}
+}
+
+func TestAnImageIsDeletedOnceAndARejectedOneStays(t *testing.T) {
+	r := fake.NewImages()
+	r.Reject("busy:1", "in use")
+	call := domainagent.PurgeImagesCall{AgentID: agent(), Images: []string{"a:1", "busy:1"}}
+	replies, err := r.PurgeImages(t.Context(), call)
+	if err != nil || len(replies) != 2 || replies[0].Error != "" || replies[1].Error != "in use" {
+		t.Fatalf("PurgeImages = %+v, %v", replies, err)
+	}
+	if !r.Deleted("a:1") || r.Deleted("busy:1") {
+		t.Fatalf("deleted a:1 = %v, busy:1 = %v, want true and false", r.Deleted("a:1"), r.Deleted("busy:1"))
+	}
+	replies, _ = r.PurgeImages(t.Context(), domainagent.PurgeImagesCall{Images: []string{"a:1"}})
+	if replies[0].Error != fake.NoSuchImage+"a:1" || r.Purges("a:1") != 2 {
+		t.Fatalf("second purge = %+v with %d requests, want No such image and 2", replies, r.Purges("a:1"))
+	}
+	r.FailNext(errors.New("unreachable"))
+	if _, err := r.PurgeImages(t.Context(), call); err == nil {
+		t.Fatal("the call after FailNext succeeded")
+	}
+	if r.Purges("busy:1") != 1 {
+		t.Fatalf("busy:1 requests = %d, want 1: a failed call is not counted", r.Purges("busy:1"))
 	}
 }

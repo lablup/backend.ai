@@ -231,9 +231,21 @@ func (h *Handler) RemoveImageAlias(ctx context.Context, req gen.RemoveImageAlias
 	return gen.RemoveImageAlias200JSONResponse(gen.RemovedImageAlias{Id: a.ID.UUID(), ImageId: a.ImageID.UUID(), Alias: a.Alias}), nil
 }
 
-// PurgeAgentImages is not implemented: the agent has no action that removes images from its host.
-func (h *Handler) PurgeAgentImages(context.Context, gen.PurgeAgentImagesRequestObject) (gen.PurgeAgentImagesResponseObject, error) {
-	return nil, imageapi.NotImplemented(errcode.Purge, "PurgeAgentImages")
+// PurgeAgentImages records the request to delete images from the disk of an agent and answers
+// with the agent. The worker sends the request to the runtime of the agent.
+func (h *Handler) PurgeAgentImages(ctx context.Context, req gen.PurgeAgentImagesRequestObject) (gen.PurgeAgentImagesResponseObject, error) {
+	if h.agents == nil {
+		return nil, errcode.NewEntity(image.EntityType(), errcode.Update, errcode.Internal).WithMsg("the agent operations are not set")
+	}
+	in := agent.PurgeImagesInput{
+		ID: entity.NewID[entity.AgentKind](req.AgentId), ImageIDs: imageIDs(req.Body.ImageIds),
+		Force: req.Body.Force != nil && *req.Body.Force, NoPrune: req.Body.NoPrune != nil && *req.Body.NoPrune,
+	}
+	a, err := h.agents.PurgeImages(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeAgentImages202JSONResponse(agentResponse(a)), nil
 }
 
 // SearchImageInstalledAgents reads one page of the agents the image is installed on.
@@ -288,25 +300,29 @@ func scanResponse(v registrynamespace.Scan) gen.ContainerRegistryNamespaceScan {
 func agentPage(res query.Result[agent.Agent]) gen.AgentPage {
 	out := gen.AgentPage{Items: make([]gen.Agent, 0, len(res.Items)), TotalCount: res.Total}
 	for _, v := range res.Items {
-		a := gen.Agent{
-			Id: v.ID.UUID(), Name: v.Name, ResourceGroupId: v.ResourceGroupID.UUID(), Schedulable: v.Schedulable,
-			Status: gen.AgentStatus(v.Status), FirstContactAt: v.FirstContactAt, Region: v.Region, Addr: v.Addr, PublicHost: v.PublicHost,
-			Architecture: v.Architecture, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
-			ComputePlugins: make([]gen.AgentComputePlugin, len(v.ComputePlugins)),
-			Resources:      make([]gen.AgentResource, len(v.Resources)),
-		}
-		for i, p := range v.ComputePlugins {
-			a.ComputePlugins[i] = gen.AgentComputePlugin{PluginName: p.Name, Value: p.Value}
-		}
-		for i, r := range v.Resources {
-			a.Resources[i] = gen.AgentResource{
-				Id: r.ID.UUID(), AgentId: r.AgentID.UUID(), SlotName: r.SlotName, Capacity: r.Capacity, Prereserved: r.Prereserved,
-				Reserved: r.Reserved, Used: r.Used, Free: r.Free, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			}
-		}
-		out.Items = append(out.Items, a)
+		out.Items = append(out.Items, agentResponse(v))
 	}
 	return out
+}
+
+func agentResponse(v agent.Agent) gen.Agent {
+	a := gen.Agent{
+		Id: v.ID.UUID(), Name: v.Name, ResourceGroupId: v.ResourceGroupID.UUID(), Schedulable: v.Schedulable,
+		Status: gen.AgentStatus(v.Status), FirstContactAt: v.FirstContactAt, Region: v.Region, Addr: v.Addr, PublicHost: v.PublicHost,
+		Architecture: v.Architecture, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		ComputePlugins: make([]gen.AgentComputePlugin, len(v.ComputePlugins)),
+		Resources:      make([]gen.AgentResource, len(v.Resources)),
+	}
+	for i, p := range v.ComputePlugins {
+		a.ComputePlugins[i] = gen.AgentComputePlugin{PluginName: p.Name, Value: p.Value}
+	}
+	for i, r := range v.Resources {
+		a.Resources[i] = gen.AgentResource{
+			Id: r.ID.UUID(), AgentId: r.AgentID.UUID(), SlotName: r.SlotName, Capacity: r.Capacity, Prereserved: r.Prereserved,
+			Reserved: r.Reserved, Used: r.Used, Free: r.Free, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		}
+	}
+	return a
 }
 
 func imageID(id openapi_types.UUID) entity.ImageID { return entity.NewID[entity.ImageKind](id) }

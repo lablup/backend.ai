@@ -234,6 +234,70 @@ func (q *Queries) GetAgent(ctx context.Context, db DBTX, id entity.AgentID) (Get
 	return i, err
 }
 
+const imageNames = `-- name: ImageNames :many
+SELECT id, name FROM images WHERE id = ANY($1::uuid[])
+`
+
+type ImageNamesRow struct {
+	ID   entity.ImageID
+	Name string
+}
+
+func (q *Queries) ImageNames(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ImageNamesRow, error) {
+	rows, err := db.Query(ctx, imageNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImageNamesRow{}
+	for rows.Next() {
+		var i ImageNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertAgentImagePurge = `-- name: InsertAgentImagePurge :one
+INSERT INTO agent_image_purges (agent_id, force, no_prune)
+VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type InsertAgentImagePurgeParams struct {
+	AgentID entity.AgentID
+	Force   bool
+	NoPrune bool
+}
+
+func (q *Queries) InsertAgentImagePurge(ctx context.Context, db DBTX, arg InsertAgentImagePurgeParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertAgentImagePurge, arg.AgentID, arg.Force, arg.NoPrune)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertAgentImagePurgeImages = `-- name: InsertAgentImagePurgeImages :exec
+INSERT INTO agent_image_purge_images (purge_id, ordinal, image_id, name)
+SELECT $1::uuid, t.ordinal, t.image_id, t.name
+FROM jsonb_to_recordset($2::jsonb) AS t(ordinal int, image_id uuid, name text)
+`
+
+type InsertAgentImagePurgeImagesParams struct {
+	PurgeID uuid.UUID
+	Images  []byte
+}
+
+func (q *Queries) InsertAgentImagePurgeImages(ctx context.Context, db DBTX, arg InsertAgentImagePurgeImagesParams) error {
+	_, err := db.Exec(ctx, insertAgentImagePurgeImages, arg.PurgeID, arg.Images)
+	return err
+}
+
 const listAgentImageIDs = `-- name: ListAgentImageIDs :many
 SELECT image_id
 FROM agent_image_relations
