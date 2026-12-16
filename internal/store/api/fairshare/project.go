@@ -129,6 +129,7 @@ func (k *projectKind) build(ctx context.Context, tx pgx.Tx, rows []projectRow) (
 }
 
 func (k *projectKind) list(ctx context.Context, tx pgx.Tx, n narrowing) ([]fairshare.ProjectShare, error) {
+	n = n.nonNil()
 	rows, err := k.b.q.ListProjectShares(ctx, tx, sqlgen.ListProjectSharesParams{ResourceGroupIds: n.groups, ProjectIds: n.projects, DomainIds: n.others})
 	if err != nil {
 		return nil, db.TranslateError(err, k.shareType(), errcode.Read)
