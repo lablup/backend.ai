@@ -87,7 +87,7 @@ type role struct {
 func grant(t *testing.T, pool *pgxpool.Pool, user entity.UserID, g role) {
 	t.Helper()
 	var roleID uuid.UUID
-	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, status, scope_type, scope_id) VALUES ($1, 'custom', 'active', $2, $3) RETURNING id`,
+	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
 		"role-"+uuid.Must(uuid.NewV7()).String(), string(g.scope.Type), g.scope.UUID).Scan(&roleID)
 	if err != nil {
 		t.Fatal(err)
