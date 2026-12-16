@@ -10,10 +10,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -442,5 +444,40 @@ func TestSearchSessionsOfAnAgent(t *testing.T) {
 	}
 	if _, err := e.store.SearchSessions(e.admin, nil, session.SearchInput{}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("SearchSessions with no agent = %v, want InvalidInput", err)
+	}
+}
+
+// The sessions of an agent are read under the permission graph: the agent and the sessions have
+// their nodes, and the user holds the READ of the sessions through a role in the scope of the
+// agent. Without that role the search is refused, and a session with no kernel on the agent is
+// not listed.
+func TestSearchSessionsOfAnAgentThroughTheGraph(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"agent-1", "agent-2"} {
+		if _, err := e.reporter.Report(t.Context(), report(name, epoch())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := e.agentByName(t, "agent-1"), e.agentByName(t, "agent-2")
+	f := sessionfixture.New(t, e.pool)
+	f.Provision(a.ID.Runtime())
+	f.Provision(b.ID.Runtime())
+	domain := f.Domain()
+	project, user := f.Project(domain), f.User(domain)
+	onA := f.Session(sessionfixture.SessionSpec{Project: project, User: user, Group: e.group})
+	onB := f.Session(sessionfixture.SessionSpec{Project: project, User: user, Group: e.group})
+	f.Kernel(sessionfixture.KernelSpec{Session: onA, Agent: &a.ID})
+	f.Kernel(sessionfixture.KernelSpec{Session: onB, Agent: &b.ID})
+	ctx := sessionfixture.Actor(user, rbac.User)
+	if _, err := e.store.SearchSessions(ctx, []entity.AgentID{a.ID}, session.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("SearchSessions without a role in the agent = %v, want Forbidden", err)
+	}
+	f.Grant(user, a.ID.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	res, err := e.store.SearchSessions(ctx, []entity.AgentID{a.ID}, session.SearchInput{})
+	if err != nil || res.Total != 1 || res.Items[0].ID != onA {
+		t.Fatalf("SearchSessions(agent-1) = %+v, %v; want the session on agent-1", res, err)
+	}
+	if _, err := e.store.SearchSessions(ctx, []entity.AgentID{a.ID, b.ID}, session.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("SearchSessions(both) with a role in one agent = %v, want Forbidden", err)
 	}
 }

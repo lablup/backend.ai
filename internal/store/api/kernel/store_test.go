@@ -2,7 +2,6 @@ package kernelstore
 
 import (
 	"context"
-	"net/netip"
 	"testing"
 
 	"github.com/google/uuid"
@@ -10,11 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/kernel"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -26,24 +25,8 @@ type noAudit struct{}
 
 func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
-// scopeGrants gives READ on the sessions in the scopes it names.
-type scopeGrants struct {
-	governed map[entity.RuntimeID]rbac.Permission
-}
-
-func (scopeGrants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	return make(map[entity.RuntimeID]rbac.Permission, len(ids)), nil
-}
-
-func (g scopeGrants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
-	for _, sc := range q.Scopes {
-		out[sc] = g.governed[sc]
-	}
-	return out, nil
-}
-
-// env is a store over one session with a current and an earlier kernel on two agents.
+// env is a store over one session with a current and an earlier kernel on two agents. The rows
+// are real rows with their nodes in the permission graph.
 type env struct {
 	pool  *pgxpool.Pool
 	store *Store
@@ -57,51 +40,21 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	e := &env{
-		pool:    pool,
-		agentA:  entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())),
-		agentB:  entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())),
-		current: uuid.Must(uuid.NewV7()), old: uuid.Must(uuid.NewV7()),
-	}
-	session, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		for _, st := range []struct {
-			sql  string
-			args []any
-		}{
-			{`SET LOCAL session_replication_role = replica`, nil},
-			{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-			  VALUES ($1, gen_random_uuid()::text, 'interactive', 0, 1, $2, $2, 'running', 'strict', '{}', 'running', now(), now())`, []any{session, uuid.Must(uuid.NewV7())}},
-			{`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, []any{group, session}},
-			{`INSERT INTO kernels (id, session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, state_changed_at, updated_at)
-			  VALUES ($1, $2, $3, $4, 1, 0, 'main1', 'running', true, now(), now())`, []any{e.current, session, group, e.agentA.UUID()}},
-			{`INSERT INTO kernels (id, session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, state_changed_at, updated_at)
-			  VALUES ($1, $2, $3, $4, 1, 0, 'main1', 'terminated', false, now(), now())`, []any{e.old, session, group, e.agentB.UUID()}},
-		} {
-			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
-	grants := scopeGrants{governed: map[entity.RuntimeID]rbac.Permission{e.agentA.Runtime(): rbac.PermissionRead}}
-	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}),
-		Audit: noAudit{}, Positions: writepos.New(),
-	})
+	f := sessionfixture.New(t, pool)
+	domain := f.Domain()
+	project, user, group := f.Project(domain), f.User(domain), f.Group("kernels")
+	e := &env{pool: pool, agentA: f.Agent(group), agentB: f.Agent(group)}
+	session := f.Session(sessionfixture.SessionSpec{Project: project, User: user, Group: group})
+	e.current, _ = f.Kernel(sessionfixture.KernelSpec{Session: session, Agent: &e.agentA})
+	e.old, _ = f.Kernel(sessionfixture.KernelSpec{Session: session, Agent: &e.agentB, State: "terminated", Earlier: true})
+	f.Grant(user, e.agentA.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.store = s
-	ctx := requestctx.WithClientIP(requestctx.WithRequestID(t.Context(), "request-1"), netip.MustParseAddr("192.0.2.7"))
-	user := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
-	admin := requestctx.ActorUser{ID: user.ID, Role: rbac.Superadmin}
-	e.user = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	e.admin = requestctx.WithActor(ctx, requestctx.UserActor(admin, admin))
+	e.user = sessionfixture.Actor(user, rbac.User)
+	e.admin = sessionfixture.Actor(user, rbac.Superadmin)
 	return e
 }
 

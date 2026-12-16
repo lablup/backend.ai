@@ -3,7 +3,6 @@ package resourceallocationstore
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,14 +10,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -28,103 +28,76 @@ type noAudit struct{}
 
 func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
-// ownedGrants gives the bits it names on the entities.
-type ownedGrants struct {
-	owned map[entity.RuntimeID]rbac.Permission
-}
-
-func (g ownedGrants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
-	for _, id := range ids {
-		out[id] = g.owned[id]
-	}
-	return out, nil
-}
-
-func (ownedGrants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	return make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes)), nil
-}
-
-// env is a store over two sessions in two resource groups: the user reads the first only.
-// Each session has one kernel with an allocation of two slots; the cpu slot of the first is
-// used and the one of the second is freed.
+// env is a store over two sessions of two users, projects and resource groups: the first user
+// reads the first only. Each session has one kernel with an allocation of two slots; the cpu
+// slot of the first is used and the one of the second is freed. The rows are real rows with
+// their nodes in the permission graph.
 type env struct {
-	pool    *pgxpool.Pool
-	store   *Store
-	user    context.Context
-	admin   context.Context
-	mine    entity.SessionID
-	theirs  entity.SessionID
-	kernel  entity.KernelID
-	groupA  uuid.UUID
-	cpuName string
-	memName string
+	pool      *pgxpool.Pool
+	f         *sessionfixture.Fixture
+	store     *Store
+	user      context.Context
+	admin     context.Context
+	domain    entity.DomainID
+	userID    entity.UserID
+	otherUser entity.UserID
+	project   entity.ProjectID
+	other     entity.ProjectID
+	mine      entity.SessionID
+	theirs    entity.SessionID
+	kernel    entity.KernelID
+	groupA    uuid.UUID
+	groupB    uuid.UUID
+	cpuName   string
+	memName   string
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	e := &env{pool: pool, groupA: uuid.Must(uuid.NewV7())}
-	suffix := uuid.Must(uuid.NewV7()).String()
-	e.cpuName, e.memName = "ratest-cpu-"+suffix, "ratest-mem-"+suffix
-	sessions := [2]uuid.UUID{uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}
-	groups := [2]uuid.UUID{e.groupA, uuid.Must(uuid.NewV7())}
-	kernels := [2]uuid.UUID{uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}
-	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
-			return err
-		}
-		var cpu, mem uuid.UUID
-		if err := tx.QueryRow(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') RETURNING id`, e.cpuName).Scan(&cpu); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'bytes') RETURNING id`, e.memName).Scan(&mem); err != nil {
-			return err
-		}
-		for i := range sessions {
-			group := uuid.Must(uuid.NewV7())
-			for _, st := range []struct {
-				sql  string
-				args []any
-			}{
-				{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-				  VALUES ($1, gen_random_uuid()::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sessions[i], groups[i], uuid.Must(uuid.NewV7())}},
-				{`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, []any{group, sessions[i]}},
-				{`INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, is_current, state_changed_at, updated_at)
-				  VALUES ($1, $2, $3, 1, 0, 'main1', 'running', true, now(), now())`, []any{kernels[i], sessions[i], group}},
-				{`INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested, prereserved, reserved, used, freed_at)
-				  VALUES ($1, $2, $3, 0, $3, $4, CASE WHEN $5 THEN now() END)`, []any{kernels[i], cpu, 2 + i, 1 + i, i == 1}},
-				{`INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested, prereserved, reserved)
-				  VALUES ($1, $2, 1073741824, 0, 1073741824)`, []any{kernels[i], mem}},
-			} {
-				if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
-					return err
-				}
+	f := sessionfixture.New(t, pool)
+	e := &env{pool: pool, f: f, cpuName: "cpu", memName: "mem"}
+	e.domain = f.Domain()
+	e.userID, e.otherUser = f.User(e.domain), f.User(e.domain)
+	e.project, e.other = f.Project(e.domain), f.Project(e.domain)
+	groupA, groupB := f.Group("allocations-a"), f.Group("allocations-b")
+	e.groupA, e.groupB = groupA.UUID(), groupB.UUID()
+	var kernels [2]uuid.UUID
+	for i, s := range []sessionfixture.SessionSpec{
+		{Project: e.project, User: e.userID, Group: groupA},
+		{Project: e.other, User: e.otherUser, Group: groupB},
+	} {
+		session := f.Session(s)
+		kernels[i], _ = f.Kernel(sessionfixture.KernelSpec{Session: session})
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested, prereserved, reserved, used, freed_at)
+			  VALUES ($1, $2, $3, 0, $3, $4, CASE WHEN $5 THEN now() END)`, []any{kernels[i], f.Slots["cpu"], 2 + i, 1 + i, i == 1}},
+			{`INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested, prereserved, reserved)
+			  VALUES ($1, $2, 1073741824, 0, 1073741824)`, []any{kernels[i], f.Slots["mem"]}},
+		} {
+			if _, err := pool.Exec(t.Context(), st.sql, st.args...); err != nil {
+				t.Fatalf("%s: %v", st.sql, err)
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+		if i == 0 {
+			e.mine = session
+		} else {
+			e.theirs = session
+		}
 	}
-	e.mine = entity.NewID[entity.SessionKind](sessions[0])
-	e.theirs = entity.NewID[entity.SessionKind](sessions[1])
 	e.kernel = entity.NewFieldID[entity.KernelKind](kernels[0])
-	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
-	grants := ownedGrants{owned: map[entity.RuntimeID]rbac.Permission{e.mine.Runtime(): rbac.PermissionRead}}
-	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}),
-		Audit: noAudit{}, Positions: writepos.New(),
-	})
+	f.Grant(e.userID, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	f.Grant(e.userID, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
+	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.store = s
-	ctx := requestctx.WithClientIP(requestctx.WithRequestID(t.Context(), "request-1"), netip.MustParseAddr("192.0.2.7"))
-	user := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
-	admin := requestctx.ActorUser{ID: user.ID, Role: rbac.Superadmin}
-	e.user = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	e.admin = requestctx.WithActor(ctx, requestctx.UserActor(admin, admin))
+	e.user = sessionfixture.Actor(e.userID, rbac.User)
+	e.admin = sessionfixture.Actor(e.userID, rbac.Superadmin)
 	return e
 }
 
@@ -241,4 +214,67 @@ func TestOrderIndexes(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// The aggregate of a user, a project and a domain counts the rows of the kernels of their
+// sessions, and a filter on the resource group narrows them.
+func TestScopedAggregatesOfAUserProjectAndDomain(t *testing.T) {
+	e := newEnv(t)
+	user, other, project, domain := e.userID, e.otherUser, e.project, e.domain
+	groupB := e.groupB
+	for name, tc := range map[string]struct {
+		scope  resourceallocation.AggregateScope
+		filter resourceallocation.Filter
+		want   int
+	}{
+		"user":                  {resourceallocation.AggregateScope{User: &user}, resourceallocation.Filter{}, 2},
+		"other user":            {resourceallocation.AggregateScope{User: &other}, resourceallocation.Filter{}, 2},
+		"project":               {resourceallocation.AggregateScope{Project: &project}, resourceallocation.Filter{}, 2},
+		"domain":                {resourceallocation.AggregateScope{Domain: &domain}, resourceallocation.Filter{}, 4},
+		"domain in group B":     {resourceallocation.AggregateScope{Domain: &domain}, resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &groupB}}, 2},
+		"project in group B":    {resourceallocation.AggregateScope{Project: &project}, resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &groupB}}, 0},
+		"domain not in group B": {resourceallocation.AggregateScope{Domain: &domain}, resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{NotEquals: &groupB}}, 2},
+	} {
+		res, err := e.store.ScopedAggregates(e.admin, resourceallocation.ScopedAggregateInput{
+			Scopes: []resourceallocation.AggregateScope{tc.scope}, AggregateInput: resourceallocation.AggregateInput{Filter: tc.filter},
+		})
+		if err != nil || len(res) != 1 || res[0].Err != nil || res[0].Result.Total.Count != tc.want {
+			t.Errorf("%s: ScopedAggregates = %+v, %v; want %d rows", name, res, err, tc.want)
+		}
+	}
+}
+
+// A user reads the aggregate of the project it holds the READ of the sessions in, and not the
+// aggregate of the domain, which it holds no role in.
+func TestScopedAggregatesAreGatedByTheScope(t *testing.T) {
+	e := newEnv(t)
+	project, domain := e.project, e.domain
+	res, err := e.store.ScopedAggregates(e.user, resourceallocation.ScopedAggregateInput{
+		Scopes: []resourceallocation.AggregateScope{{Project: &project}, {Domain: &domain}},
+	})
+	if err != nil || len(res) != 2 {
+		t.Fatalf("ScopedAggregates = %+v, %v", res, err)
+	}
+	if res[0].Err != nil || res[0].Result.Total.Count != 2 {
+		t.Errorf("the project = %+v, want 2 rows", res[0])
+	}
+	if !errors.Is(res[1].Err, errcode.Forbidden) {
+		t.Errorf("the domain = %+v, want forbidden", res[1])
+	}
+}
+
+// A slot name filter that selects more slot types than a page reads is refused, not cut.
+func TestASlotNameFilterIsNotCut(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) SELECT 'bulk-' || g, 'count' FROM generate_series(1, $1::int) g`, search.DefaultMaxLimit+1); err != nil {
+		t.Fatal(err)
+	}
+	prefix := "bulk-"
+	if _, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{SlotName: &query.StringFilter{StartsWith: &prefix}}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("Search by a slot name prefix of too many slot types = %v, want invalid input", err)
+	}
+	name := "cpu"
+	if _, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{SlotName: &query.StringFilter{Equals: &name}}}); err != nil {
+		t.Fatalf("Search by one slot name: %v", err)
+	}
 }

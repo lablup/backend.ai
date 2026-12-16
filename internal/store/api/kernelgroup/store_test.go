@@ -3,7 +3,6 @@ package kernelgroupstore
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,12 +10,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/kernelgroup"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -28,24 +27,7 @@ type noAudit struct{}
 
 func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
-// ownedGrants gives the bits it names on the entities.
-type ownedGrants struct {
-	owned map[entity.RuntimeID]rbac.Permission
-}
-
-func (g ownedGrants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
-	for _, id := range ids {
-		out[id] = g.owned[id]
-	}
-	return out, nil
-}
-
-func (ownedGrants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	return make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes)), nil
-}
-
-// env is a store over two sessions: the user reads the first only.
+// env is a store over two sessions of two projects: the user reads the first only.
 type env struct {
 	pool   *pgxpool.Pool
 	store  *Store
@@ -59,56 +41,39 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	e := &env{pool: pool, vf: uuid.Must(uuid.NewV7())}
-	sessions := [2]uuid.UUID{uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}
-	groups := [2]uuid.UUID{uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}
-	var slotType uuid.UUID
-	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('kgtest-'||gen_random_uuid()::text, 'count') RETURNING id`).Scan(&slotType); err != nil {
-			return err
-		}
-		for i := range sessions {
-			for _, st := range []struct {
-				sql  string
-				args []any
-			}{
-				{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-				  VALUES ($1, gen_random_uuid()::text, 'interactive', 0, 1, $2, $2, 'pending', 'strict', '{}', 'running', now(), now())`, []any{sessions[i], uuid.Must(uuid.NewV7())}},
-				{`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, []any{groups[i], sessions[i]}},
-				{`INSERT INTO kernel_group_environ (kernel_group_id, key, value) VALUES ($1, 'A', 'a'), ($1, 'B', 'b')`, []any{groups[i]}},
-				{`INSERT INTO kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity) VALUES ($1, $2, 1.500000)`, []any{groups[i], slotType}},
-				{`INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm) VALUES ($1, $2, '.', '/home/work/a', 'ro'), ($1, $2, '.', '/home/work/b', 'rw')`, []any{groups[i], e.vf}},
-			} {
-				if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
-					return err
-				}
+	f := sessionfixture.New(t, pool)
+	slot := f.Slot("kgtest-" + uuid.Must(uuid.NewV7()).String())
+	domain := f.Domain()
+	user, group := f.User(domain), f.Group("kernel-groups")
+	mine, theirs := f.Project(domain), f.Project(domain)
+	e := &env{pool: pool, vf: f.VFolder(mine)}
+	var groups [2]uuid.UUID
+	for i, project := range []entity.ProjectID{mine, theirs} {
+		session := f.Session(sessionfixture.SessionSpec{Project: project, User: user, Group: group, State: "pending"})
+		_, groups[i] = f.Kernel(sessionfixture.KernelSpec{Session: session, State: "pending"})
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO kernel_group_environ (kernel_group_id, key, value) VALUES ($1, 'A', 'a'), ($1, 'B', 'b')`, []any{groups[i]}},
+			{`INSERT INTO kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity) VALUES ($1, $2, 1.500000)`, []any{groups[i], slot}},
+			{`INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm) VALUES ($1, $2, '.', '/home/work/a', 'ro'), ($1, $2, '.', '/home/work/b', 'rw')`, []any{groups[i], e.vf}},
+		} {
+			if _, err := pool.Exec(t.Context(), st.sql, st.args...); err != nil {
+				t.Fatalf("%s: %v", st.sql, err)
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	e.mine = entity.NewFieldID[entity.KernelGroupKind](groups[0])
 	e.theirs = entity.NewFieldID[entity.KernelGroupKind](groups[1])
-	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
-	grants := ownedGrants{owned: map[entity.RuntimeID]rbac.Permission{entity.NewID[entity.SessionKind](sessions[0]).Runtime(): rbac.PermissionRead}}
-	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}),
-		Audit: noAudit{}, Positions: writepos.New(),
-	})
+	f.Grant(user, mine.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.store = s
-	ctx := requestctx.WithClientIP(requestctx.WithRequestID(t.Context(), "request-1"), netip.MustParseAddr("192.0.2.7"))
-	user := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
-	admin := requestctx.ActorUser{ID: user.ID, Role: rbac.Superadmin}
-	e.user = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	e.admin = requestctx.WithActor(ctx, requestctx.UserActor(admin, admin))
+	e.user = sessionfixture.Actor(user, rbac.User)
+	e.admin = sessionfixture.Actor(user, rbac.Superadmin)
 	return e
 }
 
