@@ -101,7 +101,7 @@ RETURNING s.id;
 
 -- name: LockRunningScans :many
 -- The running scans of ids with their observation, locked until the end of the transaction.
-SELECT s.id, s.artifact_registry_id, (now() - s.updated_at)::float8 AS age_seconds, o.observed_state, o.observed, o.observed_at
+SELECT s.id, s.artifact_registry_id, EXTRACT(EPOCH FROM now() - s.updated_at)::float8 AS age_seconds, o.observed_state, o.observed, o.observed_at
 FROM artifact_registry_scans s
 LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'artifact-scan/' || s.id::text
 WHERE s.id = ANY(@ids::uuid[]) AND s.state = 'running' AND s.desired_state = 'succeeded'
