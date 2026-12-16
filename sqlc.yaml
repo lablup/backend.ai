@@ -486,12 +486,14 @@ sql:
       go:
         <<: *go
         out: internal/store/worker/image/internal/sqlgen
+  - {<<: *store, queries: internal/store/worker/notification/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/notification/internal/sqlgen}}}
   - <<: *store
     queries: internal/store/worker/project/queries.sql
     gen:
       go:
         <<: *go
         out: internal/store/worker/project/internal/sqlgen
+  - {<<: *store, queries: internal/store/worker/retention/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/retention/internal/sqlgen}}}
   - <<: *store
     queries: internal/store/worker/user/queries.sql
     gen:
