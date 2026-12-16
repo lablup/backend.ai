@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -303,7 +304,7 @@ func (r *Resolver) artifactRegistryScanNodes(ctx context.Context, keys []nodeKey
 	out := make([]gen.Node, len(keys))
 	var want []entity.ArtifactRegistryScanID
 	for _, k := range keys {
-		if !k.isRow() {
+		if !k.isRow() && !slices.Contains(want, artifactRegistryScanID(k.Second)) {
 			want = append(want, artifactRegistryScanID(k.Second))
 		}
 	}

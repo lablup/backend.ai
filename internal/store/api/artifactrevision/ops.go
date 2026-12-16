@@ -262,9 +262,9 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, req request) (applied, err
 		}
 		return s.setDesired(ctx, tx, cur, artifactrevision.DesiredScanned)
 	case artifactrevision.ActionApprove:
-		return s.decide(ctx, tx, cur, decision{to: artifactrevision.StateAvailable, phase: "approve"})
+		return s.decide(ctx, tx, cur, decision{to: artifactrevision.StateAvailable, phase: artifactrevision.PhaseApprove})
 	case artifactrevision.ActionReject:
-		return s.decide(ctx, tx, cur, decision{to: artifactrevision.StateRejected, phase: "reject"})
+		return s.decide(ctx, tx, cur, decision{to: artifactrevision.StateRejected, phase: artifactrevision.PhaseReject})
 	}
 	return applied{}, errcode.NewField(artifactrevision.OwnerType(), "revision", op, errcode.Internal).WithMsg("unknown action")
 }
@@ -313,7 +313,7 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 	}
 	if cur.State != artifactrevision.StateScanned {
 		err = s.history.RecordState(ctx, tx, history.StateChange{
-			Target: target, From: lifecycle.State(cur.State), To: lifecycle.State(artifactrevision.StateScanned), Phase: "request_import",
+			Target: target, From: lifecycle.State(cur.State), To: lifecycle.State(artifactrevision.StateScanned), Phase: artifactrevision.PhaseRequestImport,
 		})
 	}
 	return applied{value: v, changed: true}, err

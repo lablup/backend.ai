@@ -51,7 +51,7 @@ func (e env) seed(t *testing.T, name string, st seedState) uuid.UUID {
 		}
 	}
 	q(`INSERT INTO artifact_registries (name, type, url) VALUES ($1, 'huggingface', 'https://hf.co') RETURNING id`, &registry, name)
-	q(`INSERT INTO artifacts (type, name, registry_id) VALUES ('model', $1, $2) RETURNING id`, &artifact, name, registry)
+	q(`INSERT INTO artifacts (type, name, registry_id, readonly, state) VALUES ('model', $1, $2, false, 'ready') RETURNING id`, &artifact, name, registry)
 	q(`INSERT INTO artifact_revisions (artifact_id, version, state, desired_state, import_id)
 		VALUES ($1, 'v1', $2, NULLIF($3, ''), $4) RETURNING id`, &id, artifact, st.state, st.desired, st.importID)
 	return id
@@ -209,7 +209,8 @@ func TestACleanupOfARevisionWithNoImportIDGetsOneAndTheBatchGoesOn(t *testing.T)
 	}
 }
 
-func TestCleanupKeepsTheFilesOfAVFolderAndOfADeletedVFolder(t *testing.T) {
+// A vfolder that was deleted leaves both ids NULL (ON DELETE SET NULL), as a revision with no place does.
+func TestCleanupKeepsTheFilesOfARevisionWithNoPlaceAndRemovesThoseInANamespace(t *testing.T) {
 	e := newEnv(t)
 	importID := uuid.Must(uuid.NewV7())
 	stored := e.seed(t, "stored", seedState{"cleaning", "scanned", &importID})
@@ -233,5 +234,40 @@ func TestCleanupKeepsTheFilesOfAVFolderAndOfADeletedVFolder(t *testing.T) {
 		if r.KeepFiles != keep {
 			t.Errorf("KeepFiles of %s = %v, want %v", r.RevisionID, r.KeepFiles, keep)
 		}
+	}
+}
+
+func TestARevisionThatCannotBeWrittenIsAFailureRowAndTheBatchGoesOn(t *testing.T) {
+	e := newEnv(t)
+	taken := uuid.Must(uuid.NewV7())
+	bad := e.seed(t, "bad", seedState{"scanned", "available", &taken})
+	free := uuid.Must(uuid.NewV7())
+	good := e.seed(t, "good", seedState{"scanned", "available", &free})
+	// Another target already holds the key of the storage operation of bad.
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id)
+		VALUES ($1, $2, 'artifact_revision', gen_random_uuid())`, workerartifactrevision.ObjectKind, taken.String()); err != nil {
+		t.Fatal(err)
+	}
+
+	rule := e.rule(t, artifactrevision.PhaseBeginImport, artifactrevision.StateScanned)
+	if moved := e.step(t, rule); !slices.Equal(moved, []uuid.UUID{good}) {
+		t.Fatalf("begin_import moved %v, want only the good revision", moved)
+	}
+	var result, message string
+	if err := e.pool.QueryRow(e.ctx, `SELECT result, COALESCE(message, '') FROM transition_history
+		WHERE target_id = $1 AND target_type = 'artifact_revision' AND phase = $2`, bad, artifactrevision.PhaseBeginImport).Scan(&result, &message); err != nil {
+		t.Fatal(err)
+	}
+	if result != "failure" || message != "the revision could not be written" {
+		t.Fatalf("history row of bad = %q, %q, want a failure with the fixed message", result, message)
+	}
+	var state string
+	if err := e.pool.QueryRow(e.ctx, `SELECT state FROM artifact_revisions WHERE id = $1`, bad).Scan(&state); err != nil || state != "scanned" {
+		t.Fatalf("state of bad = %q, %v, want scanned", state, err)
+	}
+	w := artifactrevision.Window{Base: time.Hour, Maximum: time.Hour, Limit: 10}
+	cands, err := e.store.Candidates(e.ctx, rule, w)
+	if err != nil || slices.Contains(cands, bad) {
+		t.Fatalf("Candidates = %v, %v, want bad left out during the backoff", cands, err)
 	}
 }

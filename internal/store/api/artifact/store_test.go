@@ -80,7 +80,7 @@ func (e env) seed(t *testing.T, name string) entity.ArtifactID {
 		t.Fatal(err)
 	}
 	err = e.pool.QueryRow(t.Context(),
-		`INSERT INTO artifacts (type, name, registry_id) VALUES ('model', $1, $2) RETURNING id`, name, registry).Scan(&id)
+		`INSERT INTO artifacts (type, name, registry_id, readonly, state) VALUES ('model', $1, $2, false, 'ready') RETURNING id`, name, registry).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -183,7 +184,7 @@ func (r *Resolver) artifactRevisionNodes(ctx context.Context, keys []nodeKey) ([
 	out := make([]gen.Node, len(keys))
 	var want []entity.ArtifactRevisionID
 	for _, k := range keys {
-		if !k.isRow() {
+		if !k.isRow() && !slices.Contains(want, artifactRevisionID(k.Second)) {
 			want = append(want, artifactRevisionID(k.Second))
 		}
 	}

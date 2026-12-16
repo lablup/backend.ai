@@ -12,6 +12,9 @@ const (
 	PhaseFailVerify      = "fail_verify"
 	PhaseBeginCleanup    = "begin_cleanup"
 	PhaseFinishCleanup   = "finish_cleanup"
+	PhaseApprove         = "approve"
+	PhaseReject          = "reject"
+	PhaseRequestImport   = "request_import"
 )
 
 // Kind is what a Rule does to the row besides moving its state.

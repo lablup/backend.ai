@@ -50,6 +50,28 @@ type env struct {
 
 func newEnv(t *testing.T) env {
 	t.Helper()
+	return newEnvWith(t, rbacstore.NewReader())
+}
+
+// grants is a PermissionReader that gives each entity the bits in owned and no scope any.
+type grants struct {
+	owned map[entity.RuntimeID]rbac.Permission
+}
+
+func (g grants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = g.owned[id]
+	}
+	return out, nil
+}
+
+func (grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	return make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes)), nil
+}
+
+func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
+	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -61,7 +83,7 @@ func newEnv(t *testing.T) env {
 	}
 	store, err := artifactregistrystore.New(artifactregistrystore.Deps{
 		Pools:      db.NewPools(pool, nil, nil, ""),
-		Gate:       rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Gate:       rbacstore.NewGate(reader, singletons),
 		Audit:      dropAudit{},
 		Graph:      graph.New(),
 		History:    history.New(),
@@ -135,7 +157,7 @@ func TestPurgeWithArtifactsIsConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO artifacts (type, name, registry_id) VALUES ('model', 'm', $1)`, v.ID.UUID()); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO artifacts (type, name, registry_id, readonly, state) VALUES ('model', 'm', $1, false, 'ready')`, v.ID.UUID()); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.store.Purge(e.admin, v.ID)
@@ -182,4 +204,71 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := artifactregistrystore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func (e env) credential(t *testing.T, name string) entity.CredentialID {
+	t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO credentials (name, type, secret) VALUES ($1, 'token', 'x') RETURNING id`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.CredentialKind](id)
+}
+
+// An update that sets a credential needs READ on the credential as well as UPDATE on the
+// registry.
+func TestUpdateWithACredentialNeedsReadOnTheCredential(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	v, err := e.store.Create(e.admin, newInput("withcred"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred := e.credential(t, "cred")
+	owned[v.ID.Runtime()] = rbac.PermissionUpdate
+	in := artifactregistry.UpdateInput{CredentialID: patch.Set(cred)}
+	if _, err := e.store.Update(e.user, v.ID, in); err == nil {
+		t.Fatal("an update of the credential with no READ on it is refused")
+	} else if k, _ := errcode.KindOf(err); k != errcode.Forbidden {
+		t.Fatalf("Update() kind = %v, want Forbidden", k)
+	}
+	owned[cred.Runtime()] = rbac.PermissionRead
+	got, err := e.store.Update(e.user, v.ID, in)
+	if err != nil || got.CredentialID == nil || *got.CredentialID != cred {
+		t.Fatalf("Update() = %+v, %v, want the credential set", got, err)
+	}
+}
+
+// A bulk update runs the items with a credential as updates of their own and answers in the
+// order of the items.
+func TestPartialBulkUpdateKeepsTheOrderOfItemsAndRefusesTheCredentialItem(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	var ids []entity.ArtifactRegistryID
+	for _, name := range []string{"a", "b", "c"} {
+		v, err := e.store.Create(e.admin, newInput(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		owned[v.ID.Runtime()] = rbac.PermissionUpdate
+		ids = append(ids, v.ID)
+	}
+	cred := e.credential(t, "bulk")
+	items := []artifactregistry.UpdateItem{
+		{ID: ids[0], Input: artifactregistry.UpdateInput{URL: patch.Set("https://a2")}},
+		{ID: ids[1], Input: artifactregistry.UpdateInput{CredentialID: patch.Set(cred)}},
+		{ID: ids[2], Input: artifactregistry.UpdateInput{URL: patch.Set("https://c2")}},
+	}
+	res, err := e.store.PartialBulkUpdate(e.user, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 2 || res.Successes[0].ID != ids[0] || res.Successes[1].ID != ids[2] || len(res.Failed) != 1 || res.Failed[0].ID != ids[1] {
+		t.Fatalf("PartialBulkUpdate() = %+v, want a and c done in order and b refused", res)
+	}
+	owned[cred.Runtime()] = rbac.PermissionRead
+	res, err = e.store.PartialBulkUpdate(e.user, items)
+	if err != nil || len(res.Successes) != 3 || res.Successes[1].ID != ids[1] || len(res.Failed) != 0 {
+		t.Fatalf("PartialBulkUpdate() = %+v, %v, want all three in the order of the items", res, err)
+	}
 }

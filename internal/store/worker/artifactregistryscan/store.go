@@ -168,7 +168,7 @@ func (s *Store) Finish(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error
 				if err := s.q.SettleScan(ctx, tx, sqlgen.SettleScanParams{ID: l.ID, State: string(artifactregistry.ScanFailed)}); err != nil {
 					return fmt.Errorf("settle the scan %s: %w", l.ID, err)
 				}
-				failed = append(failed, failedScan(l.ID, "the report could not be applied: "+err.Error()))
+				failed = append(failed, failedScan(l.ID, "the report could not be applied"))
 			} else {
 				succeeded = append(succeeded, l.ID)
 			}

@@ -48,6 +48,28 @@ type env struct {
 
 func newEnv(t *testing.T) env {
 	t.Helper()
+	return newEnvWith(t, rbacstore.NewReader())
+}
+
+// grants is a PermissionReader that gives each entity the bits in owned and no scope any.
+type grants struct {
+	owned map[entity.RuntimeID]rbac.Permission
+}
+
+func (g grants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = g.owned[id]
+	}
+	return out, nil
+}
+
+func (grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	return make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes)), nil
+}
+
+func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
+	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -55,7 +77,7 @@ func newEnv(t *testing.T) env {
 	}
 	store, err := artifactrevisionstore.New(artifactrevisionstore.Deps{
 		Pools:           db.NewPools(pool, nil, nil, ""),
-		Gate:            rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Gate:            rbacstore.NewGate(reader, singletons),
 		Audit:           dropAudit{},
 		History:         history.New(),
 		Positions:       writepos.New(),
@@ -79,7 +101,7 @@ func (e env) seed(t *testing.T, name, state string) entity.ArtifactRevisionID {
 		}
 	}
 	q(`INSERT INTO artifact_registries (name, type, url) VALUES ($1, 'huggingface', 'https://hf.co') RETURNING id`, &registry, name)
-	q(`INSERT INTO artifacts (type, name, registry_id) VALUES ('model', $1, $2) RETURNING id`, &artifact, name, registry)
+	q(`INSERT INTO artifacts (type, name, registry_id, readonly, state) VALUES ('model', $1, $2, false, 'ready') RETURNING id`, &artifact, name, registry)
 	q(`INSERT INTO artifact_revisions (artifact_id, version, state) VALUES ($1, 'v1', $2) RETURNING id`, &id, artifact, state)
 	return entity.NewFieldID[entity.ArtifactRevisionKind](id)
 }
@@ -167,4 +189,55 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := artifactrevisionstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// artifactOf is the runtime id of the artifact that owns the revision.
+func (e env) artifactOf(t *testing.T, id entity.ArtifactRevisionID) entity.RuntimeID {
+	t.Helper()
+	var artifact uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT artifact_id FROM artifact_revisions WHERE id = $1`, id.UUID()).Scan(&artifact); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ArtifactKind](artifact).Runtime()
+}
+
+// An import into a vfolder needs UPDATE on the vfolder as well as on the artifact.
+func TestImportIntoAVFolderNeedsUpdateOnTheVFolder(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	e.addStorage(t)
+	id := e.seed(t, "vfolder", "scanned")
+	owned[e.artifactOf(t, id)] = rbac.PermissionUpdate
+	vfolder := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
+	_, err := e.store.Import(e.user, id, artifactrevision.ImportInput{TargetVFolderID: &vfolder})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
+		t.Fatalf("Import() kind = %v, %v, want Forbidden", k, err)
+	}
+	if _, err := e.store.Import(e.user, id, artifactrevision.ImportInput{}); err != nil {
+		t.Fatalf("an import with no vfolder needs no more: %v", err)
+	}
+}
+
+// A bulk import runs the items with a vfolder as imports of their own and answers in the order
+// of the items.
+func TestPartialBulkImportKeepsTheOrderOfItemsAndRefusesTheVFolderItem(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	e.addStorage(t)
+	var ids []entity.ArtifactRevisionID
+	for _, name := range []string{"a", "b", "c"} {
+		id := e.seed(t, name, "scanned")
+		owned[e.artifactOf(t, id)] = rbac.PermissionUpdate
+		ids = append(ids, id)
+	}
+	vfolder := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
+	res, err := e.store.PartialBulkImport(e.user, []artifactrevision.ImportItem{
+		{ID: ids[0]}, {ID: ids[1], Input: artifactrevision.ImportInput{TargetVFolderID: &vfolder}}, {ID: ids[2]},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 2 || res.Successes[0].ID != ids[0] || res.Successes[1].ID != ids[2] || len(res.Failed) != 1 || res.Failed[0].ID != ids[1] {
+		t.Fatalf("PartialBulkImport() = %+v, want a and c done in order and b refused", res)
+	}
 }

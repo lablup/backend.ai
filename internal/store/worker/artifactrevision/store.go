@@ -143,7 +143,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, rule artifactrevision.Rule
 		change := history.StateChange{Target: target(l.ID), From: lifecycle.State(t.From), To: lifecycle.State(t.To), Phase: t.Phase}
 		if err := s.writeIsolated(ctx, tx, rule, move{locked: l, change: &change}); err != nil {
 			failures = append(failures, history.Failure{
-				Target: target(l.ID), State: lifecycle.State(t.From), Phase: t.Phase, Message: err.Error(),
+				Target: target(l.ID), State: lifecycle.State(t.From), Phase: t.Phase, Message: "the revision could not be written",
 			})
 			continue
 		}
