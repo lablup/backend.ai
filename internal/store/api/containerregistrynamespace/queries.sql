@@ -105,3 +105,23 @@ SELECT n.namespace, n.settings AS namespace_settings, n.state AS namespace_state
 FROM container_registry_namespaces n
 JOIN container_registries r ON r.id = n.registry_id
 WHERE n.id = @id;
+
+-- name: RequestPurgeContainerRegistryNamespace :one
+UPDATE container_registry_namespaces
+SET desired_state = 'purged', updated_at = now()
+WHERE id = @id AND desired_state IS NULL AND state = 'ready'
+RETURNING id, registry_id, namespace, settings, (webhook_secret_hash IS NOT NULL)::boolean AS has_webhook_secret, is_global, desired_state, state, created_at, updated_at;
+
+-- name: ListNamespaceIDsOfRegistries :many
+SELECT id
+FROM container_registry_namespaces
+WHERE registry_id = ANY(@registry_ids::uuid[])
+    AND (cardinality(@included::uuid[]) = 0 OR id = ANY(@included::uuid[]))
+    AND NOT (id = ANY(@excluded::uuid[]));
+
+-- name: ListNamespaceIDsOfCredentials :many
+SELECT DISTINCT namespace_id
+FROM container_registry_credential_namespaces
+WHERE credential_id = ANY(@credential_ids::uuid[])
+    AND (cardinality(@included::uuid[]) = 0 OR namespace_id = ANY(@included::uuid[]))
+    AND NOT (namespace_id = ANY(@excluded::uuid[]));

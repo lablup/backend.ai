@@ -24,12 +24,12 @@ import (
 // It reads from the standby when the standby replayed the write positions of the request. A
 // read records no audit entry.
 func (s *Store) GlobalSearch(ctx context.Context, in registrynamespace.SearchInput) (query.Result[registrynamespace.Namespace], error) {
-	return standard.GlobalSearch(ctx, s.std, s.rows, in)
+	return standard.GlobalSearch(ctx, s.std, s.rows.forUser(ctx), in)
 }
 
 // withDefaultState adds the condition state = ready to a filter that names no state.
-func (s *Store) withDefaultState(f registrynamespace.Filter) search.Cond {
-	where := s.filterCond(f)
+func (s *Store) withDefaultState(f registrynamespace.Filter, personal search.Cond) search.Cond {
+	where := s.filterCond(f, personal)
 	if f.HasState() {
 		return where
 	}
@@ -37,7 +37,7 @@ func (s *Store) withDefaultState(f registrynamespace.Filter) search.Cond {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func (s *Store) filterCond(f registrynamespace.Filter) search.Cond {
+func (s *Store) filterCond(f registrynamespace.Filter, personal search.Cond) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.ContainerRegistryNamespacesID, *f.EntityID))
@@ -70,22 +70,31 @@ func (s *Store) filterCond(f registrynamespace.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.ContainerRegistryNamespacesUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Images != nil {
+		cs = append(cs, imageRelationCond(*f.Images, personal))
+	}
+	if f.Projects != nil {
+		cs = append(cs, projectRelationCond(*f.Projects))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(registrynamespace.Type(), *f.Labels))
+	}
 	if f.And != nil {
-		cs = append(cs, search.And(s.filterConds(f.And)...))
+		cs = append(cs, search.And(s.filterConds(f.And, personal)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(s.filterConds(f.Or)...))
+		cs = append(cs, search.Or(s.filterConds(f.Or, personal)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not, personal)...)))
 	}
 	return search.And(cs...)
 }
 
-func (s *Store) filterConds(fs []registrynamespace.Filter) []search.Cond {
+func (s *Store) filterConds(fs []registrynamespace.Filter, personal search.Cond) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = s.filterCond(f)
+		out[i] = s.filterCond(f, personal)
 	}
 	return out
 }
@@ -183,7 +192,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return query.AggregateResult{}, err
 	}
 	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{
-		Where:  r.s.withDefaultState(r.in.Filter),
+		Where:  r.s.withDefaultState(r.in.Filter, personalCond(ctx)),
 		Groups: groups,
 		Order:  order,
 		Limit:  r.in.Limit,
@@ -249,4 +258,42 @@ func groupKeyIndex(groups []query.Group[registrynamespace.GroupField], f registr
 
 func invalidSearch(msg string) error {
 	return errcode.NewEntity(registrynamespace.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
+}
+
+// ScopedSearch searches the namespaces related to the domains and the projects of scopes: a
+// domain reads its own relations and a project its own. The caller needs the READ of the
+// namespaces in every scope. Empty scopes are a 400. A filter with no state condition returns
+// the ready namespaces only. It reads from the standby when the standby replayed the write
+// positions of the request and records no audit entry.
+func (s *Store) ScopedSearch(ctx context.Context, scopes []registrynamespace.Scope, in registrynamespace.SearchInput) (query.Result[registrynamespace.Namespace], error) {
+	if len(scopes) == 0 {
+		return query.Result[registrynamespace.Namespace]{}, invalidSearch("the scope names no domain and no project")
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
+}
+
+// scopedRead is the read of ScopedSearch.
+type scopedRead struct {
+	s      *Store
+	scopes []registrynamespace.Scope
+	in     registrynamespace.SearchInput
+}
+
+func (r scopedRead) Requirement() rbac.Requirement {
+	ids := make([]entity.RuntimeID, len(r.scopes))
+	for i, sc := range r.scopes {
+		ids[i] = sc.Runtime()
+	}
+	return rbac.ScopeRequirement{Op: registrynamespace.ScopedSearchOperation(), Scopes: ids}
+}
+
+func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[registrynamespace.Namespace], error) {
+	var zero query.Result[registrynamespace.Namespace]
+	q, err := r.s.rows.forUser(ctx).SearchQuery(r.in)
+	if err != nil {
+		return zero, err
+	}
+	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 }

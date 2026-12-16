@@ -128,3 +128,48 @@ func (g notPurged) Passes(ctx context.Context, tx pgx.Tx) (bool, error) {
 }
 
 func (notPurged) Err() error { return containerregistry.Conflicts().Update() }
+
+// noLifetime is the soft delete and the restore a server does not have.
+type noLifetime struct{}
+
+func (noLifetime) Update(context.Context, pgx.Tx) (row.Updated[containerregistry.Registry], error) {
+	return row.Updated[containerregistry.Registry]{}, nil
+}
+
+func (noLifetime) Guards() []row.Guard { return nil }
+
+// purgeRequestSpec is the row.PurgeRequester of a server: one statement that sets
+// desired_state of a ready server. A server whose purge is requested is returned as it is,
+// Unchanged; a server under purge is a conflict.
+type purgeRequestSpec struct {
+	q  *sqlgen.Queries
+	id entity.ContainerRegistryID
+}
+
+func (p purgeRequestSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[containerregistry.Registry], error) {
+	r, found, err := db.Optional(p.q.RequestPurgeContainerRegistry(ctx, tx, p.id))
+	if err != nil {
+		return row.Updated[containerregistry.Registry]{}, db.TranslateError(err, containerregistry.Type(), errcode.Purge)
+	}
+	if found {
+		v, err := toRegistry(sqlgen.GetContainerRegistryRow(r))
+		return row.Updated[containerregistry.Registry]{Value: v, Change: row.Changed}, err
+	}
+	cur, found, err := db.Optional(p.q.GetContainerRegistry(ctx, tx, p.id))
+	if err != nil {
+		return row.Updated[containerregistry.Registry]{}, db.TranslateError(err, containerregistry.Type(), errcode.Purge)
+	}
+	if !found {
+		return row.Updated[containerregistry.Registry]{}, nil
+	}
+	v, err := toRegistry(cur)
+	if err != nil {
+		return row.Updated[containerregistry.Registry]{}, err
+	}
+	if v.DesiredState == lifecycle.DesiredPurged {
+		return row.Updated[containerregistry.Registry]{Value: v, Change: row.Unchanged}, nil
+	}
+	return row.Updated[containerregistry.Registry]{}, containerregistry.Conflicts().Purge()
+}
+
+func (purgeRequestSpec) Guards() []row.Guard { return nil }

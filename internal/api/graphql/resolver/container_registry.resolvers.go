@@ -7,30 +7,30 @@ package resolver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/registryapi"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Namespaces is the resolver for the namespaces field.
 func (r *containerRegistryResolver) Namespaces(ctx context.Context, obj *gen.ContainerRegistry, filter *gen.ContainerRegistryNamespaceFilter, orderBy []*gen.ContainerRegistryNamespaceOrderBy, limit *int, offset *int) (*gen.ContainerRegistryNamespacePage, error) {
-	var zero *gen.ContainerRegistryNamespacePage
-	return zero, notImplemented("ContainerRegistry", "namespaces", "ContainerRegistryNamespacePage")
+	return r.registryNamespaceList(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Credentials is the resolver for the credentials field.
 func (r *containerRegistryResolver) Credentials(ctx context.Context, obj *gen.ContainerRegistry, filter *gen.CredentialFilter, orderBy []*gen.CredentialOrderBy, limit *int, offset *int) (*gen.CredentialPage, error) {
-	var zero *gen.CredentialPage
-	return zero, notImplemented("ContainerRegistry", "credentials", "CredentialPage")
+	return r.registryCredentialList(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *containerRegistryResolver) EntityLabels(ctx context.Context, obj *gen.ContainerRegistry, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ContainerRegistry", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, containerregistry.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateContainerRegistry is the resolver for the adminCreateContainerRegistry field.
@@ -63,14 +63,34 @@ func (r *mutationResolver) UpdateContainerRegistry(ctx context.Context, id uuid.
 
 // PurgeContainerRegistry is the resolver for the purgeContainerRegistry field.
 func (r *mutationResolver) PurgeContainerRegistry(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistry, error) {
-	var zero *gen.ContainerRegistry
-	return zero, notImplemented("Mutation", "purgeContainerRegistry", "ContainerRegistry")
+	v, err := r.ContainerRegistries.Purge(ctx, containerRegistryID(id))
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNode(v), nil
 }
 
 // PartialBulkPurgeContainerRegistry is the resolver for the partialBulkPurgeContainerRegistry field.
 func (r *mutationResolver) PartialBulkPurgeContainerRegistry(ctx context.Context, input gen.PartialBulkPurgeContainerRegistryInput) (*gen.PartialBulkContainerRegistryPayload, error) {
-	var zero *gen.PartialBulkContainerRegistryPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeContainerRegistry", "PartialBulkContainerRegistryPayload")
+	ids := make([]entity.ContainerRegistryID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = containerRegistryID(id)
+	}
+	res, err := r.ContainerRegistries.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkContainerRegistryPayload{
+		Successes: make([]*gen.ContainerRegistry, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, containerRegistryNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: registryapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // ContainerRegistry is the resolver for the containerRegistry field.
@@ -127,8 +147,25 @@ func (r *queryResolver) AdminContainerRegistryAggregate(ctx context.Context, fil
 
 // ContainerRegistryTypes is the resolver for the containerRegistryTypes field.
 func (r *queryResolver) ContainerRegistryTypes(ctx context.Context) ([]*gen.ContainerRegistryType, error) {
-	var zero []*gen.ContainerRegistryType
-	return zero, notImplemented("Query", "containerRegistryTypes", "ContainerRegistryType")
+	types, err := r.ContainerRegistries.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.ContainerRegistryType, len(types))
+	for i, t := range types {
+		var settings, namespace any
+		if err := json.Unmarshal(t.SettingsSchema, &settings); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(t.NamespaceSettingsSchema, &namespace); err != nil {
+			return nil, err
+		}
+		out[i] = &gen.ContainerRegistryType{
+			Name: t.Name, SettingsSchema: settings, NamespaceSettingsSchema: namespace, CredentialTypes: t.CredentialTypes,
+			NamespaceRequired: t.NamespaceRequired, Webhook: t.Webhook, QueryKeys: t.QueryKeys,
+		}
+	}
+	return out, nil
 }
 
 // ContainerRegistry returns gen.ContainerRegistryResolver implementation.

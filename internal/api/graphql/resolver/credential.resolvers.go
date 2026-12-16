@@ -9,49 +9,94 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/registryapi"
+	"github.com/lablup/backend.ai/internal/domain/credential"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Registry is the resolver for the registry field.
 func (r *credentialResolver) Registry(ctx context.Context, obj *gen.Credential) (*gen.ContainerRegistry, error) {
-	var zero *gen.ContainerRegistry
-	return zero, notImplemented("Credential", "registry", "ContainerRegistry")
+	if obj.Registry == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[containerRegistryTypeName].Load(ctx, nodeKey{First: obj.Registry.EntityID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ContainerRegistry)
+	return v, nil
 }
 
 // Namespaces is the resolver for the namespaces field.
 func (r *credentialResolver) Namespaces(ctx context.Context, obj *gen.Credential, filter *gen.ContainerRegistryNamespaceFilter, orderBy []*gen.ContainerRegistryNamespaceOrderBy, limit *int, offset *int) (*gen.ContainerRegistryNamespacePage, error) {
-	var zero *gen.ContainerRegistryNamespacePage
-	return zero, notImplemented("Credential", "namespaces", "ContainerRegistryNamespacePage")
+	return r.credentialNamespaceList(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *credentialResolver) EntityLabels(ctx context.Context, obj *gen.Credential, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Credential", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, credential.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // CreateCredential is the resolver for the createCredential field.
 func (r *mutationResolver) CreateCredential(ctx context.Context, input gen.CreateCredentialInput) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("Mutation", "createCredential", "Credential")
+	in, err := credentialCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Credentials.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return credentialNode(v), nil
 }
 
 // UpdateCredential is the resolver for the updateCredential field.
 func (r *mutationResolver) UpdateCredential(ctx context.Context, id uuid.UUID, input gen.UpdateCredentialInput) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("Mutation", "updateCredential", "Credential")
+	in, err := credentialUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Credentials.Update(ctx, credentialID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return credentialNode(v), nil
 }
 
 // PurgeCredential is the resolver for the purgeCredential field.
 func (r *mutationResolver) PurgeCredential(ctx context.Context, id uuid.UUID) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("Mutation", "purgeCredential", "Credential")
+	v, err := r.Credentials.Purge(ctx, credentialID(id))
+	if err != nil {
+		return nil, err
+	}
+	return credentialNode(v), nil
 }
 
 // PartialBulkPurgeCredential is the resolver for the partialBulkPurgeCredential field.
 func (r *mutationResolver) PartialBulkPurgeCredential(ctx context.Context, input gen.PartialBulkPurgeCredentialInput) (*gen.PartialBulkCredentialPayload, error) {
-	var zero *gen.PartialBulkCredentialPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeCredential", "PartialBulkCredentialPayload")
+	ids := make([]entity.CredentialID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = credentialID(id)
+	}
+	res, err := r.Credentials.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkCredentialPayload{
+		Successes: make([]*gen.Credential, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, credentialNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: registryapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // CheckCredential is the resolver for the checkCredential field.
@@ -62,32 +107,69 @@ func (r *mutationResolver) CheckCredential(ctx context.Context, id uuid.UUID) (*
 
 // LinkCredentialContainerRegistry is the resolver for the linkCredentialContainerRegistry field.
 func (r *mutationResolver) LinkCredentialContainerRegistry(ctx context.Context, input gen.CredentialContainerRegistryPairInput) (*gen.CredentialContainerRegistry, error) {
-	var zero *gen.CredentialContainerRegistry
-	return zero, notImplemented("Mutation", "linkCredentialContainerRegistry", "CredentialContainerRegistry")
+	l, err := r.Credentials.Link(ctx, credentialLink(input.CredentialID, input.ContainerRegistryID))
+	if err != nil {
+		return nil, err
+	}
+	return credentialLinkNode(l), nil
 }
 
 // UnlinkCredentialContainerRegistry is the resolver for the unlinkCredentialContainerRegistry field.
 func (r *mutationResolver) UnlinkCredentialContainerRegistry(ctx context.Context, input gen.CredentialContainerRegistryPairInput) (*gen.UnlinkedCredentialContainerRegistry, error) {
-	var zero *gen.UnlinkedCredentialContainerRegistry
-	return zero, notImplemented("Mutation", "unlinkCredentialContainerRegistry", "UnlinkedCredentialContainerRegistry")
+	l, err := r.Credentials.Unlink(ctx, credentialLink(input.CredentialID, input.ContainerRegistryID))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedCredentialContainerRegistry{
+		PurgedID:            compat.EncodePairID(credentialContainerRegistryTypeName, l.CredentialID.UUID(), l.RegistryID.UUID()),
+		CredentialID:        l.CredentialID.UUID(),
+		ContainerRegistryID: l.RegistryID.UUID(),
+	}, nil
 }
 
 // Credential is the resolver for the credential field.
 func (r *queryResolver) Credential(ctx context.Context, id uuid.UUID) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("Query", "credential", "Credential")
+	v, err := r.Credentials.Get(ctx, credentialID(id))
+	if err != nil {
+		return nil, err
+	}
+	return credentialNode(v), nil
 }
 
 // ScopedCredentials is the resolver for the scopedCredentials field.
 func (r *queryResolver) ScopedCredentials(ctx context.Context, scope gen.CredentialScope, filter *gen.ScopedCredentialFilter, orderBy []*gen.CredentialOrderBy, limit *int, offset *int) (*gen.CredentialPage, error) {
-	var zero *gen.CredentialPage
-	return zero, notImplemented("Query", "scopedCredentials", "CredentialPage")
+	owner, err := credentialScope(errcode.Search, scope)
+	if err != nil {
+		return nil, err
+	}
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := credential.SearchInput{Order: credentialOrders(orderBy), Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = scopedCredentialFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.Credentials.ScopedSearch(ctx, []credential.Scope{owner}, in)
+	if err != nil {
+		return nil, err
+	}
+	return credentialPage(res), nil
 }
 
 // CredentialTypes is the resolver for the credentialTypes field.
 func (r *queryResolver) CredentialTypes(ctx context.Context) ([]*gen.CredentialType, error) {
-	var zero []*gen.CredentialType
-	return zero, notImplemented("Query", "credentialTypes", "CredentialType")
+	types, err := r.Credentials.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.CredentialType, len(types))
+	for i, t := range types {
+		out[i] = &gen.CredentialType{Name: t.Name, SettingsSchema: t.SettingsSchema, SecretSchema: t.SecretSchema, SecretFields: t.SecretFields}
+	}
+	return out, nil
 }
 
 // Credential returns gen.CredentialResolver implementation.

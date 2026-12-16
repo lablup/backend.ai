@@ -11,11 +11,18 @@ import (
 type containerRegistryNamespaceResolvers struct {
 	// ContainerRegistryNamespaces runs the operations of the container registry namespace.
 	ContainerRegistryNamespaces registryapi.NamespaceOps
+	// NamespaceQuota runs the quota operations of the namespace.
+	NamespaceQuota registryapi.QuotaOps
 }
 
 // UseContainerRegistryNamespaces sets the operations of the container registry namespace.
 func (r *Resolver) UseContainerRegistryNamespaces(ops registryapi.NamespaceOps) {
 	r.ContainerRegistryNamespaces = ops
+}
+
+// UseContainerRegistryNamespaceQuota sets the quota operations of the container registry namespace.
+func (r *Resolver) UseContainerRegistryNamespaceQuota(ops registryapi.QuotaOps) {
+	r.NamespaceQuota = ops
 }
 
 func (*containerRegistryNamespaceResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {

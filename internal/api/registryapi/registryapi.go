@@ -5,11 +5,17 @@ package registryapi
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
+	"github.com/lablup/backend.ai/internal/domain/credential"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -26,6 +32,10 @@ type Ops interface {
 	capability.Updater[entity.ContainerRegistryID, containerregistry.UpdateInput, containerregistry.UpdateItem, containerregistry.Registry]
 	capability.GlobalOffsetSearcher[containerregistry.SearchInput, containerregistry.Registry]
 	capability.GlobalAggregator[containerregistry.AggregateInput]
+	capability.Purger[entity.ContainerRegistryID, containerregistry.Registry]
+	// Types lists the types of the servers with the shape of their values. Every
+	// authenticated account may call it.
+	Types(ctx context.Context) ([]containerregistry.TypeInfo, error)
 }
 
 // NamespaceOps are the operations of the container registry namespace the API calls.
@@ -35,9 +45,44 @@ type NamespaceOps interface {
 	capability.Updater[entity.ContainerRegistryNamespaceID, registrynamespace.UpdateInput, registrynamespace.UpdateItem, registrynamespace.Namespace]
 	capability.GlobalOffsetSearcher[registrynamespace.SearchInput, registrynamespace.Namespace]
 	capability.GlobalAggregator[registrynamespace.AggregateInput]
+	capability.Purger[entity.ContainerRegistryNamespaceID, registrynamespace.Namespace]
+	capability.ScopedOffsetSearcher[registrynamespace.Scope, registrynamespace.SearchInput, registrynamespace.Namespace]
+	// ListByRegistry reads one page of the namespaces under each server of the input in one
+	// read; a server the caller may not read is in Failed.
+	ListByRegistry(ctx context.Context, in registrynamespace.RegistryListInput) (query.Partial[entity.ContainerRegistryID, registrynamespace.RegistryList], error)
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
+	// ListByCredential reads one page of the namespaces each credential reaches in one read; a
+	// credential the caller may not read is in Failed.
+	ListByCredential(ctx context.Context, in registrynamespace.CredentialListInput) (query.Partial[entity.CredentialID, registrynamespace.CredentialList], error)
 	// IssueWebhookSecret makes a webhook secret and returns it, shown once.
 	IssueWebhookSecret(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registrynamespace.IssuedSecret, error)
+}
+
+// CredentialOps are the operations of the credential the API calls. The store methods document
+// the permission and the failures of each. A response holds the names of the secret fields and
+// never the secret.
+type CredentialOps interface {
+	capability.Creator[credential.CreateInput, credential.Credential]
+	capability.Getter[entity.CredentialID, credential.Credential]
+	capability.Purger[entity.CredentialID, credential.Credential]
+	capability.ScopedOffsetSearcher[credential.Scope, credential.SearchInput, credential.Credential]
+	Update(ctx context.Context, id entity.CredentialID, in credential.UpdateInput) (credential.Credential, error)
+	// Link makes a credential serve a server and Unlink ends it.
+	Link(ctx context.Context, item credential.Link) (credential.Link, error)
+	Unlink(ctx context.Context, item credential.Link) (credential.Link, error)
+	// BulkGetLinks reads the relation of each pair; a pair that is not related is in Failed.
+	BulkGetLinks(ctx context.Context, items []credential.Link) (query.Partial[credential.Link, credential.Link], error)
+	// ListByRegistry reads one page of the credentials that serve each server of the input in
+	// one read; a server the caller may not read is in Failed.
+	ListByRegistry(ctx context.Context, in credential.RegistryListInput) (query.Partial[entity.ContainerRegistryID, credential.RegistryList], error)
+	// Types lists the credential kinds with the shape of their values. Every authenticated
+	// account may call it.
+	Types(ctx context.Context) ([]credential.TypeInfo, error)
+}
+
+// QuotaOps are the quota operations of the container registry namespace the API calls. Each
+// calls the registry after the decision.
+type QuotaOps interface {
 	// GetQuota reads the storage quota of the namespace from the registry.
 	GetQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error)
 	// SetQuota sets the storage quota of the namespace in the registry.
@@ -81,6 +126,46 @@ func InvalidFilter(msg string) error {
 	return errcode.NewEntity(containerregistry.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
 
+// SettingsConds converts the `settings` condition of a server filter, a JSON object such as
+// `{"region": "us-east-1"}`, to equality conditions on query keys in key order. A value that
+// is not a string, a boolean or an integer, and an empty object, are invalid.
+func SettingsConds(raw json.RawMessage) ([]entityext.KeyValue, error) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil || len(obj) == 0 {
+		return nil, InvalidFilter("settings of a filter must be an object with at least one key")
+	}
+	out := make([]entityext.KeyValue, 0, len(obj))
+	for _, k := range slices.Sorted(maps.Keys(obj)) {
+		v, err := queryValue(obj[k])
+		if err != nil {
+			return nil, InvalidFilter("settings key " + strconv.Quote(k) + " must be a string, an integer or a boolean")
+		}
+		out = append(out, entityext.KeyValue{Key: k, Value: v})
+	}
+	return out, nil
+}
+
+func queryValue(raw json.RawMessage) (entityext.QueryValue, error) {
+	var zero entityext.QueryValue
+	switch {
+	case len(raw) == 0:
+		return zero, errors.New("empty value")
+	case raw[0] == '"':
+		var v string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return zero, err
+		}
+		return entityext.StringValue(v), nil
+	case string(raw) == "true" || string(raw) == "false":
+		return entityext.BooleanValue(string(raw) == "true"), nil
+	}
+	n, err := strconv.ParseInt(string(raw), 10, 64)
+	if err != nil {
+		return zero, err
+	}
+	return entityext.IntegerValue(n), nil
+}
+
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(containerregistry.Type(), op, errcode.InvalidInput).WithMsg(msg)
@@ -115,4 +200,14 @@ func ParseSettings(t entity.Type, op errcode.Operation, raw []byte) (entityext.S
 		return entityext.Settings{}, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg(FailureMessage(err)).Wrap(err)
 	}
 	return s, nil
+}
+
+// CredentialInvalidFilter is InvalidFilter for the credential.
+func CredentialInvalidFilter(msg string) error {
+	return errcode.NewEntity(credential.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
+}
+
+// CredentialInvalidInput is InvalidInput for the credential.
+func CredentialInvalidInput(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(credential.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }

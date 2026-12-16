@@ -100,14 +100,21 @@ func containerRegistryOrders(keys []*gen.ContainerRegistryOrderBy) []query.Order
 	return out
 }
 
-// adminContainerRegistryFilter converts the filter of the search. The settings, namespaces
-// and labels conditions are not supported and are rejected rather than ignored.
+// adminContainerRegistryFilter converts the filter of the search.
 func adminContainerRegistryFilter(f gen.AdminContainerRegistryFilter) (containerregistry.Filter, error) {
-	if f.Settings != nil || f.Namespaces != nil || f.Labels != nil {
-		return containerregistry.Filter{}, registryapi.InvalidFilter("settings, namespaces and labels of a filter are not supported")
-	}
 	var out containerregistry.Filter
 	var err error
+	if f.Settings != nil {
+		raw, err := json.Marshal(f.Settings)
+		if err != nil {
+			return out, registryapi.InvalidFilter("settings of a filter is not valid JSON")
+		}
+		if out.Settings, err = registryapi.SettingsConds(raw); err != nil {
+			return out, err
+		}
+	}
+	out.Namespaces = containerRegistryNamespaceRelation(f.Namespaces)
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	out.RegistryName = stringFilter(f.RegistryName)
 	out.URL = stringFilter(f.URL)
 	out.Type = stringFilter(f.Type)
@@ -233,4 +240,32 @@ func (r *Resolver) containerRegistryNodes(ctx context.Context, keys []nodeKey) (
 		}
 	}
 	return out, nil
+}
+
+func containerRegistryNamespaceRelation(f *gen.ContainerRegistryNamespaceRelationFilter) *containerregistry.NamespaceRelationFilter {
+	if f == nil {
+		return nil
+	}
+	out := &containerregistry.NamespaceRelationFilter{Exists: f.Exists}
+	for _, m := range []struct {
+		dst **containerregistry.NamespaceFilter
+		src *gen.ContainerRegistryNamespaceFilter
+	}{{&out.Some, f.Some}, {&out.Every, f.Every}, {&out.None, f.None}} {
+		if m.src == nil {
+			continue
+		}
+		c := containerregistry.NamespaceFilter{
+			EntityID: uuidFilter(m.src.EntityID), RegistryID: uuidFilter(m.src.RegistryID), Namespace: stringFilter(m.src.Namespace),
+			HasWebhookSecret: m.src.HasWebhookSecret, IsGlobal: m.src.IsGlobal,
+			CreatedAt: timeFilter(m.src.CreatedAt), UpdatedAt: timeFilter(m.src.UpdatedAt),
+		}
+		if st := m.src.State; st != nil {
+			c.State = enumFilter[gen.ContainerRegistryNamespaceState, lifecycle.State](st.Equals, st.NotEquals, st.In, st.NotIn)
+		}
+		if st := m.src.DesiredState; st != nil {
+			c.DesiredState = enumFilter[gen.ContainerRegistryNamespaceDesiredState, lifecycle.DesiredState](st.Equals, st.NotEquals, st.In, st.NotIn)
+		}
+		*m.dst = &c
+	}
+	return out
 }
