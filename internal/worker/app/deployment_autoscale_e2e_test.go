@@ -40,14 +40,17 @@ func newMetricStoreServer(t *testing.T) *metricStoreServer {
 	return m
 }
 
-// autoScaleRule adds a rule that reads a session preset. A cooldown is in seconds.
-func (h *harness) autoScaleRule(dep uuid.UUID, cooldown int) {
-	h.autoScaleRuleOf(dep, "'session'", cooldown)
+// autoScaleCooldown is the cooldown of a rule, in seconds. The column is at least 1.
+const autoScaleCooldown = 1
+
+// autoScaleRule adds a rule that reads a session preset.
+func (h *harness) autoScaleRule(dep uuid.UUID) {
+	h.autoScaleRuleOf(dep, "'session'", autoScaleCooldown)
 }
 
 // brokenAutoScaleRule adds a rule whose preset has no target type, so its metric cannot be read.
 func (h *harness) brokenAutoScaleRule(dep uuid.UUID) {
-	h.autoScaleRuleOf(dep, "NULL", 0)
+	h.autoScaleRuleOf(dep, "NULL", autoScaleCooldown)
 }
 
 func (h *harness) autoScaleRuleOf(dep uuid.UUID, targetType string, cooldown int) {
@@ -55,6 +58,13 @@ func (h *harness) autoScaleRuleOf(dep uuid.UUID, targetType string, cooldown int
 		VALUES ($1, 0, `+targetType+`, 'utilization', 'avg(utilization{${{labels}}})', '{}', '{}') RETURNING id`, "mp"+tail())
 	h.exec(`INSERT INTO deployment_auto_scaling_rules (deployment_id, metric_preset_id, step_size, cooldown_seconds, min_threshold, max_threshold, min_replicas, max_replicas)
 		VALUES ($1, $2, 1, $3, 20, 80, 1, 3)`, dep, preset, cooldown)
+}
+
+// cooledRound moves last_triggered_at of the rules of dep out of their cooldown, then runs a round.
+func (h *harness) cooledRound(dep uuid.UUID) {
+	h.t.Helper()
+	h.exec(`UPDATE deployment_auto_scaling_rules SET last_triggered_at = now() - interval '1 hour' WHERE deployment_id = $1`, dep)
+	h.round(true)
 }
 
 func (h *harness) autoScaleFailures(dep uuid.UUID) int {
@@ -92,31 +102,34 @@ func newAutoScaleHarnessWith(t *testing.T, store metricpresetservice.MetricStore
 func TestAutoScalingAddsAReplicaOverTheMaxThresholdAndRemovesOneUnderTheMinThreshold(t *testing.T) {
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id, 0)
+	h.autoScaleRule(d.id)
 
 	server.value.Store("95")
 	h.round(true)
 	if got := h.desiredReplicas(d.id); got != 3 {
 		t.Fatalf("replicas over the max threshold = %d, want 3", got)
 	}
-	h.round(true)
+	if n := h.count(`SELECT count(*) FROM deployment_auto_scaling_rules WHERE deployment_id = $1 AND last_triggered_at IS NOT NULL`, d.id); n != 1 {
+		t.Fatalf("rules with last_triggered_at after a scale = %d, want 1", n)
+	}
+	h.cooledRound(d.id)
 	if got := h.desiredReplicas(d.id); got != 3 {
 		t.Fatalf("replicas at max_replicas = %d, want 3", got)
 	}
 
 	server.value.Store("5")
-	h.round(true)
+	h.cooledRound(d.id)
 	if got := h.desiredReplicas(d.id); got != 2 {
 		t.Fatalf("replicas under the min threshold = %d, want 2", got)
 	}
-	h.round(true)
-	h.round(true)
+	h.cooledRound(d.id)
+	h.cooledRound(d.id)
 	if got := h.desiredReplicas(d.id); got != 1 {
 		t.Fatalf("replicas at min_replicas = %d, want 1", got)
 	}
 
 	server.value.Store("50")
-	h.round(true)
+	h.cooledRound(d.id)
 	if got := h.desiredReplicas(d.id); got != 1 {
 		t.Fatalf("replicas between the thresholds = %d, want 1", got)
 	}
@@ -126,7 +139,7 @@ func TestAnUnreadableMetricKeepsTheReplicaCountAndRecordsWhy(t *testing.T) {
 	h, server := newAutoScaleHarness(t)
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id, 0)
+	h.autoScaleRule(d.id)
 
 	server.fail.Store(true)
 	h.round(true)
@@ -149,7 +162,7 @@ func TestTheReasonOfAnUnreachableMetricStoreHasNoAddress(t *testing.T) {
 	h := newAutoScaleHarnessOn(t, url)
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id, 0)
+	h.autoScaleRule(d.id)
 
 	h.round(true)
 	reason := h.text(`SELECT message FROM transition_history WHERE target_id = $1 AND phase = 'auto_scale' AND result = 'failure'`, d.id)
@@ -162,7 +175,7 @@ func TestARuleAfterAnUnreadableRuleStillScales(t *testing.T) {
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.brokenAutoScaleRule(d.id)
-	h.autoScaleRule(d.id, 0)
+	h.autoScaleRule(d.id)
 
 	server.value.Store("95")
 	h.round(true)
@@ -179,7 +192,7 @@ func TestADeploymentWhoseRulesDoNotScaleAndOneFailedGetsAFailureRow(t *testing.T
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.brokenAutoScaleRule(d.id)
-	h.autoScaleRule(d.id, 0)
+	h.autoScaleRule(d.id)
 
 	server.value.Store("50")
 	h.round(true)
@@ -194,7 +207,7 @@ func TestADeploymentWhoseRulesDoNotScaleAndOneFailedGetsAFailureRow(t *testing.T
 func TestARuleInItsCooldownIsNotRead(t *testing.T) {
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id, 3600)
+	h.autoScaleRuleOf(d.id, "'session'", 3600)
 	h.exec(`UPDATE deployment_auto_scaling_rules SET last_triggered_at = now() WHERE deployment_id = $1`, d.id)
 
 	server.value.Store("95")
@@ -212,8 +225,8 @@ func TestAFailedMetricStoreIsAskedOncePerPass(t *testing.T) {
 	h.retry = true
 	first := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	second := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(first.id, 0)
-	h.autoScaleRule(second.id, 0)
+	h.autoScaleRule(first.id)
+	h.autoScaleRule(second.id)
 
 	server.fail.Store(true)
 	h.round(true)
@@ -231,7 +244,7 @@ func TestWithNoMetricStoreARuleFailsAsNotConfigured(t *testing.T) {
 	h := newAutoScaleHarnessWith(t, metricpresetservice.Unconfigured{})
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id, 0)
+	h.autoScaleRule(d.id)
 
 	h.round(true)
 	reason := h.text(`SELECT message FROM transition_history WHERE target_id = $1 AND phase = 'auto_scale' AND result = 'failure'`, d.id)
@@ -254,8 +267,8 @@ func TestARefusedQueryOfOneDeploymentDoesNotStopTheNext(t *testing.T) {
 	h.retry = true
 	first := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	second := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(first.id, 0)
-	h.autoScaleRule(second.id, 0)
+	h.autoScaleRule(first.id)
+	h.autoScaleRule(second.id)
 
 	h.round(true)
 	if n := calls.Load(); n != 2 {
