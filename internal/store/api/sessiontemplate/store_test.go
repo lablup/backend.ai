@@ -95,6 +95,22 @@ func (e *env) addSlot(t *testing.T, name string) {
 	require.NoError(t, err)
 }
 
+// grantUserScope gives the user a role of its own scope that holds the bits on the templates.
+func (e *env) grantUserScope(t *testing.T, bits ...rbac.Permission) {
+	t.Helper()
+	ctx := t.Context()
+	var role uuid.UUID
+	require.NoError(t, e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('owner-'||gen_random_uuid()::text, 'custom', 'ready', 'user', $1) RETURNING id`, e.userID.UUID()).Scan(&role))
+	for _, b := range bits {
+		_, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+			role, string(sessiontemplate.Type()), int16(b))
+		require.NoError(t, err)
+	}
+	_, err := e.pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, e.userID.UUID(), role)
+	require.NoError(t, err)
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func input(name string) sessiontemplate.CreateInput {
@@ -260,6 +276,9 @@ func TestUpdateNeedsTheReadOfWhatItNames(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp-'||gen_random_uuid()::text, 'fifo', '{}') RETURNING id`).Scan(&profile))
 	require.NoError(t, e.pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-'||gen_random_uuid()::text, $1) RETURNING id`, profile).Scan(&group))
 
+	// The UPDATE of a template is judged by a role of the scope the template belongs to, the
+	// user, and does not come from a higher scope.
+	e.grantUserScope(t, rbac.PermissionUpdate)
 	u := requestctx.ActorUser{ID: e.userID, Role: rbac.User}
 	plain := requestctx.WithActor(e.admin, requestctx.UserActor(u, u))
 	named := sessiontemplate.UpdateInput{ResourceGroupID: patch.Set(entity.NewID[entity.ResourceGroupKind](group))}
