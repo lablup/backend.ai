@@ -77,7 +77,6 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []modelcard.ModelCard
 	return nil
 }
 
-// replaceRequirements replaces the requirements of a card with rs.
 // requirementWrite is the replacement of the requirements of a card.
 type requirementWrite struct {
 	id entity.ModelCardID

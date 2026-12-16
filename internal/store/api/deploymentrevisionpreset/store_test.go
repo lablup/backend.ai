@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
 func createInput(f fixture, name string) deploymentrevisionpreset.CreateInput {
@@ -91,6 +92,17 @@ func TestCreateChecksValuesAndSlots(t *testing.T) {
 	in.Slots = []deploymentrevisionpreset.Slot{{Name: "no-such-slot", Quantity: "1"}}
 	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an unknown slot = %v, want InvalidInput", err)
+	}
+}
+
+// The strategy is checked with the rules of a deployment strategy.
+func TestCreateChecksTheStrategy(t *testing.T) {
+	e := newEnv(t)
+	f := e.seed(t, "v7")
+	in := createInput(f, "bad-strategy")
+	in.Defaults.Strategy = ptr("all-at-once")
+	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("an unknown strategy = %v, want InvalidInput", err)
 	}
 }
 
@@ -199,4 +211,43 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := deploymentrevisionpresetstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// The model card READ is a reference of the available search: a user who may read the public
+// scope and not the card is refused, and one who may read both reads the presets.
+func TestAvailableSearchNeedsTheReadOfTheModelCard(t *testing.T) {
+	probe := newEnv(t)
+	card := seedModelCard(t, probe, "card-ref", nil)
+	user := userCtx(rbac.User)
+	publicRead := map[entity.RuntimeID]rbac.Permission{probe.public: rbac.PermissionRead}
+
+	refused := newEnvWith(t, grants{governed: publicRead})
+	if _, err := refused.store.AvailableSearch(user, card, deploymentrevisionpreset.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("a user with no READ of the card = %v, want Forbidden", err)
+	}
+	allowed := newEnvWith(t, grants{governed: publicRead, owned: map[entity.RuntimeID]rbac.Permission{card.Runtime(): rbac.PermissionRead}})
+	if _, err := allowed.store.AvailableSearch(user, card, deploymentrevisionpreset.SearchInput{}); err != nil {
+		t.Fatalf("a user with the READ of the card = %v", err)
+	}
+}
+
+// With no order the available presets come by rank ascending.
+func TestAvailableSearchOrdersByRankByDefault(t *testing.T) {
+	e := newEnv(t)
+	f := e.seed(t, "v6")
+	for _, name := range []string{"z", "y", "x"} {
+		if _, err := e.store.Create(e.admin, createInput(f, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	card := seedModelCard(t, e, "card-rank", nil)
+	res, err := e.store.AvailableSearch(e.admin, card, deploymentrevisionpreset.SearchInput{Filter: deploymentrevisionpreset.Filter{RuntimeVariantID: &query.UUIDFilter{Equals: ptr(f.variant.UUID())}}})
+	if err != nil || len(res.Items) != 3 {
+		t.Fatalf("available = %+v, %v", res, err)
+	}
+	for i := 1; i < len(res.Items); i++ {
+		if res.Items[i-1].Rank >= res.Items[i].Rank {
+			t.Fatalf("ranks are not ascending: %+v", res.Items)
+		}
+	}
 }

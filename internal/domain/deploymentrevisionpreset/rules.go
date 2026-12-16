@@ -112,8 +112,7 @@ func (in CreateInput) Validate() error {
 	if d.RevisionHistoryLimit != nil && *d.RevisionHistoryLimit < 1 {
 		return invalid(op, "revision history limit is 1 or more")
 	}
-	strategy, settings := in.EffectiveStrategy()
-	return CheckStrategy(op, strategy, settings)
+	return CheckStrategySettingsSize(op, in.Defaults.StrategySettings)
 }
 
 // UpdateDefaults is the deployment defaults of an update. A field left out stays.
@@ -220,10 +219,7 @@ func (in UpdateInput) Validate() error {
 	if d.Strategy != nil && d.StrategySettings == nil {
 		return invalid(op, "a new strategy needs strategySettings")
 	}
-	if d.Strategy != nil {
-		return CheckStrategy(op, *d.Strategy, d.StrategySettings)
-	}
-	return nil
+	return CheckStrategySettingsSize(op, d.StrategySettings)
 }
 
 // UpdateItem is one preset of a partial bulk update.
@@ -425,129 +421,13 @@ func checkDefinitionObject(op errcode.Operation, object string, obj map[string]j
 
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
-// CheckStrategy checks a strategy and its settings for the operation op: the strategy is one
-// the server offers, the settings are an object with the keys of the strategy only, no value
-// is null, a count or a number of seconds is an integer, and each value is in range. A
-// missing key takes its default.
-func CheckStrategy(op errcode.Operation, strategy string, settings json.RawMessage) error {
-	c := settingsCheck{op: op, strategy: strategy, obj: map[string]json.RawMessage{}}
+// CheckStrategySettingsSize checks the size of the strategy settings. The strategy and its
+// settings are checked by the store with deployment.CheckStrategy.
+func CheckStrategySettingsSize(op errcode.Operation, settings json.RawMessage) error {
 	if len(settings) > MaxStrategySettingsBytes {
-		return c.invalid("strategySettings is over the size limit")
-	}
-	if t := bytes.TrimSpace(settings); len(t) > 0 {
-		if err := json.Unmarshal(t, &c.obj); err != nil || c.obj == nil {
-			return c.invalid("strategySettings is a JSON object")
-		}
-	}
-	keys := strategyKeys(strategy)
-	if keys == nil {
-		return c.invalid(fmt.Sprintf("%q is not a deployment strategy", strategy))
-	}
-	for k, raw := range c.obj {
-		if !slices.Contains(keys, k) {
-			return c.invalid(fmt.Sprintf("%q is not a setting of the %s strategy", k, strategy))
-		}
-		if isNull(raw) {
-			return c.invalid(k + " cannot be null")
-		}
-	}
-	return c.values()
-}
-
-// strategyKeys returns the setting keys of a strategy, nil for a strategy that is not offered.
-func strategyKeys(strategy string) []string {
-	switch strategy {
-	case StrategyRolling:
-		return []string{"max_surge", "max_unavailable"}
-	case StrategyBlueGreen:
-		return []string{"auto_promote", "promote_delay_seconds"}
-	case StrategyCanary:
-		return []string{"step_weight", "step_interval_seconds"}
+		return invalid(op, "strategySettings is over the size limit")
 	}
 	return nil
-}
-
-// settingsCheck checks the values of the settings of one strategy.
-type settingsCheck struct {
-	op       errcode.Operation
-	strategy string
-	obj      map[string]json.RawMessage
-}
-
-func (c settingsCheck) invalid(msg string) error { return invalid(c.op, msg) }
-
-func (c settingsCheck) values() error {
-	switch c.strategy {
-	case StrategyRolling:
-		surge, err := c.amount("max_surge", 0.5)
-		if err != nil {
-			return err
-		}
-		unavailable, err := c.amount("max_unavailable", 0)
-		if err != nil {
-			return err
-		}
-		if surge == 0 && unavailable == 0 {
-			return c.invalid("max_surge and max_unavailable cannot both be 0")
-		}
-	case StrategyBlueGreen:
-		if raw, ok := c.obj["auto_promote"]; ok {
-			var b bool
-			if json.Unmarshal(raw, &b) != nil {
-				return c.invalid("auto_promote is a boolean")
-			}
-		}
-		return c.integer("promote_delay_seconds", 0, math.MaxInt32)
-	case StrategyCanary:
-		if err := c.integer("step_weight", 1, 100); err != nil {
-			return err
-		}
-		return c.integer("step_interval_seconds", 0, math.MaxInt32)
-	}
-	return nil
-}
-
-// integer checks that the key, when present, is an integer in [lo, hi].
-func (c settingsCheck) integer(key string, lo, hi int64) error {
-	raw, ok := c.obj[key]
-	if !ok {
-		return nil
-	}
-	var n int64
-	if json.Unmarshal(raw, &n) != nil || n < lo || n > hi {
-		return c.invalid(fmt.Sprintf("%s is an integer from %d to %d", key, lo, hi))
-	}
-	return nil
-}
-
-// amount reads `{count: n}` or `{percent: p}` of a rolling setting and returns a value that
-// is 0 only when the amount is 0. A missing key is the default percent.
-func (c settingsCheck) amount(key string, defaultPercent float64) (float64, error) {
-	raw, ok := c.obj[key]
-	if !ok {
-		return defaultPercent, nil
-	}
-	const msg = "max_surge and max_unavailable take exactly one of count and percent"
-	var v map[string]json.RawMessage
-	if json.Unmarshal(raw, &v) != nil || len(v) != 1 {
-		return 0, c.invalid(msg)
-	}
-	if n, ok := v["count"]; ok {
-		var count int32
-		if json.Unmarshal(n, &count) != nil || count < 0 || isNull(n) {
-			return 0, c.invalid("count is an integer of 0 or more")
-		}
-		return float64(count), nil
-	}
-	p, ok := v["percent"]
-	if !ok {
-		return 0, c.invalid(msg)
-	}
-	var f float64
-	if json.Unmarshal(p, &f) != nil || isNull(p) || f < 0 || f > 1 {
-		return 0, c.invalid("percent is a number from 0 to 1")
-	}
-	return f, nil
 }
 
 // ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most

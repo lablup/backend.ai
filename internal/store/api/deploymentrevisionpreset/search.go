@@ -66,7 +66,7 @@ func (s *Store) searchFilled(ctx context.Context, tx pgx.Tx, q search.Query) (qu
 
 // AvailableSearch searches the presets whose slots meet every least quantity of a model card.
 // The caller needs the READ in the public scope and the READ of the model card. A model card
-// with no requirement fits every preset.
+// with no requirement fits every preset. With no order the presets come by rank ascending.
 func (s *Store) AvailableSearch(ctx context.Context, card entity.ModelCardID, in deploymentrevisionpreset.SearchInput) (query.Result[deploymentrevisionpreset.Preset], error) {
 	return pipeline.Read(ctx, s.std.Pipeline, availableRead{s: s, card: card, in: in})
 }
@@ -92,7 +92,11 @@ func (availableRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r availableRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[deploymentrevisionpreset.Preset], error) {
 	var zero query.Result[deploymentrevisionpreset.Preset]
-	q, err := r.s.searchQuery(r.in)
+	in := r.in
+	if len(in.Order) == 0 {
+		in.Order = []query.Order[deploymentrevisionpreset.OrderField]{{Field: deploymentrevisionpreset.OrderRank, Direction: query.Asc}}
+	}
+	q, err := r.s.searchQuery(in)
 	if err != nil {
 		return zero, err
 	}

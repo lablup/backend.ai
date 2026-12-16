@@ -44,14 +44,8 @@ func TestCreateInputChecks(t *testing.T) {
 			n := int32(-1)
 			in.Defaults.ReplicaCount = &n
 		},
-		"an unknown strategy": func(in *deploymentrevisionpreset.CreateInput) {
-			s := "all-at-once"
-			in.Defaults.Strategy = &s
-		},
-		"a canary weight over 100": func(in *deploymentrevisionpreset.CreateInput) {
-			s := deploymentrevisionpreset.StrategyCanary
-			in.Defaults.Strategy = &s
-			in.Defaults.StrategySettings = json.RawMessage(`{"step_weight": 101}`)
+		"settings over the size limit": func(in *deploymentrevisionpreset.CreateInput) {
+			in.Defaults.StrategySettings = json.RawMessage(`{"pad": "` + strings.Repeat("a", deploymentrevisionpreset.MaxStrategySettingsBytes) + `"}`)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -72,29 +66,6 @@ func TestAModelDefinitionOfAServiceIsValid(t *testing.T) {
 	in.ModelDefinition = json.RawMessage(`{"models": [{"name": "m", "model_path": "/models", "service": {"port": 8000, "start_command": ["run"], "health_check": {"path": "/health"}}}]}`)
 	if err := in.Validate(); err != nil {
 		t.Fatalf("Validate = %v", err)
-	}
-}
-
-func TestStrategySettingsAreCheckedByStrategy(t *testing.T) {
-	good := map[string]string{
-		deploymentrevisionpreset.StrategyRolling:   `{"max_surge": {"percent": 0.25}, "max_unavailable": {"count": 1}}`,
-		deploymentrevisionpreset.StrategyBlueGreen: `{"auto_promote": true, "promote_delay_seconds": 30}`,
-		deploymentrevisionpreset.StrategyCanary:    `{"step_weight": 10, "step_interval_seconds": 60}`,
-	}
-	for strategy, settings := range good {
-		if err := deploymentrevisionpreset.CheckStrategy(errcode.Create, strategy, json.RawMessage(settings)); err != nil {
-			t.Errorf("%s %s = %v", strategy, settings, err)
-		}
-	}
-	bad := map[string]string{
-		deploymentrevisionpreset.StrategyRolling:   `{"max_surge": {"count": 0}, "max_unavailable": {"count": 0}}`,
-		deploymentrevisionpreset.StrategyBlueGreen: `{"auto_promote": "yes"}`,
-		deploymentrevisionpreset.StrategyCanary:    `{"max_surge": 1}`,
-	}
-	for strategy, settings := range bad {
-		if err := deploymentrevisionpreset.CheckStrategy(errcode.Create, strategy, json.RawMessage(settings)); !errors.Is(err, errcode.InvalidInput) {
-			t.Errorf("%s %s = %v, want InvalidInput", strategy, settings, err)
-		}
 	}
 }
 
@@ -144,5 +115,13 @@ func TestValidateBulkIDs(t *testing.T) {
 	}
 	if err := deploymentrevisionpreset.ValidateBulkIDs(errcode.Purge, []entity.DeploymentPresetID{id}); err != nil {
 		t.Errorf("one id = %v", err)
+	}
+}
+
+func TestStrategySettingsSizeLimit(t *testing.T) {
+	big := json.RawMessage(`{"step_weight": 1, "pad": "` + strings.Repeat("a", deploymentrevisionpreset.MaxStrategySettingsBytes) + `"}`)
+	err := deploymentrevisionpreset.CheckStrategySettingsSize(errcode.Create, big)
+	if !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("settings over the size limit = %v, want InvalidInput", err)
 	}
 }

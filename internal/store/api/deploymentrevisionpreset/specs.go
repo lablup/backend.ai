@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -233,6 +234,9 @@ type createSpec struct {
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deploymentrevisionpreset.Preset, error) {
 	op := errcode.Create
 	strategy, settings := c.in.EffectiveStrategy()
+	if err := checkStrategy(op, strategy, settings); err != nil {
+		return deploymentrevisionpreset.Preset{}, err
+	}
 	d := c.in.Defaults
 	p := sqlgen.CreateDeploymentRevisionPresetParams{
 		RuntimeVariantID: c.in.RuntimeVariantID, Name: c.in.Name, Description: text(c.in.Description),
@@ -290,7 +294,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	}
 	if u.in.ChangesStrategy() {
 		strategy, settings := u.in.EffectiveStrategy(cur.Strategy, cur.StrategySettings)
-		if err := deploymentrevisionpreset.CheckStrategy(op, strategy, settings); err != nil {
+		if err := checkStrategy(op, strategy, settings); err != nil {
 			return row.Updated[deploymentrevisionpreset.Preset]{}, err
 		}
 	}
@@ -373,3 +377,13 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 func (purgeSpec) Guards() []row.Guard { return nil }
 
 func (purgeSpec) Conflicts() []row.Conflict { return nil }
+
+// checkStrategy checks a strategy and its settings with deployment.CheckStrategy and answers
+// the error of a preset.
+func checkStrategy(op errcode.Operation, strategy string, settings []byte) error {
+	err := deployment.CheckStrategy(op, strategy, settings)
+	if e, ok := err.(*errcode.Error); ok {
+		return errcode.NewEntity(deploymentrevisionpreset.Type(), op, e.Kind).WithMsg(e.Msg)
+	}
+	return err
+}

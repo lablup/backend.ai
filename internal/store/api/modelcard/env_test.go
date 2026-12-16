@@ -25,6 +25,28 @@ type dropAudit struct{}
 
 func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
+// grants gives the bits it names on the entities and, as governed, on the scopes.
+type grants struct {
+	owned    map[entity.RuntimeID]rbac.Permission
+	governed map[entity.RuntimeID]rbac.Permission
+}
+
+func (g grants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = g.owned[id]
+	}
+	return out, nil
+}
+
+func (g grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
+	for _, sc := range q.Scopes {
+		out[sc] = g.governed[sc]
+	}
+	return out, nil
+}
+
 type env struct {
 	pool  *pgxpool.Pool
 	store *modelcardstore.Store
@@ -40,16 +62,22 @@ func ctxOf(id entity.UserID, role rbac.SystemRole) context.Context {
 func newUserID() entity.UserID { return entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())) }
 
 // newEnv builds the store on a test database; the test is skipped under -short.
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+// newEnvWith builds the store with the permission reader g, or the real one when g is nil.
+func newEnvWith(t *testing.T, g rbacstore.PermissionReader) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if g == nil {
+		g = rbacstore.NewReader()
+	}
 	store, err := modelcardstore.New(modelcardstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Gate:      rbacstore.NewGate(g, singletons),
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
