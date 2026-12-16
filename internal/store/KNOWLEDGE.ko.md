@@ -93,7 +93,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - entity id 를 담은 column 은 `schema/tables.go` 에서 `sqlc.yaml` 의 override 에 따라 Go 타입 `entity.<Name>ID` 를 가진다.
 - 종류 column 에 unique key 가 있는 table(`client_ip_masking_policies.target_type`)의 두 번째 create 는 `db.TranslateError` 로 Conflict 가 된다.
 - 다른 row 의 변경과 경쟁하면 안 되는 쓰기는 그 row 를 `FOR KEY SHARE`(label 대상의 `virtual_entities` node) 나 `FOR UPDATE`(target type 과 label 을 검사하기 전의 metric preset row) 로 읽는다.
-- audit log 검색은 읽는 트랜잭션 안에서 masking 정책을 읽어 기록마다 주소를 마스킹하고, 빈 page 는 읽지 않는다. audit writer 가 기록할 때 masking 하기 전까지의 보완이다.
+- audit writer 와 login history 를 기록하는 store 는 같은 트랜잭션 안에서 masking 정책을 읽어 `client_ip` 를 마스킹한 값으로 기록한다(`clientipmasking.MaskWrite`). 검색도 읽는 트랜잭션 안에서 같은 정책으로 주소를 다시 마스킹하므로, 정책을 더 엄격하게 변경한 경우에만 이미 저장된 기록에도 적용된다.
 - 모든 id 의 owner 가 없는 bulk get 은 `ReadBulk` 를 호출하지 않고 id 마다 Forbidden 실패로 답한다(`ReadBulk` 는 빈 item 목록을 거부한다). 정렬을 제공하는 entity 의 store 테스트는 `searchtest.CheckOrderIndexes` 를 호출한다. 이 검사는 Seq Scan 만 보므로 `(column, id)` index 가 없는 정렬(`metric_presets` 의 name 과 `updated_at`, `metric_preset_categories` 의 `updated_at`, `client_ip_masking_policies` 의 `created_at` 과 `updated_at`)은 후속 migration 대상이고, 그때까지 테스트는 order map 의 복제본에서 그 정렬을 뺀다.
 - `retention_policies.retention_period` 는 `make_interval(days => ...)` 로 일 단위로 쓰는 interval 이다. store 는 interval 의 month, day, microsecond 로 일 수를 읽는다.
 - label 에 쓰는 동작은 owner 를 이름으로 가리키므로 store 가 gate 가 판정하기 전에 primary 에서 label 의 owner 를 읽고, 본문이 그 row 를 다시 확인한다.
@@ -247,7 +247,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - allow list item 을 없는 definition id 로 생성하면 외래 키 위반이 `InvalidInput`(400)이 된다.
 - allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.
 - app config 의 병합 읽기(`ReadMerged`)는 `pipeline.Read` 로 요청자의 user scope 안에서 gate 를 묻고 standby 에서 읽는다. 로그인 없는 읽기(`ReadPublic`)는 `pipeline.ReadPublic` 의 `PublicReader` 를 직접 구현한다. public row 는 scope id 가 NULL 이라 `PublicSearch` 의 문장(scope id 가 public singleton)이 맞지 않아서, public fragment 만 읽는 병합 조회를 쓴다.
-- fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다. fragment 의 scope 검색은 gate 가 통과시킨 `Granted.Scopes` 로 scope 조건과 scope type 조건을 만든다. error log 의 요구(`FieldRequirement`)는 `Granted` 에 scope 를 싣지 않으므로 요구에 쓴 owner 가 검색 조건이다. error log 의 `BulkGet`(GraphQL node loader)은 `BulkFieldOwners` 로 log 의 owner user 를 트랜잭션 안에서 구해 그 READ 를 gate 에 묻는다. 없는 id 는 owner 가 zero `RuntimeID` 이다.
+- fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다. fragment 의 scope 검색은 gate 가 통과시킨 `Granted.Scopes` 로 scope 조건과 scope type 조건을 만든다. error log 의 요구(`FieldRequirement`)는 `Granted` 에 scope 를 싣지 않으므로 요구에 쓴 owner 가 검색 조건이다. error log 의 `BulkGet`(GraphQL node loader)은 `BulkFieldOwners` 로 log 의 owner user 를 트랜잭션 안에서 구해 그 READ 를 gate 에 묻는다. 없는 id 는 owner 가 zero `RuntimeID` 이고, owner user 가 없는 log 는 자기 자신(error log 의 field type)이 owner 이다.
 - revision 번호가 있는 table(auto generated file, bootstrap script)은 파일 row 를 잠근 뒤 `COALESCE(MAX(revision_number), 0) + 1` 로 번호를 정하고, revision 은 수정하지 않는다.
 
 ## worker 도 전이 기록을 남긴다

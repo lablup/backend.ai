@@ -69,6 +69,15 @@ func appConfigAllowListItemOrders(keys []*gen.AppConfigAllowListItemOrderBy) []q
 	return out
 }
 
+// adminAllowListItemFilter is the nested filter of the items under a definition as the admin
+// filter with no labels and no nested conditions.
+func adminAllowListItemFilter(f gen.AppConfigAllowListItemFilter) gen.AdminAppConfigAllowListItemFilter {
+	return gen.AdminAppConfigAllowListItemFilter{
+		EntityID: f.EntityID, DefinitionID: f.DefinitionID, ScopeType: f.ScopeType, Rank: f.Rank,
+		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+	}
+}
+
 func appConfigAllowListItemFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListItemFilter, error) {
 	if f.Labels != nil {
 		return appconfig.AllowListItemFilter{}, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedLabels)

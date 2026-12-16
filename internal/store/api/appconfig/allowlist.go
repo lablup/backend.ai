@@ -286,3 +286,69 @@ func (p allowListPurger) Target() entity.RuntimeID { return p.id.Runtime() }
 func (allowListPurger) Guards() []row.Guard { return nil }
 
 func (allowListPurger) Conflicts() []row.Conflict { return nil }
+
+// SearchByDefinition reads one page of the items of a definition. The permission is the READ of
+// the definition; a definition the acting user may not read is Forbidden. It reads from the
+// standby when the standby replayed the write positions of the request and records no audit
+// entry.
+func (s *AllowListStore) SearchByDefinition(ctx context.Context, in appconfig.AllowListItemDefinitionSearchInput) (query.Result[appconfig.AllowListItem], error) {
+	res, err := pipeline.ReadNested(ctx, s.std.Pipeline, definitionListRead{s: s, in: in})
+	if err != nil {
+		return query.Result[appconfig.AllowListItem]{}, err
+	}
+	if len(res.Failed) > 0 {
+		return query.Result[appconfig.AllowListItem]{}, res.Failed[0].Err
+	}
+	if len(res.Successes) == 0 {
+		return query.Result[appconfig.AllowListItem]{}, errcode.NewEntity(appconfig.DefinitionType(), errcode.Search, errcode.NotFound)
+	}
+	return res.Successes[0], nil
+}
+
+type definitionListRead struct {
+	s  *AllowListStore
+	in appconfig.AllowListItemDefinitionSearchInput
+}
+
+func (definitionListRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: appconfig.AllowListItemListOperation()}
+}
+
+func (definitionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r definitionListRead) Parents() []entity.AppConfigDefinitionID {
+	return []entity.AppConfigDefinitionID{r.in.DefinitionID}
+}
+
+func (definitionListRead) Targets(context.Context, pgx.Tx, []entity.AppConfigDefinitionID) ([]entity.RuntimeID, error) {
+	return nil, nil
+}
+
+func (r definitionListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.AppConfigDefinitionID, _ pipeline.Readable) ([]query.Result[appconfig.AllowListItem], error) {
+	q, err := allowListRows{s: r.s}.SearchQuery(r.in.AllowListItemSearchInput)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := search.Partitioned(ctx, r.s.searcher, tx, search.Partition[appconfig.AllowListItem, entity.AppConfigDefinitionID]{
+		Parents: parents, Column: schema.AppConfigAllowListDefinitionID, Query: q, ParentKey: allowListDefinition{},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]query.Result[appconfig.AllowListItem], len(parents))
+	for i, p := range parents {
+		page, ok := pages[p]
+		if !ok {
+			page = query.Result[appconfig.AllowListItem]{Items: []appconfig.AllowListItem{}}
+		}
+		out[i] = page
+	}
+	return out, nil
+}
+
+// allowListDefinition names the definition of an item row of a partitioned search.
+type allowListDefinition struct{}
+
+func (allowListDefinition) ParentOf(it appconfig.AllowListItem) entity.AppConfigDefinitionID {
+	return it.DefinitionID
+}

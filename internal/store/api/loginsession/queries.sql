@@ -33,6 +33,11 @@ WHERE id = @id
 FOR SHARE;
 
 -- name: InsertLoginHistory :exec
-INSERT INTO login_history (user_id, domain_id, result)
-SELECT @user_id, @domain_id, @result
+INSERT INTO login_history (user_id, domain_id, result, client_ip)
+SELECT @user_id, @domain_id, @result, (sqlc.narg(client_ip)::text)::inet
 FROM generate_series(1, @count::int);
+
+-- name: ListLoginHistoryMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'login_history');

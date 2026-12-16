@@ -33,6 +33,8 @@ type AllowListItemOps interface {
 	capability.Getter[entity.AppConfigAllowListItemID, appconfig.AllowListItem]
 	capability.Updater[entity.AppConfigAllowListItemID, appconfig.AllowListItemUpdateInput, appconfig.AllowListItemUpdateItem, appconfig.AllowListItem]
 	capability.GlobalOffsetSearcher[appconfig.AllowListItemSearchInput, appconfig.AllowListItem]
+	// SearchByDefinition reads the items of one definition under the READ of the definition.
+	SearchByDefinition(ctx context.Context, in appconfig.AllowListItemDefinitionSearchInput) (query.Result[appconfig.AllowListItem], error)
 	Purge(ctx context.Context, id entity.AppConfigAllowListItemID) (appconfig.AllowListItem, error)
 	PartialBulkPurge(ctx context.Context, ids []entity.AppConfigAllowListItemID) (query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem], error)
 }

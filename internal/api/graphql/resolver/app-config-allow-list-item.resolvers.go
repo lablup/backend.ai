@@ -31,8 +31,7 @@ func (r *appConfigAllowListItemResolver) Definition(ctx context.Context, obj *ge
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *appConfigAllowListItemResolver) EntityLabels(ctx context.Context, obj *gen.AppConfigAllowListItem, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("AppConfigAllowListItem", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, appconfig.AllowListItemType(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateAppConfigAllowListItem is the resolver for the adminCreateAppConfigAllowListItem field.

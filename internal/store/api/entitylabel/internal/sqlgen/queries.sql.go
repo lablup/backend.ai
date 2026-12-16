@@ -32,6 +32,33 @@ func (q *Queries) GetEntityLabel(ctx context.Context, db DBTX, id uuid.UUID) (En
 	return i, err
 }
 
+const isEntityPurging = `-- name: IsEntityPurging :one
+SELECT (
+    ($1::text = 'domain' AND EXISTS (SELECT 1 FROM domains WHERE domains.id = $2::uuid AND domains.state = 'purging'))
+    OR ($1::text = 'project' AND EXISTS (SELECT 1 FROM projects WHERE projects.id = $2::uuid AND projects.state = 'purging'))
+    OR ($1::text = 'user' AND EXISTS (SELECT 1 FROM users WHERE users.id = $2::uuid AND users.state = 'purging'))
+    OR ($1::text = 'image' AND EXISTS (SELECT 1 FROM images WHERE images.id = $2::uuid AND images.state = 'purging'))
+    OR ($1::text = 'vfolder' AND EXISTS (SELECT 1 FROM vfolders WHERE vfolders.id = $2::uuid AND vfolders.state = 'purging'))
+    OR ($1::text = 'network' AND EXISTS (SELECT 1 FROM networks WHERE networks.id = $2::uuid AND networks.state = 'purging'))
+    OR ($1::text = 'credential' AND EXISTS (SELECT 1 FROM credentials WHERE credentials.id = $2::uuid AND credentials.state = 'purging'))
+    OR ($1::text = 'container_registry' AND EXISTS (SELECT 1 FROM container_registries WHERE container_registries.id = $2::uuid AND container_registries.state = 'purging'))
+    OR ($1::text = 'container_registry_namespace' AND EXISTS (SELECT 1 FROM container_registry_namespaces WHERE container_registry_namespaces.id = $2::uuid AND container_registry_namespaces.state = 'purging'))
+)::boolean AS purging
+`
+
+type IsEntityPurgingParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// The entities that have the delete lifetime: the target is purging when its row is.
+func (q *Queries) IsEntityPurging(ctx context.Context, db DBTX, arg IsEntityPurgingParams) (bool, error) {
+	row := db.QueryRow(ctx, isEntityPurging, arg.EntityType, arg.EntityID)
+	var purging bool
+	err := row.Scan(&purging)
+	return purging, err
+}
+
 const listEntityLabelOwners = `-- name: ListEntityLabelOwners :many
 SELECT id, entity_type, entity_id
 FROM entity_labels

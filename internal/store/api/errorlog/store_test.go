@@ -298,3 +298,128 @@ func TestSearchByAnEmptyRequestStatusFilterIsInvalidInput(t *testing.T) {
 		t.Fatalf("GlobalSearch with requestStatus: {} = %v, want InvalidInput", err)
 	}
 }
+
+type superEnv struct {
+	store *errorlogstore.Store
+	pool  *pgxpool.Pool
+	ctx   context.Context
+}
+
+func newSuperStore(t *testing.T) (*errorlogstore.Store, context.Context) {
+	e := newSuperEnv(t)
+	return e.store, e.ctx
+}
+
+func newSuperEnv(t *testing.T) superEnv {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := errorlogstore.New(errorlogstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := insertUser(t, pool, "error-log-update")
+	return superEnv{store: s, pool: pool, ctx: actorCtx(user, rbac.Superadmin)}
+}
+
+func TestGetAndUpdateTheClearedFlag(t *testing.T) {
+	s, ctx := newSuperStore(t)
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	created, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(ctx, created.ID)
+	if err != nil || got.IsCleared {
+		t.Fatalf("Get = %+v, %v; want a log that is not cleared", got, err)
+	}
+	up, err := s.Update(ctx, created.ID, errorlog.UpdateInput{IsCleared: true})
+	if err != nil || !up.IsCleared {
+		t.Fatalf("Update = %+v, %v; want a cleared log", up, err)
+	}
+	if _, err := s.Get(ctx, entity.NewFieldID[entity.ErrorLogKind](uuid.Must(uuid.NewV7()))); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Get of a missing log = %v, want NotFound", err)
+	}
+}
+
+func TestPartialBulkUpdateAnswersEachItem(t *testing.T) {
+	s, ctx := newSuperStore(t)
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	a, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := entity.NewFieldID[entity.ErrorLogKind](uuid.Must(uuid.NewV7()))
+	res, err := s.PartialBulkUpdate(ctx, []errorlog.BulkUpdateItem{
+		{ID: a.ID, Input: errorlog.UpdateInput{IsCleared: true}},
+		{ID: missing, Input: errorlog.UpdateInput{IsCleared: true}},
+	})
+	if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 || !res.Successes[0].IsCleared {
+		t.Fatalf("PartialBulkUpdate = %+v, %v; want one cleared and one failed", res, err)
+	}
+	if _, err := s.PartialBulkUpdate(ctx, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("PartialBulkUpdate with no item = %v, want InvalidInput", err)
+	}
+}
+
+// ownerless makes a log and clears its owner.
+func (e superEnv) ownerless(t *testing.T) errorlog.ErrorLog {
+	t.Helper()
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	created, err := e.store.Create(e.ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, e.pool, `UPDATE error_logs SET user_id = NULL WHERE id = $1`, created.ID.UUID())
+	return created
+}
+
+// A log with no owner is read by a superadmin and a monitor, and another user gets InvalidInput.
+func TestGetOfALogWithNoOwner(t *testing.T) {
+	e := newSuperEnv(t)
+	log := e.ownerless(t)
+	if got, err := e.store.Get(e.ctx, log.ID); err != nil || got.ID != log.ID {
+		t.Fatalf("Get by a superadmin = %+v, %v; want the log", got, err)
+	}
+	monitor := insertUser(t, e.pool, "error-log-ownerless-monitor")
+	if got, err := e.store.Get(actorCtx(monitor, rbac.Monitor), log.ID); err != nil || got.ID != log.ID {
+		t.Fatalf("Get by a monitor = %+v, %v; want the log", got, err)
+	}
+	other := insertUser(t, e.pool, "error-log-ownerless-reader")
+	if _, err := e.store.Get(actorCtx(other, rbac.User), log.ID); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("Get by a user = %v, want InvalidInput", err)
+	}
+}
+
+// A log with no owner is updated by a superadmin only, by Update and by PartialBulkUpdate alike.
+func TestUpdateOfALogWithNoOwner(t *testing.T) {
+	e := newSuperEnv(t)
+	monitor := insertUser(t, e.pool, "error-log-ownerless-writer-monitor")
+	other := insertUser(t, e.pool, "error-log-ownerless-writer")
+	cleared := errorlog.UpdateInput{IsCleared: true}
+
+	log := e.ownerless(t)
+	for name, ctx := range map[string]context.Context{"monitor": actorCtx(monitor, rbac.Monitor), "user": actorCtx(other, rbac.User)} {
+		if _, err := e.store.Update(ctx, log.ID, cleared); err == nil {
+			t.Fatalf("Update by a %s succeeded", name)
+		}
+		res, err := e.store.PartialBulkUpdate(ctx, []errorlog.BulkUpdateItem{{ID: log.ID, Input: cleared}})
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 || res.Failed[0].ID != log.ID {
+			t.Fatalf("PartialBulkUpdate by a %s = %+v, %v; want the log in Failed", name, res, err)
+		}
+	}
+	if got, err := e.store.Update(e.ctx, log.ID, cleared); err != nil || !got.IsCleared {
+		t.Fatalf("Update by a superadmin = %+v, %v; want a cleared log", got, err)
+	}
+	second := e.ownerless(t)
+	res, err := e.store.PartialBulkUpdate(e.ctx, []errorlog.BulkUpdateItem{{ID: second.ID, Input: cleared}})
+	if err != nil || len(res.Successes) != 1 || !res.Successes[0].IsCleared {
+		t.Fatalf("PartialBulkUpdate by a superadmin = %+v, %v; want a cleared log", res, err)
+	}
+}
