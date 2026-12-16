@@ -480,6 +480,10 @@ class Circuit(Base, BaseMixin):
                                 "id": str(self.id),
                                 "sessionids": [str(x) for x in self.session_ids],
                                 "lastusedmarkerpath": self.worker_row.traefik_last_used_marker_path,
+                                # etcd holds strings only. The worker answers whether the token is revoked.
+                                "checktokenrevocation": str(
+                                    self.app_mode == AppMode.INFERENCE and not self.open_to_public
+                                ).lower(),
                                 "contentencoding": {
                                     "rejectedencodings": local_config.proxy_coordinator.content_encoding.rejected_encodings,
                                 },

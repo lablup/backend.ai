@@ -3,7 +3,6 @@ import time
 from typing import override
 
 import aiohttp_jinja2
-import jwt
 from aiohttp import hdrs, web
 from aiohttp_remotes import XForwardedStrict
 
@@ -21,7 +20,6 @@ from ai.backend.appproxy.common.utils import (
     ensure_json_serializable,
     is_permit_valid,
     mime_match,
-    revoked_token_key,
 )
 from ai.backend.appproxy.worker.proxy.backend.http import HTTPBackend, HTTPBackendArgs
 from ai.backend.appproxy.worker.proxy.frontend.base import BaseFrontend
@@ -89,31 +87,7 @@ class BaseHTTPFrontend(BaseFrontend[HTTPBackend]):
                 ):
                     raise InvalidCredentials("E20005: Invalid authorization cookie")
             case InferenceAppInfo():
-                auth_header = request.headers.get("Authorization")
-                if not auth_header:
-                    raise InvalidCredentials("E20006: Authorization header not provided")
-                auth_type, _, auth_key = auth_header.partition(" ")
-                if auth_type in ("BackendAI", "Bearer"):
-                    token = auth_key
-                else:
-                    raise InvalidCredentials(
-                        f"E20007: Unsupported authorization method {auth_type}"
-                    )
-
-                try:
-                    decoded = jwt.decode(
-                        token,
-                        key=self.root_context.local_config.secrets.jwt_secret,
-                        algorithms=["HS256"],
-                    )
-                except jwt.PyJWTError as e:
-                    raise InvalidCredentials(f"E20008: Invalid authorization token ({e})") from e
-
-                if decoded.get("id") != str(circuit.id):
-                    raise InvalidCredentials("E20009: Authorization token mismatch")
-                # Checked only after the signature is verified, so the jti cannot be forged.
-                if await self.root_context.valkey_live.exists([revoked_token_key(decoded)]):
-                    raise InvalidCredentials("E20015: Authorization token revoked")
+                await self.ensure_inference_token(request.headers.get("Authorization"), circuit.id)
 
     @override
     async def initialize_backend(

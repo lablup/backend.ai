@@ -20,6 +20,8 @@ type Config struct {
 	Id                 string                `yaml:"id"`
 	SessionIds         []string              `yaml:"sessionids"`
 	ContentEncoding    ContentEncodingConfig `yaml:"contentencoding"`
+	// Set on inference circuits: the worker answers whether the request's token is revoked.
+	CheckTokenRevocation bool `yaml:"checktokenrevocation"`
 }
 
 func CreateConfig() *Config {
@@ -96,6 +98,21 @@ func (a *Plugin) MarkInactive() {
 	}
 }
 
+// checkToken asks the worker whether the request's inference token may pass: 204 yes, 401 no.
+func (a *Plugin) checkToken(req *http.Request) (int, error) {
+	checkReq, err := http.NewRequestWithContext(req.Context(), http.MethodHead, fmt.Sprintf("http://unix/%s/check-token", a.config.Id), nil)
+	if err != nil {
+		return 0, err
+	}
+	checkReq.Header.Set("Authorization", req.Header.Get("Authorization"))
+	resp, err := a.httpClient.Do(checkReq)
+	if err != nil {
+		return 0, err
+	}
+	resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
 func (a *Plugin) findRejectedContentEncoding(contentEncodingHeaders []string) (string, bool) {
 	// Each header line may list several codings, e.g. "gzip, br" (RFC 9110 section 8.4).
 	// Codings are case-insensitive (RFC 9110 section 8.4.1), and some session apps decode
@@ -119,6 +136,24 @@ func (a *Plugin) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	if found {
 		http.Error(rw, fmt.Sprintf("Request bodies encoded with %s are not accepted", rejectedEncoding), http.StatusUnsupportedMediaType)
 		return
+	}
+
+	if a.config.CheckTokenRevocation {
+		status, err := a.checkToken(req)
+		switch {
+		case err != nil:
+			// Fails closed like the worker's own frontends: a revoked token must not pass while the worker is unreachable.
+			os.Stderr.WriteString(fmt.Sprintf("Failed to check the token of circuit.%s: %v\n", a.config.Id, err))
+			http.Error(rw, "Cannot verify the authorization token", http.StatusServiceUnavailable)
+			return
+		case status == http.StatusUnauthorized:
+			http.Error(rw, "Authorization token revoked or invalid", http.StatusUnauthorized)
+			return
+		case status != http.StatusNoContent:
+			os.Stderr.WriteString(fmt.Sprintf("Unexpected status %d checking the token of circuit.%s\n", status, a.config.Id))
+			http.Error(rw, "Cannot verify the authorization token", http.StatusServiceUnavailable)
+			return
+		}
 	}
 
 	isWebsocket := strings.ToLower(req.Header.Get("Upgrade")) == "websocket"
