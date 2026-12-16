@@ -37,10 +37,10 @@ type Sessions interface {
 
 // Metrics reads the value of a metric preset for a deployment.
 type Metrics interface {
-	// Value returns the first value of the preset for the deployment; false when there is
-	// none. An error means the metric could not be read: the deployment keeps its count and
-	// the error is the reason in its history.
-	Value(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) (float64, bool, error)
+	// Value returns the first value of the preset for the deployment. A reading with no value
+	// and no failure means the metric has none. A failure keeps the replica count of the
+	// deployment and its reason is the reason in its history.
+	Value(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) deployment.MetricReading
 }
 
 // Routes writes and removes the access path of a deployment.

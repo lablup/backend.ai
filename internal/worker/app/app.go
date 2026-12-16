@@ -44,6 +44,10 @@ const (
 	defaultAgentHeartbeatTimeout = time.Minute
 	defaultAgentCheckInterval    = 10 * time.Second
 	defaultAgentLostBatch        = 100
+
+	// metricQueryTimeout limits one query of an auto scaling metric: a pass reads many
+	// deployments one after the other.
+	metricQueryTimeout = 5 * time.Second
 )
 
 // Options is the input of the worker. Complete fills the defaults and checks it.
@@ -79,8 +83,8 @@ type Options struct {
 	// committed at a time.
 	HistoryImport historyimport.Options
 	// MetricStoreURL is the address of the Prometheus query API the auto scaling rules of the
-	// deployments read their metric from, such as http://prometheus:9090. Empty leaves the
-	// auto scaling off.
+	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
+	// read fail as not configured.
 	MetricStoreURL string
 }
 
@@ -139,9 +143,9 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
-	var metricStore metricpresetservice.MetricStore
+	var metricStore metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
 	if o.MetricStoreURL != "" {
-		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL})
+		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL, Timeout: metricQueryTimeout})
 		if err != nil {
 			return Completed{}, err
 		}

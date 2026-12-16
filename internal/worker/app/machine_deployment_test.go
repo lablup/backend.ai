@@ -45,8 +45,8 @@ func (noSessions) Terminate(context.Context, pgx.Tx, []entity.SessionID, bool) e
 
 type noMetrics struct{}
 
-func (noMetrics) Value(context.Context, metricpreset.MetricPreset, entity.DeploymentID) (float64, bool, error) {
-	return 0, false, nil
+func (noMetrics) Value(context.Context, metricpreset.MetricPreset, entity.DeploymentID) deployment.MetricReading {
+	return deployment.MetricReading{}
 }
 
 type noRoutes struct{}

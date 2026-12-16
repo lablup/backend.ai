@@ -3,6 +3,7 @@ package workerdeployment
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -360,9 +361,10 @@ func (s *Store) autoScaleScan(ctx context.Context, db sqlgen.DBTX, from deployme
 
 // AutoScale evaluates the rules of the deployments of ids in from: the first rule that
 // cooled down and changes the count is applied, with the time it triggered. A deployment with
-// no metric value for any rule is left as it is. A deployment whose metric could not be read
-// keeps its count too and gets a failure row with the reason, so the Action tries it again
-// after the backoff; the other deployments are scaled.
+// no metric value for any rule is left as it is. A rule whose metric cannot be read is skipped
+// and the log has the cause. A deployment that no rule scaled and that had such a rule keeps
+// its count and gets a failure row with the reason, so the Action tries it again after the
+// backoff; the other deployments are scaled.
 func (s *Store) AutoScale(ctx context.Context, from deployment.State, ids []entity.DeploymentID) (deployment.AutoScaled, error) {
 	if s.collab.Metrics == nil {
 		return deployment.AutoScaled{}, nil
@@ -426,65 +428,101 @@ type scaleDecision struct {
 	next    int32
 }
 
-// scaleFailure is the reason the metric of a deployment could not be read.
+// scaleFailure is the reason the metric of a deployment could not be read. The message is
+// written to the history, so it holds no address of the metric store.
 type scaleFailure struct {
 	id      entity.DeploymentID
 	message string
 }
 
 // scalePlan is what the rules of some deployments decide: the counts to set and the
-// deployments whose metric could not be read.
+// deployments whose metric could not be read and that no rule scaled.
 type scalePlan struct {
 	decisions []scaleDecision
 	failed    []scaleFailure
 }
 
-// decideScale reads the metric of the first cooled rule of each deployment in order until one
-// changes the count. A deployment whose metric or preset cannot be read has no decision and is
-// in the failures; the rules after the failed one are not read.
+// metricReader reads the metric of the rules of one pass. After a failure of the metric store
+// itself (an Internal error) it does not call the store again: the rest of the pass fails with
+// the same reason.
+type metricReader struct {
+	metrics Metrics
+	presets map[entity.MetricPresetID]metricpreset.MetricPreset
+	down    string
+}
+
+// value reads the metric of the rule. A failure of the metric store itself is kept for the
+// rest of the pass.
+func (m *metricReader) value(ctx context.Context, r sqlgen.AutoScaleRulesRow) deployment.MetricReading {
+	if m.down != "" {
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: m.down, StoreDown: true}}
+	}
+	preset, ok := m.presets[r.MetricPresetID]
+	if !ok {
+		slog.WarnContext(ctx, "auto scaling metric preset not found", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID)
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: "the metric preset of the rule does not exist"}}
+	}
+	reading := m.metrics.Value(ctx, preset, r.DeploymentID)
+	if f := reading.Failure; f != nil {
+		slog.WarnContext(ctx, "auto scaling metric not read", "deployment_id", r.DeploymentID, "rule_id", r.ID, "error", f.Err)
+		if f.StoreDown {
+			m.down = f.Reason
+		}
+	}
+	return reading
+}
+
+// decideScale reads the metric of each cooled rule of a deployment in order until one changes
+// the count. A rule whose metric cannot be read is skipped; a deployment that no rule scaled
+// and that had such a rule is in the failures.
 func (s *Store) decideScale(ctx context.Context, ids []entity.DeploymentID) (scalePlan, error) {
-	rules, err := s.q.AutoScaleRules(ctx, s.pool, deploymentUUIDs(ids))
+	all, err := s.q.AutoScaleRules(ctx, s.pool, deploymentUUIDs(ids))
 	if err != nil {
 		return scalePlan{}, fmt.Errorf("read the auto scaling rules: %w", err)
+	}
+	rules := make([]sqlgen.AutoScaleRulesRow, 0, len(all))
+	for _, r := range all {
+		if r.CooledDown {
+			rules = append(rules, r)
+		}
 	}
 	presets, err := s.metricPresets(ctx, rules)
 	if err != nil {
 		return scalePlan{}, err
 	}
+	reader := &metricReader{metrics: s.collab.Metrics, presets: presets}
 	decided := make(map[entity.DeploymentID]struct{}, len(ids))
-	var out []scaleDecision
-	var failed []scaleFailure
+	reasons := make(map[entity.DeploymentID]string)
+	var order []entity.DeploymentID
+	var out scalePlan
 	for _, r := range rules {
 		if _, ok := decided[r.DeploymentID]; ok {
 			continue
 		}
-		rule := scaleRule(r)
-		if !r.CooledDown {
+		reading := reader.value(ctx, r)
+		if reading.Failure != nil {
+			if _, seen := reasons[r.DeploymentID]; !seen {
+				reasons[r.DeploymentID] = reading.Failure.Reason
+				order = append(order, r.DeploymentID)
+			}
 			continue
 		}
-		preset, ok := presets[r.MetricPresetID]
-		if !ok {
-			decided[r.DeploymentID] = struct{}{}
-			failed = append(failed, scaleFailure{id: r.DeploymentID, message: fmt.Sprintf("the metric preset %s of the rule does not exist", r.MetricPresetID)})
+		if !reading.Found {
 			continue
 		}
-		value, ok, err := s.collab.Metrics.Value(ctx, preset, r.DeploymentID)
-		if err != nil {
-			decided[r.DeploymentID] = struct{}{}
-			failed = append(failed, scaleFailure{id: r.DeploymentID, message: fmt.Sprintf("read the metric of the rule: %v", err)})
-			continue
-		}
-		if !ok {
-			continue
-		}
-		next, changed := rule.Decide(r.Replicas, value)
+		next, changed := scaleRule(r).Decide(r.Replicas, reading.Value)
 		if !changed {
 			continue
 		}
 		decided[r.DeploymentID] = struct{}{}
-		out = append(out, scaleDecision{id: r.DeploymentID, rule: r.ID, current: r.Replicas, next: next})
+		out.decisions = append(out.decisions, scaleDecision{id: r.DeploymentID, rule: r.ID, current: r.Replicas, next: next})
 	}
-	return scalePlan{decisions: out, failed: failed}, nil
+	for _, id := range order {
+		if _, ok := decided[id]; !ok {
+			out.failed = append(out.failed, scaleFailure{id: id, message: reasons[id]})
+		}
+	}
+	return out, nil
 }
 
 // metricPresets reads the presets the rules name.

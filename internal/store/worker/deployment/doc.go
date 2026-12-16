@@ -12,8 +12,14 @@
 //   - A write wakes the Machines of the other types after the commit.
 //   - Sessions makes and ends the sessions of the replicas inside the transaction of the store.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
-//   - AutoScale reads the metric of the first cooled rule of a deployment outside the
-//     transaction. A deployment whose metric cannot be read keeps its count and gets a failure row
-//     (code metric_unavailable, the reason as the message), and the others are scaled.
-//   - A replica gets its health_check object (the replica id as its name) when its session is made.
+//   - AutoScale reads the metric of the cooled rules of a deployment outside the transaction, in
+//     order, until a rule changes the count. A rule whose metric cannot be read is skipped. A
+//     deployment that no rule scaled and that had such a rule keeps its count and gets a failure
+//     row (code metric_unavailable, the message of the error with no cause as the reason). After
+//     a failure of the metric store itself the rest of the pass is not asked and fails with the
+//     same reason.
+//   - A replica gets its health_check object (the replica id as its name) when its session is
+//     made. Nothing deletes the object yet: the purge of a replica must call
+//     runtimeobject.Writer.PurgeTargets in its transaction, and a terminated replica keeps the
+//     last health state it was observed in.
 package workerdeployment

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 
@@ -34,13 +35,18 @@ func (deploymentSlot) fieldTypes() []entity.Type {
 
 func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	collab := workerdeployment.Collaborators{Sessions: unwiredSessions{}}
-	if d.metricStore != nil {
-		metrics, err := metricpresetservice.NewDeploymentMetrics(d.metricStore, metricpresetservice.Options{})
-		if err != nil {
-			return err
-		}
-		collab.Metrics = metrics
+	metricStore := d.metricStore
+	if metricStore == nil {
+		metricStore = metricpresetservice.Unconfigured{}
 	}
+	if _, none := metricStore.(metricpresetservice.Unconfigured); none {
+		slog.Warn("metric store is not configured: the auto scaling rules of the deployments fail until -metric-store-url is set")
+	}
+	metrics, err := metricpresetservice.NewDeploymentMetrics(metricStore, metricpresetservice.Options{})
+	if err != nil {
+		return err
+	}
+	collab.Metrics = metrics
 	store, err := workerdeployment.New(d.pool, d.wake, collab)
 	if err != nil {
 		return err
@@ -68,9 +74,9 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 
 // unwiredSessions is the session creation and termination of the replicas until the worker has
 // functions that run outside the API server: a call fails, and the failure is recorded for the
-// backoff. The route collaborator is not set, so its Actions are not registered; the metric
-// collaborator is set when the worker has a metric store address, and the auto scaling Actions
-// are registered with it.
+// backoff. The route collaborator is not set, so its Actions are not registered. The metric
+// collaborator always is: with no metric store address the auto scaling reads fail as not
+// configured.
 type unwiredSessions struct{}
 
 func errSessionsUnwired() error {

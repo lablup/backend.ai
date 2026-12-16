@@ -66,6 +66,23 @@ type AutoScaled struct {
 	Failed  []entity.DeploymentID
 }
 
+// MetricReading is what reading the metric of a rule gave. Found is false when the answer holds
+// no value; Failure is set when the metric could not be read.
+type MetricReading struct {
+	Value   float64
+	Found   bool
+	Failure *MetricFailure
+}
+
+// MetricFailure is why a metric could not be read. Reason is the text of the failure row and
+// holds no address of the metric store; Err is the cause, for the log. StoreDown is true when
+// the metric store itself failed, so asking it again in the same pass would fail the same way.
+type MetricFailure struct {
+	Reason    string
+	Err       error
+	StoreDown bool
+}
+
 // Scan is what the candidate query of an Action takes: the backoff, the targets to skip and the
 // most targets to return.
 type Scan[K entity.Kind] struct {

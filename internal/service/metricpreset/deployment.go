@@ -7,9 +7,14 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
+
+// unreadableReason is the reason of a failure whose error has no message.
+const unreadableReason = "the metric of the rule could not be read"
 
 // DeploymentMetrics reads the value of a metric preset for one deployment, for the auto scaling
 // rules of the worker. It runs no decision of the acting user: the worker acts for the system.
@@ -35,10 +40,33 @@ func NewDeploymentMetrics(metrics MetricStore, o Options) (*DeploymentMetrics, e
 }
 
 // Value runs the preset with the label of the deployment on every series selector and returns
-// the first value of the first series. It returns false when the answer has no series, no
-// point, or a value that is not a finite number. A preset the deployment scope does not serve
-// (no target type, or a node preset) and a failure of the metric store are errors.
-func (d *DeploymentMetrics) Value(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) (float64, bool, error) {
+// the first value of the first series. It has no value when the answer has no series, no point,
+// or a value that is not a finite number. A preset the deployment scope does not serve (no
+// target type, or a node preset), a failure of the metric store and a value that is not a number
+// are failures; the reason of a failure is the message of the error, with no cause.
+func (d *DeploymentMetrics) Value(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) deployment.MetricReading {
+	value, found, err := d.read(ctx, preset, id)
+	if err != nil {
+		return deployment.MetricReading{Failure: failureOf(err)}
+	}
+	return deployment.MetricReading{Value: value, Found: found}
+}
+
+// failureOf is the failure of an error of a read. The cause is kept for the log and left out of
+// the reason, as it can name the address of the metric store.
+func failureOf(err error) *deployment.MetricFailure {
+	f := &deployment.MetricFailure{Reason: unreadableReason, Err: err}
+	var e *errcode.Error
+	if errors.As(err, &e) && e.Msg != "" {
+		f.Reason = e.Msg
+	}
+	if kind, ok := errcode.KindOf(err); ok && kind == errcode.Internal {
+		f.StoreDown = true
+	}
+	return f
+}
+
+func (d *DeploymentMetrics) read(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) (float64, bool, error) {
 	scope := metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: id.UUID()}
 	access, err := preset.ScopedAccess(scope)
 	if err != nil {
@@ -63,7 +91,7 @@ func (d *DeploymentMetrics) Value(ctx context.Context, preset metricpreset.Metri
 		raw := series.Values[0].Value
 		v, err := strconv.ParseFloat(raw, 64)
 		if err != nil {
-			return 0, false, fmt.Errorf("the value %q of the metric is not a number: %w", raw, err)
+			return 0, false, invalid(fmt.Sprintf("the value %q of the metric is not a number", raw))
 		}
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return 0, false, nil

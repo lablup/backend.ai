@@ -21,6 +21,7 @@ type metricStoreServer struct {
 	*httptest.Server
 	value atomic.Value
 	fail  atomic.Bool
+	hits  atomic.Int32
 }
 
 func newMetricStoreServer(t *testing.T) *metricStoreServer {
@@ -28,6 +29,7 @@ func newMetricStoreServer(t *testing.T) *metricStoreServer {
 	m := &metricStoreServer{}
 	m.value.Store("0")
 	m.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		m.hits.Add(1)
 		if m.fail.Load() {
 			http.Error(w, "down", http.StatusInternalServerError)
 			return
@@ -38,11 +40,25 @@ func newMetricStoreServer(t *testing.T) *metricStoreServer {
 	return m
 }
 
-func (h *harness) autoScaleRule(dep uuid.UUID) {
+// autoScaleRule adds a rule that reads a session preset. A cooldown is in seconds.
+func (h *harness) autoScaleRule(dep uuid.UUID, cooldown int) {
+	h.autoScaleRuleOf(dep, "'session'", cooldown)
+}
+
+// brokenAutoScaleRule adds a rule whose preset has no target type, so its metric cannot be read.
+func (h *harness) brokenAutoScaleRule(dep uuid.UUID) {
+	h.autoScaleRuleOf(dep, "NULL", 0)
+}
+
+func (h *harness) autoScaleRuleOf(dep uuid.UUID, targetType string, cooldown int) {
 	preset := h.scan(`INSERT INTO metric_presets (name, rank, target_type, metric_name, query_template, filter_labels, group_labels)
-		VALUES ($1, 0, 'session', 'utilization', 'avg(utilization{${{labels}}})', '{}', '{}') RETURNING id`, "mp"+tail())
+		VALUES ($1, 0, `+targetType+`, 'utilization', 'avg(utilization{${{labels}}})', '{}', '{}') RETURNING id`, "mp"+tail())
 	h.exec(`INSERT INTO deployment_auto_scaling_rules (deployment_id, metric_preset_id, step_size, cooldown_seconds, min_threshold, max_threshold, min_replicas, max_replicas)
-		VALUES ($1, $2, 1, 0, 20, 80, 1, 3)`, dep, preset)
+		VALUES ($1, $2, 1, $3, 20, 80, 1, 3)`, dep, preset, cooldown)
+}
+
+func (h *harness) autoScaleFailures(dep uuid.UUID) int {
+	return h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase = 'auto_scale' AND result = 'failure'`, dep)
 }
 
 func (h *harness) desiredReplicas(dep uuid.UUID) int {
@@ -52,23 +68,31 @@ func (h *harness) desiredReplicas(dep uuid.UUID) int {
 func newAutoScaleHarness(t *testing.T) (*harness, *metricStoreServer) {
 	t.Helper()
 	server := newMetricStoreServer(t)
-	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL})
+	return newAutoScaleHarnessOn(t, server.URL), server
+}
+
+func newAutoScaleHarnessOn(t *testing.T, url string) *harness {
+	t.Helper()
+	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: url})
 	if err != nil {
 		t.Fatal(err)
 	}
-	metrics, err := metricpresetservice.NewDeploymentMetrics(prometheus, metricpresetservice.Options{})
+	return newAutoScaleHarnessWith(t, prometheus)
+}
+
+func newAutoScaleHarnessWith(t *testing.T, store metricpresetservice.MetricStore) *harness {
+	t.Helper()
+	metrics, err := metricpresetservice.NewDeploymentMetrics(store, metricpresetservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newHarnessCollab(t, workerdeployment.Collaborators{Sessions: fakeSessions{}, Metrics: metrics})
-	h.retry = true
-	return h, server
+	return newHarnessCollab(t, workerdeployment.Collaborators{Sessions: fakeSessions{}, Metrics: metrics})
 }
 
 func TestAutoScalingAddsAReplicaOverTheMaxThresholdAndRemovesOneUnderTheMinThreshold(t *testing.T) {
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id)
+	h.autoScaleRule(d.id, 0)
 
 	server.value.Store("95")
 	h.round(true)
@@ -100,8 +124,9 @@ func TestAutoScalingAddsAReplicaOverTheMaxThresholdAndRemovesOneUnderTheMinThres
 
 func TestAnUnreadableMetricKeepsTheReplicaCountAndRecordsWhy(t *testing.T) {
 	h, server := newAutoScaleHarness(t)
+	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.autoScaleRule(d.id)
+	h.autoScaleRule(d.id, 0)
 
 	server.fail.Store(true)
 	h.round(true)
@@ -111,5 +136,106 @@ func TestAnUnreadableMetricKeepsTheReplicaCountAndRecordsWhy(t *testing.T) {
 	reason := h.text(`SELECT message FROM transition_history WHERE target_id = $1 AND phase = 'auto_scale' AND result = 'failure' AND error_code = $2`, d.id, deployment.CodeMetricUnavailable)
 	if !strings.Contains(reason, "metric store") {
 		t.Fatalf("the reason of the failure row = %q, want the metric store failure", reason)
+	}
+}
+
+func TestTheReasonOfAnUnreachableMetricStoreHasNoAddress(t *testing.T) {
+	url := func() string {
+		server := httptest.NewServer(http.NotFoundHandler())
+		defer server.Close()
+		return server.URL
+	}()
+	address := strings.TrimPrefix(url, "http://")
+	h := newAutoScaleHarnessOn(t, url)
+	h.retry = true
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.autoScaleRule(d.id, 0)
+
+	h.round(true)
+	reason := h.text(`SELECT message FROM transition_history WHERE target_id = $1 AND phase = 'auto_scale' AND result = 'failure'`, d.id)
+	if reason == "" || strings.Contains(reason, address) || strings.Contains(reason, "127.0.0.1") {
+		t.Fatalf("the reason of the failure row = %q, want a text with no address", reason)
+	}
+}
+
+func TestARuleAfterAnUnreadableRuleStillScales(t *testing.T) {
+	h, server := newAutoScaleHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.brokenAutoScaleRule(d.id)
+	h.autoScaleRule(d.id, 0)
+
+	server.value.Store("95")
+	h.round(true)
+	if got := h.desiredReplicas(d.id); got != 3 {
+		t.Fatalf("replicas = %d, want 3 from the second rule", got)
+	}
+	if n := h.autoScaleFailures(d.id); n != 0 {
+		t.Fatalf("%d failure rows for a deployment the second rule scaled", n)
+	}
+}
+
+func TestADeploymentWhoseRulesDoNotScaleAndOneFailedGetsAFailureRow(t *testing.T) {
+	h, server := newAutoScaleHarness(t)
+	h.retry = true
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.brokenAutoScaleRule(d.id)
+	h.autoScaleRule(d.id, 0)
+
+	server.value.Store("50")
+	h.round(true)
+	if got := h.desiredReplicas(d.id); got != 2 {
+		t.Fatalf("replicas = %d, want 2", got)
+	}
+	if n := h.autoScaleFailures(d.id); n != 1 {
+		t.Fatalf("failure rows = %d, want 1", n)
+	}
+}
+
+func TestARuleInItsCooldownIsNotRead(t *testing.T) {
+	h, server := newAutoScaleHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.autoScaleRule(d.id, 3600)
+	h.exec(`UPDATE deployment_auto_scaling_rules SET last_triggered_at = now() WHERE deployment_id = $1`, d.id)
+
+	server.value.Store("95")
+	h.round(true)
+	if got := h.desiredReplicas(d.id); got != 2 {
+		t.Fatalf("replicas = %d, want 2 in the cooldown", got)
+	}
+	if n := server.hits.Load(); n != 0 {
+		t.Fatalf("the metric store was asked %d times for a rule in its cooldown", n)
+	}
+}
+
+func TestAFailedMetricStoreIsAskedOncePerPass(t *testing.T) {
+	h, server := newAutoScaleHarness(t)
+	h.retry = true
+	first := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	second := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.autoScaleRule(first.id, 0)
+	h.autoScaleRule(second.id, 0)
+
+	server.fail.Store(true)
+	h.round(true)
+	if n := server.hits.Load(); n != 1 {
+		t.Fatalf("the failed metric store was asked %d times, want 1", n)
+	}
+	for _, id := range []uuid.UUID{first.id, second.id} {
+		if n := h.autoScaleFailures(id); n != 1 {
+			t.Fatalf("failure rows of %s = %d, want 1", id, n)
+		}
+	}
+}
+
+func TestWithNoMetricStoreARuleFailsAsNotConfigured(t *testing.T) {
+	h := newAutoScaleHarnessWith(t, metricpresetservice.Unconfigured{})
+	h.retry = true
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.autoScaleRule(d.id, 0)
+
+	h.round(true)
+	reason := h.text(`SELECT message FROM transition_history WHERE target_id = $1 AND phase = 'auto_scale' AND result = 'failure'`, d.id)
+	if !strings.Contains(reason, "not configured") {
+		t.Fatalf("the reason of the failure row = %q, want the metric store not configured", reason)
 	}
 }
