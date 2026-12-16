@@ -100,12 +100,12 @@ func (p *Prometheus) call(ctx context.Context, path string, form url.Values) (me
 	target := p.base.JoinPath(path)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(form.Encode()))
 	if err != nil {
-		return metricpreset.Result{}, upstream("the metric store request cannot be made", err)
+		return metricpreset.Result{}, storeDown("the metric store request cannot be made", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return metricpreset.Result{}, upstream("the metric store did not answer", err)
+		return metricpreset.Result{}, storeDown("the metric store did not answer", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, p.max+1))
@@ -121,6 +121,9 @@ func (p *Prometheus) call(ctx context.Context, path string, form url.Values) (me
 	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
 		return metricpreset.Result{}, invalid("the metric store refused the query: " + a.Error)
 	case resp.StatusCode != http.StatusOK:
+		if resp.StatusCode > http.StatusServiceUnavailable || resp.StatusCode == http.StatusInternalServerError || resp.StatusCode == http.StatusBadGateway {
+			return metricpreset.Result{}, storeDown("the metric store answered "+resp.Status, nil)
+		}
 		return metricpreset.Result{}, upstream("the metric store answered "+resp.Status, nil)
 	case decodeErr != nil:
 		return metricpreset.Result{}, upstream("the metric store answer is not JSON", decodeErr)

@@ -239,3 +239,36 @@ func TestWithNoMetricStoreARuleFailsAsNotConfigured(t *testing.T) {
 		t.Fatalf("the reason of the failure row = %q, want the metric store not configured", reason)
 	}
 }
+
+func TestARefusedQueryOfOneDeploymentDoesNotStopTheNext(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1700000000,"95"]}]}}`)
+	}))
+	t.Cleanup(server.Close)
+	h := newAutoScaleHarnessOn(t, server.URL)
+	h.retry = true
+	first := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	second := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.autoScaleRule(first.id, 0)
+	h.autoScaleRule(second.id, 0)
+
+	h.round(true)
+	if n := calls.Load(); n != 2 {
+		t.Fatalf("the metric store was asked %d times, want 2", n)
+	}
+	scaled, failed := 0, 0
+	for _, id := range []uuid.UUID{first.id, second.id} {
+		if h.desiredReplicas(id) == 3 {
+			scaled++
+		}
+		failed += h.autoScaleFailures(id)
+	}
+	if scaled != 1 || failed != 1 {
+		t.Fatalf("scaled %d and failed %d deployments, want 1 and 1", scaled, failed)
+	}
+}

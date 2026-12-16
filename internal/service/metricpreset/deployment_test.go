@@ -89,16 +89,85 @@ func presetWithoutTarget() metricpreset.MetricPreset {
 	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization{${{labels}}})`}
 }
 
-func TestTheReasonOfAFailureHasNoCauseAndTheStoreFailureIsMarked(t *testing.T) {
+func TestTheReasonOfAFailureHasNoCause(t *testing.T) {
 	cause := errors.New(`Post "http://127.0.0.1:9090/api/v1/query": dial tcp 127.0.0.1:9090: connect: connection refused`)
-	broken := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Internal).WithMsg("the metric store did not answer").Wrap(cause)
+	broken := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Internal).WithMsg("the metric store answer cannot be read").Wrap(cause)
 	got := newDeploymentMetrics(t, &metricpresettest.Fake{Err: broken}).Value(t.Context(), sessionPreset(), newDeploymentID())
-	if got.Failure == nil || got.Failure.Reason != "the metric store did not answer" || !got.Failure.StoreDown || !errors.Is(got.Failure.Err, cause) {
+	if got.Failure == nil || got.Failure.Reason != "the metric store answer cannot be read" || got.Failure.StoreDown || !errors.Is(got.Failure.Err, cause) {
 		t.Fatalf("failure = %+v", got.Failure)
 	}
 	plain := newDeploymentMetrics(t, &metricpresettest.Fake{Err: cause}).Value(t.Context(), sessionPreset(), newDeploymentID())
 	if plain.Failure == nil || strings.Contains(plain.Failure.Reason, "127.0.0.1") {
 		t.Fatalf("failure of a plain error = %+v", plain.Failure)
+	}
+}
+
+func TestNoMetricStoreIsAStoreFailure(t *testing.T) {
+	got := newDeploymentMetrics(t, metricpresetservice.Unconfigured{}).Value(t.Context(), sessionPreset(), newDeploymentID())
+	if got.Failure == nil || !got.Failure.StoreDown || got.Failure.Reason != "the metric store is not configured" {
+		t.Fatalf("failure = %+v", got.Failure)
+	}
+}
+
+func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
+	cases := map[string]struct {
+		handler http.HandlerFunc
+		down    bool
+	}{
+		"500":         {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }, true},
+		"502":         {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(502) }, true},
+		"504":         {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(504) }, true},
+		"503 timeout": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }, false},
+		"422 refused": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(422) }, false},
+		"400 refused": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(400) }, false},
+		"not JSON":    {func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) }, false},
+		"error status": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"status":"error","errorType":"timeout","error":"x"}`))
+		}, false},
+		"too large": {func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(strings.Repeat("x", 4096))) }, false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(c.handler)
+			t.Cleanup(server.Close)
+			prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL, MaxResponseBytes: 1024})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
+			if got.Failure == nil || got.Failure.StoreDown != c.down {
+				t.Fatalf("failure = %+v, want StoreDown %v", got.Failure, c.down)
+			}
+		})
+	}
+	url := func() string {
+		closed := httptest.NewServer(http.NotFoundHandler())
+		defer closed.Close()
+		return closed.URL
+	}()
+	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
+	if got.Failure == nil || !got.Failure.StoreDown || strings.Contains(got.Failure.Reason, "127.0.0.1") {
+		t.Fatalf("a refused connection: %+v", got.Failure)
+	}
+}
+
+func TestALongRefusalOfTheMetricStoreIsCut(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"status":"error","error":"` + strings.Repeat("x", 5000) + `"}`))
+	}))
+	t.Cleanup(server.Close)
+	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
+	if got.Failure == nil || len(got.Failure.Reason) > metricpresetservice.MaxReasonLength {
+		t.Fatalf("failure = %+v", got.Failure)
 	}
 }
 

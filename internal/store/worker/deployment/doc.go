@@ -15,9 +15,15 @@
 //   - AutoScale reads the metric of the cooled rules of a deployment outside the transaction, in
 //     order, until a rule changes the count. A rule whose metric cannot be read is skipped. A
 //     deployment that no rule scaled and that had such a rule keeps its count and gets a failure
-//     row (code metric_unavailable, the message of the error with no cause as the reason). After
-//     a failure of the metric store itself the rest of the pass is not asked and fails with the
-//     same reason.
+//     row (code metric_unavailable, the message of the error with no cause as the reason).
+//   - The metric store is marked down by a failure to reach it only: no request, no answer
+//     (a timeout too), a 5xx other than 503, or no store configured. The rest of the pass is
+//     then not asked: a rule that would have been asked fails with the same reason, a rule with a
+//     missing preset or a preset with no target type fails with its own, and a deployment an
+//     earlier rule already scaled is not touched. A refused query (4xx), an answer too large or
+//     not readable, an error status and a 503 (the query timeout of Prometheus) fail that rule
+//     only. A timeout can be a store that is down or one heavy query; the pass treats it as
+//     the store being down.
 //   - A replica gets its health_check object (the replica id as its name) when its session is
 //     made. Nothing deletes the object yet: the purge of a replica must call
 //     runtimeobject.Writer.PurgeTargets in its transaction, and a terminated replica keeps the

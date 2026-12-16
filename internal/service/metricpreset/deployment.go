@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -13,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
-// unreadableReason is the reason of a failure whose error has no message.
+// unreadableReason is the reason of a failure whose error is not an errcode.Error.
 const unreadableReason = "the metric of the rule could not be read"
 
 // DeploymentMetrics reads the value of a metric preset for one deployment, for the auto scaling
@@ -52,18 +53,30 @@ func (d *DeploymentMetrics) Value(ctx context.Context, preset metricpreset.Metri
 	return deployment.MetricReading{Value: value, Found: found}
 }
 
+// MaxReasonLength is the longest reason of a failure; a longer message is cut. The message of
+// a refused query holds the text of the metric store.
+const MaxReasonLength = 256
+
 // failureOf is the failure of an error of a read. The cause is kept for the log and left out of
-// the reason, as it can name the address of the metric store.
+// the reason, as it can name the address of the metric store. The reason is the message of the
+// errcode.Error; an error of another type has none and gets unreadableReason.
 func failureOf(err error) *deployment.MetricFailure {
 	f := &deployment.MetricFailure{Reason: unreadableReason, Err: err}
-	var e *errcode.Error
-	if errors.As(err, &e) && e.Msg != "" {
-		f.Reason = e.Msg
+	e, _ := err.(*errcode.Error)
+	if down, ok := err.(*storeDownError); ok {
+		e, f.StoreDown = down.inner, true
 	}
-	if kind, ok := errcode.KindOf(err); ok && kind == errcode.Internal {
-		f.StoreDown = true
+	if e != nil && e.Msg != "" {
+		f.Reason = cutReason(e.Msg)
 	}
 	return f
+}
+
+func cutReason(s string) string {
+	if len(s) <= MaxReasonLength {
+		return s
+	}
+	return strings.ToValidUTF8(s[:MaxReasonLength], "")
 }
 
 func (d *DeploymentMetrics) read(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) (float64, bool, error) {

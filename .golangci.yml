@@ -55,10 +55,9 @@ linters:
         # errcode error to a response (Authenticate answers 401 for an error without a kind).
         # internal/domain/errcode: defines the error type and its Is, As helpers.
         # internal/routine: cancellation handling.
-        # internal/service/metricpreset: tells the failure of the metric store from another error of a read.
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
-        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|service/metricpreset)/[^/]+$
+        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
       # The API server (internal/api, internal/manager, internal/store/api) reaches the database
       # only through store/api/pipeline. Code outside the API server, test files and the test
       # support packages (a directory ending in `test`) are out of the rule.

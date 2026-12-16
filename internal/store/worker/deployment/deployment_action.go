@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
@@ -451,16 +452,24 @@ type metricReader struct {
 	down    string
 }
 
-// value reads the metric of the rule. A failure of the metric store itself is kept for the
-// rest of the pass.
+// value reads the metric of the rule. A rule whose preset is missing or does not serve a
+// deployment fails whatever the state of the metric store; a failure of the metric store itself
+// is kept for the rest of the pass.
 func (m *metricReader) value(ctx context.Context, r sqlgen.AutoScaleRulesRow) deployment.MetricReading {
-	if m.down != "" {
-		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: m.down, StoreDown: true}}
-	}
 	preset, ok := m.presets[r.MetricPresetID]
 	if !ok {
 		slog.WarnContext(ctx, "auto scaling metric preset not found", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID)
 		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: "the metric preset of the rule does not exist"}}
+	}
+	if _, err := preset.ScopedAccess(metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: r.DeploymentID.UUID()}); err != nil {
+		reason := "the metric preset of the rule does not serve a deployment"
+		if e, ok := err.(*errcode.Error); ok && e.Msg != "" {
+			reason = e.Msg
+		}
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: reason, Err: err}}
+	}
+	if m.down != "" {
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: m.down, StoreDown: true}}
 	}
 	reading := m.metrics.Value(ctx, preset, r.DeploymentID)
 	if f := reading.Failure; f != nil {
