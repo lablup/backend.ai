@@ -66,7 +66,7 @@ func addSession(t *testing.T, pool *pgxpool.Pool, state string, endedDaysAgo int
 	id, group, kernel, ref := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	finished := state == "terminated" || state == "cancelled"
 	exec(`INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, terminated_at)
-		VALUES ($1, $1::text, 'interactive', 0, 0, 1, $2, $2, $3, 'strict', '{}', 'running', now(), now(),
+		VALUES ($1::uuid, $1::uuid::text, 'interactive', 0, 0, 1, $2, $2, $3, 'strict', '{}', 'running', now(), now(),
 			CASE WHEN $4 THEN now() - make_interval(days => $5) END)`, id, ref, state, finished, endedDaysAgo)
 	exec(`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, group, id)
 	exec(`INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at, terminated_at)
@@ -133,8 +133,8 @@ func TestDisabledPolicyKeepsItsRows(t *testing.T) {
 	for _, age := range []string{"90 days", "1 day"} {
 		execSQL(t, pool, `INSERT INTO audit_logs (operation, action_name, action_id, description, status, created_at)
 			VALUES ('create', 'x', gen_random_uuid(), 'd', 'success', now() - $1::interval)`, age)
-		execSQL(t, pool, `INSERT INTO login_history (user_id, domain_name, result, created_at)
-			VALUES (gen_random_uuid(), 'default', 'success', now() - $1::interval)`, age)
+		execSQL(t, pool, `INSERT INTO login_history (user_id, result, created_at)
+			VALUES (gen_random_uuid(), 'success', now() - $1::interval)`, age)
 	}
 	setPolicy(t, pool, policySpec{"logs", 30, false})
 	setPolicy(t, pool, policySpec{"login", 30, true})
