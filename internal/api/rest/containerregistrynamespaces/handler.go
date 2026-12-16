@@ -138,8 +138,6 @@ func (h *Handler) AdminSearchContainerRegistryNamespaces(ctx context.Context, re
 	return gen.AdminSearchContainerRegistryNamespaces200JSONResponse(out), nil
 }
 
-// The operations below are not implemented and answer 501.
-
 // PartialBulkPurgeContainerRegistryNamespace requests the permanent deletion of each namespace of the ids.
 func (h *Handler) PartialBulkPurgeContainerRegistryNamespace(ctx context.Context, req gen.PartialBulkPurgeContainerRegistryNamespaceRequestObject) (gen.PartialBulkPurgeContainerRegistryNamespaceResponseObject, error) {
 	ids := make([]entity.ContainerRegistryNamespaceID, len(req.Body.Ids))

@@ -65,6 +65,8 @@ type CredentialOps interface {
 	// Link makes a credential serve a server and Unlink ends it.
 	Link(ctx context.Context, item credential.Link) (credential.Link, error)
 	Unlink(ctx context.Context, item credential.Link) (credential.Link, error)
+	// BulkGetLinks reads the relation of each pair; a pair that is not related is in Failed.
+	BulkGetLinks(ctx context.Context, items []credential.Link) (query.Partial[credential.Link, credential.Link], error)
 	// ListByRegistry reads one page of the credentials that serve each server of the input in
 	// one read; a server the caller may not read is in Failed.
 	ListByRegistry(ctx context.Context, in credential.RegistryListInput) (query.Partial[entity.ContainerRegistryID, credential.RegistryList], error)

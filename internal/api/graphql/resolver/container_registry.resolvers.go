@@ -25,8 +25,7 @@ func (r *containerRegistryResolver) Namespaces(ctx context.Context, obj *gen.Con
 
 // Credentials is the resolver for the credentials field.
 func (r *containerRegistryResolver) Credentials(ctx context.Context, obj *gen.ContainerRegistry, filter *gen.CredentialFilter, orderBy []*gen.CredentialOrderBy, limit *int, offset *int) (*gen.CredentialPage, error) {
-	var zero *gen.CredentialPage
-	return zero, notImplemented("ContainerRegistry", "credentials", "CredentialPage")
+	return r.registryCredentialList(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

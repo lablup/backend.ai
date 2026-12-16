@@ -156,3 +156,14 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | user 와 project 의 scoped search 는 `search.Searcher.Scoped` 를 사용하지 않는다. 범위(domain, project, role, user, 자원 그룹, namespace)가 하나의 link table 이 아니라 권한 graph 의 node 라서, 범위의 READ 를 확인하고 범위를 조건(`In`, `Exists`)으로 변환해 `Searcher.Global` 에 전달한다. project 의 user 와 user 의 project 는 `entity_memberships` 에서 id 를 먼저 구한다 | `internal/store/api/user/scoped.go`, `internal/store/api/project/scoped.go` |
 | 자원 그룹 assignment 는 user 와 project store 가 `pipeline.ReadNested` 로 읽고, REST 응답과 GraphQL 필드가 같은 읽기를 사용한다. 저장 그룹 assignment 는 storagegroup store 에서 읽는다. REST 의 조회와 검색은 한 부모의 assignment 읽기가 실패하면 오류로 답하고, 쓰기(create, update, delete, restore, purge, bulk, `UpdateMy`) 응답은 그 부모의 assignment 를 빈 목록으로 두고 쓰기 결과를 돌려준다 | `internal/store/api/user/assignments.go`, `internal/store/api/project/assignments.go` |
+
+## container registry 의 credential 과 purge
+
+| 결정 | 정해 둔 곳 |
+|---|---|
+| credential 은 owner column 이 없고 소유는 권한 graph 의 own edge 뿐이다. scoped search 는 scope 의 own edge 로 id 를 구한 뒤 `id IN` 으로 거른다 | `internal/store/api/credential/search.go`, `internal/store/api/credential/queries.sql` |
+| secret 은 JSON 하나로 `credentials.secret` 에 암호화해 저장한다. 읽을 때 복호화해 값이 있는 field 이름(`secretFields`)만 계산하고 값은 돌려주지 않는다. 읽는 행마다 복호화 비용이 든다 | `internal/store/api/credential/store.go`, `internal/domain/credential/kinds.go` |
+| credential 과 server 의 link 는 credential 이 scope 이고 server 가 target 인 relation 이다. credential 하나는 server 하나만 섬기고, server 의 type 이 받는 kind 만 link 한다 | `internal/store/api/credential/link.go`, `internal/domain/containerregistry/types.go` |
+| `Credential.registry` 는 `requestLoaders.credentialRegistries` 가 요청의 credential 을 BulkGet 하나로 읽고 그 `RegistryID` 로 server 의 node loader 를 호출한다. server 에 쓰이지 않거나 읽을 수 없는 credential 은 null 이다 | `internal/api/graphql/resolver/credential.go`, `internal/api/graphql/resolver/node.go` |
+| server, namespace, credential 의 purge 요청은 `desired_state` 만 기록하고 worker Machine(`lifecycle.ReadyPurgeTransitions`)이 row 를 삭제한다. 자식(server 의 namespace, namespace 의 image)은 `request_children` Action 이 요청하고, purge 는 자식이 남은 동안 Wait 이다. credential 은 `artifact_registries`, `artifact_storages` 가 참조하는 동안 Wait 이다. 외부 registry 를 호출하지 않는다 | `internal/store/worker/containerregistry`, `internal/store/worker/containerregistrynamespace`, `internal/store/worker/credential` |
+| namespace quota 는 service 가 store 의 결정(`QuotaTarget`, `ChangeQuota`) 뒤에 registry 를 호출한다. 변경의 audit entry 는 registry 호출 전에 커밋하고 store 는 외부 호출을 하지 않는다 | `internal/service/containerregistrynamespace/service.go`, `internal/store/api/containerregistrynamespace/quota.go` |

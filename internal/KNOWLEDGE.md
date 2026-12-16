@@ -24,6 +24,9 @@ sources:
   - internal/domain/domain/registry.go
   - internal/api/compat/relay.go
   - internal/api/graphql/resolver/node.go
+  - internal/store/api/credential
+  - internal/store/worker/credential
+  - internal/service/containerregistrynamespace
   - internal/api/graphql/resolver/entities.go
   - internal/store/common/secretcol
   - internal/domain/secret
@@ -199,3 +202,14 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 |---|---|
 | The scoped search of user and project does not use `search.Searcher.Scoped`. A scope (domain, project, role, user, resource group, namespace) is a node of the permission graph, not one link table, so the READ of the scope is checked and the scope becomes a condition (`In`, `Exists`) passed to `Searcher.Global`. The users of a project and the projects of a user take their ids first from `entity_memberships` | `internal/store/api/user/scoped.go`, `internal/store/api/project/scoped.go` |
 | The resource group assignments are read by the user and project stores with `pipeline.ReadNested`, and the REST response and the GraphQL field use the same read. The storage group assignments are read from the storagegroup store. A REST read or search answers an error when the assignment read of a parent fails, and a write response (create, update, delete, restore, purge, bulk, `UpdateMy`) leaves the assignments of that parent empty and returns the result of the write | `internal/store/api/user/assignments.go`, `internal/store/api/project/assignments.go` |
+
+## Credential and purge of the container registry
+
+| Decision | Where it is fixed |
+|---|---|
+| A credential has no owner column and its ownership is only the own edge in the permission graph. The scoped search takes the ids from the own edge of the scope, then filters with `id IN` | `internal/store/api/credential/search.go`, `internal/store/api/credential/queries.sql` |
+| The secret is stored encrypted in `credentials.secret` as one JSON value. A read decrypts it to compute only the names of the fields that have a value (`secretFields`) and never returns a value. Each row read costs one decrypt | `internal/store/api/credential/store.go`, `internal/domain/credential/kinds.go` |
+| The link of a credential and a server is a relation with the credential as the scope and the server as the target. A credential serves one server, and only a kind the type of the server accepts links | `internal/store/api/credential/link.go`, `internal/domain/containerregistry/types.go` |
+| `Credential.registry` is read by `requestLoaders.credentialRegistries`: one BulkGet of the credentials of the request, then the node loader of the server by its `RegistryID`. A credential that serves no server, or that the caller cannot read, is null | `internal/api/graphql/resolver/credential.go`, `internal/api/graphql/resolver/node.go` |
+| The purge request of a server, a namespace and a credential writes only `desired_state`, and the worker Machine (`lifecycle.ReadyPurgeTransitions`) deletes the row. The `request_children` Action asks the purge of the children (the namespaces of a server, the images of a namespace), and the purge waits while a child remains. A credential waits while `artifact_registries` or `artifact_storages` names it. No call reaches an external registry | `internal/store/worker/containerregistry`, `internal/store/worker/containerregistrynamespace`, `internal/store/worker/credential` |
+| The service calls the registry for the namespace quota after the decision of the store (`QuotaTarget`, `ChangeQuota`). The audit entry of a change commits before the registry call and the store makes no external call | `internal/service/containerregistrynamespace/service.go`, `internal/store/api/containerregistrynamespace/quota.go` |
