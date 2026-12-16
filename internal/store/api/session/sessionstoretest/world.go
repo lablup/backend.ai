@@ -93,8 +93,7 @@ func New(t *testing.T, pool *pgxpool.Pool) *World {
 // slotType inserts the slot type of the name unless one exists and reads its id.
 func (w *World) slotType(t *testing.T, dest *uuid.UUID, name, kind string) {
 	t.Helper()
-	w.Exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) SELECT @name::varchar, @kind::varchar
-		WHERE NOT EXISTS (SELECT 1 FROM resource_slot_types WHERE slot_name = @name::varchar)`, pgx.NamedArgs{"name": name, "kind": kind})
+	w.Exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES (@name, @kind) ON CONFLICT (slot_name) DO NOTHING`, pgx.NamedArgs{"name": name, "kind": kind})
 	w.Scan(t, dest, `SELECT id FROM resource_slot_types WHERE slot_name = @name`, pgx.NamedArgs{"name": name})
 }
 

@@ -176,7 +176,7 @@ func TestHoldsStoreSeparatesSlotsWithAStoreFromEmptySlots(t *testing.T) {
 // The build of the agent slot reads no other slot: it builds alone, and the other slots it reads
 // at mount are missing from a list that holds the agent slot only.
 func TestAgentSlotBuildsAlone(t *testing.T) {
-	// The notifier of a write position (wake) is nil: the store takes none for a build.
+	// wake is a nil *wakeup.Notifier; held by the Waker interface it is not a nil interface, so the store takes it.
 	a := &agentSlot{}
 	set := newSlotSet([]slot{a})
 	if err := set.buildAll(storeDeps{slots: set, pools: db.NewPools(nil, nil, nil, ""), gate: &rbacstore.Gate{}, positions: writepos.New()}); err != nil {

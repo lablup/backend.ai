@@ -24,7 +24,7 @@ func SiblingImport() *analysis.Analyzer {
 			if !ok {
 				return nil, nil
 			}
-			ownSupport := strings.HasSuffix(pkgDir(pass), "test")
+			ownSupport := testSupport(pkgDir(pass))
 			for _, file := range files(pass, false) {
 				mayImportSupport := ownSupport || isTestFile(pass, file)
 				for _, spec := range file.Imports {
@@ -47,7 +47,7 @@ func SiblingImport() *analysis.Analyzer {
 }
 
 // testSupport reports whether a path is a test-support package inside an entity directory: its
-// last element is `<entity>test` or ends in `storetest` (`sessionstoretest`). A subpackage whose
+// last element is `<entity>test` or `<entity>storetest` (`sessionstoretest`). A subpackage whose
 // name only ends in `test` (`latest`) is not one.
 func testSupport(p string) bool {
 	e, ok := entityOf(p)
@@ -55,7 +55,7 @@ func testSupport(p string) bool {
 		return false
 	}
 	last := p[strings.LastIndex(p, "/")+1:]
-	return last == e.name+"test" || strings.HasSuffix(last, "storetest")
+	return last == e.name+"test" || last == e.name+"storetest"
 }
 
 // siblingGroups lists the directories whose subdirectories are the packages of one entity each.
