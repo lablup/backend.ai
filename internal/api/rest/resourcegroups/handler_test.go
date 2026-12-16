@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
 	resourcegroupsrest "github.com/lablup/backend.ai/internal/api/rest/resourcegroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -22,7 +21,7 @@ func newAPI(t *testing.T) (*http.ServeMux, *resourcegroupapitest.Fake) {
 	t.Helper()
 	f := resourcegroupapitest.New()
 	mux := http.NewServeMux()
-	resourcegroupsrest.Mount(mux, "/api", resourcegroupapi.Stores{ResourceGroups: f}, validate.New())
+	resourcegroupsrest.Mount(mux, "/api", f.Stores(), validate.New())
 	return mux, f
 }
 
@@ -122,17 +121,6 @@ func TestPurgeAnswersAConflict(t *testing.T) {
 	f.PurgeErr = nil
 	if status, _ := do(mux, http.MethodPost, "/"+f.RG.ID.String()+"/purge", ""); status != http.StatusOK {
 		t.Errorf("status = %d, want 200", status)
-	}
-}
-
-func TestRelationOperationsAreNotImplemented(t *testing.T) {
-	mux, _ := newAPI(t)
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v2/domain-resource-groups/search", strings.NewReader(`{}`))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want 501", rec.Code)
 	}
 }
 

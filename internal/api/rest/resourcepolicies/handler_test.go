@@ -20,7 +20,7 @@ func newAPI(t *testing.T) (*http.ServeMux, *resourcepolicyapitest.Fake) {
 	t.Helper()
 	f := resourcepolicyapitest.New()
 	mux := http.NewServeMux()
-	resourcepoliciesrest.Mount(mux, "/api", f, validate.New())
+	resourcepoliciesrest.Mount(mux, "/api", resourcepoliciesrest.Deps{Policies: f}, validate.New())
 	return mux, f
 }
 
@@ -139,17 +139,5 @@ func TestPurgeAnswersAConflict(t *testing.T) {
 	f.PurgeErr = nil
 	if status, _ := do(mux, http.MethodPost, "/"+f.Policy.ID.UUID().String()+"/purge", ""); status != http.StatusOK {
 		t.Errorf("status = %d, want 200", status)
-	}
-}
-
-func TestAssignmentOperationsAreNotImplemented(t *testing.T) {
-	mux, _ := newAPI(t)
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPut,
-		"/api/v2/user-resource-group-assignments/0197a000-0000-7000-8000-000000000001", strings.NewReader(`{"items":[]}`))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want 501", rec.Code)
 	}
 }

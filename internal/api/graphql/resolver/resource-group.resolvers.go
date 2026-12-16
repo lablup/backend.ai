@@ -66,104 +66,107 @@ func (r *mutationResolver) PartialBulkPurgeResourceGroup(ctx context.Context, in
 
 // LinkDomainResourceGroup is the resolver for the linkDomainResourceGroup field.
 func (r *mutationResolver) LinkDomainResourceGroup(ctx context.Context, input gen.DomainResourceGroupPairInput) (*gen.DomainResourceGroup, error) {
-	var zero *gen.DomainResourceGroup
-	return zero, notImplemented("Mutation", "linkDomainResourceGroup", "DomainResourceGroup")
+	return r.linkDomainResourceGroup(ctx, input)
 }
 
 // UnlinkDomainResourceGroup is the resolver for the unlinkDomainResourceGroup field.
 func (r *mutationResolver) UnlinkDomainResourceGroup(ctx context.Context, input gen.DomainResourceGroupPairInput) (*gen.UnlinkedDomainResourceGroup, error) {
-	var zero *gen.UnlinkedDomainResourceGroup
-	return zero, notImplemented("Mutation", "unlinkDomainResourceGroup", "UnlinkedDomainResourceGroup")
+	return r.unlinkDomainResourceGroup(ctx, input)
 }
 
 // PartialBulkLinkDomainResourceGroup is the resolver for the partialBulkLinkDomainResourceGroup field.
 func (r *mutationResolver) PartialBulkLinkDomainResourceGroup(ctx context.Context, input gen.PartialBulkLinkDomainResourceGroupInput) (*gen.PartialBulkLinkDomainResourceGroupPayload, error) {
-	var zero *gen.PartialBulkLinkDomainResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkLinkDomainResourceGroup", "PartialBulkLinkDomainResourceGroupPayload")
+	return r.partialBulkLinkDomainResourceGroup(ctx, input)
 }
 
 // PartialBulkUnlinkDomainResourceGroup is the resolver for the partialBulkUnlinkDomainResourceGroup field.
 func (r *mutationResolver) PartialBulkUnlinkDomainResourceGroup(ctx context.Context, input gen.PartialBulkUnlinkDomainResourceGroupInput) (*gen.PartialBulkUnlinkDomainResourceGroupPayload, error) {
-	var zero *gen.PartialBulkUnlinkDomainResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkDomainResourceGroup", "PartialBulkUnlinkDomainResourceGroupPayload")
+	return r.partialBulkUnlinkDomainResourceGroup(ctx, input)
 }
 
 // LinkProjectResourceGroup is the resolver for the linkProjectResourceGroup field.
 func (r *mutationResolver) LinkProjectResourceGroup(ctx context.Context, input gen.ProjectResourceGroupPairInput) (*gen.ProjectResourceGroup, error) {
-	var zero *gen.ProjectResourceGroup
-	return zero, notImplemented("Mutation", "linkProjectResourceGroup", "ProjectResourceGroup")
+	return r.linkProjectResourceGroup(ctx, input)
 }
 
 // UnlinkProjectResourceGroup is the resolver for the unlinkProjectResourceGroup field.
 func (r *mutationResolver) UnlinkProjectResourceGroup(ctx context.Context, input gen.ProjectResourceGroupPairInput) (*gen.UnlinkedProjectResourceGroup, error) {
-	var zero *gen.UnlinkedProjectResourceGroup
-	return zero, notImplemented("Mutation", "unlinkProjectResourceGroup", "UnlinkedProjectResourceGroup")
+	return r.unlinkProjectResourceGroup(ctx, input)
 }
 
 // PartialBulkLinkProjectResourceGroup is the resolver for the partialBulkLinkProjectResourceGroup field.
 func (r *mutationResolver) PartialBulkLinkProjectResourceGroup(ctx context.Context, input gen.PartialBulkLinkProjectResourceGroupInput) (*gen.PartialBulkLinkProjectResourceGroupPayload, error) {
-	var zero *gen.PartialBulkLinkProjectResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkLinkProjectResourceGroup", "PartialBulkLinkProjectResourceGroupPayload")
+	return r.partialBulkLinkProjectResourceGroup(ctx, input)
 }
 
 // PartialBulkUnlinkProjectResourceGroup is the resolver for the partialBulkUnlinkProjectResourceGroup field.
 func (r *mutationResolver) PartialBulkUnlinkProjectResourceGroup(ctx context.Context, input gen.PartialBulkUnlinkProjectResourceGroupInput) (*gen.PartialBulkUnlinkProjectResourceGroupPayload, error) {
-	var zero *gen.PartialBulkUnlinkProjectResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkProjectResourceGroup", "PartialBulkUnlinkProjectResourceGroupPayload")
+	return r.partialBulkUnlinkProjectResourceGroup(ctx, input)
 }
 
 // LinkUserResourceGroup is the resolver for the linkUserResourceGroup field.
 func (r *mutationResolver) LinkUserResourceGroup(ctx context.Context, input gen.UserResourceGroupPairInput) (*gen.UserResourceGroup, error) {
-	var zero *gen.UserResourceGroup
-	return zero, notImplemented("Mutation", "linkUserResourceGroup", "UserResourceGroup")
+	return r.linkUserResourceGroup(ctx, input)
 }
 
 // UnlinkUserResourceGroup is the resolver for the unlinkUserResourceGroup field.
 func (r *mutationResolver) UnlinkUserResourceGroup(ctx context.Context, input gen.UserResourceGroupPairInput) (*gen.UnlinkedUserResourceGroup, error) {
-	var zero *gen.UnlinkedUserResourceGroup
-	return zero, notImplemented("Mutation", "unlinkUserResourceGroup", "UnlinkedUserResourceGroup")
+	return r.unlinkUserResourceGroup(ctx, input)
 }
 
 // PartialBulkLinkUserResourceGroup is the resolver for the partialBulkLinkUserResourceGroup field.
 func (r *mutationResolver) PartialBulkLinkUserResourceGroup(ctx context.Context, input gen.PartialBulkLinkUserResourceGroupInput) (*gen.PartialBulkLinkUserResourceGroupPayload, error) {
-	var zero *gen.PartialBulkLinkUserResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkLinkUserResourceGroup", "PartialBulkLinkUserResourceGroupPayload")
+	return r.partialBulkLinkUserResourceGroup(ctx, input)
 }
 
 // PartialBulkUnlinkUserResourceGroup is the resolver for the partialBulkUnlinkUserResourceGroup field.
 func (r *mutationResolver) PartialBulkUnlinkUserResourceGroup(ctx context.Context, input gen.PartialBulkUnlinkUserResourceGroupInput) (*gen.PartialBulkUnlinkUserResourceGroupPayload, error) {
-	var zero *gen.PartialBulkUnlinkUserResourceGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkUserResourceGroup", "PartialBulkUnlinkUserResourceGroupPayload")
+	return r.partialBulkUnlinkUserResourceGroup(ctx, input)
 }
 
 // LinkResourceGroupStorageVolume is the resolver for the linkResourceGroupStorageVolume field.
 func (r *mutationResolver) LinkResourceGroupStorageVolume(ctx context.Context, input gen.LinkResourceGroupStorageVolumeInput) (*gen.ResourceGroupStorageVolume, error) {
-	var zero *gen.ResourceGroupStorageVolume
-	return zero, notImplemented("Mutation", "linkResourceGroupStorageVolume", "ResourceGroupStorageVolume")
+	rel, err := r.ResourceGroupStorageVolumes.Link(ctx, resourcegroup.StorageVolumeLinkInput{StorageVolumePair: storageVolumePair(input.ResourceGroupID, input.StorageVolumeID), IsDefault: input.IsDefault})
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(rel), nil
 }
 
 // UnlinkResourceGroupStorageVolume is the resolver for the unlinkResourceGroupStorageVolume field.
 func (r *mutationResolver) UnlinkResourceGroupStorageVolume(ctx context.Context, input gen.ResourceGroupStorageVolumePairInput) (*gen.UnlinkedResourceGroupStorageVolume, error) {
-	var zero *gen.UnlinkedResourceGroupStorageVolume
-	return zero, notImplemented("Mutation", "unlinkResourceGroupStorageVolume", "UnlinkedResourceGroupStorageVolume")
+	rel, err := r.ResourceGroupStorageVolumes.Unlink(ctx, storageVolumePair(input.ResourceGroupID, input.StorageVolumeID))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedResourceGroupStorageVolume{PurgedID: storageVolumeNode(rel).ID, ResourceGroupID: rel.ResourceGroupID.UUID(), StorageVolumeID: rel.StorageVolumeID.UUID()}, nil
 }
 
 // UpdateResourceGroupStorageVolume is the resolver for the updateResourceGroupStorageVolume field.
 func (r *mutationResolver) UpdateResourceGroupStorageVolume(ctx context.Context, input gen.UpdateResourceGroupStorageVolumeInput) (*gen.ResourceGroupStorageVolume, error) {
-	var zero *gen.ResourceGroupStorageVolume
-	return zero, notImplemented("Mutation", "updateResourceGroupStorageVolume", "ResourceGroupStorageVolume")
+	rel, err := r.ResourceGroupStorageVolumes.Update(ctx, resourcegroup.StorageVolumeUpdateInput{StorageVolumePair: storageVolumePair(input.ResourceGroupID, input.StorageVolumeID), IsDefault: input.IsDefault})
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(rel), nil
 }
 
 // EnableResourceGroupStorageVolume is the resolver for the enableResourceGroupStorageVolume field.
 func (r *mutationResolver) EnableResourceGroupStorageVolume(ctx context.Context, input gen.ResourceGroupStorageVolumePairInput) (*gen.ResourceGroupStorageVolume, error) {
-	var zero *gen.ResourceGroupStorageVolume
-	return zero, notImplemented("Mutation", "enableResourceGroupStorageVolume", "ResourceGroupStorageVolume")
+	rel, err := r.ResourceGroupStorageVolumes.Enable(ctx, storageVolumePair(input.ResourceGroupID, input.StorageVolumeID))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(rel), nil
 }
 
 // DisableResourceGroupStorageVolume is the resolver for the disableResourceGroupStorageVolume field.
 func (r *mutationResolver) DisableResourceGroupStorageVolume(ctx context.Context, input gen.ResourceGroupStorageVolumePairInput) (*gen.ResourceGroupStorageVolume, error) {
-	var zero *gen.ResourceGroupStorageVolume
-	return zero, notImplemented("Mutation", "disableResourceGroupStorageVolume", "ResourceGroupStorageVolume")
+	rel, err := r.ResourceGroupStorageVolumes.Disable(ctx, storageVolumePair(input.ResourceGroupID, input.StorageVolumeID))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(rel), nil
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
@@ -203,8 +206,20 @@ func (r *queryResolver) AdminResourceGroups(ctx context.Context, filter *gen.Adm
 
 // ScopedResourceGroups is the resolver for the scopedResourceGroups field.
 func (r *queryResolver) ScopedResourceGroups(ctx context.Context, scope gen.ResourceGroupScope, filter *gen.ScopedResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("Query", "scopedResourceGroups", "ResourceGroupPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourcegroup.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = scopedResourceGroupFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = resourceGroupOrders(orderBy)
+	}
+	return r.scopedResourceGroups(ctx, scopedResourceGroupScopes(scope), in)
 }
 
 // AdminResourceGroupAggregate is the resolver for the adminResourceGroupAggregate field.
@@ -233,26 +248,22 @@ func (r *queryResolver) AdminResourceGroupAggregate(ctx context.Context, filter 
 
 // AdminDomainResourceGroups is the resolver for the adminDomainResourceGroups field.
 func (r *queryResolver) AdminDomainResourceGroups(ctx context.Context, filter *gen.AdminDomainResourceGroupFilter, limit *int, offset *int) (*gen.DomainResourceGroupPage, error) {
-	var zero *gen.DomainResourceGroupPage
-	return zero, notImplemented("Query", "adminDomainResourceGroups", "DomainResourceGroupPage")
+	return r.domainResourceGroupSearch(ctx, filter, limit, offset)
 }
 
 // AdminProjectResourceGroups is the resolver for the adminProjectResourceGroups field.
 func (r *queryResolver) AdminProjectResourceGroups(ctx context.Context, filter *gen.AdminProjectResourceGroupFilter, limit *int, offset *int) (*gen.ProjectResourceGroupPage, error) {
-	var zero *gen.ProjectResourceGroupPage
-	return zero, notImplemented("Query", "adminProjectResourceGroups", "ProjectResourceGroupPage")
+	return r.projectResourceGroupSearch(ctx, filter, limit, offset)
 }
 
 // AdminUserResourceGroups is the resolver for the adminUserResourceGroups field.
 func (r *queryResolver) AdminUserResourceGroups(ctx context.Context, filter *gen.AdminUserResourceGroupFilter, limit *int, offset *int) (*gen.UserResourceGroupPage, error) {
-	var zero *gen.UserResourceGroupPage
-	return zero, notImplemented("Query", "adminUserResourceGroups", "UserResourceGroupPage")
+	return r.userResourceGroupSearch(ctx, filter, limit, offset)
 }
 
 // AdminResourceGroupStorageVolumes is the resolver for the adminResourceGroupStorageVolumes field.
 func (r *queryResolver) AdminResourceGroupStorageVolumes(ctx context.Context, filter *gen.AdminResourceGroupStorageVolumeFilter, limit *int, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
-	var zero *gen.ResourceGroupStorageVolumePage
-	return zero, notImplemented("Query", "adminResourceGroupStorageVolumes", "ResourceGroupStorageVolumePage")
+	return r.storageVolumeSearch(ctx, filter, limit, offset)
 }
 
 // SchedulingProfile is the resolver for the schedulingProfile field.
@@ -269,20 +280,17 @@ func (r *resourceGroupResolver) SessionProfile(ctx context.Context, obj *gen.Res
 
 // Domains is the resolver for the domains field.
 func (r *resourceGroupResolver) Domains(ctx context.Context, obj *gen.ResourceGroup, filter *gen.DomainResourceGroupFilter, limit *int, offset *int) (*gen.DomainResourceGroupPage, error) {
-	var zero *gen.DomainResourceGroupPage
-	return zero, notImplemented("ResourceGroup", "domains", "DomainResourceGroupPage")
+	return loadRelationPage(ctx, r.loadersOf(ctx).resourceGroups.domains, obj.EntityID, filter, domainResourceGroupFilter, limit, offset)
 }
 
 // Projects is the resolver for the projects field.
 func (r *resourceGroupResolver) Projects(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ProjectResourceGroupFilter, limit *int, offset *int) (*gen.ProjectResourceGroupPage, error) {
-	var zero *gen.ProjectResourceGroupPage
-	return zero, notImplemented("ResourceGroup", "projects", "ProjectResourceGroupPage")
+	return loadRelationPage(ctx, r.loadersOf(ctx).resourceGroups.projects, obj.EntityID, filter, projectResourceGroupFilter, limit, offset)
 }
 
 // Users is the resolver for the users field.
 func (r *resourceGroupResolver) Users(ctx context.Context, obj *gen.ResourceGroup, filter *gen.UserResourceGroupFilter, limit *int, offset *int) (*gen.UserResourceGroupPage, error) {
-	var zero *gen.UserResourceGroupPage
-	return zero, notImplemented("ResourceGroup", "users", "UserResourceGroupPage")
+	return loadRelationPage(ctx, r.loadersOf(ctx).resourceGroups.users, obj.EntityID, filter, userResourceGroupFilter, limit, offset)
 }
 
 // Agents is the resolver for the agents field.
@@ -297,8 +305,7 @@ func (r *resourceGroupResolver) ResourcePresets(ctx context.Context, obj *gen.Re
 
 // StorageVolumes is the resolver for the storageVolumes field.
 func (r *resourceGroupResolver) StorageVolumes(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ResourceGroupStorageVolumeFilter, limit *int, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
-	var zero *gen.ResourceGroupStorageVolumePage
-	return zero, notImplemented("ResourceGroup", "storageVolumes", "ResourceGroupStorageVolumePage")
+	return r.loadersOf(ctx).resourceGroups.storageVolumePage(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // Sessions is the resolver for the sessions field.

@@ -67,6 +67,7 @@ type requestLoaders struct {
 	// storageAssignments are the loaders of `User.storageGroupAssignments` and
 	// `Project.storageGroupAssignments`.
 	storageAssignments *storageAssignmentLoaders
+	resourceGroups     *resourceGroupLoaders
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -97,6 +98,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		presets:            newMetricPresetListLoader(r, opts...),
 		sessions:           newSessionLoaders(r, opts...),
 		storageAssignments: newStorageAssignmentLoaders(r, opts...),
+		resourceGroups:     newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),
 	}
 }
 

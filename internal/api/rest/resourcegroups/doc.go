@@ -7,7 +7,7 @@
 // of a partial bulk operation that failed is in `failed`.
 //
 // The relations of a resource group (domain, project, user and storage volume) and the scoped
-// search answer 501 until the Story that implements them (notimplemented.go).
+// search are in relations.go, storagevolumes.go and scoped.go.
 package resourcegroupsrest
 
 //go:generate go run github.com/lablup/backend.ai/tools/apischema bundle --root ../../../.. --tag resource-groups --out gen/openapi.yaml

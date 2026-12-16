@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -24,14 +26,31 @@ type Fake struct {
 	Aggregated   resourcegroup.AggregateInput
 	AggregateRes query.AggregateResult
 	PurgeErr     error
-	InfoCalls    int
-	InfoErr      error
-	InfoFailed   map[entity.ResourceGroupID]error
+	// Scoped and ScopedIn are the scopes and the input of the last ScopedSearch.
+	Scoped     []resourcegroup.Scope
+	ScopedIn   resourcegroup.SearchInput
+	InfoCalls  int
+	InfoErr    error
+	InfoFailed map[entity.ResourceGroupID]error
+
+	// The fakes of the relations and of the assignments, which Stores gives to the API.
+	Domains            *RelationFake[entity.DomainKind]
+	Projects           *RelationFake[entity.ProjectKind]
+	Users              *RelationFake[entity.UserKind]
+	Volumes            *VolumeFake
+	DomainAssignments  *AssignmentFake[entity.DomainKind]
+	ProjectAssignments *AssignmentFake[entity.ProjectKind]
+	UserAssignments    *AssignmentFake[entity.UserKind]
 }
 
 // New returns a Fake with a resource group of its own.
 func New() *Fake {
-	return &Fake{RG: Group("gpu")}
+	return &Fake{
+		RG:      Group("gpu"),
+		Domains: &RelationFake[entity.DomainKind]{}, Projects: &RelationFake[entity.ProjectKind]{}, Users: &RelationFake[entity.UserKind]{},
+		Volumes:           &VolumeFake{},
+		DomainAssignments: &AssignmentFake[entity.DomainKind]{}, ProjectAssignments: &AssignmentFake[entity.ProjectKind]{}, UserAssignments: &AssignmentFake[entity.UserKind]{},
+	}
 }
 
 // Group returns a resource group named name.
@@ -88,6 +107,11 @@ func (f *Fake) GlobalSearch(_ context.Context, in resourcegroup.SearchInput) (qu
 	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
 }
 
+func (f *Fake) ScopedSearch(_ context.Context, scopes []resourcegroup.Scope, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
+	f.Scoped, f.ScopedIn = scopes, in
+	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
+}
+
 func (f *Fake) GlobalAggregate(_ context.Context, in resourcegroup.AggregateInput) (query.AggregateResult, error) {
 	f.Aggregated = in
 	return f.AggregateRes, nil
@@ -107,4 +131,13 @@ func (f *Fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Part
 		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}})
 	}
 	return out, nil
+}
+
+// Stores returns the stores of the resource group with the fakes of f, its relations and its
+// assignments.
+func (f *Fake) Stores() resourcegroupapi.Stores {
+	return resourcegroupapi.Stores{
+		ResourceGroups: f, Domains: f.Domains, Projects: f.Projects, Users: f.Users, StorageVolumes: f.Volumes,
+		DomainAssignments: f.DomainAssignments, ProjectAssignments: f.ProjectAssignments, UserAssignments: f.UserAssignments,
+	}
 }

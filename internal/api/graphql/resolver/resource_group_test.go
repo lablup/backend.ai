@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -22,9 +23,15 @@ const resourceGroupFields = `name resourceInfo { capacity { slotName } }`
 
 func postResourceGroup(t *testing.T, f *resourcegroupapitest.Fake, query string) response {
 	t.Helper()
-	root := &resolver.Resolver{}
-	root.UseResourceGroups(f)
-	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+	return postResourceGroupWithin(t, f, 0, query)
+}
+
+// postResourceGroupWithin is postResourceGroup with the wait of the batches of the loaders.
+func postResourceGroupWithin(t *testing.T, f *resourcegroupapitest.Fake, wait time.Duration, query string) response {
+	t.Helper()
+	root := &resolver.Resolver{Options: resolver.Options{NodeWait: wait}}
+	root.UseResourceGroups(f.Stores())
+	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
 	body, err := json.Marshal(map[string]any{"query": query})
 	if err != nil {
 		t.Fatal(err)

@@ -42,6 +42,14 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[resourcegroup.ResourceGroup]
 	orders   search.OrderMap[resourcegroup.OrderField]
+
+	domains    *RelationStore[entity.DomainKind]
+	projects   *RelationStore[entity.ProjectKind]
+	users      *RelationStore[entity.UserKind]
+	volumes    *StorageVolumeStore
+	domainAsg  *AssignmentStore[entity.DomainKind]
+	projectAsg *AssignmentStore[entity.ProjectKind]
+	userAsg    *AssignmentStore[entity.UserKind]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -67,6 +75,20 @@ func New(d Deps) (*Store, error) {
 		Entity:    resourcegroup.Type(),
 		ID:        schema.ResourceGroupsID,
 		CreatedAt: schema.ResourceGroupsCreatedAt,
+		ScopeLinks: map[entity.Type]search.ScopeLink{
+			entity.DomainKind{}.Type(): {
+				Key:   schema.DomainResourceGroupRelationsResourceGroupID,
+				Scope: schema.DomainResourceGroupRelationsDomainID,
+			},
+			entity.ProjectKind{}.Type(): {
+				Key:   schema.ProjectResourceGroupRelationsResourceGroupID,
+				Scope: schema.ProjectResourceGroupRelationsProjectID,
+			},
+			entity.UserKind{}.Type(): {
+				Key:   schema.UserResourceGroupRelationsResourceGroupID,
+				Scope: schema.UserResourceGroupRelationsUserID,
+			},
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -84,8 +106,56 @@ func New(d Deps) (*Store, error) {
 		},
 	}
 	s.rows = resourceGroupRows{s: s}
+	if err := s.buildRelations(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
+
+// buildRelations builds the stores of the relations and of the assignments.
+func (s *Store) buildRelations() error {
+	var err error
+	if s.domains, err = newRelationStore[entity.DomainKind](s, domainSQL{q: s.q}, relationTable[entity.DomainKind]{
+		table: schema.DomainResourceGroupRelations, scope: schema.DomainResourceGroupRelationsDomainID, group: schema.DomainResourceGroupRelationsResourceGroupID}); err != nil {
+		return err
+	}
+	if s.projects, err = newRelationStore[entity.ProjectKind](s, projectSQL{q: s.q}, relationTable[entity.ProjectKind]{
+		table: schema.ProjectResourceGroupRelations, scope: schema.ProjectResourceGroupRelationsProjectID, group: schema.ProjectResourceGroupRelationsResourceGroupID}); err != nil {
+		return err
+	}
+	if s.users, err = newRelationStore[entity.UserKind](s, userSQL{q: s.q}, relationTable[entity.UserKind]{
+		table: schema.UserResourceGroupRelations, scope: schema.UserResourceGroupRelationsUserID, group: schema.UserResourceGroupRelationsResourceGroupID}); err != nil {
+		return err
+	}
+	if s.volumes, err = newStorageVolumeStore(s); err != nil {
+		return err
+	}
+	s.domainAsg = &AssignmentStore[entity.DomainKind]{s: s, sql: domainSQL{q: s.q}}
+	s.projectAsg = &AssignmentStore[entity.ProjectKind]{s: s, sql: projectSQL{q: s.q}}
+	s.userAsg = &AssignmentStore[entity.UserKind]{s: s, sql: userSQL{q: s.q}}
+	return nil
+}
+
+// Domains returns the store of the relation of resource groups and domains.
+func (s *Store) Domains() *RelationStore[entity.DomainKind] { return s.domains }
+
+// Projects returns the store of the relation of resource groups and projects.
+func (s *Store) Projects() *RelationStore[entity.ProjectKind] { return s.projects }
+
+// Users returns the store of the relation of resource groups and users.
+func (s *Store) Users() *RelationStore[entity.UserKind] { return s.users }
+
+// StorageVolumes returns the store of the relation of resource groups and storage volumes.
+func (s *Store) StorageVolumes() *StorageVolumeStore { return s.volumes }
+
+// DomainAssignments returns the store of the assignments of the domains.
+func (s *Store) DomainAssignments() *AssignmentStore[entity.DomainKind] { return s.domainAsg }
+
+// ProjectAssignments returns the store of the assignments of the projects.
+func (s *Store) ProjectAssignments() *AssignmentStore[entity.ProjectKind] { return s.projectAsg }
+
+// UserAssignments returns the store of the assignments of the users.
+func (s *Store) UserAssignments() *AssignmentStore[entity.UserKind] { return s.userAsg }
 
 // toResourceGroup converts a row of a query. The row types of the queries have the same fields.
 func toResourceGroup(r sqlgen.GetResourceGroupRow) resourcegroup.ResourceGroup {
