@@ -55,7 +55,8 @@ const (
 	EntityExtension   = "entity_extension"
 )
 
-// KernelGroup is an entity kind no gate decision uses, so no permission names it.
+// KernelGroup is a field type (entity.KernelGroupKind.FieldType), not an entity kind, and no
+// gate decision uses it, so no permission names it.
 const KernelGroup = "kernel_group"
 
 // PermissionTypes returns the types a permission may name, sorted: the entity types but the

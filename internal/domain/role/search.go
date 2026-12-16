@@ -253,3 +253,32 @@ type UserLists = query.Partial[entity.RoleID, UserList]
 func ListUsersOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_role_users_of_roles", errcode.Search)}
 }
+
+// PresetRolesInput is the input of the list of the roles made from several role presets. Each
+// preset has its own page: Filter, Order, Page and Skip apply to each of them.
+type PresetRolesInput struct {
+	Presets []entity.RolePresetID
+	Filter  Filter
+	Order   []query.Order[OrderField]
+	Page    query.Page
+	Skip    query.Skip
+}
+
+// PresetRoles is the page of the roles made from one role preset.
+type PresetRoles struct {
+	PresetID entity.RolePresetID
+	Page     query.Result[Role]
+}
+
+// PresetRolesLists is the answer of the list under several presets: one page for each preset the
+// acting user may read, and the presets it may not in Failed.
+type PresetRolesLists = query.Partial[entity.RolePresetID, PresetRoles]
+
+// ListByPresetOperation is the list of the roles made from several role presets: READ of each
+// preset. The roles are read as far as READ of each role allows.
+func ListByPresetOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.RolePresetKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "list_roles_of_role_presets", CodeOperation: errcode.Search,
+	}}
+}

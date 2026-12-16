@@ -161,6 +161,30 @@ func (q *Queries) GrantRoleUser(ctx context.Context, db DBTX, arg GrantRoleUserP
 	return granted_at, err
 }
 
+const listRolesOfPresets = `-- name: ListRolesOfPresets :many
+SELECT id FROM roles WHERE role_preset_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListRolesOfPresets(ctx context.Context, db DBTX, presetIds []uuid.UUID) ([]entity.RoleID, error) {
+	rows, err := db.Query(ctx, listRolesOfPresets, presetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.RoleID{}
+	for rows.Next() {
+		var id entity.RoleID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRole = `-- name: LockRole :one
 SELECT id, name, description, source, state, auto_assign, scope_type, scope_id, role_preset_id, created_at, updated_at
 FROM roles

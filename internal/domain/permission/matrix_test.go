@@ -42,3 +42,29 @@ func TestValidateItemRefusesWhatTheMatrixDoesNot(t *testing.T) {
 		t.Errorf("READ of a metric type: %v", err)
 	}
 }
+
+func TestPermissionTypesAndEntityTypesDiffer(t *testing.T) {
+	types := permission.PermissionTypes()
+	if slices.Contains(types, permission.KernelGroup) {
+		t.Error("a permission names the kernel group")
+	}
+	for _, typ := range []string{permission.TransitionHistory, permission.EntityExtension} {
+		if !slices.Contains(types, typ) {
+			t.Errorf("%s is not a permission type", typ)
+		}
+		for _, b := range permission.Bits() {
+			if !permission.Allowed(typ, b) {
+				t.Errorf("Allowed(%s, %d) = false", typ, b)
+			}
+		}
+	}
+	kinds := permission.EntityTypes()
+	for _, typ := range []string{permission.SessionMetric, permission.AgentMetric, permission.TransitionHistory, permission.EntityExtension} {
+		if slices.Contains(kinds, typ) {
+			t.Errorf("%s is an entity type", typ)
+		}
+	}
+	if !slices.Contains(kinds, permission.KernelGroup) {
+		t.Error("the kernel group is not in the entity types")
+	}
+}

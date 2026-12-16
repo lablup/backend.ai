@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/role"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
@@ -165,16 +164,18 @@ func (r *rolePresetResolver) PermissionPresets(ctx context.Context, obj *gen.Rol
 	if err != nil {
 		return nil, err
 	}
-	in := rolepreset.PermissionSearchInput{Filter: permissionPresetFilter(filter), Page: page, Skip: pageSkip(ctx)}
-	res, err := r.RolePresets.SearchPermissions(ctx, []entity.RolePresetID{rolePresetID(obj.EntityID)}, in)
+	skip := pageSkip(ctx)
+	name, err := argsName(struct {
+		Filter *gen.RolePermissionPresetFilter
+		Limit  *int
+		Offset *int
+		Skip   query.Skip
+	}{filter, limit, offset, skip})
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.RolePermissionPresetPage{Items: make([]*gen.RolePermissionPreset, len(res.Items)), TotalCount: res.Total}
-	for i, p := range res.Items {
-		out.Items[i] = permissionPresetNode(p)
-	}
-	return out, nil
+	in := rolepreset.PermissionListInput{Filter: permissionPresetFilter(filter), Page: page, Skip: skip}
+	return r.loadersOf(ctx).presetPermissions.load(ctx, obj.EntityID, name, in)
 }
 
 // Roles is the resolver for the roles field.
@@ -183,19 +184,25 @@ func (r *rolePresetResolver) Roles(ctx context.Context, obj *gen.RolePreset, fil
 	if err != nil {
 		return nil, err
 	}
-	in := role.SearchInput{Page: page, Skip: pageSkip(ctx), Order: roleOrders(orderBy)}
+	skip := pageSkip(ctx)
+	name, err := argsName(struct {
+		Filter  *gen.RoleFilter
+		OrderBy []*gen.RoleOrderBy
+		Limit   *int
+		Offset  *int
+		Skip    query.Skip
+	}{filter, orderBy, limit, offset, skip})
+	if err != nil {
+		return nil, err
+	}
+	in := role.PresetRolesInput{Page: page, Skip: skip, Order: roleOrders(orderBy)}
 	if filter != nil {
 		in.Filter = roleBaseFilter(roleFilterFields{
 			EntityID: filter.EntityID, Name: filter.Name, Description: filter.Description, Source: filter.Source, State: filter.State,
 			AutoAssign: filter.AutoAssign, ScopeType: filter.ScopeType, ScopeID: filter.ScopeID, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
 		})
 	}
-	in.Filter.RolePresetID = &query.UUIDFilter{Equals: &obj.EntityID}
-	res, err := r.Resolver.Roles.GlobalSearch(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return &gen.RolePage{Items: roleList(res.Items), TotalCount: res.Total}, nil
+	return r.loadersOf(ctx).presetRoles.load(ctx, obj.EntityID, name, in)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

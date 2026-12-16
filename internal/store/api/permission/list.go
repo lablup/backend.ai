@@ -56,15 +56,21 @@ func (r roleListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Role
 		return nil, err
 	}
 	out := make([]permission.RoleList, len(parents))
+	var all []permission.Permission
 	for i, p := range parents {
 		page, ok := pages[p]
 		if !ok {
 			page = query.Result[permission.Permission]{Items: []permission.Permission{}}
 		}
-		if err := r.s.attachFields(ctx, tx, page.Items); err != nil {
-			return nil, err
-		}
 		out[i] = permission.RoleList{RoleID: p, Page: page}
+		all = append(all, page.Items...)
+	}
+	if err := r.s.attachFields(ctx, tx, all); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		copy(out[i].Page.Items, all[:len(out[i].Page.Items)])
+		all = all[len(out[i].Page.Items):]
 	}
 	return out, nil
 }

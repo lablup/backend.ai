@@ -339,3 +339,35 @@ func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
 		t.Fatalf("err = %v, want an invalid input that names the field", err)
 	}
 }
+
+// The list of the relations under several roles gives a page for each role the caller may read
+// and fails the others.
+func TestListByRoleFailsTheRolesTheCallerMayNotRead(t *testing.T) {
+	e := newEnv(t)
+	d1, d2 := e.domain(t), e.domain(t)
+	u := e.user(t, d1)
+	readable, err := e.roles.Create(e.admin, role.CreateInput{Name: "reader-" + suffix(), Scope: role.OwnerScope{ID: d1.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.roles.Create(e.admin, role.CreateInput{Name: "other-" + suffix(), Scope: role.OwnerScope{ID: d2.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'role', $2)`, readable.ID.UUID(), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.roles.Users().Link(e.admin, role.UserPair{RoleID: readable.ID, UserID: u}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.roles.Users().ListByRole(userCtx(u), role.UserListInput{Roles: []entity.RoleID{readable.ID, other.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Successes) != 1 || got.Successes[0].RoleID != readable.ID || len(got.Successes[0].Page.Items) != 1 {
+		t.Errorf("successes = %+v, want the page of the readable role with its user", got.Successes)
+	}
+	if len(got.Failed) != 1 || got.Failed[0].ID != other.ID || !errors.Is(got.Failed[0].Err, errcode.Forbidden) {
+		t.Errorf("failed = %+v, want the other role forbidden", got.Failed)
+	}
+}

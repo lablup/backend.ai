@@ -21,6 +21,7 @@ func HeldOf(ctx context.Context, s *Store, pool *pgxpool.Pool, h HeldAs) ([]perm
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(h.Actor, h.Actor))
 	return heldRead{s: s, actor: h.Actor, queries: h.Queries}.Read(ctx, tx, pipeline.Granted{})
 }
 

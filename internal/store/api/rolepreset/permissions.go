@@ -95,8 +95,6 @@ func (s *Store) RemovePermissions(ctx context.Context, ids []uuid.UUID) (rolepre
 type removeWrite struct {
 	s   *Store
 	ids []uuid.UUID
-	// last maps a preset to the last item of the request that belongs to it, set by FieldOwners.
-	last map[entity.RolePresetID]uuid.UUID
 }
 
 func (*removeWrite) Requirement() rbac.BulkRequirement {
@@ -108,8 +106,7 @@ func (w *removeWrite) Items() []uuid.UUID { return w.ids }
 func (*removeWrite) Targets(uuid.UUID) []entity.RuntimeID { return nil }
 
 // FieldOwners returns the owner preset of each permission preset in one read; one that does not
-// exist has the zero owner. The items of a preset share the decision of its owner, so the last
-// one of the preset in the request is the write that passes the change on to the roles.
+// exist has the zero owner.
 func (w *removeWrite) FieldOwners(ctx context.Context, tx pgx.Tx, items []uuid.UUID) ([]entity.RuntimeID, error) {
 	rows, err := w.s.q.ListRolePresetPermissionOwners(ctx, tx, items)
 	if err != nil {
@@ -119,12 +116,10 @@ func (w *removeWrite) FieldOwners(ctx context.Context, tx pgx.Tx, items []uuid.U
 	for _, r := range rows {
 		owner[r.ID] = r.RolePresetID
 	}
-	w.last = make(map[entity.RolePresetID]uuid.UUID, len(rows))
 	out := make([]entity.RuntimeID, len(items))
 	for i, id := range items {
 		if p, ok := owner[id]; ok {
 			out[i] = p.Runtime()
-			w.last[p] = id
 		}
 	}
 	return out, nil
@@ -143,9 +138,6 @@ func (w *removeWrite) Write(ctx context.Context, tx pgx.Tx, id uuid.UUID) (rolep
 	}
 	if _, err := w.s.q.DeleteRolePresetPermission(ctx, tx, id); err != nil {
 		return rolepreset.PermissionPreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
-	}
-	if w.last[row.RolePresetID] != id {
-		return toPermissionPreset(row), nil
 	}
 	return toPermissionPreset(row), w.s.afterChange(ctx, tx, row.RolePresetID)
 }

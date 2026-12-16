@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/role"
+	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 )
 
 // rolePermissionListLoader is the listLoader of the `permissions` field of a role.
@@ -102,4 +103,60 @@ func roleUserPageOf(ctx context.Context, l *roleUserListLoader, id uuid.UUID, fi
 	}
 	in := role.UserListInput{Filter: roleUserFilter(filter), Page: page, Skip: skip}
 	return l.load(ctx, id, name, in)
+}
+
+// presetPermissionListLoader is the listLoader of the `permissionPresets` field of a role preset.
+type presetPermissionListLoader = listLoader[uuid.UUID, rolepreset.PermissionListInput, *gen.RolePermissionPresetPage]
+
+// presetRoleListLoader is the listLoader of the `roles` field of a role preset.
+type presetRoleListLoader = listLoader[uuid.UUID, role.PresetRolesInput, *gen.RolePage]
+
+// presetPermissionLists reads the page of the permission presets of each preset of parents with one list.
+func (r *Resolver) presetPermissionLists(ctx context.Context, parents []uuid.UUID, in rolepreset.PermissionListInput) (listPages[uuid.UUID, *gen.RolePermissionPresetPage], error) {
+	in.Presets = rolePresetIDs(parents)
+	res, err := r.RolePresets.ListPermissions(ctx, in)
+	if err != nil {
+		return listPages[uuid.UUID, *gen.RolePermissionPresetPage]{}, err
+	}
+	pages := make(map[uuid.UUID]*gen.RolePermissionPresetPage, len(res.Successes))
+	for _, list := range res.Successes {
+		out := &gen.RolePermissionPresetPage{Items: make([]*gen.RolePermissionPreset, len(list.Page.Items)), TotalCount: list.Page.Total}
+		for i, p := range list.Page.Items {
+			out.Items[i] = permissionPresetNode(p)
+		}
+		pages[list.PresetID.UUID()] = out
+	}
+	failed := make(map[uuid.UUID]error, len(res.Failed))
+	for _, f := range res.Failed {
+		failed[f.ID.UUID()] = f.Err
+	}
+	for _, p := range parents {
+		if _, ok := pages[p]; !ok && failed[p] == nil {
+			failed[p] = errcode.NewEntity(rolepreset.Type(), errcode.Search, errcode.NotFound)
+		}
+	}
+	return listPages[uuid.UUID, *gen.RolePermissionPresetPage]{Pages: pages, Failed: failed}, nil
+}
+
+// presetRoleLists reads the page of the roles of each preset of parents with one list.
+func (r *Resolver) presetRoleLists(ctx context.Context, parents []uuid.UUID, in role.PresetRolesInput) (listPages[uuid.UUID, *gen.RolePage], error) {
+	in.Presets = rolePresetIDs(parents)
+	res, err := r.Roles.ListByPreset(ctx, in)
+	if err != nil {
+		return listPages[uuid.UUID, *gen.RolePage]{}, err
+	}
+	pages := make(map[uuid.UUID]*gen.RolePage, len(res.Successes))
+	for _, list := range res.Successes {
+		pages[list.PresetID.UUID()] = &gen.RolePage{Items: roleList(list.Page.Items), TotalCount: list.Page.Total}
+	}
+	failed := make(map[uuid.UUID]error, len(res.Failed))
+	for _, f := range res.Failed {
+		failed[f.ID.UUID()] = f.Err
+	}
+	for _, p := range parents {
+		if _, ok := pages[p]; !ok && failed[p] == nil {
+			failed[p] = errcode.NewEntity(rolepreset.Type(), errcode.Search, errcode.NotFound)
+		}
+	}
+	return listPages[uuid.UUID, *gen.RolePage]{Pages: pages, Failed: failed}, nil
 }

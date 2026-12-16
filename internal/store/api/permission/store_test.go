@@ -126,3 +126,24 @@ func TestHeldPermissionsFollowTheScopesAboveAndSkipADeletedRole(t *testing.T) {
 		t.Fatalf("held with a deleted role = %+v, want nothing", got)
 	}
 }
+
+// A superadmin holds every operation and a monitor READ, with no role and no graph row, as the
+// gate decides.
+func TestHeldPermissionsOfASuperadminAndAMonitorFollowTheGate(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	ask := []permission.HeldQuery{{ScopeType: entity.DomainKind{}.Type(), ScopeID: uuid.Must(uuid.NewV7()), EntityType: "session"}}
+	for _, c := range []struct {
+		role rbac.SystemRole
+		want int
+	}{{rbac.Superadmin, len(permission.Bits())}, {rbac.Monitor, 1}} {
+		actor := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: c.role}
+		got, err := permissionstore.HeldOf(t.Context(), s, pool, permissionstore.HeldAs{Actor: actor, Queries: ask})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got[0].Bits) != c.want {
+			t.Errorf("role %d holds %v, want %d operations", c.role, got[0].Bits, c.want)
+		}
+	}
+}

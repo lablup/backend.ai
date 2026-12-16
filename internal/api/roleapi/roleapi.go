@@ -21,6 +21,8 @@ type Ops interface {
 	capability.SoftDeleter[entity.RoleID, role.Role]
 	capability.Purger[entity.RoleID, role.Role]
 	capability.GlobalOffsetSearcher[role.SearchInput, role.Role]
+	// ListByPreset reads one page of the roles made from each role preset.
+	ListByPreset(ctx context.Context, in role.PresetRolesInput) (role.PresetRolesLists, error)
 	capability.ScopedOffsetSearcher[role.Scope, role.SearchInput, role.Role]
 	capability.GlobalCursorSearcher[role.CursorInput, role.CursorPage]
 	capability.GlobalAggregator[role.AggregateInput]

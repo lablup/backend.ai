@@ -29,6 +29,7 @@ type Ops interface {
 	AddPermissions(ctx context.Context, id entity.RolePresetID, items []rolepreset.PermissionItem) (rolepreset.AddResult, error)
 	RemovePermissions(ctx context.Context, ids []uuid.UUID) (rolepreset.RemoveResult, error)
 	ReplacePermissions(ctx context.Context, id entity.RolePresetID, items []rolepreset.PermissionItem, expected *time.Time) (rolepreset.RolePreset, error)
+	ListPermissions(ctx context.Context, in rolepreset.PermissionListInput) (rolepreset.PermissionLists, error)
 	SearchPermissions(ctx context.Context, scopes []entity.RolePresetID, in rolepreset.PermissionSearchInput) (query.Result[rolepreset.PermissionPreset], error)
 }
 

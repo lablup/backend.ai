@@ -24,7 +24,8 @@ type Filter struct {
 // OrderField is a property a search sorts by.
 type OrderField int
 
-// The order fields.
+// OrderCreatedAt sorts by id, which the primary key serves. A v7 id is in time order; an id
+// moved from the previous schema is a v4 and is not.
 const OrderCreatedAt OrderField = iota
 
 // SearchInput is the input of a search.

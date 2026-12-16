@@ -118,6 +118,9 @@ func roleUpdateInput(in gen.UpdateRoleInput) role.UpdateInput {
 }
 
 func roleOrders(keys []*gen.RoleOrderBy) []query.Order[role.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[role.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -252,6 +255,9 @@ func roleGroups(g *gen.RoleGroupBy) ([]query.Group[role.GroupField], error) {
 }
 
 func roleAggregateOrders(keys []*gen.RoleAggregateOrderBy) []query.Order[role.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[role.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -368,6 +374,9 @@ func unlinkedRoleUser(p role.UserPair) *gen.UnlinkedRoleUser {
 }
 
 func roleUserOrders(keys []*gen.RoleUserOrderBy) []query.Order[role.UserOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[role.UserOrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.GrantedAt != nil {

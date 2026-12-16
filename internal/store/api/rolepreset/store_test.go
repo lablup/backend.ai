@@ -248,3 +248,56 @@ func suffix() string {
 	s := uuid.Must(uuid.NewV7()).String()
 	return s[len(s)-8:]
 }
+
+// A bulk remove of several permission presets of one preset takes every permission off the roles
+// made from it.
+func TestBulkRemoveOfSeveralPermissionPresetsReachesTheDerivedRoles(t *testing.T) {
+	e := newEnv(t)
+	preset, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "viewer-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := e.domain(t)
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionPresetRoles(t.Context(), tx, d.Runtime(), graph.RoleTemplate{ScopeName: "home"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	items := []rolepreset.PermissionItem{
+		{EntityType: string(entity.ProjectKind{}.Type()), Bit: rbac.PermissionRead},
+		{EntityType: string(entity.ProjectKind{}.Type()), Bit: rbac.PermissionUpdate},
+		{EntityType: string(entity.UserKind{}.Type()), Bit: rbac.PermissionRead},
+	}
+	added, err := e.presets.AddPermissions(e.admin, preset.ID, items)
+	if err != nil || len(added.Successes) != len(items) {
+		t.Fatalf("add = %+v, %v", added, err)
+	}
+	count := func() int {
+		var n int
+		err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM permissions p JOIN roles r ON r.id = p.role_id WHERE r.role_preset_id = $1 AND r.scope_id = $2`, preset.ID.UUID(), d.UUID()).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(); n != len(items) {
+		t.Fatalf("permissions of the derived role = %d, want %d", n, len(items))
+	}
+	ids := make([]uuid.UUID, len(added.Successes))
+	for i, p := range added.Successes {
+		ids[i] = p.ID
+	}
+	res, err := e.presets.RemovePermissions(e.admin, ids)
+	if err != nil || len(res.Failed) != 0 {
+		t.Fatalf("remove = %+v, %v", res, err)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("permissions of the derived role after the remove = %d, want 0", n)
+	}
+}

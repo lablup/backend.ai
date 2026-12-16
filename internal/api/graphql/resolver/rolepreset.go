@@ -92,6 +92,9 @@ func rolePresetUpdateInput(in gen.UpdateRolePresetInput) rolepreset.UpdateInput 
 }
 
 func rolePresetOrders(keys []*gen.RolePresetOrderBy) []query.Order[rolepreset.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[rolepreset.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

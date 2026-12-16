@@ -67,3 +67,6 @@ WHERE user_id = @user_id AND role_id = @role_id;
 SELECT user_id, role_id, granted_by, granted_at
 FROM role_user_relations
 WHERE user_id = @user_id AND role_id = @role_id;
+
+-- name: ListRolesOfPresets :many
+SELECT id FROM roles WHERE role_preset_id = ANY(@preset_ids::uuid[]);

@@ -101,6 +101,9 @@ func permissionPage(res query.Result[permission.Permission]) *gen.PermissionPage
 }
 
 func permissionOrders(keys []*gen.PermissionOrderBy) []query.Order[permission.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[permission.OrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {
