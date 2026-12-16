@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -337,6 +338,7 @@ func userCtx(user entity.UserID) context.Context {
 }
 
 // grantIn gives the user a role of the scope that holds the permissions on the vfolders.
+// It inserts one permissions row per bit (ck_permissions_single_bit).
 func (w world) grantIn(t *testing.T, user entity.UserID, scope entity.RuntimeID, perms rbac.Permission) {
 	t.Helper()
 	var role uuid.UUID
@@ -344,7 +346,16 @@ func (w world) grantIn(t *testing.T, user entity.UserID, scope entity.RuntimeID,
 		"role-"+suffix(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
-	w.exec(t, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(vfolder.Type()), int16(perms))
+	rest := perms
+	for _, b := range permission.Bits() {
+		if perms&b != 0 {
+			w.exec(t, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(vfolder.Type()), int16(b))
+			rest &^= b
+		}
+	}
+	if rest != 0 {
+		t.Fatalf("permission bits %b are not defined", rest)
+	}
 	w.exec(t, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
 }
 
