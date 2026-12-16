@@ -53,7 +53,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e := &env{pool: pool, store: s}
-	e.domain, e.user, e.project = insertFixture(t, pool)
+	f := insertFixture(t, pool)
+	e.domain, e.user, e.project = f.domain, f.user, f.project
 	u := requestctx.ActorUser{ID: e.user, Role: rbac.Superadmin}
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
@@ -61,7 +62,14 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-func insertFixture(t *testing.T, pool *pgxpool.Pool) (entity.DomainID, entity.UserID, entity.ProjectID) {
+// fixture is the rows a test needs: a domain with a user and a project.
+type fixture struct {
+	domain  entity.DomainID
+	user    entity.UserID
+	project entity.ProjectID
+}
+
+func insertFixture(t *testing.T, pool *pgxpool.Pool) fixture {
 	t.Helper()
 	ctx := t.Context()
 	name := "sg-" + uuid.Must(uuid.NewV7()).String()[:8]
@@ -86,7 +94,7 @@ func insertFixture(t *testing.T, pool *pgxpool.Pool) (entity.DomainID, entity.Us
 		VALUES ($1, $2, 'general', 'ready', '{}', '{}', $3) RETURNING id`, domainID, name, "pp-"+name).Scan(&projectID); err != nil {
 		t.Fatal(err)
 	}
-	return entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)
+	return fixture{entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)}
 }
 
 func (e *env) create(t *testing.T) sessiongroup.SessionGroup {

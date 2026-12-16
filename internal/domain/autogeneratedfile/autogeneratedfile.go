@@ -112,15 +112,20 @@ func DefaultPurge() error {
 
 const workDir = "/home/work"
 
-var (
-	reservedPaths = []string{".terminfo", ".jupyter", ".ssh", ".ssh/authorized_keys", ".local", ".config"}
-	// reservedFirstSegments are compared with the first segment only: `.aws/config` and
-	// `.ssh/config` stay valid.
-	reservedFirstSegments = []string{
-		"config", "ssh", "restart-state", "kconfig.dat", "cluster.json", "environ.txt", "environ_base.txt",
-		"resource.txt", "resource_base.txt", "docker-creds.json", "intrinsic-ports.json", "dotfiles.json", "id_container",
+// reserved reports whether rel is a path the agent keeps for itself. The first segments are
+// compared with the first segment only: `.aws/config` and `.ssh/config` stay valid.
+func reserved(rel string) bool {
+	switch rel {
+	case ".terminfo", ".jupyter", ".ssh", ".ssh/authorized_keys", ".local", ".config":
+		return true
 	}
-)
+	switch strings.SplitN(rel, "/", 2)[0] {
+	case "config", "ssh", "restart-state", "kconfig.dat", "cluster.json", "environ.txt", "environ_base.txt",
+		"resource.txt", "resource_base.txt", "docker-creds.json", "intrinsic-ports.json", "dotfiles.json", "id_container":
+		return true
+	}
+	return false
+}
 
 // ValidatePath checks the path of a file: it stays under /home/work, names a file and is not
 // reserved for the agent.
@@ -142,7 +147,7 @@ func ValidatePath(op errcode.Operation, raw string) error {
 	if rel == "." || rel == "" {
 		return invalid(op, "the path must name a file")
 	}
-	if slices.Contains(reservedPaths, rel) || slices.Contains(reservedFirstSegments, strings.SplitN(rel, "/", 2)[0]) {
+	if reserved(rel) {
 		return invalid(op, "the path is reserved for internal operations")
 	}
 	return nil

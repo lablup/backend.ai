@@ -59,13 +59,20 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e := &env{pool: pool, store: s}
-	_, e.user, _ = insertFixture(t, pool)
+	e.user = insertFixture(t, pool).user
 	e.admin = ctxOf(e.user, rbac.Superadmin)
 	e.other = ctxOf(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), rbac.User)
 	return e
 }
 
-func insertFixture(t *testing.T, pool *pgxpool.Pool) (entity.DomainID, entity.UserID, entity.ProjectID) {
+// fixture is the rows a test needs: a domain with a user and a project.
+type fixture struct {
+	domain  entity.DomainID
+	user    entity.UserID
+	project entity.ProjectID
+}
+
+func insertFixture(t *testing.T, pool *pgxpool.Pool) fixture {
 	t.Helper()
 	ctx := t.Context()
 	name := "bs-" + uuid.Must(uuid.NewV7()).String()[:8]
@@ -90,7 +97,7 @@ func insertFixture(t *testing.T, pool *pgxpool.Pool) (entity.DomainID, entity.Us
 		VALUES ($1, $2, 'general', 'ready', '{}', '{}', $3) RETURNING id`, domainID, name, "pp-"+name).Scan(&projectID); err != nil {
 		t.Fatal(err)
 	}
-	return entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)
+	return fixture{entity.NewID[entity.DomainKind](domainID), entity.NewID[entity.UserKind](userID), entity.NewID[entity.ProjectKind](projectID)}
 }
 
 func (e *env) create(t *testing.T, script string) bootstrapscript.Script {

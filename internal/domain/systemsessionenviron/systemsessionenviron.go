@@ -2,7 +2,6 @@ package systemsessionenviron
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
@@ -55,18 +54,27 @@ const (
 	SourceUserName        ValueSource = "user_name"
 )
 
-var valueSources = []ValueSource{
-	SourceSessionID, SourceSessionName, SourceClusterSize, SourceClusterReplicas, SourceClusterHosts,
-	SourcePreopenPorts, SourceUserUUID, SourceUserEmail, SourceUserName,
+// ValueSources returns the value sources, in the order the API lists them.
+func ValueSources() []ValueSource {
+	return []ValueSource{
+		SourceSessionID, SourceSessionName, SourceClusterSize, SourceClusterReplicas, SourceClusterHosts,
+		SourcePreopenPorts, SourceUserUUID, SourceUserEmail, SourceUserName,
+	}
 }
 
-// ValueSources returns the value sources, in the order the API lists them.
-func ValueSources() []ValueSource { return slices.Clone(valueSources) }
-
 // Valid reports whether v is one of the value sources.
-func (v ValueSource) Valid() bool { return slices.Contains(valueSources, v) }
+func (v ValueSource) Valid() bool { return slices.Contains(ValueSources(), v) }
 
-var keyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+// isName reports whether key is a letter or an underscore followed by letters, digits and underscores.
+func isName(key string) bool {
+	for i, c := range key {
+		letter := c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+		if !letter && (i == 0 || c < '0' || c > '9') {
+			return false
+		}
+	}
+	return key != ""
+}
 
 // SystemSessionEnviron is a system session environ.
 type SystemSessionEnviron struct {
@@ -98,7 +106,7 @@ func ValidateKey(op errcode.Operation, key string) error {
 	switch {
 	case key == "" || len(key) > MaxKeyLength:
 		return invalid(op, fmt.Sprintf("the key is 1 to %d characters", MaxKeyLength))
-	case !keyPattern.MatchString(key):
+	case !isName(key):
 		return invalid(op, "the key is an environment variable name: letters, digits and underscores, not starting with a digit")
 	}
 	return nil
