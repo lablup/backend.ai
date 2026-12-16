@@ -163,6 +163,8 @@ if [ $REMOVE_DB -eq 1 ]; then
   if [ -n "$DOCKER_VOLUMES" ]; then
     $docker_sudo docker volume rm $DOCKER_VOLUMES
   fi
+  # The HA halfstack binds its PostgreSQL and etcd data under tmp/.
+  $docker_sudo rm -rf tmp/backend.ai-halfstack-ha/postgres-data tmp/backend.ai-halfstack-ha/etcd0*-data
   rm -rf vfroot scratches var/lib/backend.ai
 fi
 
@@ -174,7 +176,7 @@ if [ $REMOVE_CONFIGS -eq 1 ]; then
     alembic.ini alembic-accountmgr.ini alembic-appproxy.ini \
     dev.etcd.volumes.json dev.etcd.installed.json \
     env-local-*.sh \
-    tmp/backend.ai-halfstack-ha tmp/randomized-credentials
+    tmp/backend.ai-halfstack-ha/configs tmp/randomized-credentials
 else
   show_info "Skipped removal of the generated configuration files."
 fi
