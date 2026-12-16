@@ -54,7 +54,10 @@ func RequestScan(ctx context.Context, images Ops, scans ScanOps, id entity.Image
 	if err != nil {
 		return registrynamespace.Scan{}, err
 	}
-	ref := img.ScanReference()
+	ref, err := img.ScanReference()
+	if err != nil {
+		return registrynamespace.Scan{}, err
+	}
 	return scans.Request(ctx, img.NamespaceID, registrynamespace.ScanInput{Reference: &ref})
 }
 

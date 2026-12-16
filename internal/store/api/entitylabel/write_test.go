@@ -260,7 +260,7 @@ func TestSetOnAPurgingTargetIsAConflict(t *testing.T) {
 	if _, err := e.store.Set(e.admin, in); err != nil {
 		t.Fatalf("set on a ready target = %v", err)
 	}
-	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'purging' WHERE id = $1`, id); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'purging', desired_state = 'purged', deleted_at = now() WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Set(e.admin, in); !errors.Is(err, errcode.Conflict) {

@@ -9,7 +9,46 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const listAuditLogMaskingPolicies = `-- name: ListAuditLogMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'audit_logs')
+`
+
+type ListAuditLogMaskingPoliciesRow struct {
+	TargetType string
+	Mode       string
+	Ipv4Prefix pgtype.Int2
+	Ipv6Prefix pgtype.Int2
+}
+
+func (q *Queries) ListAuditLogMaskingPolicies(ctx context.Context, db DBTX) ([]ListAuditLogMaskingPoliciesRow, error) {
+	rows, err := db.Query(ctx, listAuditLogMaskingPolicies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditLogMaskingPoliciesRow{}
+	for rows.Next() {
+		var i ListAuditLogMaskingPoliciesRow
+		if err := rows.Scan(
+			&i.TargetType,
+			&i.Mode,
+			&i.Ipv4Prefix,
+			&i.Ipv6Prefix,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listAuditLogScopes = `-- name: ListAuditLogScopes :many
 SELECT audit_log_id, scope_type, scope_id

@@ -5,6 +5,8 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -73,7 +75,7 @@ func (r offsetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err := r.s.attachScopes(ctx, tx, res.Items); err != nil {
 		return res, err
 	}
-	return res, nil
+	return res, r.s.maskAddresses(ctx, tx, res.Items)
 }
 
 // cursorRead is the read of GlobalCursorSearch, and of ScopedCursorSearch when the target is set.
@@ -107,6 +109,9 @@ func (r cursorRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (au
 		return auditlog.CursorPage{}, err
 	}
 	if err := r.s.attachScopes(ctx, tx, res.Items); err != nil {
+		return auditlog.CursorPage{}, err
+	}
+	if err := r.s.maskAddresses(ctx, tx, res.Items); err != nil {
 		return auditlog.CursorPage{}, err
 	}
 	page := auditlog.CursorPage{Items: make([]auditlog.Item, len(res.Cursors)), HasNext: res.HasNext}
@@ -149,6 +154,53 @@ func targetCond(t *auditlog.Target) search.Cond {
 			search.Eq(schema.AuditLogScopesScopeType, string(e.Type)), search.Eq(schema.AuditLogScopesScopeID, e.UUID),
 		)),
 	)
+}
+
+// maskAddresses applies the client IP masking policy of the audit logs, else the default one,
+// to the address of each record: a record the policy drops has none. The policy is read in
+// the transaction of the read, so a change of the policy applies to the records already stored.
+func (s *Store) maskAddresses(ctx context.Context, conn pgx.Tx, records []auditlog.Record) error {
+	if len(records) == 0 {
+		return nil
+	}
+	rows, err := s.q.ListAuditLogMaskingPolicies(ctx, conn)
+	if err != nil {
+		return db.TranslateSearchError(err, auditlog.Type())
+	}
+	policies := make([]clientipmasking.Policy, len(rows))
+	for i, r := range rows {
+		policies[i] = clientipmasking.Policy{TargetType: clientipmasking.Target(r.TargetType), Mode: clientipmasking.Mode(r.Mode)}
+		if r.Ipv4Prefix.Valid {
+			n := int(r.Ipv4Prefix.Int16)
+			policies[i].IPv4Prefix = &n
+		}
+		if r.Ipv6Prefix.Valid {
+			n := int(r.Ipv6Prefix.Int16)
+			policies[i].IPv6Prefix = &n
+		}
+	}
+	policy := clientipmasking.Resolve(policies, clientipmasking.TargetAuditLogs)
+	if policy == nil {
+		return nil
+	}
+	for i := range records {
+		if records[i].ClientIP == nil {
+			continue
+		}
+		addr, err := netip.ParseAddr(*records[i].ClientIP)
+		if err != nil {
+			records[i].ClientIP = nil
+			continue
+		}
+		masked, ok := clientipmasking.Mask(policy, addr)
+		if !ok {
+			records[i].ClientIP = nil
+			continue
+		}
+		v := masked.String()
+		records[i].ClientIP = &v
+	}
+	return nil
 }
 
 // attachScopes sets the scopes of the records, at most auditlog.MaxScopes each, in one statement.

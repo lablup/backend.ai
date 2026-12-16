@@ -52,7 +52,8 @@ func (sessionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r sessionListRead) Parents() []entity.ImageID { return []entity.ImageID{r.id} }
 
-// Targets are the sessions of the image; the gate decides the READ of each.
+// Targets are the sessions of the image; the gate decides the READ of each. It is not called for
+// a user that reads every session.
 func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.ImageID) ([]entity.RuntimeID, error) {
 	ids, err := r.s.sessionIDsOf(ctx, tx, r.id)
 	if err != nil {
@@ -66,13 +67,15 @@ func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.Imag
 }
 
 func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ImageID, readable pipeline.Readable) ([]query.Result[session.Session], error) {
-	var ids []entity.SessionID
-	if readable.All {
-		var err error
-		if ids, err = r.s.sessionIDsOf(ctx, tx, r.id); err != nil {
-			return nil, err
-		}
-	} else {
+	order, err := search.Resolve(r.s.sessionSpec, r.s.sessionOrders, r.in.Order)
+	if err != nil {
+		return nil, err
+	}
+	// The sessions of the image are a condition of the statement. A user that does not read every
+	// session also has the sessions it may read.
+	where := search.And(sessionFilterCond(r.in.Filter), search.Exists(schema.KernelGroupsSessionID, search.Eq(schema.KernelGroupsImageID, r.id)))
+	if !readable.All {
+		ids := make([]entity.SessionID, 0, len(readable.IDs))
 		for _, rt := range readable.IDs {
 			id, err := entity.As[entity.SessionKind](rt)
 			if err != nil {
@@ -80,16 +83,11 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ImageID
 			}
 			ids = append(ids, id)
 		}
+		where = search.And(where, search.In(schema.SessionsID, ids))
 	}
-	order, err := search.Resolve(r.s.sessionSpec, r.s.sessionOrders, r.in.Order)
-	if err != nil {
-		return nil, err
-	}
-	q := search.Query{
-		Where: search.And(sessionFilterCond(r.in.Filter), search.In(schema.SessionsID, ids)),
-		Order: order, Page: r.in.Page, Columns: sessionColumns(), Skip: r.in.Skip,
-	}
-	res, err := r.s.sessionSearcher.Global(ctx, tx, q)
+	res, err := r.s.sessionSearcher.Global(ctx, tx, search.Query{
+		Where: where, Order: order, Page: r.in.Page, Columns: sessionColumns(), Skip: r.in.Skip,
+	})
 	if err != nil {
 		return nil, err
 	}

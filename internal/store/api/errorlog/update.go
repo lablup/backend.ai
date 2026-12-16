@@ -16,7 +16,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// Get reads an error log. The caller needs the READ of the owner user of the log; a log that
+// Get reads an error log. The caller needs the READ of the owner user of the log, and a log with
+// no owner is read by a superadmin or a monitor only; a log that
 // does not exist and one the caller may not read are the same failure for a caller that is not
 // a superadmin. A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.ErrorLogID) (errorlog.ErrorLog, error) {
@@ -33,7 +34,22 @@ func (getRead) Requirement() rbac.Requirement {
 }
 
 func (r getRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	return r.s.ownerOf(ctx, tx, r.id, errcode.Read)
+	owners, err := r.s.ownersOf(ctx, tx, []entity.ErrorLogID{r.id}, errcode.Read)
+	if err != nil {
+		return nil, err
+	}
+	if owners[0] == (entity.RuntimeID{}) {
+		// A log with no owner has no READ to ask: a superadmin and a monitor read it, as the
+		// global search does, and the gate refuses any other caller on the zero owner.
+		logs, err := r.s.logsIn(ctx, tx, []entity.ErrorLogID{r.id}, errcode.Read)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := logs[r.id]; !exists {
+			return nil, errcode.NewEntity(errorlog.Type(), errcode.Read, errcode.NotFound)
+		}
+	}
+	return owners, nil
 }
 
 func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }

@@ -109,3 +109,28 @@ func TestUpdateInputValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestScanReferenceIsTheRepositoryAndTheTag(t *testing.T) {
+	tag, empty, project := "3.12", "", "lablup"
+	cases := []struct {
+		name string
+		in   image.Image
+		want string
+		ok   bool
+	}{
+		{"namespace is cut off", image.Image{Image: "lablup/python", Project: &project, Tag: &tag}, "python:3.12", true},
+		{"nested repository", image.Image{Image: "lablup/team/python", Project: &project, Tag: &tag}, "team/python:3.12", true},
+		{"no project keeps the path", image.Image{Image: "python", Tag: &tag}, "python:3.12", true},
+		{"no tag", image.Image{Image: "lablup/python", Project: &project}, "", false},
+		{"empty tag", image.Image{Image: "lablup/python", Project: &project, Tag: &empty}, "", false},
+	}
+	for _, c := range cases {
+		got, err := c.in.ScanReference()
+		if c.ok && (err != nil || got != c.want) {
+			t.Errorf("%s: ScanReference = %q, %v; want %q", c.name, got, err, c.want)
+		}
+		if !c.ok && !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("%s: ScanReference error = %v, want InvalidInput", c.name, err)
+		}
+	}
+}

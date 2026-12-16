@@ -12,6 +12,7 @@
 // Set and PartialBulkSet refuse a target whose state is `purging` with a Conflict
 // (lifecycle.Conflicts.Update). The state is read by IsEntityPurging, which lists the entity
 // types that have the delete lifetime; a type with no state column is never purging.
+// An entity type that gets the delete lifetime adds its branch to the query in the same change.
 //
 // The filter of the search of an entity on its labels is search.Labels, which an entity
 // store adds to its own condition.

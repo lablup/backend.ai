@@ -7,6 +7,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -354,6 +355,9 @@ func (r *vFolderResolver) ModelCards(ctx context.Context, obj *gen.VFolder, filt
 		in.Order = modelCardOrders(orderBy)
 	}
 	res, err := r.Resolver.ModelCards.ScopedSearch(ctx, []modelcard.Scope{modelcard.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	if errors.Is(err, errcode.Forbidden) {
+		return modelCardPage(query.Result[modelcard.ModelCard]{}), nil
+	}
 	if err != nil {
 		return nil, err
 	}

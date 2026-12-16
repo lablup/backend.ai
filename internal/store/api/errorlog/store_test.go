@@ -299,7 +299,18 @@ func TestSearchByAnEmptyRequestStatusFilterIsInvalidInput(t *testing.T) {
 	}
 }
 
+type superEnv struct {
+	store *errorlogstore.Store
+	pool  *pgxpool.Pool
+	ctx   context.Context
+}
+
 func newSuperStore(t *testing.T) (*errorlogstore.Store, context.Context) {
+	e := newSuperEnv(t)
+	return e.store, e.ctx
+}
+
+func newSuperEnv(t *testing.T) superEnv {
 	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -314,7 +325,7 @@ func newSuperStore(t *testing.T) (*errorlogstore.Store, context.Context) {
 		t.Fatal(err)
 	}
 	user := insertUser(t, pool, "error-log-update")
-	return s, actorCtx(user, rbac.Superadmin)
+	return superEnv{store: s, pool: pool, ctx: actorCtx(user, rbac.Superadmin)}
 }
 
 func TestGetAndUpdateTheClearedFlag(t *testing.T) {
@@ -354,5 +365,24 @@ func TestPartialBulkUpdateAnswersEachItem(t *testing.T) {
 	}
 	if _, err := s.PartialBulkUpdate(ctx, nil); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("PartialBulkUpdate with no item = %v, want InvalidInput", err)
+	}
+}
+
+// A log with no owner is read by a superadmin, as the global search does, and not by another user.
+func TestGetOfALogWithNoOwner(t *testing.T) {
+	e := newSuperEnv(t)
+	s, pool, ctx := e.store, e.pool, e.ctx
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	created, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `UPDATE error_logs SET user_id = NULL WHERE id = $1`, created.ID.UUID())
+	if got, err := s.Get(ctx, created.ID); err != nil || got.ID != created.ID {
+		t.Fatalf("Get by a superadmin = %+v, %v; want the log", got, err)
+	}
+	other := insertUser(t, pool, "error-log-ownerless-reader")
+	if _, err := s.Get(actorCtx(other, rbac.User), created.ID); err == nil {
+		t.Fatal("Get by a user of a log with no owner succeeded")
 	}
 }

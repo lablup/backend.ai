@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	imagestore "github.com/lablup/backend.ai/internal/store/api/image"
 	"github.com/lablup/backend.ai/internal/store/api/image/imagestoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -396,5 +397,61 @@ func TestNotConditionsMatchTheNullColumns(t *testing.T) {
 	res, err = e.Store.GlobalSearch(e.Admin, image.SearchInput{Filter: image.Filter{CreatorID: &query.UUIDFilter{NotEquals: &creator}}})
 	if err != nil || res.Total != 1 || res.Items[0].ID != untagged {
 		t.Fatalf("creator notEquals the creator = %+v, %v, want the image with no creator", res, err)
+	}
+}
+
+// runningSession makes a session with a kernel group of the image. The foreign keys are off
+// while the rows are inserted.
+func runningSession(t *testing.T, e *imagestoretest.Env, id entity.ImageID) entity.SessionID {
+	t.Helper()
+	sid, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			{`SET LOCAL session_replication_role = replica`, nil},
+			{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+			  VALUES ($1, 's-'||$1::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}},
+			{`INSERT INTO kernel_groups (id, session_id, image_id, role, replica_count) VALUES ($1, $2, $3, 'main', 1)`, []any{group, sid, id.UUID()}},
+		} {
+			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.SessionKind](sid)
+}
+
+func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
+	pool := dbtest.New(t)
+	plain := imagestoretest.New(t, pool)
+	ns := plain.Namespace(t, "reg")
+	id := plain.Image(t, ns, "python", scanned)
+	other := plain.Image(t, ns, "ruby", scanned)
+	visible, hidden := runningSession(t, plain, id), runningSession(t, plain, id)
+	runningSession(t, plain, other)
+
+	// A superadmin reads every session of the image, and only those.
+	res, err := plain.Store.ListSessions(plain.Admin, id, session.SearchInput{})
+	if err != nil || len(res.Items) != 2 || res.Total != 2 {
+		t.Fatalf("superadmin ListSessions = %+v, %v; want the two sessions of the image", res, err)
+	}
+
+	// Without the READ of the image the list is Forbidden.
+	_, err = plain.Store.ListSessions(plain.User, id, session.SearchInput{})
+	wantKind(t, err, errcode.Forbidden)
+
+	// With the READ of the image and of one session only that session is listed.
+	e := imagestoretest.NewWithReader(t, pool, readerOf{owned: map[entity.RuntimeID]rbac.Permission{
+		id.Runtime(): rbac.PermissionRead, visible.Runtime(): rbac.PermissionRead,
+	}})
+	res, err = e.Store.ListSessions(e.User, id, session.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != visible || res.Total != 1 {
+		t.Fatalf("ListSessions of the one readable session = %+v, %v; want %v and not %v", res, err, visible, hidden)
 	}
 }

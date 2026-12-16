@@ -246,7 +246,14 @@ func (h *Handler) SearchImageInstalledAgents(ctx context.Context, req gen.Search
 	if err != nil {
 		return nil, err
 	}
-	res, err := imageapi.InstalledAgents(ctx, h.agents, imageID(req.ImageId), page)
+	if h.agents == nil {
+		return nil, errcode.NewEntity(image.EntityType(), errcode.Search, errcode.Internal).WithMsg("the agent operations are not set")
+	}
+	id := imageID(req.ImageId)
+	if _, err := h.ops.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	res, err := imageapi.InstalledAgents(ctx, h.agents, id, page)
 	if err != nil {
 		return nil, err
 	}
@@ -255,6 +262,9 @@ func (h *Handler) SearchImageInstalledAgents(ctx context.Context, req gen.Search
 
 // ScanImage asks for the scan of the image and its tag in its namespace.
 func (h *Handler) ScanImage(ctx context.Context, req gen.ScanImageRequestObject) (gen.ScanImageResponseObject, error) {
+	if h.scans == nil {
+		return nil, errcode.NewEntity(image.EntityType(), errcode.Update, errcode.Internal).WithMsg("the namespace scan operations are not set")
+	}
 	v, err := imageapi.RequestScan(ctx, h.ops, h.scans, imageID(req.ImageId))
 	if err != nil {
 		return nil, err

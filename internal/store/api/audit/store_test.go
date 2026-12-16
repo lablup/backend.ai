@@ -223,10 +223,12 @@ func TestRecordMasksTheClientAddress(t *testing.T) {
 		}
 		return v
 	}
+	var writes time.Duration
 	write := func(addr string) {
 		e := entry(errcode.Create, audit.KindGlobal)
 		e.ClientIP = netip.MustParseAddr(addr)
-		e.StartedAt = e.StartedAt.Add(time.Second)
+		writes++
+		e.StartedAt = e.StartedAt.Add(writes * time.Second)
 		if err := record(t, pool, e); err != nil {
 			t.Fatal(err)
 		}
