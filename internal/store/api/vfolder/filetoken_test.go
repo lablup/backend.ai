@@ -284,18 +284,21 @@ func TestFileTargetIgnoresAProjectOrADomainThatIsNotReady(t *testing.T) {
 	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); err != nil {
 		t.Fatalf("a project that is ready: %v", err)
 	}
-	w.exec(t, `UPDATE projects SET state = 'deleted' WHERE id = $1`, elsewhere.UUID())
+	w.exec(t, `UPDATE projects SET state = 'deleted', deleted_at = now() WHERE id = $1`, elsewhere.UUID())
 	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("a project that is deleted: %v, want forbidden", err)
 	}
 
-	w.exec(t, `UPDATE storage_policies SET permissions = '{upload-file}' WHERE id = $1`, w.policy)
-	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "upload")); err != nil {
+	w.exec(t, `UPDATE storage_policies SET permissions = '{download-file}' WHERE id = $1`, w.policy)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); err != nil {
 		t.Fatalf("a domain that is ready: %v", err)
 	}
-	w.exec(t, `UPDATE domains SET state = 'deleted' WHERE id = $1`, w.domain)
-	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "upload")); err == nil {
-		t.Error("a domain that is deleted: the policy of the domain still allowed the upload")
+	w.exec(t, `UPDATE domains SET state = 'deleted', deleted_at = now() WHERE id = $1`, w.domain)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "list")); err != nil {
+		t.Fatalf("a list needs no storage policy, so the deleted domain alone does not refuse it: %v", err)
+	}
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a domain that is deleted: %v, want forbidden", err)
 	}
 }
 

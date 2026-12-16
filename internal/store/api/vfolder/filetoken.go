@@ -19,16 +19,16 @@ import (
 
 // FileTarget decides the grant of a file token for the acting user and returns the volume the
 // files of the vfolder are on. The permission on the vfolder is the UPDATE for a grant that
-// changes files, with the READ besides it for a grant that also reads, and the READ for a
-// grant that only reads. The storage policy of the requesting user, of the domain of the vfolder
-// and of the projects of that domain the user is a member of, with their policies on the storage
+// changes files, with the READ besides it for a grant that also reads, and the READ for a grant
+// that only reads. The storage policy of the requesting user, of the domain of the vfolder and
+// of the projects of that domain the user is a member of, with their policies on the storage
 // group of the volume, must hold the permission of each operation on the volume. This is the
 // v1 path of main (`ensure_host_permission_allowed` with the domain of the vfolder) with no
-// `allowed_vfolder_types` branch; merging the default policies is a v2 extension. The policy of
-// the owner of the vfolder is not read, and a project or a domain that is not ready counts for
-// nothing. A vfolder that is not ready, is under a purge
-// request, has no volume or is on a deleted volume is a conflict. It makes no external call and
-// records no audit entry: the token is not stored.
+// `allowed_vfolder_types` branch; the policy of each of the user, the project and the domain is
+// a v2 extension. The policy of the owner of the vfolder is not read, and a project or a domain
+// that is not ready counts for nothing. A vfolder that is not ready, is under a purge request,
+// has no volume or is on a deleted volume is a conflict. It makes no external call and records
+// no audit entry: the token is not stored.
 func (s *Store) FileTarget(ctx context.Context, id entity.VFolderID, grant vfolder.FileGrant) (vfolder.FileTarget, error) {
 	return pipeline.Read(ctx, s.std.Pipeline, fileTargetRead{s: s, id: id, grant: grant})
 }
