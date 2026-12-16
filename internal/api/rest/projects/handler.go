@@ -24,8 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 )
 
-// Handler implements the generated strict server interface of the tag. An operation whose
-// store does not exist yet answers not-implemented.
+// Handler implements the generated strict server interface of the tag.
 type Handler struct {
 	ops     projectapi.Ops
 	storage StorageAssignments

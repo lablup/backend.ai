@@ -232,7 +232,8 @@ func orders(keys []gen.LoginSessionOrderBy) ([]query.Order[loginsession.OrderFie
 	return out, nil
 }
 
-// rawUserResponse answers 200 with the JSON of the User schema the renderer made.
+// rawUserResponse answers 200 with the JSON of the User schema the renderer made, with the same
+// headers as the generated 200 response.
 type rawUserResponse []byte
 
 func (r rawUserResponse) VisitUnblockUserLoginResponse(w http.ResponseWriter) error {

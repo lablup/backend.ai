@@ -2,12 +2,12 @@ package usersrest
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/netip"
 
 	"github.com/google/uuid"
+	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/pageinput"
@@ -26,8 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/user"
 )
 
-// Handler implements the generated strict server interface of the tag. An operation whose
-// store does not exist yet answers not-implemented.
+// Handler implements the generated strict server interface of the tag.
 type Handler struct {
 	ops     userapi.Ops
 	storage StorageAssignments
@@ -64,7 +63,7 @@ func (r Renderer) UserJSON(ctx context.Context, u user.User) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(out)
+	return runtime.JSONMarshal(out)
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the

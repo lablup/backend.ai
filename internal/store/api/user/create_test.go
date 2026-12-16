@@ -540,3 +540,22 @@ func TestUnblockLoginOfAMissingUserIsNotFound(t *testing.T) {
 		t.Fatalf("err = %v, want not found", err)
 	}
 }
+
+// The unblock writes one audit entry: the success names the user, the refusal names no target.
+func TestUnblockLoginWritesOneAuditEntry(t *testing.T) {
+	e := newEnv(t)
+	u := e.create(t, newDomain(t, e.pool))
+	const q = `SELECT count(*) FROM audit_logs WHERE action_name = 'unblock_user_login' AND status = $1 AND entity_id IS NOT DISTINCT FROM $2`
+	if _, err := e.store.UnblockLogin(actorCtx(u.ID, rbac.User), u.ID); err == nil {
+		t.Fatal("a user unblocked its own login")
+	}
+	if n := e.count(t, q, "denied", nil); n != 1 {
+		t.Fatalf("refusal entries without a target = %d, want 1", n)
+	}
+	if _, err := e.store.UnblockLogin(e.admin, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, q, "success", u.ID.UUID()); n != 1 {
+		t.Fatalf("success entries of the user = %d, want 1", n)
+	}
+}

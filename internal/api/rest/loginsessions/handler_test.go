@@ -3,6 +3,7 @@ package loginsessionsrest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -186,5 +187,17 @@ func TestUnblockUserLoginKeepsTheErrorOfTheStore(t *testing.T) {
 	_, err := (&Handler{ops: &captureOps{}, users: users, renderer: jsonRenderer{}}).UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{})
 	if kind, _ := errcode.KindOf(err); kind != errcode.Forbidden {
 		t.Fatalf("UnblockUserLogin = %v, want Forbidden", err)
+	}
+}
+
+type failRenderer struct{ err error }
+
+func (f failRenderer) UserJSON(context.Context, user.User) ([]byte, error) { return nil, f.err }
+
+func TestUnblockUserLoginKeepsTheErrorOfTheRenderer(t *testing.T) {
+	want := errcode.NewEntity(user.Type(), errcode.Update, errcode.Internal)
+	h := &Handler{ops: &captureOps{}, users: &unblockUsers{}, renderer: failRenderer{err: want}}
+	if _, err := h.UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{}); !errors.Is(err, want) {
+		t.Fatalf("UnblockUserLogin = %v, want %v", err, want)
 	}
 }
