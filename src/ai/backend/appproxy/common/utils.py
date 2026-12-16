@@ -84,6 +84,15 @@ def is_permit_valid(config: PermitHashConfig, user_id: UUID, hash: str) -> bool:
     return hmac.compare_digest(valid_hash.encode(), hash.encode("utf-8", "surrogateescape"))
 
 
+def revoked_token_key(token: str, claims: Mapping[str, Any]) -> str:
+    """Redis key marking an inference token revoked.
+
+    Tokens minted before the ``jti`` claim was added are keyed by the token's SHA-256.
+    """
+    token_id = claims.get("jti") or hashlib.sha256(token.encode()).hexdigest()
+    return f"appproxy:token:revoked:{token_id}"
+
+
 def strip_permit_cookie(cookie_header: str) -> str | None:
     """Return the Cookie header value without the permit cookie, or None if nothing remains."""
     kept = [

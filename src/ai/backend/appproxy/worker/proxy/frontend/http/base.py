@@ -17,7 +17,12 @@ from ai.backend.appproxy.common.defs import (
 from ai.backend.appproxy.common.errors import ClientIPNotAllowed, InvalidCredentials
 from ai.backend.appproxy.common.errors.http import ContentEncodingNotAllowed
 from ai.backend.appproxy.common.types import WebRequestHandler
-from ai.backend.appproxy.common.utils import ensure_json_serializable, is_permit_valid, mime_match
+from ai.backend.appproxy.common.utils import (
+    ensure_json_serializable,
+    is_permit_valid,
+    mime_match,
+    revoked_token_key,
+)
 from ai.backend.appproxy.worker.proxy.backend.http import HTTPBackend, HTTPBackendArgs
 from ai.backend.appproxy.worker.proxy.frontend.base import BaseFrontend
 from ai.backend.appproxy.worker.types import (
@@ -52,12 +57,12 @@ class BaseHTTPFrontend(BaseFrontend[HTTPBackend]):
             log.trace("rejecting client {} (not in allowed_client_ips)", client_ip)
             raise ClientIPNotAllowed("E20011: Client address not allowed")
 
-    def ensure_credential(
+    async def ensure_credential(
         self, request: web.Request, ingress: Ingress, backend: HTTPBackend
     ) -> None:
         match backend.circuit:
             case Circuit() as circuit:
-                self._ensure_circuit_credential(request, circuit)
+                await self._ensure_circuit_credential(request, circuit)
             case None:
                 self._ensure_ingress_credential(request, ingress.access)
 
@@ -68,7 +73,7 @@ class BaseHTTPFrontend(BaseFrontend[HTTPBackend]):
 
     # TODO: Legacy credential check by the circuit's settings. Remove it once ensure_credential
     # judges the ingress access.
-    def _ensure_circuit_credential(self, request: web.Request, circuit: Circuit) -> None:
+    async def _ensure_circuit_credential(self, request: web.Request, circuit: Circuit) -> None:
         if circuit.open_to_public or request.method == "OPTIONS":
             return
 
@@ -106,6 +111,9 @@ class BaseHTTPFrontend(BaseFrontend[HTTPBackend]):
 
                 if decoded.get("id") != str(circuit.id):
                     raise InvalidCredentials("E20009: Authorization token mismatch")
+                # Checked only after the signature is verified, so the jti cannot be forged.
+                if await self.root_context.valkey_live.exists([revoked_token_key(token, decoded)]):
+                    raise InvalidCredentials("E20015: Authorization token revoked")
 
     @override
     async def initialize_backend(

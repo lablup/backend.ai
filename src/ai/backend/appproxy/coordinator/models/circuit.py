@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from functools import cached_property
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 import sqlalchemy as sa
@@ -378,6 +378,8 @@ class Circuit(Base, BaseMixin):
         payload["app_url"] = str(await self.get_endpoint_url(session=db_sess))
         payload["user"] = str(created_user)
         payload["exp"] = exp
+        # Names this token alone so that it can be revoked.
+        payload["jti"] = str(uuid4())
         # mask unrelated & sensitive information
         del payload["route_info"]
 
