@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
@@ -190,8 +191,7 @@ func (r *projectResolver) Deployments(ctx context.Context, obj *gen.Project, fil
 
 // IdleCheckers is the resolver for the idleCheckers field.
 func (r *projectResolver) IdleCheckers(ctx context.Context, obj *gen.Project, filter *gen.IdleCheckerBindingFilter, orderBy []*gen.IdleCheckerBindingOrderBy, limit *int, offset *int) (*gen.IdleCheckerBindingPage, error) {
-	var zero *gen.IdleCheckerBindingPage
-	return zero, notImplemented("Project", "idleCheckers", "IdleCheckerBindingPage")
+	return r.bindingsUnder(ctx, idlechecker.ScopeProject, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ModelCards is the resolver for the modelCards field.

@@ -555,7 +555,7 @@ sql:
   # errorlog
   # - {<<: *store, queries: internal/store/api/errorlog/queries.sql, gen: {go: {<<: *go, out: internal/store/api/errorlog/internal/sqlgen}}}
   # idlechecker
-  # - {<<: *store, queries: internal/store/api/idlechecker/queries.sql, gen: {go: {<<: *go, out: internal/store/api/idlechecker/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/idlechecker/queries.sql, gen: {go: {<<: *go, out: internal/store/api/idlechecker/internal/sqlgen}}}
   # image
   # - {<<: *store, queries: internal/store/api/image/queries.sql, gen: {go: {<<: *go, out: internal/store/api/image/internal/sqlgen}}}
   # kernelgroup

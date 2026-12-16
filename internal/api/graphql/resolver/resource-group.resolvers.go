@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
@@ -314,8 +315,7 @@ func (r *resourceGroupResolver) Deployments(ctx context.Context, obj *gen.Resour
 
 // IdleCheckers is the resolver for the idleCheckers field.
 func (r *resourceGroupResolver) IdleCheckers(ctx context.Context, obj *gen.ResourceGroup, filter *gen.IdleCheckerBindingFilter, orderBy []*gen.IdleCheckerBindingOrderBy, limit *int, offset *int) (*gen.IdleCheckerBindingPage, error) {
-	var zero *gen.IdleCheckerBindingPage
-	return zero, notImplemented("ResourceGroup", "idleCheckers", "IdleCheckerBindingPage")
+	return r.bindingsUnder(ctx, idlechecker.ScopeResourceGroup, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // DomainFairShares is the resolver for the domainFairShares field.
