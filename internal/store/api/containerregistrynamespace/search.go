@@ -70,6 +70,15 @@ func (s *Store) filterCond(f registrynamespace.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.ContainerRegistryNamespacesUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Images != nil {
+		cs = append(cs, imageRelationCond(*f.Images))
+	}
+	if f.Projects != nil {
+		cs = append(cs, projectRelationCond(*f.Projects))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(registrynamespace.Type(), *f.Labels))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))
 	}
@@ -251,12 +260,15 @@ func invalidSearch(msg string) error {
 	return errcode.NewEntity(registrynamespace.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
 
-// ScopedSearch searches the namespaces related to the projects of scopes: a project stands
-// for itself and a domain for its projects. The caller needs the READ of the namespaces in
-// every scope. A filter with no state condition returns the ready namespaces only. It reads
-// from the standby when the standby replayed the write positions of the request and records no
-// audit entry.
+// ScopedSearch searches the namespaces related to the domains and the projects of scopes: a
+// domain reads its own relations and a project its own. The caller needs the READ of the
+// namespaces in every scope. Empty scopes are a 400. A filter with no state condition returns
+// the ready namespaces only. It reads from the standby when the standby replayed the write
+// positions of the request and records no audit entry.
 func (s *Store) ScopedSearch(ctx context.Context, scopes []registrynamespace.Scope, in registrynamespace.SearchInput) (query.Result[registrynamespace.Namespace], error) {
+	if len(scopes) == 0 {
+		return query.Result[registrynamespace.Namespace]{}, invalidSearch("the scope names no domain and no project")
+	}
 	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
 }
 
@@ -283,37 +295,5 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 	if err != nil {
 		return zero, err
 	}
-	scopes, err := r.s.expandDomains(ctx, tx, g.Scopes)
-	if err != nil {
-		return zero, err
-	}
-	if len(scopes) == 0 {
-		return zero, nil
-	}
-	return r.s.searcher.Scoped(ctx, tx, scopes, q)
-}
-
-// expandDomains replaces each domain of scopes with the projects of the domain.
-func (s *Store) expandDomains(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) ([]entity.RuntimeID, error) {
-	domain := entity.DomainKind{}.Type()
-	var domains []uuid.UUID
-	out := make([]entity.RuntimeID, 0, len(scopes))
-	for _, sc := range scopes {
-		if sc.Type == domain {
-			domains = append(domains, sc.UUID)
-			continue
-		}
-		out = append(out, sc)
-	}
-	if len(domains) == 0 {
-		return out, nil
-	}
-	projects, err := s.q.ListProjectsOfDomains(ctx, tx, domains)
-	if err != nil {
-		return nil, db.TranslateError(err, registrynamespace.Type(), errcode.Search)
-	}
-	for _, p := range projects {
-		out = append(out, p.Runtime())
-	}
-	return out, nil
+	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 }

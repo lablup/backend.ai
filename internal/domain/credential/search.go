@@ -17,9 +17,46 @@ type Filter struct {
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
 
+	// Namespaces and Labels are the conditions on the namespaces the credential reaches and
+	// on its labels.
+	Namespaces *NamespaceRelationFilter
+	Labels     *query.EntityLabelRelationFilter
+
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// NamespaceFilter is the condition on the namespaces a credential reaches. At least one
+// condition is set. A filter with no state condition matches the ready namespaces only.
+type NamespaceFilter struct {
+	EntityID         *query.UUIDFilter
+	RegistryID       *query.UUIDFilter
+	Namespace        *query.StringFilter
+	HasWebhookSecret *bool
+	IsGlobal         *bool
+	State            *query.EnumFilter[lifecycle.State]
+	DesiredState     *query.EnumFilter[lifecycle.DesiredState]
+	CreatedAt        *query.TimeFilter
+	UpdatedAt        *query.TimeFilter
+}
+
+// IsEmpty reports whether the filter sets no condition.
+func (f NamespaceFilter) IsEmpty() bool {
+	return f.EntityID == nil && f.RegistryID == nil && (f.Namespace == nil || f.Namespace.IsEmpty()) &&
+		f.HasWebhookSecret == nil && f.IsGlobal == nil && f.State == nil && f.DesiredState == nil &&
+		f.CreatedAt == nil && f.UpdatedAt == nil
+}
+
+// NamespaceRelationFilter is the condition of the search of a credential on the namespaces it
+// reaches. Some, Every and None take a filter that holds at least one condition. Every holds
+// for a credential that reaches no namespace. Exists true matches a credential that reaches a
+// namespace and false one that reaches none.
+type NamespaceRelationFilter struct {
+	Some   *NamespaceFilter
+	Every  *NamespaceFilter
+	None   *NamespaceFilter
+	Exists *bool
 }
 
 // HasState reports whether the filter or a filter nested in it names State. A search with no

@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -66,6 +67,18 @@ func (s *Store) filterCond(f containerregistry.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.ContainerRegistriesUpdatedAt, *f.UpdatedAt))
 	}
+	if len(f.Settings) > 0 {
+		cs = append(cs, search.SettingsContains(
+			search.SettingsColumns{Name: schema.ContainerRegistriesType, Settings: settingsColumn},
+			search.SettingsFilter{Keys: s.queryKeys, Name: typeNameOf(f.Type), Conds: f.Settings},
+		))
+	}
+	if f.Namespaces != nil {
+		cs = append(cs, namespaceRelationCond(*f.Namespaces))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(containerregistry.Type(), *f.Labels))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))
 	}
@@ -76,6 +89,19 @@ func (s *Store) filterCond(f containerregistry.Filter) search.Cond {
 		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
 	}
 	return search.And(cs...)
+}
+
+// typeNameOf is the type name an equality condition on the type names, nil when the filter
+// has none.
+func typeNameOf(f *query.StringFilter) *entityext.Name {
+	if f == nil || f.Equals == nil {
+		return nil
+	}
+	n, err := entityext.ParseName(*f.Equals)
+	if err != nil {
+		return nil
+	}
+	return &n
 }
 
 func (s *Store) filterConds(fs []containerregistry.Filter) []search.Cond {

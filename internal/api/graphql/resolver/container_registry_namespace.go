@@ -79,14 +79,15 @@ func containerRegistryNamespaceOrders(keys []*gen.ContainerRegistryNamespaceOrde
 	return out
 }
 
-// adminContainerRegistryNamespaceFilter converts the filter of the search. The images,
-// projects and labels conditions are not supported and are rejected rather than ignored.
+// adminContainerRegistryNamespaceFilter converts the filter of the search.
 func adminContainerRegistryNamespaceFilter(f gen.AdminContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
-	if f.Images != nil || f.Projects != nil || f.Labels != nil {
-		return registrynamespace.Filter{}, registryapi.NamespaceInvalidFilter("images, projects and labels of a filter are not supported")
-	}
 	var out registrynamespace.Filter
 	var err error
+	if out.Images, err = namespaceImageRelation(f.Images); err != nil {
+		return out, err
+	}
+	out.Projects = namespaceProjectRelation(f.Projects)
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	out.Namespace = stringFilter(f.Namespace)
 	out.EntityID, out.RegistryID = uuidFilter(f.EntityID), uuidFilter(f.RegistryID)
 	out.HasWebhookSecret, out.IsGlobal = f.HasWebhookSecret, f.IsGlobal
@@ -303,4 +304,62 @@ func (r *Resolver) registryNamespaceList(ctx context.Context, registry uuid.UUID
 		return &gen.ContainerRegistryNamespacePage{Items: []*gen.ContainerRegistryNamespace{}}, nil
 	}
 	return containerRegistryNamespacePage(res.Successes[0].Page), nil
+}
+
+func namespaceImageRelation(f *gen.ImageRelationFilter) (*registrynamespace.ImageRelationFilter, error) {
+	if f == nil {
+		return nil, nil
+	}
+	out := &registrynamespace.ImageRelationFilter{Exists: f.Exists}
+	for _, m := range []struct {
+		dst **registrynamespace.ImageFilter
+		src *gen.ImageFilter
+	}{{&out.Some, f.Some}, {&out.Every, f.Every}, {&out.None, f.None}} {
+		if m.src == nil {
+			continue
+		}
+		c := namespaceImageFilter(*m.src)
+		*m.dst = &c
+	}
+	return out, nil
+}
+
+func namespaceImageFilter(f gen.ImageFilter) registrynamespace.ImageFilter {
+	out := registrynamespace.ImageFilter{
+		EntityID: uuidFilter(f.EntityID), NamespaceID: uuidFilter(f.NamespaceID), CreatorID: uuidFilter(f.CreatorID),
+		Name: stringFilter(f.Name), RegistryHost: stringFilter(f.RegistryHost), Project: stringFilter(f.Project),
+		Image: stringFilter(f.Image), Tag: stringFilter(f.Tag), Architecture: stringFilter(f.Architecture),
+		ConfigDigest: stringFilter(f.ConfigDigest), Accelerators: stringFilter(f.Accelerators),
+		IsLocal: f.IsLocal, Customized: f.Customized,
+		LastUsedAt: timeFilter(f.LastUsedAt), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if s := f.Type; s != nil {
+		out.Type = enumFilter[gen.ImageType, registrynamespace.ImageType](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.ImageState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.DesiredState; s != nil {
+		out.DesiredState = enumFilter[gen.ImageDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
+}
+
+func namespaceProjectRelation(f *gen.ProjectContainerRegistryRelationFilter) *registrynamespace.ProjectRelationFilter {
+	if f == nil {
+		return nil
+	}
+	out := &registrynamespace.ProjectRelationFilter{Exists: f.Exists}
+	for _, m := range []struct {
+		dst **registrynamespace.ProjectFilter
+		src *gen.ProjectContainerRegistryFilter
+	}{{&out.Some, f.Some}, {&out.Every, f.Every}, {&out.None, f.None}} {
+		if m.src == nil {
+			continue
+		}
+		*m.dst = &registrynamespace.ProjectFilter{
+			ProjectID: uuidFilter(m.src.ProjectID), NamespaceID: uuidFilter(m.src.NamespaceID), IsDefault: m.src.IsDefault,
+		}
+	}
+	return out
 }

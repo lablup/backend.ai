@@ -20,11 +20,10 @@ import (
 
 // Registry is the resolver for the registry field.
 func (r *credentialResolver) Registry(ctx context.Context, obj *gen.Credential) (*gen.ContainerRegistry, error) {
-	registry, err := r.loadersOf(ctx).credentialRegistries.Load(ctx, obj.EntityID)
-	if err != nil || registry == nil {
-		return nil, err
+	if obj.Registry == nil {
+		return nil, nil
 	}
-	n, err := r.loadersOf(ctx).nodes[containerRegistryTypeName].Load(ctx, nodeKey{First: *registry})
+	n, err := r.loadersOf(ctx).nodes[containerRegistryTypeName].Load(ctx, nodeKey{First: obj.Registry.EntityID})
 	if err != nil {
 		return nil, err
 	}

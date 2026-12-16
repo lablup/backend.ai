@@ -165,9 +165,6 @@ func (h *Handler) PartialBulkPurgeContainerRegistryNamespace(ctx context.Context
 func (h *Handler) ScopedSearchContainerRegistryNamespaces(ctx context.Context, req gen.ScopedSearchContainerRegistryNamespacesRequestObject) (gen.ScopedSearchContainerRegistryNamespacesResponseObject, error) {
 	b := req.Body
 	scopes := scopesOf(b.Scope)
-	if len(scopes) == 0 {
-		return nil, registryapi.NamespaceInvalidInput(errcode.Search, "the scope names no domain and no project")
-	}
 	var in registrynamespace.SearchInput
 	page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
 	if err != nil {

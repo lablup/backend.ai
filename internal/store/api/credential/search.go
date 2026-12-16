@@ -47,7 +47,7 @@ func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[credential.Credential], error) {
 	var zero query.Result[credential.Credential]
-	q, err := r.s.searchQuery(r.in)
+	q, err := r.s.searchQuery(ctx, tx, r.in)
 	if err != nil {
 		return zero, err
 	}
@@ -76,12 +76,16 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 }
 
 // searchQuery is the query of the input: the order, the default state and the page.
-func (s *Store) searchQuery(in credential.SearchInput) (search.Query, error) {
+func (s *Store) searchQuery(ctx context.Context, tx pgx.Tx, in credential.SearchInput) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: credentialColumns(), Skip: in.Skip}, nil
+	ids := resolvedNamespaces{}
+	if err := s.resolveNamespaces(ctx, tx, in.Filter, ids); err != nil {
+		return search.Query{}, err
+	}
+	return search.Query{Where: withDefaultState(in.Filter, ids), Order: order, Page: in.Page, Columns: credentialColumns(), Skip: in.Skip}, nil
 }
 
 // fill names the secret fields and sets the server of each credential of a page.
@@ -116,8 +120,8 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, res query.Result[storedRow]
 }
 
 // withDefaultState adds the condition state = ready to a filter that names no state.
-func (s *Store) withDefaultState(f credential.Filter) search.Cond {
-	where := filterCond(f)
+func withDefaultState(f credential.Filter, ids resolvedNamespaces) search.Cond {
+	where := filterCond(f, ids)
 	if f.HasState() {
 		return where
 	}
@@ -125,7 +129,7 @@ func (s *Store) withDefaultState(f credential.Filter) search.Cond {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f credential.Filter) search.Cond {
+func filterCond(f credential.Filter, ids resolvedNamespaces) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.CredentialsID, *f.EntityID))
@@ -148,28 +152,35 @@ func filterCond(f credential.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.CredentialsUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Namespaces != nil {
+		cs = append(cs, namespaceRelationCond(*f.Namespaces, ids))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(credential.Type(), *f.Labels))
+	}
 	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
+		cs = append(cs, search.And(filterConds(f.And, ids)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
+		cs = append(cs, search.Or(filterConds(f.Or, ids)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(filterConds(f.Not, ids)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []credential.Filter) []search.Cond {
+func filterConds(fs []credential.Filter, ids resolvedNamespaces) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = filterCond(f, ids)
 	}
 	return out
 }
 
-func uuidCond(col schema.Col[entity.CredentialID], f query.UUIDFilter) search.Cond {
-	id := entity.NewID[entity.CredentialKind]
+// uuidCond turns a UUID filter on the id column col into a condition.
+func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
+	id := entity.NewID[K]
 	anyOf := func(ids []uuid.UUID) []search.Cond {
 		out := make([]search.Cond, len(ids))
 		for i, v := range ids {

@@ -43,9 +43,6 @@ const (
 	credentialContainerRegistryTypeName = "CredentialContainerRegistry"
 )
 
-// credentialRegistryLoader loads the server a credential serves by the id of the credential.
-type credentialRegistryLoader = dataloadgen.Loader[uuid.UUID, *uuid.UUID]
-
 func credentialID(id uuid.UUID) entity.CredentialID { return entity.NewID[entity.CredentialKind](id) }
 
 func credentialNode(v credential.Credential) *gen.Credential {
@@ -62,6 +59,10 @@ func credentialNode(v credential.Credential) *gen.Credential {
 	}
 	if out.SecretFields == nil {
 		out.SecretFields = []string{}
+	}
+	if v.RegistryID != nil {
+		// Only the id: the resolver of registry loads the node of it.
+		out.Registry = &gen.ContainerRegistry{EntityID: v.RegistryID.UUID()}
 	}
 	if v.DesiredState != lifecycle.NoRequest {
 		s := gen.CredentialDesiredState(strings.ToUpper(string(v.DesiredState)))
@@ -183,16 +184,14 @@ func plainCredentialFilter(f gen.CredentialFilter) credential.Filter {
 	return out
 }
 
-// scopedCredentialFilter converts the filter of the scoped search. The namespaces and labels
-// conditions are not supported and are rejected rather than ignored.
+// scopedCredentialFilter converts the filter of the scoped search.
 func scopedCredentialFilter(f gen.ScopedCredentialFilter) (credential.Filter, error) {
-	if f.Namespaces != nil || f.Labels != nil {
-		return credential.Filter{}, registryapi.CredentialInvalidFilter("namespaces and labels of a filter are not supported")
-	}
 	out := plainCredentialFilter(gen.CredentialFilter{
 		EntityID: f.EntityID, Name: f.Name, Type: f.Type, DesiredState: f.DesiredState, State: f.State,
 		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 	})
+	out.Namespaces = credentialNamespaceRelation(f.Namespaces)
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
 	if out.And, err = nestedCredentialFilters(f.And); err != nil {
 		return out, err
@@ -282,36 +281,6 @@ func (r *Resolver) credentialContainerRegistryNodes(ctx context.Context, keys []
 	return out, nil
 }
 
-// credentialRegistryIDs is the batch function of the loader of the server a credential serves:
-// one bulk get of the credentials. A credential that is missing or unreadable, and one that
-// serves no server, has a nil id.
-func (r *Resolver) credentialRegistryIDs(ctx context.Context, ids []uuid.UUID) ([]*uuid.UUID, []error) {
-	out := make([]*uuid.UUID, len(ids))
-	if r.Credentials == nil {
-		return out, nil
-	}
-	want := make([]entity.CredentialID, len(ids))
-	for i, id := range ids {
-		want[i] = credentialID(id)
-	}
-	res, err := r.Credentials.BulkGet(ctx, want)
-	if err != nil {
-		return nil, []error{err}
-	}
-	found := make(map[uuid.UUID]uuid.UUID, len(res.Successes))
-	for _, v := range res.Successes {
-		if v.RegistryID != nil {
-			found[v.ID.UUID()] = v.RegistryID.UUID()
-		}
-	}
-	for i, id := range ids {
-		if reg, ok := found[id]; ok {
-			out[i] = &reg
-		}
-	}
-	return out, nil
-}
-
 // registryCredentialList reads the page of the credentials under one server.
 func (r *Resolver) registryCredentialList(ctx context.Context, registry uuid.UUID, filter *gen.CredentialFilter, orderBy []*gen.CredentialOrderBy, limit, offset *int) (*gen.CredentialPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
@@ -364,4 +333,32 @@ func (r *Resolver) credentialNamespaceList(ctx context.Context, id uuid.UUID, fi
 		return &gen.ContainerRegistryNamespacePage{Items: []*gen.ContainerRegistryNamespace{}}, nil
 	}
 	return containerRegistryNamespacePage(res.Successes[0].Page), nil
+}
+
+func credentialNamespaceRelation(f *gen.ContainerRegistryNamespaceRelationFilter) *credential.NamespaceRelationFilter {
+	if f == nil {
+		return nil
+	}
+	out := &credential.NamespaceRelationFilter{Exists: f.Exists}
+	for _, m := range []struct {
+		dst **credential.NamespaceFilter
+		src *gen.ContainerRegistryNamespaceFilter
+	}{{&out.Some, f.Some}, {&out.Every, f.Every}, {&out.None, f.None}} {
+		if m.src == nil {
+			continue
+		}
+		c := credential.NamespaceFilter{
+			EntityID: uuidFilter(m.src.EntityID), RegistryID: uuidFilter(m.src.RegistryID), Namespace: stringFilter(m.src.Namespace),
+			HasWebhookSecret: m.src.HasWebhookSecret, IsGlobal: m.src.IsGlobal,
+			CreatedAt: timeFilter(m.src.CreatedAt), UpdatedAt: timeFilter(m.src.UpdatedAt),
+		}
+		if st := m.src.State; st != nil {
+			c.State = enumFilter[gen.ContainerRegistryNamespaceState, lifecycle.State](st.Equals, st.NotEquals, st.In, st.NotIn)
+		}
+		if st := m.src.DesiredState; st != nil {
+			c.DesiredState = enumFilter[gen.ContainerRegistryNamespaceDesiredState, lifecycle.DesiredState](st.Equals, st.NotEquals, st.In, st.NotIn)
+		}
+		*m.dst = &c
+	}
+	return out
 }

@@ -77,8 +77,6 @@ type requestLoaders struct {
 	resourceGroups      *resourceGroupLoaders
 	artifacts           *artifactLoaders
 	latest              *latestRevisions
-	// credentialRegistries is the loader of the server a credential serves, for `Credential.registry`.
-	credentialRegistries *credentialRegistryLoader
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -117,8 +115,6 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		resourceGroups:      newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),
 		artifacts:           newArtifactLoaders(r, opts...),
 		latest:              newLatestRevisions(r, opts...),
-
-		credentialRegistries: dataloadgen.NewLoader(r.credentialRegistryIDs, opts...),
 	}
 }
 

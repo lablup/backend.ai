@@ -19,6 +19,13 @@ func suffix() string {
 // newProject inserts a ready project in a new domain and provisions the nodes of both.
 func (e env) newProject(t *testing.T) entity.ProjectID {
 	t.Helper()
+	project, _ := e.newProjectIn(t)
+	return project
+}
+
+// newProjectIn is newProject and answers the domain of the project too.
+func (e env) newProjectIn(t *testing.T) (entity.ProjectID, entity.DomainID) {
+	t.Helper()
 	var domainID uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix()).Scan(&domainID); err != nil {
 		t.Fatal(err)
@@ -50,7 +57,7 @@ func (e env) newProject(t *testing.T) entity.ProjectID {
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return project
+	return project, domain
 }
 
 func (e env) newNamespace(t *testing.T, name string) entity.ContainerRegistryNamespaceID {

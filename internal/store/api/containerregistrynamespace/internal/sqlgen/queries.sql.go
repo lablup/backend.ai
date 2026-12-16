@@ -353,32 +353,6 @@ func (q *Queries) ListNamespaceIDsOfRegistries(ctx context.Context, db DBTX, arg
 	return items, nil
 }
 
-const listProjectsOfDomains = `-- name: ListProjectsOfDomains :many
-SELECT id
-FROM projects
-WHERE domain_id = ANY($1::uuid[])
-`
-
-func (q *Queries) ListProjectsOfDomains(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]entity.ProjectID, error) {
-	rows, err := db.Query(ctx, listProjectsOfDomains, domainIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ProjectID{}
-	for rows.Next() {
-		var id entity.ProjectID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRelatedNamespaceProjects = `-- name: ListRelatedNamespaceProjects :many
 SELECT DISTINCT project_id
 FROM project_container_registry_relations

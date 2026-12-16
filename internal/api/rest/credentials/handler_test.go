@@ -106,14 +106,27 @@ func TestUpdateOmitsWhatTheBodyLeavesOut(t *testing.T) {
 	}
 }
 
-func TestScopedSearchRejectsAConditionItCannotApply(t *testing.T) {
+func TestScopedSearchAppliesTheRelationConditions(t *testing.T) {
 	ops := &captureOps{}
 	user := uuid.Must(uuid.NewV7())
 	h := &Handler{ops: ops}
-	body := gen.ScopedSearchCredentialsInput{Scope: &gen.CredentialScope{UserId: &user}, Filter: &gen.ScopedCredentialFilter{Labels: &gen.EntityLabelRelationFilter{}}}
-	_, err := h.ScopedSearchCredentials(t.Context(), gen.ScopedSearchCredentialsRequestObject{Body: &body})
-	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
-		t.Fatalf("kind = %v (%v), want InvalidInput", k, err)
+	exists := true
+	name := "library"
+	body := gen.ScopedSearchCredentialsInput{Scope: &gen.CredentialScope{UserId: &user}, Filter: &gen.ScopedCredentialFilter{
+		Labels: &gen.EntityLabelRelationFilter{Exists: &exists},
+		Namespaces: &gen.ContainerRegistryNamespaceRelationFilter{
+			Some: &gen.ContainerRegistryNamespaceFilter{Namespace: &gen.StringFilter{Equals: &name}},
+		},
+	}}
+	if _, err := h.ScopedSearchCredentials(t.Context(), gen.ScopedSearchCredentialsRequestObject{Body: &body}); err != nil {
+		t.Fatal(err)
+	}
+	f := ops.search.Filter
+	if f.Labels == nil || f.Labels.Exists == nil || !*f.Labels.Exists {
+		t.Errorf("labels = %+v, want exists", f.Labels)
+	}
+	if f.Namespaces == nil || f.Namespaces.Some == nil || f.Namespaces.Some.Namespace == nil || *f.Namespaces.Some.Namespace.Equals != name {
+		t.Errorf("namespaces = %+v, want some with the name", f.Namespaces)
 	}
 	body.Filter = nil
 	if _, err := h.ScopedSearchCredentials(t.Context(), gen.ScopedSearchCredentialsRequestObject{Body: &body}); err != nil {

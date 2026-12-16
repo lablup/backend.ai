@@ -27,7 +27,7 @@ type TypeInfo struct {
 	NamespaceRequired bool
 	// Webhook is true for a type whose namespaces receive webhooks.
 	Webhook bool
-	// QueryKeys are the settings keys the server search accepts; none do.
+	// QueryKeys are the settings keys the server search accepts.
 	QueryKeys []string
 }
 
@@ -45,8 +45,38 @@ type githubNamespaceSettings struct {
 	OwnerKind string `json:"owner_kind" description:"Whether the namespace is a user or an organization" enum:"users,orgs"`
 }
 
-// TypeInfos describes every type in the order of Types.
-func TypeInfos() ([]TypeInfo, error) {
+// Kind is the entity kind of the query keys of the server types.
+const Kind entityext.Kind = "container_registry"
+
+// QueryRegistry is the registry of the query keys of the server types: the settings keys the
+// server search takes an equality condition on.
+type QueryRegistry = entityext.Registry[struct{}]
+
+// NewQueryRegistry returns the registry of the server types with their query keys.
+func NewQueryRegistry() (*QueryRegistry, error) {
+	table, err := typeTable()
+	if err != nil {
+		return nil, err
+	}
+	r := entityext.NewRegistry[struct{}](Kind)
+	for _, t := range table {
+		if err := r.Register(entityext.Extension[struct{}]{Name: entityext.Name(t.name), Settings: t.server, QueryKeys: t.queryKeys}); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+type typeRow struct {
+	name            string
+	server, ns      entityext.Shape
+	credentialTypes []string
+	webhook         bool
+	queryKeys       []entityext.QueryKey
+}
+
+// typeTable lists every type in the order of Types.
+func typeTable() ([]typeRow, error) {
 	empty, err := entityext.NewShape[noSettings](nil)
 	if err != nil {
 		return nil, err
@@ -64,24 +94,33 @@ func TypeInfos() ([]TypeInfo, error) {
 		return nil, err
 	}
 	basic := []string{CredentialBasic}
-	table := []struct {
-		name            string
-		server, ns      entityext.Shape
-		credentialTypes []string
-		webhook         bool
-	}{
+	return []typeRow{
 		{name: "docker", server: empty, ns: empty, credentialTypes: []string{CredentialBasic, CredentialToken}},
 		{name: "harbor", server: empty, ns: empty, credentialTypes: basic},
 		{name: "harbor2", server: empty, ns: empty, credentialTypes: basic, webhook: true},
 		{name: "github", server: empty, ns: github, credentialTypes: []string{CredentialToken}},
-		{name: "gitlab", server: gitlab, ns: empty, credentialTypes: []string{CredentialToken}},
-		{name: "ecr", server: ecr, ns: empty, credentialTypes: []string{CredentialAWSKey}},
+		{name: "gitlab", server: gitlab, ns: empty, credentialTypes: []string{CredentialToken},
+			queryKeys: []entityext.QueryKey{{Name: "api_endpoint", Type: entityext.KeyString}}},
+		{name: "ecr", server: ecr, ns: empty, credentialTypes: []string{CredentialAWSKey},
+			queryKeys: []entityext.QueryKey{{Name: "region", Type: entityext.KeyString}}},
 		{name: "ecr-public", server: empty, ns: empty, credentialTypes: []string{CredentialAWSKey}},
 		{name: "local", server: empty, ns: empty},
 		{name: "ocp", server: empty, ns: empty, credentialTypes: basic},
+	}, nil
+}
+
+// TypeInfos describes every type in the order of Types.
+func TypeInfos() ([]TypeInfo, error) {
+	table, err := typeTable()
+	if err != nil {
+		return nil, err
 	}
 	out := make([]TypeInfo, len(table))
 	for i, t := range table {
+		keys := make([]string, len(t.queryKeys))
+		for j, k := range t.queryKeys {
+			keys[j] = k.Name
+		}
 		out[i] = TypeInfo{
 			Name:                    t.name,
 			SettingsSchema:          t.server.Schema(),
@@ -89,7 +128,7 @@ func TypeInfos() ([]TypeInfo, error) {
 			CredentialTypes:         append([]string{}, t.credentialTypes...),
 			NamespaceRequired:       !NamespaceRuleOf(t.name).Empty,
 			Webhook:                 t.webhook,
-			QueryKeys:               []string{},
+			QueryKeys:               keys,
 		}
 	}
 	return out, nil

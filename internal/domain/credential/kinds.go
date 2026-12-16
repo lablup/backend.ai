@@ -25,7 +25,7 @@ type Kind struct {
 	Clearable []string
 }
 
-// SecretFields returns the names of the secret fields in declaration order.
+// SecretFields returns the names of the secret fields in name order.
 func (k Kind) SecretFields() []string {
 	props := k.Secret.Properties()
 	out := make([]string, len(props))
@@ -164,8 +164,7 @@ func (k Kind) MergeSecret(current, patch json.RawMessage) (json.RawMessage, erro
 	return merged, nil
 }
 
-// StoredFields returns the names of the fields a secret holds, in the declaration order of the
-// kind. A name the kind does not declare is left out.
+// StoredFields returns the names of the fields a secret holds, in name order. A name the kind does not declare is left out.
 func (k Kind) StoredFields(secret json.RawMessage) ([]string, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(secret, &m); err != nil {

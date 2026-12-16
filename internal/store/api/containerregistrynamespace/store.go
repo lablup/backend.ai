@@ -75,6 +75,10 @@ func New(d Deps) (*Store, error) {
 		ID:        schema.ContainerRegistryNamespacesID,
 		CreatedAt: schema.ContainerRegistryNamespacesCreatedAt,
 		ScopeLinks: map[entity.Type]search.ScopeLink{
+			entity.DomainKind{}.Type(): {
+				Key:   schema.DomainContainerRegistryRelationsNamespaceID,
+				Scope: schema.DomainContainerRegistryRelationsDomainID,
+			},
 			entity.ProjectKind{}.Type(): {
 				Key:   schema.ProjectContainerRegistryRelationsNamespaceID,
 				Scope: schema.ProjectContainerRegistryRelationsProjectID,

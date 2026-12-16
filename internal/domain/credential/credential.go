@@ -38,8 +38,7 @@ type Credential struct {
 	Name     string
 	Type     string
 	Settings entityext.Settings
-	// SecretFields are the names of the secret fields that have a stored value, in the
-	// declaration order of the kind.
+	// SecretFields are the names of the secret fields that have a stored value, in name order.
 	SecretFields []string
 	// RegistryID is the server the credential serves, nil while it serves none.
 	RegistryID *entity.ContainerRegistryID
