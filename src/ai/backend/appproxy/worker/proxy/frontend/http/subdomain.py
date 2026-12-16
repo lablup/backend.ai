@@ -99,7 +99,7 @@ class SubdomainFrontend(BaseHTTPFrontend[str]):
             slot = self.parse_slot(request)
             circuit = self.circuits[slot]
             self.ensure_allowed_ip(request, circuit)
-            self.ensure_credential(request, circuit)
+            await self.ensure_credential(request, circuit)
             backend = self.backends[slot]
             request["circuit"] = circuit
             request["backend"] = backend

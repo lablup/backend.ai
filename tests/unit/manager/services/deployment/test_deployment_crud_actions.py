@@ -36,6 +36,7 @@ from ai.backend.manager.actions.validators.rbac.single_entity import (
 )
 from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
 from ai.backend.manager.data.deployment.types import (
+    AccessTokenRevocationTarget,
     AccessTokenSearchResult,
     ClusterConfigData,
     DeploymentInfo,
@@ -57,8 +58,13 @@ from ai.backend.manager.data.deployment.types import (
     RouteStatus,
     RouteTrafficStatus,
 )
+from ai.backend.manager.data.resource.types import ScalingGroupProxyTarget
+from ai.backend.manager.errors.appproxy import AppProxyConnectionError
 from ai.backend.manager.repositories.base import BatchQuerier, OffsetPagination
 from ai.backend.manager.repositories.deployment import DeploymentRepository
+from ai.backend.manager.services.deployment.actions.access_token.delete_access_token import (
+    DeleteAccessTokenAction,
+)
 from ai.backend.manager.services.deployment.actions.access_token.search_access_tokens import (
     SearchAccessTokensAction,
 )
@@ -737,3 +743,55 @@ class TestGetRevisionById(DeploymentCRUDBaseFixtures):
         action = GetRevisionByIdAction(revision_id=DeploymentRevisionID(uuid.uuid4()))
         with pytest.raises(Exception, match="DeploymentRevisionNotFound"):
             await processors.get_revision_by_id.wait_for_complete(action)
+
+
+class TestDeleteAccessTokenRevokes(DeploymentCRUDBaseFixtures):
+    """Deleting an access token first makes the app-proxy worker reject it."""
+
+    @pytest.fixture
+    def action(self) -> DeleteAccessTokenAction:
+        return DeleteAccessTokenAction(access_token_id=uuid.uuid4())
+
+    @pytest.fixture
+    def revoke_endpoint_tokens(self, mock_appproxy_client_pool: MagicMock) -> AsyncMock:
+        revoke = AsyncMock()
+        mock_appproxy_client_pool.load_client.return_value.revoke_endpoint_tokens = revoke
+        return revoke
+
+    @pytest.fixture
+    def repository_with_token(self, mock_deployment_repository: MagicMock) -> MagicMock:
+        mock_deployment_repository.get_access_token_revocation_targets = AsyncMock(
+            return_value=[AccessTokenRevocationTarget(token="minted-jwt", resource_group="rg")]
+        )
+        mock_deployment_repository.fetch_scaling_group_proxy_targets = AsyncMock(
+            return_value={"rg": ScalingGroupProxyTarget(addr="http://coordinator", api_token="t")}
+        )
+        mock_deployment_repository.delete_access_token = AsyncMock(return_value=True)
+        return mock_deployment_repository
+
+    async def test_token_is_revoked_then_deleted(
+        self,
+        deployment_service: DeploymentService,
+        repository_with_token: MagicMock,
+        revoke_endpoint_tokens: AsyncMock,
+        action: DeleteAccessTokenAction,
+    ) -> None:
+        result = await deployment_service.delete_access_token(action)
+
+        assert result.success
+        (revoke_call,) = revoke_endpoint_tokens.await_args_list
+        assert revoke_call.args[0].tokens == ["minted-jwt"]
+
+    async def test_token_is_kept_when_revoking_fails(
+        self,
+        deployment_service: DeploymentService,
+        repository_with_token: MagicMock,
+        revoke_endpoint_tokens: AsyncMock,
+        action: DeleteAccessTokenAction,
+    ) -> None:
+        revoke_endpoint_tokens.side_effect = AppProxyConnectionError("coordinator down")
+
+        with pytest.raises(AppProxyConnectionError):
+            await deployment_service.delete_access_token(action)
+
+        repository_with_token.delete_access_token.assert_not_awaited()
