@@ -71,7 +71,7 @@ type reason struct {
 
 func (a *applying) run(ctx context.Context, ids []entity.SessionID) (session.Outcome, error) {
 	if a.t.Phase == session.PhaseSchedule {
-		if err := a.s.q.LockScheduler(ctx, a.tx, scheduleLockKey); err != nil {
+		if err := a.s.q.LockScheduler(ctx, a.tx, scheduleLockName); err != nil {
 			return session.Outcome{}, fmt.Errorf("lock the scheduler: %w", err)
 		}
 	}
@@ -276,8 +276,8 @@ func (a *applying) moveKernels(ctx context.Context, ids []entity.SessionID, from
 	return nil
 }
 
-// freeAndMove locks the current kernels in the order of their ids, frees the allocations of the current kernels of the sessions and moves the
-// kernels in the from states to the to state.
+// freeAndMove locks the current kernels by id, frees their allocations and moves the kernels in
+// the from states to the to state.
 func (a *applying) freeAndMove(ctx context.Context, ids []entity.SessionID, from []string, to session.KernelState) error {
 	if _, err := a.s.q.LockSessionKernels(ctx, a.tx, sessionUUIDs(ids)); err != nil {
 		return fmt.Errorf("lock the kernels: %w", err)

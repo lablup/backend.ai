@@ -24,8 +24,9 @@ const (
 	scopeDomain  = "domain"
 )
 
-// scheduleLockKey is the key of the advisory lock that serializes the placements.
-const scheduleLockKey int64 = 0x7363686564756c65
+// scheduleLockName is the name the key of the advisory lock that serializes the placements is
+// hashed from.
+const scheduleLockName = "session_schedule"
 
 // noRoom ends the transaction of one session's placement without a change: the session waits.
 type noRoom struct{}

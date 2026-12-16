@@ -52,24 +52,84 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: ScheduleCandidates :many
+-- The sessions that can be placed now: a session whose owner, project or domain is at its limit
+-- of concurrent sessions, or whose resource group has no alive agent that can take it, waits and is
+-- left out. The count of the sessions that hold resources is read once for every scope.
+WITH held AS (
+    SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
+    FROM sessions hs
+    JOIN projects hp ON hp.id = hs.project_id
+    WHERE hs.state = ANY(@holding::text[])
+),
+by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
+by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
+by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY project_id),
+by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
+by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
+by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id)
 SELECT s.id
 FROM sessions s
+JOIN projects sp ON sp.id = s.project_id
 WHERE s.state = @from_state AND s.desired_state = @desired_state
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
-    AND EXISTS (SELECT 1 FROM agents ag WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable)
-    AND NOT EXISTS (
+    AND EXISTS (
         SELECT 1
-        FROM users u
-        JOIN resource_policies p ON p.id = u.resource_policy_id
-        WHERE u.id = s.user_id AND p.max_concurrent_sessions IS NOT NULL
-            AND (SELECT count(*) FROM sessions c WHERE c.user_id = u.id AND c.state = ANY(@holding::text[])) >= p.max_concurrent_sessions
+        FROM agents ag
+        WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
+            AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
+            AND (
+                s.cluster_mode <> @single_node::text
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM (
+                        SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+                        FROM kernels k
+                        JOIN resource_allocations al ON al.kernel_id = k.id AND al.freed_at IS NULL
+                        WHERE k.session_id = s.id AND k.is_current
+                        GROUP BY al.resource_slot_type_id
+                    ) d
+                    LEFT JOIN agent_resources r ON r.agent_id = ag.id AND r.resource_slot_type_id = d.resource_slot_type_id
+                    WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+                )
+            )
     )
     AND NOT EXISTS (
-        SELECT 1
-        FROM user_resource_group_assignments a
+        SELECT 1 FROM users u
+        JOIN resource_policies p ON p.id = u.resource_policy_id
+        LEFT JOIN by_user c ON c.scope_id = u.id
+        WHERE u.id = s.user_id AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM user_resource_group_assignments a
         JOIN resource_policies p ON p.id = a.resource_policy_id
-        WHERE a.user_id = s.user_id AND a.resource_group_id = s.resource_group_id AND p.max_concurrent_sessions IS NOT NULL
-            AND (SELECT count(*) FROM sessions c WHERE c.user_id = a.user_id AND c.resource_group_id = a.resource_group_id AND c.state = ANY(@holding::text[])) >= p.max_concurrent_sessions
+        LEFT JOIN by_user_group c ON c.scope_id = a.user_id AND c.resource_group_id = a.resource_group_id
+        WHERE a.user_id = s.user_id AND a.resource_group_id = s.resource_group_id
+            AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM resource_policies p
+        LEFT JOIN by_project c ON c.scope_id = sp.id
+        WHERE p.id = sp.resource_policy_id AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM project_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        LEFT JOIN by_project_group c ON c.scope_id = a.project_id AND c.resource_group_id = a.resource_group_id
+        WHERE a.project_id = sp.id AND a.resource_group_id = s.resource_group_id
+            AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM domains d
+        JOIN resource_policies p ON p.id = d.resource_policy_id
+        LEFT JOIN by_domain c ON c.scope_id = d.id
+        WHERE d.id = sp.domain_id AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM domain_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        LEFT JOIN by_domain_group c ON c.scope_id = a.domain_id AND c.resource_group_id = a.resource_group_id
+        WHERE a.domain_id = sp.domain_id AND a.resource_group_id = s.resource_group_id
+            AND p.max_concurrent_sessions IS NOT NULL AND COALESCE(c.n, 0) >= p.max_concurrent_sessions
     )
     AND NOT EXISTS (
         SELECT 1
@@ -294,12 +354,12 @@ ORDER BY k.id
 FOR UPDATE;
 
 -- name: UnknownAgentKernels :many
--- The kernels of ids whose runtime reports an agent that does not exist.
+-- The kernels of ids whose runtime reports an agent that does not exist or is not an id.
 SELECT k.id
 FROM kernels k
 JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
 WHERE k.id = ANY(@ids::uuid[]) AND o.observed_state = 'running' AND o.observed->>'agent_id' IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM agents ag WHERE ag.id = (o.observed->>'agent_id')::uuid);
+    AND NOT EXISTS (SELECT 1 FROM agents ag WHERE ag.id::text = o.observed->>'agent_id');
 
 -- name: FailedReasons :many
 -- The reason a runtime gave up on a kernel, for the history row of the session.
@@ -335,7 +395,7 @@ WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type
 
 -- name: LockScheduler :exec
 -- Serializes the placements: one transaction places at a time.
-SELECT pg_advisory_xact_lock(@key::bigint);
+SELECT pg_advisory_xact_lock(hashtextextended(@name::text, 0));
 
 -- name: ReserveAllocations :one
 -- Reserves the requested quantity of each kernel on its agent, once: an allocation that has
@@ -359,8 +419,8 @@ fit AS (
 room AS (
     SELECT f.agent_id, f.resource_slot_type_id, f.quantity
     FROM fit f
-    JOIN agent_resources r ON r.agent_id = f.agent_id AND r.resource_slot_type_id = f.resource_slot_type_id
-    WHERE r.capacity - r.prereserved - r.reserved - r.used >= f.quantity
+    LEFT JOIN agent_resources r ON r.agent_id = f.agent_id AND r.resource_slot_type_id = f.resource_slot_type_id
+    WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) >= f.quantity
 ),
 upd AS (
     UPDATE resource_allocations a

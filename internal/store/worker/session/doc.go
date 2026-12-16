@@ -11,6 +11,6 @@
 // first alive agent of the resource group, of the architecture of the image, whose free quantity
 // covers the session. The placements run one at a time under an advisory lock, each session in a
 // savepoint that holds its reservation and its move, so the next session counts it against the
-// limits and the capacity; the candidates leave out a session whose owner is at the limit and a
-// session of a resource group without a schedulable agent. The scheduling algorithm, the reservation that waits for a preemption and the preemption are not here.
+// limits and the capacity; the candidates leave out a session that must wait for a limit or for
+// an agent. The scheduling algorithm, the reservation that waits and the preemption are not here.
 package workersession

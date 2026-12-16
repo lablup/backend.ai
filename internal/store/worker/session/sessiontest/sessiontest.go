@@ -13,7 +13,7 @@ import (
 // CPUPerSession is the cpu each session of AddSession asks.
 const CPUPerSession = 2
 
-// Env is a database with a slot type, two resource groups, a user and a project.
+// Env is a database with a slot type, two resource groups, a user, a project and its domain.
 type Env struct {
 	T       *testing.T
 	Pool    *pgxpool.Pool
@@ -35,6 +35,9 @@ func New(t *testing.T, pool *pgxpool.Pool) *Env {
 	}
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, 'cpu', 'count')`, pgx.NamedArgs{"p1": e.Slot})
+		e.Exec(tx, `INSERT INTO domains (id, name, state) VALUES (@p1, @p2, 'ready')`, pgx.NamedArgs{"p1": e.Domain, "p2": "d-" + e.Domain.String()})
+		e.Exec(tx, `INSERT INTO projects (id, name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
+			VALUES (@p1, @p2, '{}', '{}', 'default', 'general', @p3)`, pgx.NamedArgs{"p1": e.Project, "p2": "p-" + e.Project.String(), "p3": e.Domain})
 	})
 	return e
 }
@@ -72,14 +75,12 @@ func (e *Env) AddAgent(id, group uuid.UUID, cpu int) {
 	})
 }
 
-// SetupProject adds the domain and the project of the sessions, with the resource policy of
-// each when it is valid.
+// SetupProject sets the resource policy of the domain and of the project; an invalid id sets none.
 func (e *Env) SetupProject(domainPolicy, projectPolicy uuid.NullUUID) {
 	e.T.Helper()
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO domains (id, name, state, resource_policy_id) VALUES (@p1, @p2, 'ready', @p3)`, pgx.NamedArgs{"p1": e.Domain, "p2": "d-" + e.Domain.String(), "p3": domainPolicy})
-		e.Exec(tx, `INSERT INTO projects (id, name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id, resource_policy_id)
-			VALUES (@p1, @p2, '{}', '{}', 'default', 'general', @p3, @p4)`, pgx.NamedArgs{"p1": e.Project, "p2": "p-" + e.Project.String(), "p3": e.Domain, "p4": projectPolicy})
+		e.Exec(tx, `UPDATE domains SET resource_policy_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": e.Domain, "p2": domainPolicy})
+		e.Exec(tx, `UPDATE projects SET resource_policy_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": e.Project, "p2": projectPolicy})
 	})
 }
 
@@ -157,4 +158,92 @@ func (e *Env) Occupied(agent uuid.UUID) (reserved, used int) {
 		e.T.Fatal(err)
 	}
 	return reserved, used
+}
+
+// NewSlot adds a slot type and returns its id.
+func (e *Env) NewSlot(name string) uuid.UUID {
+	e.T.Helper()
+	id := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, @p2, 'count')`, pgx.NamedArgs{"p1": id, "p2": name})
+	})
+	return id
+}
+
+// GiveCapacity gives the agent a capacity of the slot.
+func (e *Env) GiveCapacity(agent, slot uuid.UUID, capacity int) {
+	e.T.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": agent, "p2": slot, "p3": capacity})
+	})
+}
+
+// Ask adds an allocation of the quantity of the slot to the kernel.
+func (e *Env) Ask(kernel, slot uuid.UUID, quantity int) {
+	e.T.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO resource_allocations (kernel_id, requested, resource_slot_type_id) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": kernel, "p2": quantity, "p3": slot})
+	})
+}
+
+// AddKernel adds a pending kernel to the session, as the index-th one, asking CPUPerSession cpu.
+func (e *Env) AddKernel(sessionID uuid.UUID, index int) uuid.UUID {
+	e.T.Helper()
+	id := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+			SELECT @p1, @p2, g.id, @p3, @p3, 'sub' || @p3::text, 'pending', now(), now() FROM kernel_groups g WHERE g.session_id = @p2`, pgx.NamedArgs{"p1": id, "p2": sessionID, "p3": index})
+		e.Exec(tx, `INSERT INTO resource_allocations (kernel_id, requested, resource_slot_type_id) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": id, "p2": CPUPerSession, "p3": e.Slot})
+		e.Exec(tx, `UPDATE sessions SET cluster_size = (SELECT count(*) FROM kernels WHERE session_id = @p1) WHERE id = @p1`, pgx.NamedArgs{"p1": sessionID})
+	})
+	return id
+}
+
+// SetClusterMode sets the cluster mode of the session.
+func (e *Env) SetClusterMode(sessionID uuid.UUID, mode string) {
+	e.T.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET cluster_mode = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": sessionID, "p2": mode})
+	})
+}
+
+// OccupiedOf returns the reserved quantity of the slot on the agent.
+func (e *Env) OccupiedOf(agent, slot uuid.UUID) int {
+	e.T.Helper()
+	var n int
+	err := e.Pool.QueryRow(e.T.Context(), `SELECT reserved::int FROM agent_resources WHERE agent_id = $1 AND resource_slot_type_id = $2`, agent, slot).Scan(&n)
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	return n
+}
+
+// KernelState returns the state of the kernel.
+func (e *Env) KernelState(id uuid.UUID) string {
+	e.T.Helper()
+	var s string
+	if err := e.Pool.QueryRow(e.T.Context(), `SELECT state FROM kernels WHERE id = $1`, id).Scan(&s); err != nil {
+		e.T.Fatal(err)
+	}
+	return s
+}
+
+// Observe adds the runtime object of the kernel in the state, with the body as what it observed.
+func (e *Env) Observe(kernel uuid.UUID, state, body string) {
+	e.T.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('kernel', @p1::text, 'kernel', @p1, @p2, now() - interval '1 minute', @p3::jsonb)`, pgx.NamedArgs{"p1": kernel, "p2": state, "p3": body})
+	})
+}
+
+// ObservedState returns the observed state of the runtime object of the kernel.
+func (e *Env) ObservedState(kernel uuid.UUID) string {
+	e.T.Helper()
+	var s string
+	err := e.Pool.QueryRow(e.T.Context(), `SELECT observed_state FROM runtime_objects WHERE external_kind = 'kernel' AND target_id = $1`, kernel).Scan(&s)
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	return s
 }

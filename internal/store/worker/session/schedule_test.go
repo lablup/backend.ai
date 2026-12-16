@@ -157,32 +157,195 @@ func TestAPolicyOfEveryGroupAndAPolicyOfOneGroupApplyTogether(t *testing.T) {
 	}
 }
 
-// The candidates leave out a session that must wait: its owner is at the limit, or its resource
-// group has no schedulable agent. A session that can be placed stays.
-func TestTheCandidatesLeaveOutSessionsThatMustWait(t *testing.T) {
+func candidates(t *testing.T, s *workersession.Store) []entity.SessionID {
+	t.Helper()
+	got, err := s.Candidates(t.Context(), scheduleTransition(t), session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// holding makes the session of the user hold resources, so it counts against the limits.
+func holding(t *testing.T, e *sessiontest.Env, id uuid.UUID) {
+	t.Helper()
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE sessions SET state = 'running' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The candidates leave out a session whose owner is at the limit.
+func TestTheCandidatesLeaveOutASessionWhoseUserIsAtTheLimit(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	e.AddAgent(agentA(), e.GroupA, 16)
 	e.LimitUser(e.GroupA, 1)
 	running, _ := e.AddSession(e.GroupA, "running")
-	if _, err := e.Pool.Exec(t.Context(), `UPDATE sessions SET state = 'running' WHERE id = $1`, running); err != nil {
-		t.Fatal(err)
-	}
+	holding(t, e, running)
 	e.AddSession(e.GroupA, "at the limit")
-	e.AddSession(e.GroupB, "no agent")
-	got, err := newStore(t, e).Candidates(t.Context(), scheduleTransition(t), session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
+	if got := candidates(t, newStore(t, e)); len(got) != 0 {
 		t.Fatalf("candidates = %v, want none", got)
 	}
+}
+
+// The candidates leave out a session whose project is at the limit of every resource group, and
+// one whose domain is at the limit of its resource group.
+func TestTheCandidatesLeaveOutASessionWhoseProjectOrDomainIsAtTheLimit(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.SetupProject(sessiontest.Valid(e.Policy(1)), sessiontest.Valid(e.Policy(1)))
+	e.AddAgent(agentA(), e.GroupA, 16)
 	e.AddAgent(agentB(), e.GroupB, 16)
-	got, err = newStore(t, e).Candidates(t.Context(), scheduleTransition(t), session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10})
-	if err != nil {
+	running, _ := e.AddSession(e.GroupA, "running")
+	holding(t, e, running)
+	e.AddSession(e.GroupB, "waits")
+	if got := candidates(t, newStore(t, e)); len(got) != 0 {
+		t.Fatalf("candidates = %v, want none: the project and the domain are full", got)
+	}
+}
+
+func TestTheCandidatesLeaveOutASessionWhoseDomainGroupIsAtTheLimit(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.SetupProject(uuid.NullUUID{}, uuid.NullUUID{})
+	e.LimitDomain(e.GroupA, 1)
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.AddAgent(agentB(), e.GroupB, 16)
+	running, _ := e.AddSession(e.GroupA, "running")
+	holding(t, e, running)
+	e.AddSession(e.GroupA, "waits")
+	other, _ := e.AddSession(e.GroupB, "other group")
+	if got := candidates(t, newStore(t, e)); len(got) != 1 || got[0] != sid(other) {
+		t.Fatalf("candidates = %v, want only the session of the other group", got)
+	}
+}
+
+// The candidates leave out a session whose resource group has no schedulable agent, and one whose
+// agents are not alive.
+func TestTheCandidatesLeaveOutASessionWithoutAnAliveAgent(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.AddSession(e.GroupA, "dead agent")
+	e.AddSession(e.GroupB, "no agent")
+	s := newStore(t, e)
+	if got := candidates(t, s); len(got) != 2 {
+		t.Fatalf("candidates = %v, want both while the agent is alive", got)
+	}
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE runtime_objects SET observed_state = 'lost' WHERE target_type = 'agent'`); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("candidates = %v, want the session of the group that has an agent now", got)
+	if got := candidates(t, s); len(got) != 0 {
+		t.Fatalf("candidates = %v, want none", got)
+	}
+}
+
+// A single-node session whose kernels ask more than any alive agent has left waits outside the
+// candidates.
+func TestTheCandidatesLeaveOutASingleNodeSessionThatNoAgentCanTake(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 3)
+	a, _ := e.AddSession(e.GroupA, "a")
+	e.AddKernel(a, 2)
+	s := newStore(t, e)
+	if got := candidates(t, s); len(got) != 0 {
+		t.Fatalf("candidates = %v, want none: the two kernels ask 4 of 3", got)
+	}
+	e.SetClusterMode(a, "multi-node")
+	if got := candidates(t, s); len(got) != 1 {
+		t.Fatalf("candidates = %v, want the multi-node session", got)
+	}
+}
+
+// A request of 0 for a slot the agent does not have does not stop the placement.
+func TestAZeroRequestOfASlotTheAgentLacksDoesNotBlockTheSession(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	a, k := e.AddSession(e.GroupA, "a")
+	e.Ask(k, e.NewSlot("gpu"), 0)
+	if out := schedule(t, newStore(t, e), a); !moved(out, a) {
+		t.Fatalf("outcome = %+v, want the session placed", out)
+	}
+}
+
+// A single-node session of two kernels that ask two slots reserves the sum of each slot on the
+// one agent.
+func TestASingleNodeSessionReservesEverySlotOfEveryKernel(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	mem := e.NewSlot("mem")
+	e.AddAgent(agentA(), e.GroupA, 4)
+	e.GiveCapacity(agentA(), mem, 2)
+	a, k1 := e.AddSession(e.GroupA, "a")
+	k2 := e.AddKernel(a, 2)
+	e.Ask(k1, mem, 1)
+	e.Ask(k2, mem, 1)
+	if out := schedule(t, newStore(t, e), a); !moved(out, a) {
+		t.Fatalf("outcome = %+v, want the session placed", out)
+	}
+	if got := e.OccupiedOf(agentA(), e.Slot); got != 2*sessiontest.CPUPerSession {
+		t.Fatalf("reserved cpu = %d, want %d", got, 2*sessiontest.CPUPerSession)
+	}
+	if got := e.OccupiedOf(agentA(), mem); got != 2 {
+		t.Fatalf("reserved mem = %d, want 2", got)
+	}
+}
+
+// A multi-node session whose second kernel finds no room is rolled back whole: the first kernel's
+// reservation is released and the session waits.
+func TestAMultiNodeSessionWhoseSecondKernelHasNoRoomIsRolledBack(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, sessiontest.CPUPerSession)
+	a, k1 := e.AddSession(e.GroupA, "a")
+	k2 := e.AddKernel(a, 2)
+	e.SetClusterMode(a, "multi-node")
+	out := schedule(t, newStore(t, e), a)
+	if len(out.Moved) != 0 || len(out.Waiting) != 1 {
+		t.Fatalf("outcome = %+v, want the session to wait", out)
+	}
+	if r, _ := e.Occupied(agentA()); r != 0 {
+		t.Fatalf("reserved = %d, want 0 after the rollback", r)
+	}
+	if e.KernelState(k1) != "pending" || e.KernelState(k2) != "pending" || e.State(a) != "pending" {
+		t.Fatal("the kernels and the session must stay pending")
+	}
+}
+
+func runTransition(t *testing.T) session.KernelTransition {
+	t.Helper()
+	for _, tr := range session.KernelTransitions() {
+		if tr.Phase == session.PhaseKernelRun {
+			return tr
+		}
+	}
+	t.Fatal("no run transition")
+	return session.KernelTransition{}
+}
+
+// A kernel that the runtime reports running on an agent that does not exist, or whose agent is
+// not an id, is recorded as failed and stays creating.
+func TestAKernelOnAnUnknownAgentIsRecordedAsFailed(t *testing.T) {
+	for name, body := range map[string]string{
+		"unknown id": `{"agent_id": "00000000-0000-7000-8000-0000000000ff"}`,
+		"not an id":  `{"agent_id": "not-an-id"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			e.AddAgent(agentA(), e.GroupA, 16)
+			_, k := e.AddSession(e.GroupA, "a")
+			if _, err := e.Pool.Exec(t.Context(), `UPDATE kernels SET state = 'creating' WHERE id = $1`, k); err != nil {
+				t.Fatal(err)
+			}
+			e.Observe(k, "running", body)
+			out, err := newStore(t, e).ApplyKernel(workerCtx(t), runTransition(t), []entity.KernelID{entity.NewFieldID[entity.KernelKind](k)})
+			if err != nil {
+				t.Fatalf("ApplyKernel: %v", err)
+			}
+			if len(out.Moved) != 0 {
+				t.Fatalf("moved = %v, want none", out.Moved)
+			}
+			if got := e.ObservedState(k); got != "failed" {
+				t.Fatalf("observed state = %s, want failed", got)
+			}
+			if got := e.KernelState(k); got != "creating" {
+				t.Fatalf("kernel state = %s, want creating", got)
+			}
+		})
 	}
 }
 
