@@ -1,5 +1,7 @@
-// Package sessionstoretest inserts the rows the tests of the session store read, with every
-// foreign key: a domain, a project, a user, a resource group, agents, images and sessions.
+// Package sessionstoretest inserts the rows the tests of the session store and of the stores of
+// its fields read, with every foreign key: a domain, a project, a user, a resource group,
+// agents, images and sessions. World is one fixed set of rows; Fixture builds the rows a test
+// names, with the permission graph and the resource policies.
 package sessionstoretest
 
 import (

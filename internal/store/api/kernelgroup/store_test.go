@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/kernelgroup"
@@ -19,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -41,7 +41,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	f := sessionfixture.New(t, pool)
+	f := sessionstoretest.NewFixture(t, pool)
 	slot := f.Slot("kgtest-" + uuid.Must(uuid.NewV7()).String())
 	domain := f.Domain()
 	user, group := f.User(domain), f.Group("kernel-groups")
@@ -49,8 +49,8 @@ func newEnv(t *testing.T) *env {
 	e := &env{pool: pool, vf: f.VFolder(mine)}
 	var groups [2]uuid.UUID
 	for i, project := range []entity.ProjectID{mine, theirs} {
-		session := f.Session(sessionfixture.SessionSpec{Project: project, User: user, Group: group, State: "pending"})
-		_, groups[i] = f.Kernel(sessionfixture.KernelSpec{Session: session, State: "pending"})
+		session := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: group, State: "pending"})
+		_, groups[i] = f.Kernel(sessionstoretest.KernelSpec{Session: session, State: "pending"})
 		for _, st := range []struct {
 			sql  string
 			args []any
@@ -72,8 +72,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.store = s
-	e.user = sessionfixture.Actor(user, rbac.User)
-	e.admin = sessionfixture.Actor(user, rbac.Superadmin)
+	e.user = sessionstoretest.Actor(user, rbac.User)
+	e.admin = sessionstoretest.Actor(user, rbac.Superadmin)
 	return e
 }
 

@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/kernel"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -17,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -40,21 +40,21 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	f := sessionfixture.New(t, pool)
+	f := sessionstoretest.NewFixture(t, pool)
 	domain := f.Domain()
 	project, user, group := f.Project(domain), f.User(domain), f.Group("kernels")
 	e := &env{pool: pool, agentA: f.Agent(group), agentB: f.Agent(group)}
-	session := f.Session(sessionfixture.SessionSpec{Project: project, User: user, Group: group})
-	e.current, _ = f.Kernel(sessionfixture.KernelSpec{Session: session, Agent: &e.agentA})
-	e.old, _ = f.Kernel(sessionfixture.KernelSpec{Session: session, Agent: &e.agentB, State: "terminated", Earlier: true})
+	session := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: group})
+	e.current, _ = f.Kernel(sessionstoretest.KernelSpec{Session: session, Agent: &e.agentA})
+	e.old, _ = f.Kernel(sessionstoretest.KernelSpec{Session: session, Agent: &e.agentB, State: "terminated", Earlier: true})
 	f.Grant(user, e.agentA.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
 	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.store = s
-	e.user = sessionfixture.Actor(user, rbac.User)
-	e.admin = sessionfixture.Actor(user, rbac.Superadmin)
+	e.user = sessionstoretest.Actor(user, rbac.User)
+	e.admin = sessionstoretest.Actor(user, rbac.Superadmin)
 	return e
 }
 

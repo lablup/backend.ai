@@ -6,11 +6,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 )
 
 const gib = 1 << 30
@@ -31,8 +31,8 @@ func (e *env) limitsScenario(t *testing.T) {
 		state string
 		cpu   int
 	}{{entity.NewID[entity.ResourceGroupKind](e.groupB), "running", 3}, {groupA, "pending", 100}} {
-		session := e.f.Session(sessionfixture.SessionSpec{Project: e.project, User: e.userID, Group: s.group, State: s.state})
-		kernel, _ := e.f.Kernel(sessionfixture.KernelSpec{Session: session, State: s.state})
+		session := e.f.Session(sessionstoretest.SessionSpec{Project: e.project, User: e.userID, Group: s.group, State: s.state})
+		kernel, _ := e.f.Kernel(sessionstoretest.KernelSpec{Session: session, State: s.state})
 		e.f.Allocate(kernel, "cpu", s.cpu)
 	}
 }
@@ -126,7 +126,7 @@ func TestAPolicyQuantityOfNULLIsNoLimit(t *testing.T) {
 	policy := e.f.Policy("LIMITED")
 	e.f.Limit(policy, "mem", nil)
 	e.f.SetPolicy(user.Runtime(), policy)
-	got, err := e.store.EffectiveLimits(sessionfixture.Actor(user, rbac.User), resourceallocation.LimitsInput{
+	got, err := e.store.EffectiveLimits(sessionstoretest.Actor(user, rbac.User), resourceallocation.LimitsInput{
 		ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA),
 	})
 	if err != nil {
@@ -148,12 +148,12 @@ func TestTheProjectBreakdownNeedsTheReadOfItsSessions(t *testing.T) {
 	e.f.Grant(viewer, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
 	e.f.Relate(viewer.Runtime(), entity.NewID[entity.ResourceGroupKind](e.groupA))
 	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
-	got, err := e.store.EffectiveLimits(sessionfixture.Actor(viewer, rbac.User), in)
+	got, err := e.store.EffectiveLimits(sessionstoretest.Actor(viewer, rbac.User), in)
 	if err != nil || got.Project != nil {
 		t.Fatalf("a viewer without the READ of the sessions = %+v, %v; want no project breakdown", got, err)
 	}
 	e.f.Grant(viewer, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
-	got, err = e.store.EffectiveLimits(sessionfixture.Actor(viewer, rbac.User), in)
+	got, err = e.store.EffectiveLimits(sessionstoretest.Actor(viewer, rbac.User), in)
 	if err != nil || got.Project == nil {
 		t.Fatalf("a viewer with the READ of the sessions = %+v, %v; want the project breakdown", got, err)
 	}

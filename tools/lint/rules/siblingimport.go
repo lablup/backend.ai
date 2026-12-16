@@ -11,6 +11,7 @@ import (
 // `internal/store/api/`, under `internal/store/worker/`, under
 // `internal/worker/machines/` (the entities) and under `internal/domain/` (the shared
 // `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker` and `entityext` excepted) are siblings.
+// A test-support package inside an entity directory (a name ending in `test`) is not a sibling.
 // The shared packages of `internal/store/api` (`pipeline`, `standard`, `search`, `rbac`, `audit`, `writepos`)
 // and of `internal/store/worker` (`lease`, `listen`, `history`) are not.
 func SiblingImport() *analysis.Analyzer {
@@ -29,6 +30,9 @@ func SiblingImport() *analysis.Analyzer {
 					if !found {
 						continue
 					}
+					if testSupport(rel) {
+						continue
+					}
 					if other, isEntity := entityOf(rel); isEntity && other.group == own.group && other.name != own.name {
 						pass.Reportf(spec.Pos(), "import of the sibling entity package %s", path)
 					}
@@ -37,6 +41,13 @@ func SiblingImport() *analysis.Analyzer {
 			return nil, nil
 		},
 	}
+}
+
+// testSupport reports whether a path is a package of test rows inside an entity directory: its
+// last element ends in `test` (`sessionstoretest`). Another entity's tests may import it.
+func testSupport(p string) bool {
+	e, ok := entityOf(p)
+	return ok && strings.HasSuffix(p, "test") && strings.Count(p, "/") > strings.Count(e.group+"/"+e.name, "/")
 }
 
 // siblingGroups lists the directories whose subdirectories are the packages of one entity each.

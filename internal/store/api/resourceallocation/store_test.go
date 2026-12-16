@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/dbtest/sessionfixture"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -20,6 +19,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -34,7 +34,7 @@ func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 // their nodes in the permission graph.
 type env struct {
 	pool      *pgxpool.Pool
-	f         *sessionfixture.Fixture
+	f         *sessionstoretest.Fixture
 	store     *Store
 	user      context.Context
 	admin     context.Context
@@ -55,7 +55,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	f := sessionfixture.New(t, pool)
+	f := sessionstoretest.NewFixture(t, pool)
 	e := &env{pool: pool, f: f, cpuName: "cpu", memName: "mem"}
 	e.domain = f.Domain()
 	e.userID, e.otherUser = f.User(e.domain), f.User(e.domain)
@@ -68,12 +68,12 @@ func newEnv(t *testing.T) *env {
 		f.Relate(e.userID.Runtime(), g)
 	}
 	var kernels [2]uuid.UUID
-	for i, s := range []sessionfixture.SessionSpec{
+	for i, s := range []sessionstoretest.SessionSpec{
 		{Project: e.project, User: e.userID, Group: groupA},
 		{Project: e.other, User: e.otherUser, Group: groupB},
 	} {
 		session := f.Session(s)
-		kernels[i], _ = f.Kernel(sessionfixture.KernelSpec{Session: session})
+		kernels[i], _ = f.Kernel(sessionstoretest.KernelSpec{Session: session})
 		for _, st := range []struct {
 			sql  string
 			args []any
@@ -101,8 +101,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.store = s
-	e.user = sessionfixture.Actor(e.userID, rbac.User)
-	e.admin = sessionfixture.Actor(e.userID, rbac.Superadmin)
+	e.user = sessionstoretest.Actor(e.userID, rbac.User)
+	e.admin = sessionstoretest.Actor(e.userID, rbac.Superadmin)
 	return e
 }
 
@@ -176,6 +176,34 @@ func TestSearchOfKernel(t *testing.T) {
 	missing := entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7()))
 	if _, err := e.store.SearchOfKernel(e.user, missing, resourceallocation.SearchInput{}); err == nil {
 		t.Fatal("SearchOfKernel of a missing kernel passed")
+	}
+}
+
+// The allocations of a session are the ones of its current kernels, the same ids as the scoped
+// search of the session answers, and an earlier run's kernel has none of them in the list.
+func TestSearchOfSession(t *testing.T) {
+	e := newEnv(t)
+	earlier, _ := e.f.Kernel(sessionstoretest.KernelSpec{Session: e.mine, Earlier: true})
+	e.f.Allocate(earlier, "cpu", 7)
+	in := resourceallocation.SearchInput{Order: []query.Order[resourceallocation.OrderField]{{Field: resourceallocation.OrderCreatedAt, Direction: query.Asc}}}
+	got, err := e.store.SearchOfSession(e.user, e.mine, in)
+	if err != nil || got.Total != 2 {
+		t.Fatalf("SearchOfSession = %+v, %v; want the 2 allocations of the current kernel", got, err)
+	}
+	kernel, err := e.store.SearchOfKernel(e.user, e.kernel, in)
+	if err != nil || len(kernel.Items) != len(got.Items) {
+		t.Fatalf("SearchOfKernel = %+v, %v; want the rows of SearchOfSession", kernel, err)
+	}
+	for i := range got.Items {
+		if got.Items[i].ID != kernel.Items[i].ID {
+			t.Errorf("row %d of the session is %v, of the kernel %v", i, got.Items[i].ID, kernel.Items[i].ID)
+		}
+	}
+	if _, err := e.store.SearchOfSession(e.user, e.theirs, in); err == nil {
+		t.Fatal("SearchOfSession of a session the user may not read passed")
+	}
+	if _, err := e.store.SearchOfSession(e.admin, e.theirs, in); err != nil {
+		t.Fatalf("SearchOfSession by a superadmin = %v", err)
 	}
 }
 
