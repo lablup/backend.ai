@@ -176,7 +176,7 @@ if [ $REMOVE_CONFIGS -eq 1 ]; then
     alembic.ini alembic-accountmgr.ini alembic-appproxy.ini \
     dev.etcd.volumes.json dev.etcd.installed.json \
     env-local-*.sh \
-    tmp/backend.ai-halfstack-ha/configs tmp/randomized-credentials
+    tmp/backend.ai-halfstack-ha/configs tmp/randomized-credentials fixtures/agent
 else
   show_info "Skipped removal of the generated configuration files."
 fi
