@@ -42,7 +42,7 @@ func (s *Store) ScopedSearch(ctx context.Context, in resourceallocation.ScopedSe
 	}
 	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in.SearchInput,
 		req:   rbac.FieldRequirement{Owners: owners, Global: resourceallocation.SearchOperation()},
-		extra: s.kernelsIn(sqlgen.KernelIDsInScopeParams{SessionIds: ids})})
+		extra: s.kernelsIn(kernelScope{kind: scopeSession, ids: ids})})
 }
 
 // SearchOfKernel reads one page of the resource allocations of a kernel. The caller needs the
@@ -93,7 +93,7 @@ func (r kernelRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 }
 
 // kernelsIn is the condition of the rows of the kernels that one query reads for the scope.
-func (s *Store) kernelsIn(scope sqlgen.KernelIDsInScopeParams) func(context.Context, pgx.Tx) (search.Cond, error) {
+func (s *Store) kernelsIn(scope kernelScope) func(context.Context, pgx.Tx) (search.Cond, error) {
 	return func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
 		return s.kernelCond(ctx, tx, scope)
 	}
@@ -241,7 +241,7 @@ func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Fi
 func (s *Store) groupCond(ctx context.Context, tx pgx.Tx, f query.UUIDFilter) (search.Cond, error) {
 	var cs []search.Cond
 	add := func(ids []uuid.UUID, negate bool) error {
-		c, err := s.kernelCond(ctx, tx, sqlgen.KernelIDsInScopeParams{GroupIds: ids})
+		c, err := s.kernelCond(ctx, tx, kernelScope{kind: scopeGroup, ids: ids})
 		if err != nil {
 			return err
 		}
@@ -277,9 +277,35 @@ func one(id *uuid.UUID) []uuid.UUID {
 	return []uuid.UUID{*id}
 }
 
+// kernelScope is the kernels one query reads: the sessions, users, projects, domains or
+// resource groups with the ids (kind), in the resource groups groups when they are set.
+type kernelScope struct {
+	kind   string
+	ids    []uuid.UUID
+	groups []uuid.UUID
+}
+
+const (
+	scopeSession = "session"
+	scopeGroup   = "resource group"
+)
+
 // kernelCond reads the kernels of the scope and matches the rows of those kernels.
-func (s *Store) kernelCond(ctx context.Context, tx pgx.Tx, scope sqlgen.KernelIDsInScopeParams) (search.Cond, error) {
-	kernels, err := s.q.KernelIDsInScope(ctx, tx, scope)
+func (s *Store) kernelCond(ctx context.Context, tx pgx.Tx, scope kernelScope) (search.Cond, error) {
+	var kernels []uuid.UUID
+	var err error
+	switch scope.kind {
+	case scopeSession:
+		kernels, err = s.q.KernelIDsOfSessions(ctx, tx, sqlgen.KernelIDsOfSessionsParams{SessionIds: scope.ids, GroupIds: scope.groups})
+	case scopeUser:
+		kernels, err = s.q.KernelIDsOfUsers(ctx, tx, sqlgen.KernelIDsOfUsersParams{UserIds: scope.ids, GroupIds: scope.groups})
+	case scopeProject:
+		kernels, err = s.q.KernelIDsOfProjects(ctx, tx, sqlgen.KernelIDsOfProjectsParams{ProjectIds: scope.ids, GroupIds: scope.groups})
+	case scopeDomain:
+		kernels, err = s.q.KernelIDsOfDomains(ctx, tx, sqlgen.KernelIDsOfDomainsParams{DomainIds: scope.ids, GroupIds: scope.groups})
+	default:
+		kernels, err = s.q.KernelIDsOfResourceGroups(ctx, tx, scope.ids)
+	}
 	if err != nil {
 		return search.Cond{}, db.TranslateError(err, resourceallocation.Type(), errcode.Search)
 	}

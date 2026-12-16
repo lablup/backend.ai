@@ -16,20 +16,44 @@ SELECT session_id FROM kernels WHERE id = @id;
 -- name: SlotNamesByID :many
 SELECT id, slot_name FROM resource_slot_types WHERE id = ANY(@ids::uuid[]);
 
--- name: KernelIDsInScope :many
--- The kernels of the sessions of a scope: the sessions, users, projects or domains that are
--- set, and the resource groups. An unset argument leaves its condition out.
--- The scope arguments are optional, so the plan does not choose an index of the sessions.
-/* @sqlc-vet-disable */
+-- name: KernelIDsOfSessions :many
+-- The kernels of the sessions of the sessions. A set resource group argument limits the sessions to it.
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.id = ANY(@session_ids::uuid[])
+    AND (sqlc.narg(group_ids)::uuid[] IS NULL OR s.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: KernelIDsOfUsers :many
+-- The kernels of the sessions of the users. A set resource group argument limits the sessions to it.
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.user_id = ANY(@user_ids::uuid[])
+    AND (sqlc.narg(group_ids)::uuid[] IS NULL OR s.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: KernelIDsOfProjects :many
+-- The kernels of the sessions of the projects. A set resource group argument limits the sessions to it.
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.project_id = ANY(@project_ids::uuid[])
+    AND (sqlc.narg(group_ids)::uuid[] IS NULL OR s.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: KernelIDsOfDomains :many
+-- The kernels of the sessions of the domains. A set resource group argument limits the sessions to it.
 SELECT k.id
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
-WHERE (sqlc.narg(session_ids)::uuid[] IS NULL OR s.id = ANY(sqlc.narg(session_ids)::uuid[]))
-    AND (sqlc.narg(user_ids)::uuid[] IS NULL OR s.user_id = ANY(sqlc.narg(user_ids)::uuid[]))
-    AND (sqlc.narg(project_ids)::uuid[] IS NULL OR s.project_id = ANY(sqlc.narg(project_ids)::uuid[]))
-    AND (sqlc.narg(domain_ids)::uuid[] IS NULL OR p.domain_id = ANY(sqlc.narg(domain_ids)::uuid[]))
+WHERE p.domain_id = ANY(@domain_ids::uuid[])
     AND (sqlc.narg(group_ids)::uuid[] IS NULL OR s.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: KernelIDsOfResourceGroups :many
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.resource_group_id = ANY(@group_ids::uuid[]);
 
 -- name: ListSlotTypes :many
 SELECT slot_name FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name;
@@ -37,15 +61,12 @@ SELECT slot_name FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name
 -- name: GetProjectDomain :one
 SELECT domain_id FROM projects WHERE id = @id;
 
--- name: GetResourceGroupUsable :one
--- Whether the project, its domain or the user is assigned the resource group, or the group is public.
-SELECT (g.is_public
-    OR EXISTS (SELECT 1 FROM project_resource_group_relations pr WHERE pr.project_id = @project_id AND pr.resource_group_id = g.id)
-    OR EXISTS (SELECT 1 FROM domain_resource_group_relations dr WHERE dr.domain_id = @domain_id AND dr.resource_group_id = g.id)
-    OR EXISTS (SELECT 1 FROM user_resource_group_relations ur WHERE ur.user_id = @user_id AND ur.resource_group_id = g.id)
-)::bool AS usable
-FROM resource_groups g
-WHERE g.id = @id;
+-- name: IsResourceGroupUsable :one
+-- The project, its domain and the user are all assigned the active resource group.
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = @user_id AND urr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
 
 -- name: ListApplicablePolicies :many
 -- The resource policies of the user, the project and the domain: the one of each scope (every
@@ -85,32 +106,85 @@ FROM resource_policy_slots s
 JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
 WHERE s.resource_policy_id = @policy_id AND s.limit_type = 'total';
 
--- name: OccupiedBy :many
--- The quantity the sessions of a scope occupy, as the scheduler counts it against a resource
+-- name: OccupiedByUser :many
+-- The quantity the sessions of the user occupy, as the scheduler counts it against a resource
 -- policy: the requested quantity of the current kernels of the sessions in a holding state.
--- Each argument that is set limits the sessions to a user, a project, a domain or a resource group.
--- The scope arguments are optional, so the plan does not choose an index of the sessions.
-/* @sqlc-vet-disable */
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
 JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
-WHERE s.state = ANY(@holding::text[])
-    AND (sqlc.narg(user_id)::uuid IS NULL OR s.user_id = sqlc.narg(user_id)::uuid)
-    AND (sqlc.narg(project_id)::uuid IS NULL OR s.project_id = sqlc.narg(project_id)::uuid)
-    AND (sqlc.narg(domain_id)::uuid IS NULL OR p.domain_id = sqlc.narg(domain_id)::uuid)
-    AND (sqlc.narg(group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(group_id)::uuid)
+WHERE s.state = ANY(@holding::text[]) AND s.user_id = @user_id
+GROUP BY t.slot_name;
+
+-- name: OccupiedByUserInGroup :many
+-- The quantity the sessions of the user in the resource group occupy, as the scheduler counts it against a resource
+-- policy: the requested quantity of the current kernels of the sessions in a holding state.
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY(@holding::text[]) AND s.user_id = @user_id AND s.resource_group_id = @group_id
+GROUP BY t.slot_name;
+
+-- name: OccupiedByProject :many
+-- The quantity the sessions of the project occupy, as the scheduler counts it against a resource
+-- policy: the requested quantity of the current kernels of the sessions in a holding state.
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY(@holding::text[]) AND s.project_id = @project_id
+GROUP BY t.slot_name;
+
+-- name: OccupiedByProjectInGroup :many
+-- The quantity the sessions of the project in the resource group occupy, as the scheduler counts it against a resource
+-- policy: the requested quantity of the current kernels of the sessions in a holding state.
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY(@holding::text[]) AND s.project_id = @project_id AND s.resource_group_id = @group_id
+GROUP BY t.slot_name;
+
+-- name: OccupiedByDomain :many
+-- The quantity the sessions of the domain occupy, as the scheduler counts it against a resource
+-- policy: the requested quantity of the current kernels of the sessions in a holding state.
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY(@holding::text[]) AND p.domain_id = @domain_id
+GROUP BY t.slot_name;
+
+-- name: OccupiedByDomainInGroup :many
+-- The quantity the sessions of the domain in the resource group occupy, as the scheduler counts it against a resource
+-- policy: the requested quantity of the current kernels of the sessions in a holding state.
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY(@holding::text[]) AND p.domain_id = @domain_id AND s.resource_group_id = @group_id
 GROUP BY t.slot_name;
 
 -- name: GroupUsage :many
 -- Capacity, occupied, free and the largest free of one agent count the alive agents that are schedulable.
 SELECT t.slot_name AS slot_name,
-    COALESCE(sum(r.capacity), 0)::text AS capacity,
-    COALESCE(sum(r.prereserved + r.reserved + r.used), 0)::text AS used,
-    COALESCE(sum(r.capacity - r.prereserved - r.reserved - r.used), 0)::text AS free,
-    COALESCE(max(r.capacity - r.prereserved - r.reserved - r.used), 0)::text AS max_per_node
+    trim_scale(COALESCE(sum(r.capacity), 0))::text AS capacity,
+    trim_scale(COALESCE(sum(r.prereserved + r.reserved + r.used), 0))::text AS used,
+    trim_scale(COALESCE(sum(r.capacity - r.prereserved - r.reserved - r.used), 0))::text AS free,
+    trim_scale(COALESCE(max(r.capacity - r.prereserved - r.reserved - r.used), 0))::text AS max_per_node
 FROM agents a
 JOIN agent_resources r ON r.agent_id = a.id
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id

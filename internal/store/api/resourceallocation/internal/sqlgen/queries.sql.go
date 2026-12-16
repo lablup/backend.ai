@@ -46,42 +46,12 @@ func (q *Queries) GetProjectDomain(ctx context.Context, db DBTX, id entity.Proje
 	return domain_id, err
 }
 
-const getResourceGroupUsable = `-- name: GetResourceGroupUsable :one
-SELECT (g.is_public
-    OR EXISTS (SELECT 1 FROM project_resource_group_relations pr WHERE pr.project_id = $1 AND pr.resource_group_id = g.id)
-    OR EXISTS (SELECT 1 FROM domain_resource_group_relations dr WHERE dr.domain_id = $2 AND dr.resource_group_id = g.id)
-    OR EXISTS (SELECT 1 FROM user_resource_group_relations ur WHERE ur.user_id = $3 AND ur.resource_group_id = g.id)
-)::bool AS usable
-FROM resource_groups g
-WHERE g.id = $4
-`
-
-type GetResourceGroupUsableParams struct {
-	ProjectID entity.ProjectID
-	DomainID  entity.DomainID
-	UserID    entity.UserID
-	ID        entity.ResourceGroupID
-}
-
-// Whether the project, its domain or the user is assigned the resource group, or the group is public.
-func (q *Queries) GetResourceGroupUsable(ctx context.Context, db DBTX, arg GetResourceGroupUsableParams) (bool, error) {
-	row := db.QueryRow(ctx, getResourceGroupUsable,
-		arg.ProjectID,
-		arg.DomainID,
-		arg.UserID,
-		arg.ID,
-	)
-	var usable bool
-	err := row.Scan(&usable)
-	return usable, err
-}
-
 const groupUsage = `-- name: GroupUsage :many
 SELECT t.slot_name AS slot_name,
-    COALESCE(sum(r.capacity), 0)::text AS capacity,
-    COALESCE(sum(r.prereserved + r.reserved + r.used), 0)::text AS used,
-    COALESCE(sum(r.capacity - r.prereserved - r.reserved - r.used), 0)::text AS free,
-    COALESCE(max(r.capacity - r.prereserved - r.reserved - r.used), 0)::text AS max_per_node
+    trim_scale(COALESCE(sum(r.capacity), 0))::text AS capacity,
+    trim_scale(COALESCE(sum(r.prereserved + r.reserved + r.used), 0))::text AS used,
+    trim_scale(COALESCE(sum(r.capacity - r.prereserved - r.reserved - r.used), 0))::text AS free,
+    trim_scale(COALESCE(max(r.capacity - r.prereserved - r.reserved - r.used), 0))::text AS max_per_node
 FROM agents a
 JOIN agent_resources r ON r.agent_id = a.id
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
@@ -127,38 +97,179 @@ func (q *Queries) GroupUsage(ctx context.Context, db DBTX, groupID entity.Resour
 	return items, nil
 }
 
-const kernelIDsInScope = `-- name: KernelIDsInScope :many
+const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = $4 AND urr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
+`
+
+type IsResourceGroupUsableParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+	DomainID        entity.DomainID
+	UserID          entity.UserID
+}
+
+// The project, its domain and the user are all assigned the active resource group.
+func (q *Queries) IsResourceGroupUsable(ctx context.Context, db DBTX, arg IsResourceGroupUsableParams) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, isResourceGroupUsable,
+		arg.ProjectID,
+		arg.ResourceGroupID,
+		arg.DomainID,
+		arg.UserID,
+	)
+	var usable pgtype.Bool
+	err := row.Scan(&usable)
+	return usable, err
+}
+
+const kernelIDsOfDomains = `-- name: KernelIDsOfDomains :many
 SELECT k.id
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
-WHERE ($1::uuid[] IS NULL OR s.id = ANY($1::uuid[]))
-    AND ($2::uuid[] IS NULL OR s.user_id = ANY($2::uuid[]))
-    AND ($3::uuid[] IS NULL OR s.project_id = ANY($3::uuid[]))
-    AND ($4::uuid[] IS NULL OR p.domain_id = ANY($4::uuid[]))
-    AND ($5::uuid[] IS NULL OR s.resource_group_id = ANY($5::uuid[]))
+WHERE p.domain_id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR s.resource_group_id = ANY($2::uuid[]))
 `
 
-type KernelIDsInScopeParams struct {
-	SessionIds []uuid.UUID
-	UserIds    []uuid.UUID
+type KernelIDsOfDomainsParams struct {
+	DomainIds []uuid.UUID
+	GroupIds  []uuid.UUID
+}
+
+// The kernels of the sessions of the domains. A set resource group argument limits the sessions to it.
+func (q *Queries) KernelIDsOfDomains(ctx context.Context, db DBTX, arg KernelIDsOfDomainsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, kernelIDsOfDomains, arg.DomainIds, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kernelIDsOfProjects = `-- name: KernelIDsOfProjects :many
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.project_id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR s.resource_group_id = ANY($2::uuid[]))
+`
+
+type KernelIDsOfProjectsParams struct {
 	ProjectIds []uuid.UUID
-	DomainIds  []uuid.UUID
 	GroupIds   []uuid.UUID
 }
 
-// The kernels of the sessions of a scope: the sessions, users, projects or domains that are
-// set, and the resource groups. An unset argument leaves its condition out.
-// The scope arguments are optional, so the plan does not choose an index of the sessions.
-// @sqlc-vet-disable
-func (q *Queries) KernelIDsInScope(ctx context.Context, db DBTX, arg KernelIDsInScopeParams) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, kernelIDsInScope,
-		arg.SessionIds,
-		arg.UserIds,
-		arg.ProjectIds,
-		arg.DomainIds,
-		arg.GroupIds,
-	)
+// The kernels of the sessions of the projects. A set resource group argument limits the sessions to it.
+func (q *Queries) KernelIDsOfProjects(ctx context.Context, db DBTX, arg KernelIDsOfProjectsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, kernelIDsOfProjects, arg.ProjectIds, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kernelIDsOfResourceGroups = `-- name: KernelIDsOfResourceGroups :many
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.resource_group_id = ANY($1::uuid[])
+`
+
+func (q *Queries) KernelIDsOfResourceGroups(ctx context.Context, db DBTX, groupIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, kernelIDsOfResourceGroups, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kernelIDsOfSessions = `-- name: KernelIDsOfSessions :many
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR s.resource_group_id = ANY($2::uuid[]))
+`
+
+type KernelIDsOfSessionsParams struct {
+	SessionIds []uuid.UUID
+	GroupIds   []uuid.UUID
+}
+
+// The kernels of the sessions of the sessions. A set resource group argument limits the sessions to it.
+func (q *Queries) KernelIDsOfSessions(ctx context.Context, db DBTX, arg KernelIDsOfSessionsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, kernelIDsOfSessions, arg.SessionIds, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kernelIDsOfUsers = `-- name: KernelIDsOfUsers :many
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.user_id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR s.resource_group_id = ANY($2::uuid[]))
+`
+
+type KernelIDsOfUsersParams struct {
+	UserIds  []uuid.UUID
+	GroupIds []uuid.UUID
+}
+
+// The kernels of the sessions of the users. A set resource group argument limits the sessions to it.
+func (q *Queries) KernelIDsOfUsers(ctx context.Context, db DBTX, arg KernelIDsOfUsersParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, kernelIDsOfUsers, arg.UserIds, arg.GroupIds)
 	if err != nil {
 		return nil, err
 	}
@@ -438,54 +549,256 @@ func (q *Queries) ListSlotTypes(ctx context.Context, db DBTX) ([]string, error) 
 	return items, nil
 }
 
-const occupiedBy = `-- name: OccupiedBy :many
+const occupiedByDomain = `-- name: OccupiedByDomain :many
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
 JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
-WHERE s.state = ANY($1::text[])
-    AND ($2::uuid IS NULL OR s.user_id = $2::uuid)
-    AND ($3::uuid IS NULL OR s.project_id = $3::uuid)
-    AND ($4::uuid IS NULL OR p.domain_id = $4::uuid)
-    AND ($5::uuid IS NULL OR s.resource_group_id = $5::uuid)
+WHERE s.state = ANY($1::text[]) AND p.domain_id = $2
 GROUP BY t.slot_name
 `
 
-type OccupiedByParams struct {
-	Holding   []string
-	UserID    uuid.NullUUID
-	ProjectID uuid.NullUUID
-	DomainID  uuid.NullUUID
-	GroupID   uuid.NullUUID
+type OccupiedByDomainParams struct {
+	Holding  []string
+	DomainID entity.DomainID
 }
 
-type OccupiedByRow struct {
+type OccupiedByDomainRow struct {
 	SlotName string
 	Quantity string
 }
 
-// The quantity the sessions of a scope occupy, as the scheduler counts it against a resource
+// The quantity the sessions of the domain occupy, as the scheduler counts it against a resource
 // policy: the requested quantity of the current kernels of the sessions in a holding state.
-// Each argument that is set limits the sessions to a user, a project, a domain or a resource group.
-// The scope arguments are optional, so the plan does not choose an index of the sessions.
-// @sqlc-vet-disable
-func (q *Queries) OccupiedBy(ctx context.Context, db DBTX, arg OccupiedByParams) ([]OccupiedByRow, error) {
-	rows, err := db.Query(ctx, occupiedBy,
-		arg.Holding,
-		arg.UserID,
-		arg.ProjectID,
-		arg.DomainID,
-		arg.GroupID,
-	)
+func (q *Queries) OccupiedByDomain(ctx context.Context, db DBTX, arg OccupiedByDomainParams) ([]OccupiedByDomainRow, error) {
+	rows, err := db.Query(ctx, occupiedByDomain, arg.Holding, arg.DomainID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []OccupiedByRow{}
+	items := []OccupiedByDomainRow{}
 	for rows.Next() {
-		var i OccupiedByRow
+		var i OccupiedByDomainRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const occupiedByDomainInGroup = `-- name: OccupiedByDomainInGroup :many
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY($1::text[]) AND p.domain_id = $2 AND s.resource_group_id = $3
+GROUP BY t.slot_name
+`
+
+type OccupiedByDomainInGroupParams struct {
+	Holding  []string
+	DomainID entity.DomainID
+	GroupID  entity.ResourceGroupID
+}
+
+type OccupiedByDomainInGroupRow struct {
+	SlotName string
+	Quantity string
+}
+
+// The quantity the sessions of the domain in the resource group occupy, as the scheduler counts it against a resource
+// policy: the requested quantity of the current kernels of the sessions in a holding state.
+func (q *Queries) OccupiedByDomainInGroup(ctx context.Context, db DBTX, arg OccupiedByDomainInGroupParams) ([]OccupiedByDomainInGroupRow, error) {
+	rows, err := db.Query(ctx, occupiedByDomainInGroup, arg.Holding, arg.DomainID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OccupiedByDomainInGroupRow{}
+	for rows.Next() {
+		var i OccupiedByDomainInGroupRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const occupiedByProject = `-- name: OccupiedByProject :many
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY($1::text[]) AND s.project_id = $2
+GROUP BY t.slot_name
+`
+
+type OccupiedByProjectParams struct {
+	Holding   []string
+	ProjectID entity.ProjectID
+}
+
+type OccupiedByProjectRow struct {
+	SlotName string
+	Quantity string
+}
+
+// The quantity the sessions of the project occupy, as the scheduler counts it against a resource
+// policy: the requested quantity of the current kernels of the sessions in a holding state.
+func (q *Queries) OccupiedByProject(ctx context.Context, db DBTX, arg OccupiedByProjectParams) ([]OccupiedByProjectRow, error) {
+	rows, err := db.Query(ctx, occupiedByProject, arg.Holding, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OccupiedByProjectRow{}
+	for rows.Next() {
+		var i OccupiedByProjectRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const occupiedByProjectInGroup = `-- name: OccupiedByProjectInGroup :many
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY($1::text[]) AND s.project_id = $2 AND s.resource_group_id = $3
+GROUP BY t.slot_name
+`
+
+type OccupiedByProjectInGroupParams struct {
+	Holding   []string
+	ProjectID entity.ProjectID
+	GroupID   entity.ResourceGroupID
+}
+
+type OccupiedByProjectInGroupRow struct {
+	SlotName string
+	Quantity string
+}
+
+// The quantity the sessions of the project in the resource group occupy, as the scheduler counts it against a resource
+// policy: the requested quantity of the current kernels of the sessions in a holding state.
+func (q *Queries) OccupiedByProjectInGroup(ctx context.Context, db DBTX, arg OccupiedByProjectInGroupParams) ([]OccupiedByProjectInGroupRow, error) {
+	rows, err := db.Query(ctx, occupiedByProjectInGroup, arg.Holding, arg.ProjectID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OccupiedByProjectInGroupRow{}
+	for rows.Next() {
+		var i OccupiedByProjectInGroupRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const occupiedByUser = `-- name: OccupiedByUser :many
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY($1::text[]) AND s.user_id = $2
+GROUP BY t.slot_name
+`
+
+type OccupiedByUserParams struct {
+	Holding []string
+	UserID  *entity.UserID
+}
+
+type OccupiedByUserRow struct {
+	SlotName string
+	Quantity string
+}
+
+// The quantity the sessions of the user occupy, as the scheduler counts it against a resource
+// policy: the requested quantity of the current kernels of the sessions in a holding state.
+func (q *Queries) OccupiedByUser(ctx context.Context, db DBTX, arg OccupiedByUserParams) ([]OccupiedByUserRow, error) {
+	rows, err := db.Query(ctx, occupiedByUser, arg.Holding, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OccupiedByUserRow{}
+	for rows.Next() {
+		var i OccupiedByUserRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const occupiedByUserInGroup = `-- name: OccupiedByUserInGroup :many
+SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY($1::text[]) AND s.user_id = $2 AND s.resource_group_id = $3
+GROUP BY t.slot_name
+`
+
+type OccupiedByUserInGroupParams struct {
+	Holding []string
+	UserID  *entity.UserID
+	GroupID entity.ResourceGroupID
+}
+
+type OccupiedByUserInGroupRow struct {
+	SlotName string
+	Quantity string
+}
+
+// The quantity the sessions of the user in the resource group occupy, as the scheduler counts it against a resource
+// policy: the requested quantity of the current kernels of the sessions in a holding state.
+func (q *Queries) OccupiedByUserInGroup(ctx context.Context, db DBTX, arg OccupiedByUserInGroupParams) ([]OccupiedByUserInGroupRow, error) {
+	rows, err := db.Query(ctx, occupiedByUserInGroup, arg.Holding, arg.UserID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OccupiedByUserInGroupRow{}
+	for rows.Next() {
+		var i OccupiedByUserInGroupRow
 		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
 			return nil, err
 		}

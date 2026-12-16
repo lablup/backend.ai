@@ -21,7 +21,8 @@ import (
 const defaultUnlimited = "UNLIMITED"
 
 // EffectiveLimits computes what the acting user can assign in the project and the resource
-// group. The caller needs the READ of the project.
+// group. The caller needs the READ of the project; the breakdown of the project is for a
+// superadmin, a monitor and a user with the READ of its sessions.
 func (s *Store) EffectiveLimits(ctx context.Context, in resourceallocation.LimitsInput) (resourceallocation.EffectiveLimits, error) {
 	user, ok := requestctx.ActingUser(ctx)
 	if !ok {
@@ -124,15 +125,15 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 	if err != nil {
 		return fail(err)
 	}
-	usable, err := s.q.GetResourceGroupUsable(ctx, tx, sqlgen.GetResourceGroupUsableParams{
-		ProjectID: in.ProjectID, DomainID: domain, UserID: *in.UserID, ID: in.ResourceGroupID,
+	usable, err := s.q.IsResourceGroupUsable(ctx, tx, sqlgen.IsResourceGroupUsableParams{
+		ProjectID: in.ProjectID, DomainID: domain, UserID: *in.UserID, ResourceGroupID: in.ResourceGroupID,
 	})
 	if err != nil {
 		return fail(err)
 	}
-	if !usable {
+	if !usable.Valid || !usable.Bool {
 		return resourceallocation.EffectiveLimits{}, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
-			WithMsg("the resource group is not assigned to the project, its domain or the user")
+			WithMsg("the resource group is not active or not assigned to the project, its domain and the user")
 	}
 	slots, err := s.q.ListSlotTypes(ctx, tx)
 	if err != nil {
@@ -147,13 +148,13 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 	var out resourceallocation.EffectiveLimits
 	user, project, domainUsage := &out.User, new(resourceallocation.ScopeUsage), &out.Domain
 	scopes := []struct {
-		name     string
-		into     *resourceallocation.ScopeUsage
-		occupied sqlgen.OccupiedByParams
+		name string
+		into *resourceallocation.ScopeUsage
+		id   uuid.UUID
 	}{
-		{scopeUser, user, sqlgen.OccupiedByParams{UserID: uuid.NullUUID{UUID: in.UserID.UUID(), Valid: true}}},
-		{scopeProject, project, sqlgen.OccupiedByParams{ProjectID: uuid.NullUUID{UUID: in.ProjectID.UUID(), Valid: true}}},
-		{scopeDomain, domainUsage, sqlgen.OccupiedByParams{DomainID: uuid.NullUUID{UUID: domain.UUID(), Valid: true}}},
+		{scopeUser, user, in.UserID.UUID()},
+		{scopeProject, project, in.ProjectID.UUID()},
+		{scopeDomain, domainUsage, domain.UUID()},
 	}
 	assignable := [][]resourceallocation.Limit{unlimited(slots)}
 	for _, sc := range scopes {
@@ -163,7 +164,7 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 				mine = append(mine, p)
 			}
 		}
-		if *sc.into, err = s.scopeUsage(ctx, tx, slots, scopeQuery{policies: mine, occupied: sc.occupied, group: in.ResourceGroupID}); err != nil {
+		if *sc.into, err = s.scopeUsage(ctx, tx, slots, scopeQuery{policies: mine, kind: sc.name, id: sc.id, group: in.ResourceGroupID}); err != nil {
 			return fail(err)
 		}
 		assignable = append(assignable, sc.into.Assignable)
@@ -196,7 +197,7 @@ const (
 )
 
 // projectVisible reports whether the acting user sees the quantities of the project: a
-// superadmin and a user with the READ of the sessions in the project do.
+// superadmin, a monitor and a user with the READ of the sessions in the project do.
 func (s *Store) projectVisible(ctx context.Context, tx pgx.Tx, id entity.ProjectID) (bool, error) {
 	d, err := s.env.Gate.ScopeEach(ctx, tx, resourceallocation.ScopedAggregateOperation(), []entity.RuntimeID{id.Runtime()})
 	if err != nil {
@@ -218,7 +219,8 @@ func unlimited(slots []string) []resourceallocation.Limit {
 // assignment to the group.
 type scopeQuery struct {
 	policies []sqlgen.ListApplicablePoliciesRow
-	occupied sqlgen.OccupiedByParams
+	kind     string
+	id       uuid.UUID
 	group    entity.ResourceGroupID
 }
 
@@ -236,7 +238,7 @@ type policyUsage struct {
 // policy does not list has the limit of default_for_unspecified: 0 for LIMITED, none for
 // UNLIMITED, and a quantity of NULL is no limit.
 func (s *Store) scopeUsage(ctx context.Context, tx pgx.Tx, slots []string, q scopeQuery) (resourceallocation.ScopeUsage, error) {
-	whole, err := s.occupiedBy(ctx, tx, slots, q.occupied)
+	whole, err := s.occupiedBy(ctx, tx, slots, occupiedScope{kind: q.kind, id: q.id})
 	if err != nil {
 		return resourceallocation.ScopeUsage{}, err
 	}
@@ -248,9 +250,7 @@ func (s *Store) scopeUsage(ctx context.Context, tx pgx.Tx, slots []string, q sco
 		}
 		used := whole
 		if p.PerGroup {
-			grouped := q.occupied
-			grouped.GroupID = uuid.NullUUID{UUID: q.group.UUID(), Valid: true}
-			if used, err = s.occupiedBy(ctx, tx, slots, grouped); err != nil {
+			if used, err = s.occupiedBy(ctx, tx, slots, occupiedScope{kind: q.kind, id: q.id, group: &q.group}); err != nil {
 				return resourceallocation.ScopeUsage{}, err
 			}
 		}
@@ -302,10 +302,34 @@ func (s *Store) policyLimits(ctx context.Context, tx pgx.Tx, slots []string, pol
 	return limits, nil
 }
 
+// occupiedScope is the sessions an occupied quantity counts: those of the user, the project or
+// the domain (kind) with the id, in the resource group when it is set.
+type occupiedScope struct {
+	kind  string
+	id    uuid.UUID
+	group *entity.ResourceGroupID
+}
+
 // occupiedBy reads the quantity of each slot that the sessions in the holding states occupy.
-func (s *Store) occupiedBy(ctx context.Context, tx pgx.Tx, slots []string, p sqlgen.OccupiedByParams) ([]resourceallocation.SlotQuantity, error) {
-	p.Holding = holdingStates()
-	rows, err := s.q.OccupiedBy(ctx, tx, p)
+func (s *Store) occupiedBy(ctx context.Context, tx pgx.Tx, slots []string, sc occupiedScope) ([]resourceallocation.SlotQuantity, error) {
+	holding := holdingStates()
+	user := entity.NewID[entity.UserKind](sc.id)
+	var rows []occupiedRow
+	var err error
+	switch {
+	case sc.kind == scopeUser && sc.group == nil:
+		rows, err = occupiedRows(s.q.OccupiedByUser(ctx, tx, sqlgen.OccupiedByUserParams{Holding: holding, UserID: &user}))
+	case sc.kind == scopeUser:
+		rows, err = occupiedRows(s.q.OccupiedByUserInGroup(ctx, tx, sqlgen.OccupiedByUserInGroupParams{Holding: holding, UserID: &user, GroupID: *sc.group}))
+	case sc.kind == scopeProject && sc.group == nil:
+		rows, err = occupiedRows(s.q.OccupiedByProject(ctx, tx, sqlgen.OccupiedByProjectParams{Holding: holding, ProjectID: entity.NewID[entity.ProjectKind](sc.id)}))
+	case sc.kind == scopeProject:
+		rows, err = occupiedRows(s.q.OccupiedByProjectInGroup(ctx, tx, sqlgen.OccupiedByProjectInGroupParams{Holding: holding, ProjectID: entity.NewID[entity.ProjectKind](sc.id), GroupID: *sc.group}))
+	case sc.group == nil:
+		rows, err = occupiedRows(s.q.OccupiedByDomain(ctx, tx, sqlgen.OccupiedByDomainParams{Holding: holding, DomainID: entity.NewID[entity.DomainKind](sc.id)}))
+	default:
+		rows, err = occupiedRows(s.q.OccupiedByDomainInGroup(ctx, tx, sqlgen.OccupiedByDomainInGroupParams{Holding: holding, DomainID: entity.NewID[entity.DomainKind](sc.id), GroupID: *sc.group}))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +346,26 @@ func (s *Store) occupiedBy(ctx context.Context, tx pgx.Tx, slots []string, p sql
 		used[i] = resourceallocation.SlotQuantity{SlotName: name, Quantity: q}
 	}
 	return used, nil
+}
+
+// occupiedRow is the quantity of one slot; every occupied query returns rows of this shape.
+type occupiedRow struct {
+	SlotName string
+	Quantity string
+}
+
+func occupiedRows[R ~struct {
+	SlotName string
+	Quantity string
+}](rows []R, err error) ([]occupiedRow, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]occupiedRow, len(rows))
+	for i, r := range rows {
+		out[i] = occupiedRow(r)
+	}
+	return out, nil
 }
 
 // holdingStates are the states of a session that counts against the limits of a policy.

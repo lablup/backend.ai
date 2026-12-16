@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	"github.com/lablup/backend.ai/internal/store/api/resourceallocation/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -84,19 +83,19 @@ func (s *Store) scopedRead(sc resourceallocation.AggregateScope, in resourceallo
 			Owners: []rbac.SingleRequirement{{Op: resourceallocation.ScopedAggregateSessionOperation(), ID: id.Runtime()}},
 			Global: resourceallocation.AggregateOperation(),
 		}
-		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{SessionIds: []uuid.UUID{id.UUID()}})
+		r.extra = s.kernelsIn(kernelScope{kind: scopeSession, ids: []uuid.UUID{id.UUID()}})
 	case sc.User != nil:
 		id := *sc.User
 		r.req = scopeRequirement(id.Runtime())
-		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{UserIds: []uuid.UUID{id.UUID()}, GroupIds: groups})
+		r.extra = s.kernelsIn(kernelScope{kind: scopeUser, ids: []uuid.UUID{id.UUID()}, groups: groups})
 	case sc.Project != nil:
 		id := *sc.Project
 		r.req = scopeRequirement(id.Runtime())
-		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{ProjectIds: []uuid.UUID{id.UUID()}, GroupIds: groups})
+		r.extra = s.kernelsIn(kernelScope{kind: scopeProject, ids: []uuid.UUID{id.UUID()}, groups: groups})
 	default:
 		id := *sc.Domain
 		r.req = scopeRequirement(id.Runtime())
-		r.extra = s.kernelsIn(sqlgen.KernelIDsInScopeParams{DomainIds: []uuid.UUID{id.UUID()}, GroupIds: groups})
+		r.extra = s.kernelsIn(kernelScope{kind: scopeDomain, ids: []uuid.UUID{id.UUID()}, groups: groups})
 	}
 	return r
 }
