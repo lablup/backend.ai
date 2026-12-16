@@ -31,6 +31,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 여러 부모 아래의 목록에서 하위 종류의 권한을 부모마다 그 scope 에서 판정하는 경우는 `ScopeEachRequirement` 다. 허용되지 않은 부모의 목록은 비고 다른 부모는 실패하지 않는다. `ScopeRequirement` 는 하나라도 거부되면 전체가 거부된다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
 | 부모 아래 목록과 관계 필터의 하위 조건이 받은 부모 id 필드(`RolePresetId`, `RoleId`, `VfolderId`)는 버리지 않고 join 조건과 AND 로 적용한다 | `internal/store/api/rolepreset/search.go`, `internal/store/api/role/search.go`, `internal/store/api/vfolder/search.go` |
 | 부모 아래 session 목록의 부모 scope 판정과 session 별 판정이 다르면(session 은 project 나 user 에 속한다) 부모 READ 와 session 별 READ 를 `ReadNested` 로 판정하고 읽을 수 있는 session 으로 page 를 자른다. total 은 읽을 수 있는 session 만 센다 | `internal/store/api/resourcegroup/sessions.go` |
+| to-one relation filter(`channel`, `domain`, `category`, `rolePreset`, `registry`, `definition`)는 검색 틀에 부모 조건 primitive 가 없어 잘못된 입력으로 거부한다 | `internal/api/rest/notificationrules/filter.go`, `internal/api/rest/artifacts/filter.go`, `internal/api/rest/roles/filter.go` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
 
@@ -138,7 +139,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | purge 요청이 있거나 진행 중인 image 는 update 와 alias 추가를 받지 않고, restore 는 namespace 가 ready 여야 한다. deployment revision preset 이 참조하는 image 의 purge 요청도 conflict 이다. 제한 FK 때문에 purging 에 머물기 때문이다. 모두 conflict 이다 | `internal/domain/image/rules.go`, `internal/store/api/image/rows.go` |
 | alias 추가와 삭제는 image entity type 전체에 대한 쓰기(UPDATE, superadmin)이고 감사 기록은 image 를 참조한다 | `internal/store/api/image/alias.go` |
 | worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고(UntagImage 는 후속), namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
-| `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
+| `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` || notification channel 과 rule 은 admin 전용 global entity 이다. `secret` 은 읽기 응답에 없고 이름 목록(`secretFields`)만 나간다. rule 은 생성할 때와 꺼진 것을 켤 때 `delivered_until` 을 now() 로 변경해 worker 가 그 이후 변화만 읽게 한다. rule 의 `channel` relation filter 는 부모 조건을 표현할 수 없어 invalid input 이다. 시험 발송(`testNotificationChannel`, `testNotificationRule`)은 구현 안 됨 응답을 유지한다 | `internal/store/api/notificationrule/queries.sql`, `internal/api/rest/notificationrules/filter.go`, `internal/manager/app/registries.go` |
+
 
 ## fair share 와 usage bucket
 
