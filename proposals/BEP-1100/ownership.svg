@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" width="760" height="470" role="img" aria-label="File ownership and cleanup">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="470" rx="12"/>
+<rect class="zone" x="20" y="20" width="340" height="170" rx="12"/>
+<text class="h" x="34" y="40">Kernel</text>
+<rect class="ext" x="40" y="56" width="300" height="56" rx="10"/>
+<text class="t" x="190.0" y="80.0" text-anchor="middle">user uid, main gid = data gid</text>
+<text class="s" x="190.0" y="98.0" text-anchor="middle">user main gid is supplementary</text>
+<rect class="ext" x="40" y="124" width="300" height="50" rx="10"/>
+<text class="t" x="190.0" y="145.0" text-anchor="middle">umask 0002</text>
+<text class="s" x="190.0" y="163.0" text-anchor="middle">convenience; cleanup gives the guarantee</text>
+<rect class="zone" x="400" y="20" width="340" height="170" rx="12"/>
+<text class="h" x="414" y="40">Storage Proxy</text>
+<rect class="acc" x="420" y="52" width="300" height="48" rx="10"/>
+<text class="t" x="570.0" y="72.0" text-anchor="middle">api</text>
+<text class="s" x="570.0" y="90.0" text-anchor="middle">run uid, data gid, no capability</text>
+<rect class="acc" x="420" y="132" width="300" height="46" rx="10"/>
+<text class="t" x="570.0" y="151.0" text-anchor="middle">worker</text>
+<text class="s" x="570.0" y="169.0" text-anchor="middle">CAP_SETUID, CAP_SETGID, Landlock</text>
+<rect class="box" x="20" y="220" width="720" height="56" rx="10"/>
+<text class="t" x="380.0" y="244.0" text-anchor="middle">vfolder root: run uid, data gid, 2775</text>
+<text class="s" x="380.0" y="262.0" text-anchor="middle">ancestors 0755, every path via openat2(RESOLVE_BENEATH, NO_SYMLINKS, NO_XDEV)</text>
+<rect class="box" x="20" y="300" width="720" height="106" rx="10"/>
+<text class="t" x="34" y="322">worker purge</text>
+<text class="m" x="34" y="342">1. Walk top-down until a directory without permission</text>
+<text class="m" x="34" y="360">2. A one-shot child process as its owner uid opens it u+rwx,g+rwx</text>
+<text class="m" x="34" y="378">3. The worker deletes with unlinkat; in a sticky dir, a child as the entry owner</text>
+<text class="m" x="34" y="396">4. uid 0 and uids outside the allowed range fail the operation for the operator</text>
+<path class="ln" d="M190 174 L190 220"/>
+<polygon class="al" points="184,214 196,214 190,220"/>
+<path class="ac" d="M440 100 L440 132"/>
+<polygon class="ah" points="434,126 446,126 440,132"/>
+<text class="s" x="450" y="121" text-anchor="start">EACCES, large delete</text>
+<path class="ln" d="M570 178 L570 220"/>
+<polygon class="al" points="564,214 576,214 570,220"/>
+<text class="s" x="20" y="456" text-anchor="start">The child process sets its uid with Credential and has no capability. No thread fsuid switch</text>
+</svg>

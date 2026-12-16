@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="worker 의 작업">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="420" rx="12"/>
+<rect class="zone" x="20" y="20" width="230" height="300" rx="12"/>
+<text class="h" x="34" y="40">Manager worker</text>
+<rect class="acc" x="40" y="60" width="190" height="56" rx="10"/>
+<text class="t" x="135.0" y="84.0" text-anchor="middle">vfolder machine</text>
+<text class="s" x="135.0" y="102.0" text-anchor="middle">생성, 클론, 삭제, 조회</text>
+<rect class="acc" x="40" y="200" width="190" height="56" rx="10"/>
+<text class="t" x="135.0" y="224.0" text-anchor="middle">session machine</text>
+<text class="s" x="135.0" y="242.0" text-anchor="middle">커널 생성 전 mount 경로</text>
+<rect class="box" x="300" y="40" width="220" height="142" rx="10"/>
+<text class="t" x="314" y="62">Storage Proxy worker</text>
+<text class="m" x="314" y="82">CreateFolder</text>
+<text class="m" x="314" y="100">CloneFolder</text>
+<text class="m" x="314" y="118">DeleteFolder</text>
+<text class="m" x="314" y="136">ListOperations</text>
+<text class="m" x="314" y="154">PrepareMounts</text>
+<text class="m" x="314" y="172">파일 읽기</text>
+<rect class="box" x="570" y="60" width="170" height="64" rx="10"/>
+<text class="t" x="655.0" y="88.0" text-anchor="middle">작업 상태</text>
+<text class="s" x="655.0" y="106.0" text-anchor="middle">.bai/ 의 파일, lease</text>
+<rect class="ext" x="570" y="200" width="170" height="64" rx="10"/>
+<text class="t" x="655.0" y="228.0" text-anchor="middle">volume</text>
+<text class="s" x="655.0" y="246.0" text-anchor="middle">vfolder 디렉터리</text>
+<rect class="box" x="40" y="340" width="480" height="44" rx="10"/>
+<text class="t" x="280.0" y="367.0" text-anchor="middle">관측 table(runtime_objects)</text>
+<path class="ac" d="M230 80 L300 80"/>
+<polygon class="ah" points="294,74 294,86 300,80"/>
+<path class="ac" d="M230 228 L270 228 L270 150 L300 150"/>
+<polygon class="ah" points="294,144 294,156 300,150"/>
+<path class="ln" d="M520 92 L570 92"/>
+<polygon class="al" points="564,86 564,98 570,92"/>
+<path class="ln" d="M520 160 L545 160 L545 232 L570 232"/>
+<polygon class="al" points="564,226 564,238 570,232"/>
+<path class="ln" d="M135 116 L135 340"/>
+<polygon class="al" points="129,334 141,334 135,340"/>
+<text class="s" x="143" y="300" text-anchor="start">끝난 상태 기록</text>
+<text class="s" x="20" y="408" text-anchor="start">작업 id &lt;작업&gt;:&lt;vfolder id&gt; 로 멱등. 모르는 id 는 같은 id 로 다시 요청</text>
+</svg>

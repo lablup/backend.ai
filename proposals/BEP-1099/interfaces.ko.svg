@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" width="760" height="500" role="img" aria-label="interface 와 오가는 값">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="500" rx="12"/>
+<rect class="acc" x="20" y="20" width="230" height="50" rx="10"/>
+<text class="t" x="135.0" y="50.0" text-anchor="middle">session, kernel machine</text>
+<rect class="acc" x="265" y="20" width="230" height="50" rx="10"/>
+<text class="t" x="380.0" y="50.0" text-anchor="middle">network machine</text>
+<rect class="acc" x="510" y="20" width="230" height="50" rx="10"/>
+<text class="t" x="625.0" y="50.0" text-anchor="middle">session machine</text>
+<rect class="box" x="20" y="110" width="230" height="106" rx="10"/>
+<text class="t" x="34" y="132">Runtime</text>
+<text class="m" x="34" y="152">PrepareImage</text>
+<text class="m" x="34" y="170">CreateKernel</text>
+<text class="m" x="34" y="188">DeleteKernel(name)</text>
+<text class="m" x="34" y="206">Observe(names)</text>
+<rect class="box" x="265" y="110" width="230" height="88" rx="10"/>
+<text class="t" x="279" y="132">Runtime</text>
+<text class="m" x="279" y="152">CreateNetwork</text>
+<text class="m" x="279" y="170">DeleteNetwork(name)</text>
+<text class="m" x="279" y="188">Observe(names)</text>
+<rect class="box" x="510" y="110" width="230" height="52" rx="10"/>
+<text class="t" x="524" y="132">Storage Proxy worker</text>
+<text class="m" x="524" y="152">PrepareMounts(ids)</text>
+<path class="ac" d="M135 70 L135 110"/>
+<polygon class="ah" points="129,104 141,104 135,110"/>
+<path class="ac" d="M380 70 L380 110"/>
+<polygon class="ah" points="374,104 386,104 380,110"/>
+<path class="ac" d="M625 70 L625 110"/>
+<polygon class="ah" points="619,104 631,104 625,110"/>
+<rect class="box" x="20" y="270" width="230" height="106" rx="10"/>
+<text class="t" x="34" y="292">오가는 값</text>
+<text class="m" x="34" y="312">ImageRequest</text>
+<text class="m" x="34" y="330">KernelRequest(kernel spec)</text>
+<text class="m" x="34" y="348">Reply</text>
+<text class="m" x="34" y="366">KernelReport</text>
+<rect class="box" x="265" y="270" width="230" height="88" rx="10"/>
+<text class="t" x="279" y="292">오가는 값</text>
+<text class="m" x="279" y="312">Request</text>
+<text class="m" x="279" y="330">Reply</text>
+<text class="m" x="279" y="348">Report</text>
+<rect class="box" x="510" y="190" width="230" height="52" rx="10"/>
+<text class="t" x="524" y="212">오가는 값</text>
+<text class="m" x="524" y="232">volume, 상대 경로, data gid</text>
+<rect class="ext" x="20" y="410" width="475" height="50" rx="10"/>
+<text class="t" x="257.5" y="431.0" text-anchor="middle">Kubernetes 구현</text>
+<text class="s" x="257.5" y="449.0" text-anchor="middle">Pod, Job, headless Service, ResourceClaim</text>
+<rect class="ext" x="510" y="410" width="230" height="50" rx="10"/>
+<text class="t" x="625.0" y="431.0" text-anchor="middle">Storage Proxy worker</text>
+<text class="s" x="625.0" y="449.0" text-anchor="middle">BEP-1100</text>
+<path class="ac" d="M135 376 L135 410"/>
+<polygon class="ah" points="129,404 141,404 135,410"/>
+<path class="ac" d="M380 356 L380 410"/>
+<polygon class="ah" points="374,404 386,404 380,410"/>
+<path class="ac" d="M625 242 L625 410"/>
+<polygon class="ah" points="619,404 631,404 625,410"/>
+<text class="s" x="20" y="486" text-anchor="start">멱등: 커널, network 는 대상 id 이름. 결과는 응답이 아니라 관측으로 전이</text>
+</svg>

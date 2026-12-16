@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" width="760" height="500" role="img" aria-label="파일 토큰과 업로드">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="500" rx="12"/>
+<rect class="box" x="25" y="20" width="110" height="40" rx="10"/>
+<text class="t" x="80.0" y="45.0" text-anchor="middle">client</text>
+<path class="ln" d="M80 60 L80 450"/>
+<rect class="acc" x="145" y="20" width="110" height="40" rx="10"/>
+<text class="t" x="200.0" y="45.0" text-anchor="middle">Manager api</text>
+<path class="ln" d="M200 60 L200 450"/>
+<rect class="box" x="265" y="20" width="110" height="44" rx="10"/>
+<text class="t" x="320.0" y="38.0" text-anchor="middle">Storage Proxy</text>
+<text class="s" x="320.0" y="56.0" text-anchor="middle">api</text>
+<path class="ln" d="M320 64 L320 450"/>
+<rect class="box" x="385" y="20" width="110" height="40" rx="10"/>
+<text class="t" x="440.0" y="45.0" text-anchor="middle">volume</text>
+<path class="ln" d="M440 60 L440 450"/>
+<path class="ac" d="M80 90 L200 90"/>
+<polygon class="ah" points="194,84 194,96 200,90"/>
+<text class="s" x="88" y="84" text-anchor="start">업로드 요청(개인 토큰)</text>
+<rect class="acc" x="194" y="114" width="12" height="22" rx="3"/>
+<text class="s" x="214" y="130" text-anchor="start">vfolder 권한 판정, 파일 토큰 서명</text>
+<path class="ln" d="M200 162 L80 162"/>
+<polygon class="al" points="86,156 86,168 80,162"/>
+<text class="s" x="88" y="156" text-anchor="start">Storage Proxy api 주소, 파일 토큰</text>
+<path class="ac" d="M80 198 L320 198"/>
+<polygon class="ah" points="314,192 314,204 320,198"/>
+<text class="s" x="88" y="192" text-anchor="start">POST(토큰): 업로드 생성</text>
+<path class="ac" d="M320 234 L440 234"/>
+<polygon class="ah" points="434,228 434,240 440,234"/>
+<text class="s" x="328" y="228" text-anchor="start">.bai/uploads/&lt;id&gt; staging 생성</text>
+<path class="ac" d="M80 270 L320 270"/>
+<polygon class="ah" points="314,264 314,276 320,270"/>
+<text class="s" x="88" y="264" text-anchor="start">PATCH(Upload-Offset)</text>
+<rect class="acc" x="314" y="294" width="12" height="22" rx="3"/>
+<text class="s" x="334" y="310" text-anchor="start">키로 검증, fcntl 잠금, offset = fstat 크기</text>
+<path class="ac" d="M320 342 L440 342"/>
+<polygon class="ah" points="434,336 434,348 440,342"/>
+<text class="s" x="328" y="336" text-anchor="start">append 후 fsync</text>
+<path class="ac" d="M320 378 L440 378"/>
+<polygon class="ah" points="434,372 434,384 440,378"/>
+<text class="s" x="328" y="372" text-anchor="start">다 받으면 vfolder 로 rename</text>
+<path class="ac" d="M80 414 L320 414"/>
+<polygon class="ah" points="314,408 314,420 320,414"/>
+<text class="s" x="88" y="408" text-anchor="start">GET ?token=…: 다운로드(presigned URL 형태)</text>
+<text class="s" x="20" y="480" text-anchor="start">토큰 상태는 없고 업로드 상태는 staging 파일. 토큰 해지는 TTL 로만, 만료되면 같은 upload id 로 재발급</text>
+</svg>
