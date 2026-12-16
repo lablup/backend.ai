@@ -83,6 +83,10 @@ func New(d Deps) (*Store, error) {
 				Key:   schema.ProjectContainerRegistryRelationsNamespaceID,
 				Scope: schema.ProjectContainerRegistryRelationsProjectID,
 			},
+			entity.CredentialKind{}.Type(): {
+				Key:   schema.ContainerRegistryCredentialNamespacesNamespaceID,
+				Scope: schema.ContainerRegistryCredentialNamespacesCredentialID,
+			},
 		},
 	})
 	if err != nil {

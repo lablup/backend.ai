@@ -122,3 +122,15 @@ type RegistryList struct {
 	RegistryID entity.ContainerRegistryID
 	Page       query.Result[Namespace]
 }
+
+// CredentialListInput is the input of the list of the namespaces under several credentials.
+type CredentialListInput struct {
+	Credentials []entity.CredentialID
+	SearchInput
+}
+
+// CredentialList is the page of the namespaces one credential reaches.
+type CredentialList struct {
+	CredentialID entity.CredentialID
+	Page         query.Result[Namespace]
+}

@@ -97,3 +97,67 @@ type namespaceRegistry struct{}
 func (namespaceRegistry) ParentOf(n registrynamespace.Namespace) entity.ContainerRegistryID {
 	return n.RegistryID
 }
+
+// CredentialLists is the answer of ListByCredential: the page under each credential it
+// answered for, and the credentials it did not, each with the reason.
+type CredentialLists = query.Partial[entity.CredentialID, registrynamespace.CredentialList]
+
+// ListByCredential reads one page of the namespaces each credential of in.Credentials reaches:
+// the filter, the order, the page and the skip apply to each credential on its own. The
+// permission is asked of each credential (READ), and a namespace the acting user may not read
+// is left out. A credential the caller may not read is in Failed. A filter with no state
+// condition returns the ready namespaces only. It reads from the standby when the standby
+// replayed the write positions of the request and records no audit entry.
+func (s *Store) ListByCredential(ctx context.Context, in registrynamespace.CredentialListInput) (CredentialLists, error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, credentialListRead{s: s, in: in})
+}
+
+// credentialListRead is the read of ListByCredential.
+type credentialListRead struct {
+	s  *Store
+	in registrynamespace.CredentialListInput
+}
+
+func (credentialListRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: registrynamespace.ListCredentialNamespacesOperation()}
+}
+
+func (credentialListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r credentialListRead) Parents() []entity.CredentialID { return r.in.Credentials }
+
+func (r credentialListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity.CredentialID) ([]entity.RuntimeID, error) {
+	ids := make([]uuid.UUID, len(parents))
+	for i, p := range parents {
+		ids[i] = p.UUID()
+	}
+	only, except := narrowing(r.in.Filter.EntityID)
+	found, err := r.s.q.ListNamespaceIDsOfCredentials(ctx, tx, sqlgen.ListNamespaceIDsOfCredentialsParams{CredentialIds: ids, Included: only, Excluded: except})
+	if err != nil {
+		return nil, db.TranslateError(err, registrynamespace.Type(), errcode.Search)
+	}
+	out := make([]entity.RuntimeID, len(found))
+	for i, id := range found {
+		out[i] = id.Runtime()
+	}
+	return out, nil
+}
+
+func (r credentialListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.CredentialID, readable pipeline.Readable) ([]registrynamespace.CredentialList, error) {
+	q, err := r.s.rows.SearchQuery(r.in.SearchInput)
+	if err != nil {
+		return nil, err
+	}
+	if q.Where, err = readableCond(q.Where, readable, schema.ContainerRegistryNamespacesID); err != nil {
+		return nil, err
+	}
+	out := make([]registrynamespace.CredentialList, len(parents))
+	for i, p := range parents {
+		page, err := r.s.searcher.Scoped(ctx, tx, []entity.RuntimeID{p.Runtime()}, q)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = registrynamespace.CredentialList{CredentialID: p, Page: page}
+	}
+	return out, nil
+}

@@ -78,6 +78,15 @@ func ListRegistryNamespacesOperation() rbac.BulkOp {
 	}}
 }
 
+// ListCredentialNamespacesOperation is the list of the namespaces several credentials reach.
+// The permission is asked of each credential and of each namespace under it.
+func ListCredentialNamespacesOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.CredentialKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "list_credential_namespaces", CodeOperation: errcode.Search,
+	}}
+}
+
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

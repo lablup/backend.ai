@@ -285,6 +285,40 @@ func (q *Queries) IssueContainerRegistryNamespaceWebhookSecret(ctx context.Conte
 	return i, err
 }
 
+const listNamespaceIDsOfCredentials = `-- name: ListNamespaceIDsOfCredentials :many
+SELECT DISTINCT namespace_id
+FROM container_registry_credential_namespaces
+WHERE credential_id = ANY($1::uuid[])
+    AND (cardinality($2::uuid[]) = 0 OR namespace_id = ANY($2::uuid[]))
+    AND NOT (namespace_id = ANY($3::uuid[]))
+`
+
+type ListNamespaceIDsOfCredentialsParams struct {
+	CredentialIds []uuid.UUID
+	Included      []uuid.UUID
+	Excluded      []uuid.UUID
+}
+
+func (q *Queries) ListNamespaceIDsOfCredentials(ctx context.Context, db DBTX, arg ListNamespaceIDsOfCredentialsParams) ([]entity.ContainerRegistryNamespaceID, error) {
+	rows, err := db.Query(ctx, listNamespaceIDsOfCredentials, arg.CredentialIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ContainerRegistryNamespaceID{}
+	for rows.Next() {
+		var namespace_id entity.ContainerRegistryNamespaceID
+		if err := rows.Scan(&namespace_id); err != nil {
+			return nil, err
+		}
+		items = append(items, namespace_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNamespaceIDsOfRegistries = `-- name: ListNamespaceIDsOfRegistries :many
 SELECT id
 FROM container_registry_namespaces

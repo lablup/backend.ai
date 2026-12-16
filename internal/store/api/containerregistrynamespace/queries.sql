@@ -123,3 +123,10 @@ FROM container_registry_namespaces
 WHERE registry_id = ANY(@registry_ids::uuid[])
     AND (cardinality(@included::uuid[]) = 0 OR id = ANY(@included::uuid[]))
     AND NOT (id = ANY(@excluded::uuid[]));
+
+-- name: ListNamespaceIDsOfCredentials :many
+SELECT DISTINCT namespace_id
+FROM container_registry_credential_namespaces
+WHERE credential_id = ANY(@credential_ids::uuid[])
+    AND (cardinality(@included::uuid[]) = 0 OR namespace_id = ANY(@included::uuid[]))
+    AND NOT (namespace_id = ANY(@excluded::uuid[]));
