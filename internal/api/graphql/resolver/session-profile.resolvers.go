@@ -7,51 +7,112 @@ package resolver
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/domain/sessionprofile"
 )
 
 // AdminCreateSessionProfile is the resolver for the adminCreateSessionProfile field.
 func (r *mutationResolver) AdminCreateSessionProfile(ctx context.Context, input gen.CreateSessionProfileInput) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("Mutation", "adminCreateSessionProfile", "SessionProfile")
+	in, err := sessionProfileCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.SessionProfiles.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfileNode(p), nil
 }
 
 // UpdateSessionProfile is the resolver for the updateSessionProfile field.
 func (r *mutationResolver) UpdateSessionProfile(ctx context.Context, id uuid.UUID, input gen.UpdateSessionProfileInput) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("Mutation", "updateSessionProfile", "SessionProfile")
+	in, err := sessionProfileUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.SessionProfiles.Update(ctx, sessionProfileID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfileNode(p), nil
 }
 
 // PurgeSessionProfile is the resolver for the purgeSessionProfile field.
 func (r *mutationResolver) PurgeSessionProfile(ctx context.Context, id uuid.UUID) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("Mutation", "purgeSessionProfile", "SessionProfile")
+	p, err := r.SessionProfiles.Purge(ctx, sessionProfileID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfileNode(p), nil
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *queryResolver) SessionProfile(ctx context.Context, id uuid.UUID) (*gen.SessionProfile, error) {
-	var zero *gen.SessionProfile
-	return zero, notImplemented("Query", "sessionProfile", "SessionProfile")
+	p, err := r.SessionProfiles.Get(ctx, sessionProfileID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfileNode(p), nil
 }
 
 // AdminSessionProfiles is the resolver for the adminSessionProfiles field.
 func (r *queryResolver) AdminSessionProfiles(ctx context.Context, filter *gen.AdminSessionProfileFilter, orderBy []*gen.SessionProfileOrderBy, limit *int, offset *int) (*gen.SessionProfilePage, error) {
-	var zero *gen.SessionProfilePage
-	return zero, notImplemented("Query", "adminSessionProfiles", "SessionProfilePage")
+	in, err := sessionProfileSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = adminSessionProfileFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.SessionProfiles.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfilePage(res), nil
 }
 
 // ScopedSessionProfiles is the resolver for the scopedSessionProfiles field.
 func (r *queryResolver) ScopedSessionProfiles(ctx context.Context, scope gen.SessionProfileScope, filter *gen.ScopedSessionProfileFilter, orderBy []*gen.SessionProfileOrderBy, limit *int, offset *int) (*gen.SessionProfilePage, error) {
-	var zero *gen.SessionProfilePage
-	return zero, notImplemented("Query", "scopedSessionProfiles", "SessionProfilePage")
+	in, err := sessionProfileSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionProfileFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.SessionProfiles.ScopedSearch(ctx, sessionprofile.ScopedSearchInput{
+		Scope:       sessionprofile.Scope{UserIDs: scope.UserIds, ProjectIDs: scope.ProjectIds, DomainIDs: scope.DomainIds},
+		SearchInput: in,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfilePage(res), nil
 }
 
 // AdminSessionProfileAggregate is the resolver for the adminSessionProfileAggregate field.
 func (r *queryResolver) AdminSessionProfileAggregate(ctx context.Context, filter *gen.AdminSessionProfileFilter) (*gen.SessionProfileAggregate, error) {
-	var zero *gen.SessionProfileAggregate
-	return zero, notImplemented("Query", "adminSessionProfileAggregate", "SessionProfileAggregate")
+	var in sessionprofile.AggregateInput
+	if filter != nil {
+		f, err := adminSessionProfileFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.SessionProfiles.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.SessionProfileAggregate{Total: &gen.SessionProfileAggregateValues{Count: res.Total.Count}}, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -62,8 +123,17 @@ func (r *sessionProfileResolver) EntityLabels(ctx context.Context, obj *gen.Sess
 
 // Image is the resolver for the image field.
 func (r *sessionProfileKernelResolver) Image(ctx context.Context, obj *gen.SessionProfileKernel) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("SessionProfileKernel", "image", "Image")
+	if obj.ImageID == nil || r.Images == nil {
+		return nil, nil
+	}
+	img, err := r.Images.Get(ctx, imageID(*obj.ImageID))
+	if err != nil {
+		if status, _ := problem.Of(err); status == http.StatusForbidden || status == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return imageNode(img), nil
 }
 
 // Vfolder is the resolver for the vfolder field.

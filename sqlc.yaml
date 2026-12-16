@@ -601,11 +601,11 @@ sql:
   # runtimevariant
   # - {<<: *store, queries: internal/store/api/runtimevariant/queries.sql, gen: {go: {<<: *go, out: internal/store/api/runtimevariant/internal/sqlgen}}}
   # schedulingprofile
-  # - {<<: *store, queries: internal/store/api/schedulingprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/schedulingprofile/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/schedulingprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/schedulingprofile/internal/sqlgen}}}
   # sessiongroup
   # - {<<: *store, queries: internal/store/api/sessiongroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiongroup/internal/sqlgen}}}
   # sessionprofile
-  # - {<<: *store, queries: internal/store/api/sessionprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessionprofile/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/sessionprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessionprofile/internal/sqlgen}}}
   # session
   # - {<<: *store, queries: internal/store/api/session/queries.sql, gen: {go: {<<: *go, out: internal/store/api/session/internal/sqlgen}}}
   # sessiontemplate
