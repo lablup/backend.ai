@@ -79,13 +79,18 @@ func newHarness(t *testing.T) *harness {
 
 func newHarnessWith(t *testing.T, sessions workerdeployment.Sessions) *harness {
 	t.Helper()
+	return newHarnessCollab(t, workerdeployment.Collaborators{Sessions: sessions})
+}
+
+func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harness {
+	t.Helper()
 	pool := dbtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workerdeployment.New(pool, wake, workerdeployment.Collaborators{Sessions: sessions})
+	store, err := workerdeployment.New(pool, wake, collab)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,6 +371,10 @@ func TestADeploymentOfThreeReplicasBecomesReadyAndServesThem(t *testing.T) {
 	}
 	if got := h.text(`SELECT g.current_revision_id::text FROM replica_groups g JOIN deployments d ON d.primary_replica_group_id = g.id WHERE d.id = $1`, d.id); got != d.current.String() {
 		t.Fatalf("current revision of the primary group = %s, want %s", got, d.current)
+	}
+	if n := h.count(`SELECT count(*) FROM runtime_objects o JOIN replicas r ON r.id = o.target_id
+		WHERE r.deployment_id = $1 AND o.target_type = 'replica' AND o.external_kind = 'health_check' AND o.external_id = r.id::text`, d.id); n != 3 {
+		t.Fatalf("health check objects of the replicas = %d, want 3", n)
 	}
 }
 

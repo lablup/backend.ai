@@ -32,7 +32,7 @@ type Store interface {
 	HasMetrics() bool
 	HasRoutes() bool
 	AutoScaleCandidates(ctx context.Context, from deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
-	AutoScale(ctx context.Context, from deployment.State, ids []entity.DeploymentID) ([]entity.DeploymentID, error)
+	AutoScale(ctx context.Context, from deployment.State, ids []entity.DeploymentID) (deployment.AutoScaled, error)
 	RouteCandidates(ctx context.Context, from deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
 	PutRoutes(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error)
 	RouteRemovalCandidates(ctx context.Context, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)

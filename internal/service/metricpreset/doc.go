@@ -7,6 +7,8 @@
 //
 //   - ScopedExecute, AdminExecute and AdminPreview are the three runs of the API. The Store
 //     decides each; the metric store is called after the decision, with no database connection.
+//   - DeploymentMetrics is the Metrics of the auto scaling rules of the worker: it runs a preset
+//     for one deployment with no acting user and returns the first value.
 //   - Prometheus is the MetricStore of a Prometheus query API; Unconfigured is the MetricStore
 //     of an installation with no metric store; metricpresettest.Fake is the one the tests use.
 package metricpresetservice

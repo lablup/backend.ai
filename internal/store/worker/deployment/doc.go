@@ -12,4 +12,23 @@
 //   - A write wakes the Machines of the other types after the commit.
 //   - Sessions makes and ends the sessions of the replicas inside the transaction of the store.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
+//   - AutoScale reads the metric of the cooled rules of a deployment outside the transaction, in
+//     order, until a rule changes the count. A rule whose metric cannot be read is skipped. A
+//     deployment that no rule scaled and that had such a rule keeps its count and gets a failure
+//     row (code metric_unavailable, the message of the error with no cause as the reason).
+//   - The metric store is marked down by a failure to reach it only: no request, no answer
+//     (a timeout too), a 5xx other than 503 (501 too), or no store configured. The rest of the pass is
+//     then not asked: a rule that would have been asked fails with the same reason, a rule with a
+//     missing preset or a preset with no target type fails with its own, and a deployment an
+//     earlier rule already scaled is not touched. A refused query (4xx), an answer too large or
+//     not readable, an error status and a 503 (the query timeout of Prometheus) fail that rule
+//     only. A timeout while the body is read is an answer that cannot be read: it fails that rule
+//     only. A 4xx that is a setting error (401, 403, 404) fails that rule only, and each pass
+//     asks again after the backoff.
+//   - A timeout can be a store that is down or one heavy query; the pass treats it as
+//     the store being down.
+//   - A replica gets its health_check object (the replica id as its name) when its session is
+//     made. Nothing deletes the object yet: the purge of a replica must call
+//     runtimeobject.Writer.PurgeTargets in its transaction, and a terminated replica keeps the
+//     last health state it was observed in.
 package workerdeployment

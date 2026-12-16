@@ -44,6 +44,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 			Postgres: db.Options{URL: unreachableURL},
 			Machine:  reconcile.Options{Backoff: reconcile.Backoff{Base: time.Hour}},
 		}},
+		{name: "metric store url without a scheme", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, MetricStoreURL: "prometheus:9090"}},
 		{name: "negative listen retry", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, Listen: listenstore.Options{Retry: -time.Second}}},
 	}
 	for _, tt := range tests {
@@ -58,6 +59,12 @@ func TestOptionsCompleteErrors(t *testing.T) {
 func TestOptionsCompleteDefaults(t *testing.T) {
 	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}}).Complete(); err != nil {
 		t.Errorf("Complete() with the url only: %v", err)
+	}
+}
+
+func TestMetricStoreURLIsOptional(t *testing.T) {
+	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}, MetricStoreURL: "http://prometheus:9090"}).Complete(); err != nil {
+		t.Errorf("Complete() with a metric store url: %v", err)
 	}
 }
 

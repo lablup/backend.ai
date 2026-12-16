@@ -3,6 +3,8 @@ package workerdeployment
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +13,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
@@ -357,19 +361,24 @@ func (s *Store) autoScaleScan(ctx context.Context, db sqlgen.DBTX, from deployme
 }
 
 // AutoScale evaluates the rules of the deployments of ids in from: the first rule that
-// cooled down and changes the count is applied, with the time it triggered. It returns the
-// ids whose count changed. A deployment with no metric value for any rule is left as it is.
-func (s *Store) AutoScale(ctx context.Context, from deployment.State, ids []entity.DeploymentID) ([]entity.DeploymentID, error) {
+// cooled down and changes the count is applied, with the time it triggered. A deployment with
+// no metric value for any rule is left as it is. A rule whose metric cannot be read is skipped
+// and the log has the cause. A deployment that no rule scaled and that had such a rule keeps
+// its count and gets a failure row with the reason, so the Action tries it again after the
+// backoff; the other deployments are scaled.
+func (s *Store) AutoScale(ctx context.Context, from deployment.State, ids []entity.DeploymentID) (deployment.AutoScaled, error) {
 	if s.collab.Metrics == nil {
-		return nil, nil
+		return deployment.AutoScaled{}, nil
 	}
-	decisions, err := s.decideScale(ctx, ids)
+	plan, err := s.decideScale(ctx, ids)
 	if err != nil {
-		return nil, err
+		return deployment.AutoScaled{}, err
 	}
-	var changed []entity.DeploymentID
+	key := phaseKey{string(from), deployment.PhaseAutoScale}
+	var out deployment.AutoScaled
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		for _, d := range decisions {
+		out = deployment.AutoScaled{}
+		for _, d := range plan.decisions {
 			n, err := s.q.ApplyAutoScale(ctx, tx, sqlgen.ApplyAutoScaleParams{Replicas: d.next, ID: d.id, Expected: d.current})
 			if err != nil {
 				return fmt.Errorf("apply the replica count of %s: %w", d.id, err)
@@ -380,17 +389,36 @@ func (s *Store) AutoScale(ctx context.Context, from deployment.State, ids []enti
 			if err := s.q.TouchAutoScaleRule(ctx, tx, d.rule); err != nil {
 				return fmt.Errorf("record the time the rule of %s triggered: %w", d.id, err)
 			}
-			changed = append(changed, d.id)
+			out.Changed = append(out.Changed, d.id)
 		}
-		return s.recordCompletions(ctx, tx, deploymentRuntimes(changed), phaseKey{string(from), deployment.PhaseAutoScale})
+		var c history.Changes
+		for _, f := range plan.failed {
+			c.Failures = append(c.Failures, failure(f.id.Runtime(), key, deployment.CodeMetricUnavailable, f.message))
+			out.Failed = append(out.Failed, f.id)
+		}
+		if err := s.history.Record(ctx, tx, c); err != nil {
+			return err
+		}
+		return s.recordCompletions(ctx, tx, deploymentRuntimes(withoutFailed(ids, out.Failed)), key)
 	})
 	if err != nil {
-		return nil, err
+		return deployment.AutoScaled{}, err
 	}
-	if len(changed) > 0 {
+	if len(out.Changed) > 0 {
 		s.notify(groupType())
 	}
-	return changed, nil
+	return out, nil
+}
+
+// withoutFailed returns the ids that are not in failed.
+func withoutFailed(ids, failed []entity.DeploymentID) []entity.DeploymentID {
+	out := make([]entity.DeploymentID, 0, len(ids))
+	for _, id := range ids {
+		if !slices.Contains(failed, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // scaleDecision is the count the first rule that fires sets for a deployment.
@@ -401,34 +429,136 @@ type scaleDecision struct {
 	next    int32
 }
 
-func (s *Store) decideScale(ctx context.Context, ids []entity.DeploymentID) ([]scaleDecision, error) {
-	rules, err := s.q.AutoScaleRules(ctx, s.pool, deploymentUUIDs(ids))
-	if err != nil {
-		return nil, fmt.Errorf("read the auto scaling rules: %w", err)
+// scaleFailure is the reason the metric of a deployment could not be read. The message is
+// written to the history, so it holds no address of the metric store.
+type scaleFailure struct {
+	id      entity.DeploymentID
+	message string
+}
+
+// scalePlan is what the rules of some deployments decide: the counts to set and the
+// deployments whose metric could not be read and that no rule scaled.
+type scalePlan struct {
+	decisions []scaleDecision
+	failed    []scaleFailure
+}
+
+// metricReader reads the metric of the rules of one pass. After a failure of the metric store
+// itself (MetricFailure.StoreDown) it does not call the store again: the rest of the pass fails with
+// the same reason.
+type metricReader struct {
+	metrics Metrics
+	presets map[entity.MetricPresetID]metricpreset.MetricPreset
+	down    string
+}
+
+// value reads the metric of the rule. A rule whose preset is missing or does not serve a
+// deployment fails whatever the state of the metric store; a failure of the metric store itself
+// is kept for the rest of the pass.
+func (m *metricReader) value(ctx context.Context, r sqlgen.AutoScaleRulesRow) deployment.MetricReading {
+	preset, ok := m.presets[r.MetricPresetID]
+	if !ok {
+		slog.WarnContext(ctx, "auto scaling metric preset not found", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID)
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: "the metric preset of the rule does not exist"}}
 	}
+	if _, err := preset.ScopedAccess(metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: r.DeploymentID.UUID()}); err != nil {
+		slog.WarnContext(ctx, "auto scaling metric preset does not serve a deployment", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID, "error", err)
+		reason := "the metric preset of the rule does not serve a deployment"
+		if e, ok := err.(*errcode.Error); ok && e.Msg != "" {
+			reason = e.Msg
+		}
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: reason, Err: err}}
+	}
+	if m.down != "" {
+		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: m.down, StoreDown: true}}
+	}
+	reading := m.metrics.Value(ctx, preset, r.DeploymentID)
+	if f := reading.Failure; f != nil {
+		slog.WarnContext(ctx, "auto scaling metric not read", "deployment_id", r.DeploymentID, "rule_id", r.ID, "error", f.Err)
+		if f.StoreDown {
+			m.down = f.Reason
+		}
+	}
+	return reading
+}
+
+// decideScale reads the metric of each cooled rule of a deployment in order until one changes
+// the count. A rule whose metric cannot be read is skipped; a deployment that no rule scaled
+// and that had such a rule is in the failures.
+func (s *Store) decideScale(ctx context.Context, ids []entity.DeploymentID) (scalePlan, error) {
+	all, err := s.q.AutoScaleRules(ctx, s.pool, deploymentUUIDs(ids))
+	if err != nil {
+		return scalePlan{}, fmt.Errorf("read the auto scaling rules: %w", err)
+	}
+	rules := make([]sqlgen.AutoScaleRulesRow, 0, len(all))
+	for _, r := range all {
+		if r.CooledDown {
+			rules = append(rules, r)
+		}
+	}
+	presets, err := s.metricPresets(ctx, rules)
+	if err != nil {
+		return scalePlan{}, err
+	}
+	reader := &metricReader{metrics: s.collab.Metrics, presets: presets}
 	decided := make(map[entity.DeploymentID]struct{}, len(ids))
-	var out []scaleDecision
+	reasons := make(map[entity.DeploymentID]string)
+	var order []entity.DeploymentID
+	var out scalePlan
 	for _, r := range rules {
 		if _, ok := decided[r.DeploymentID]; ok {
 			continue
 		}
-		rule := scaleRule(r)
-		if !r.CooledDown {
+		reading := reader.value(ctx, r)
+		if reading.Failure != nil {
+			if _, seen := reasons[r.DeploymentID]; !seen {
+				reasons[r.DeploymentID] = reading.Failure.Reason
+				order = append(order, r.DeploymentID)
+			}
 			continue
 		}
-		value, ok, err := s.collab.Metrics.Value(ctx, r.MetricPresetID, r.DeploymentID)
-		if err != nil {
-			return nil, fmt.Errorf("read the metric of the rule of %s: %w", r.DeploymentID, err)
-		}
-		if !ok {
+		if !reading.Found {
 			continue
 		}
-		next, changed := rule.Decide(r.Replicas, value)
+		next, changed := scaleRule(r).Decide(r.Replicas, reading.Value)
 		if !changed {
 			continue
 		}
 		decided[r.DeploymentID] = struct{}{}
-		out = append(out, scaleDecision{id: r.DeploymentID, rule: r.ID, current: r.Replicas, next: next})
+		out.decisions = append(out.decisions, scaleDecision{id: r.DeploymentID, rule: r.ID, current: r.Replicas, next: next})
+	}
+	for _, id := range order {
+		if _, ok := decided[id]; !ok {
+			out.failed = append(out.failed, scaleFailure{id: id, message: reasons[id]})
+		}
+	}
+	return out, nil
+}
+
+// metricPresets reads the presets the rules name.
+func (s *Store) metricPresets(ctx context.Context, rules []sqlgen.AutoScaleRulesRow) (map[entity.MetricPresetID]metricpreset.MetricPreset, error) {
+	ids := make([]uuid.UUID, 0, len(rules))
+	for _, r := range rules {
+		ids = append(ids, r.MetricPresetID.UUID())
+	}
+	rows, err := s.q.AutoScaleMetricPresets(ctx, s.pool, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the metric presets of the rules: %w", err)
+	}
+	out := make(map[entity.MetricPresetID]metricpreset.MetricPreset, len(rows))
+	for _, r := range rows {
+		p := metricpreset.MetricPreset{
+			ID: r.ID, MetricName: r.MetricName, QueryTemplate: r.QueryTemplate,
+			FilterLabels: r.FilterLabels, GroupLabels: r.GroupLabels,
+		}
+		if r.TargetType.Valid {
+			t := metricpreset.TargetType(r.TargetType.String)
+			p.TargetType = &t
+		}
+		if r.TimeWindow.Valid {
+			p.TimeWindow = &r.TimeWindow.String
+		}
+		out[r.ID] = p
 	}
 	return out, nil
 }

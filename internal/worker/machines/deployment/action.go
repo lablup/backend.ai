@@ -125,27 +125,33 @@ func (a autoScale) Candidates(ctx context.Context, b reconcile.Backoff, skip []e
 	return runtimeIDs(ids), err
 }
 
-// Apply returns Applied for a deployment whose count changed and Done for any other: the
-// rules were read and none changed it, which wakes nothing and is not asked again within the
-// poll.
+// Apply returns Applied for a deployment whose count changed, Retry for one whose metric could
+// not be read (its failure row is written) and Done for any other: the rules were read and none
+// changed it, which wakes nothing and is not asked again within the poll.
 func (a autoScale) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
 		return nil, err
 	}
-	changed, err := a.store.AutoScale(ctx, a.from, ids)
+	scaled, err := a.store.AutoScale(ctx, a.from, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]reconcile.Result, 0, len(rows))
-	set := make(map[entity.RuntimeID]struct{}, len(changed))
-	for _, id := range changed {
-		set[id.Runtime()] = struct{}{}
+	changed := make(map[entity.RuntimeID]struct{}, len(scaled.Changed))
+	for _, id := range scaled.Changed {
+		changed[id.Runtime()] = struct{}{}
 	}
+	failed := make(map[entity.RuntimeID]struct{}, len(scaled.Failed))
+	for _, id := range scaled.Failed {
+		failed[id.Runtime()] = struct{}{}
+	}
+	out := make([]reconcile.Result, 0, len(rows))
 	for _, r := range rows {
 		kind := reconcile.Done
-		if _, ok := set[r.ID]; ok {
+		if _, ok := changed[r.ID]; ok {
 			kind = reconcile.Applied
+		} else if _, ok := failed[r.ID]; ok {
+			kind = reconcile.Retry
 		}
 		out = append(out, reconcile.Result{Kind: kind})
 	}

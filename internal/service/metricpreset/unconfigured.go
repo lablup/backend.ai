@@ -23,5 +23,5 @@ func (Unconfigured) Range(context.Context, string, metricpreset.TimeRange) (metr
 
 // errNoStore should answer 503; errcode has no kind for it yet, so it is Internal.
 func errNoStore() error {
-	return upstream("the metric store is not configured", nil)
+	return storeDown("the metric store is not configured", nil)
 }

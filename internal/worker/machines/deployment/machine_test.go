@@ -25,6 +25,7 @@ type fakeStore struct {
 	candidates []entity.DeploymentID
 	moved      []entity.DeploymentID
 	shifted    deployment.Shifted
+	scaled     deployment.AutoScaled
 	err        error
 
 	step    deployment.Step
@@ -48,6 +49,11 @@ func (f *fakeStore) MoveDeployments(_ context.Context, step deployment.Step, ids
 func (f *fakeStore) ShiftTraffic(_ context.Context, ids []entity.DeploymentID) (deployment.Shifted, error) {
 	f.applied = ids
 	return f.shifted, f.err
+}
+
+func (f *fakeStore) AutoScale(_ context.Context, _ deployment.State, ids []entity.DeploymentID) (deployment.AutoScaled, error) {
+	f.applied = ids
+	return f.scaled, f.err
 }
 
 func rows(state deployment.State, desired deployment.DesiredState, ids ...entity.DeploymentID) []deploymentmachine.Row {
@@ -207,5 +213,27 @@ func TestACurrentRowOfAnotherTypeIsRefused(t *testing.T) {
 	other := entity.RuntimeID{Type: "project", UUID: uuid.Must(uuid.NewV7())}
 	if _, err := m.Current(context.Background(), []entity.RuntimeID{other}); err == nil {
 		t.Fatal("Current accepted an id of another type")
+	}
+}
+
+func TestTheAutoScaleActionRetriesAFailedMetricAndAppliesAChangedCount(t *testing.T) {
+	changed, failed, same := newID(), newID(), newID()
+	s := &fakeStore{metrics: true, scaled: deployment.AutoScaled{Changed: []entity.DeploymentID{changed}, Failed: []entity.DeploymentID{failed}}}
+	m, err := deploymentmachine.New(s)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	var scale reconcile.Action[deployment.State, deployment.DesiredState]
+	for _, a := range m.Actions() {
+		if a.Phase() == deployment.PhaseAutoScale && a.State() == deployment.StateReady {
+			scale = a
+		}
+	}
+	got, err := scale.Apply(context.Background(), rows(deployment.StateReady, deployment.DesiredReady, changed, failed, same))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Applied, reconcile.Retry, reconcile.Done}; !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
 	}
 }

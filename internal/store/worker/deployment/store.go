@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
@@ -36,9 +37,10 @@ type Sessions interface {
 
 // Metrics reads the value of a metric preset for a deployment.
 type Metrics interface {
-	// Value returns the first value of the preset for the deployment; false when there is
-	// none.
-	Value(ctx context.Context, preset entity.MetricPresetID, id entity.DeploymentID) (float64, bool, error)
+	// Value returns the first value of the preset for the deployment. A reading with no value
+	// and no failure means the metric has none. A failure keeps the replica count of the
+	// deployment and its reason is the reason in its history.
+	Value(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) deployment.MetricReading
 }
 
 // Routes writes and removes the access path of a deployment.

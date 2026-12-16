@@ -432,7 +432,7 @@ WHERE s.replica_id = ANY(@replica_ids::uuid[]);
 -- A replica has one health check row: the row of a second check would give the replica more than one state.
 SELECT o.target_id, o.observed_state
 FROM runtime_objects o
-WHERE o.external_kind = 'health_check' AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
+WHERE o.external_kind = 'health_check' /* deployment.HealthCheckObjectKind */ AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
 
 -- name: ReplicaIDsOfDeployment :many
 SELECT r.id

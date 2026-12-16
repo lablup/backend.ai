@@ -1616,7 +1616,7 @@ func (q *Queries) ReplicaGroupOwners(ctx context.Context, db DBTX, ids []uuid.UU
 const replicaHealthStates = `-- name: ReplicaHealthStates :many
 SELECT o.target_id, o.observed_state
 FROM runtime_objects o
-WHERE o.external_kind = 'health_check' AND o.target_type = 'replica' AND o.target_id = ANY($1::uuid[])
+WHERE o.external_kind = 'health_check' /* deployment.HealthCheckObjectKind */ AND o.target_type = 'replica' AND o.target_id = ANY($1::uuid[])
 `
 
 type ReplicaHealthStatesRow struct {

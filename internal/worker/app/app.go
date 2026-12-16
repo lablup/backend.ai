@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -43,6 +44,10 @@ const (
 	defaultAgentHeartbeatTimeout = time.Minute
 	defaultAgentCheckInterval    = 10 * time.Second
 	defaultAgentLostBatch        = 100
+
+	// metricQueryTimeout limits one query of an auto scaling metric: a pass reads many
+	// deployments one after the other.
+	metricQueryTimeout = 5 * time.Second
 )
 
 // Options is the input of the worker. Complete fills the defaults and checks it.
@@ -77,6 +82,10 @@ type Options struct {
 	// off, Period (zero 180 days) is how far back it copies, Batch (zero 10000) the rows
 	// committed at a time.
 	HistoryImport historyimport.Options
+	// MetricStoreURL is the address of the Prometheus query API the auto scaling rules of the
+	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
+	// read fail as not configured.
+	MetricStoreURL string
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -91,6 +100,7 @@ type Completed struct {
 	retention       retentionjob.Options
 	notification    notificationjob.Options
 	historyImport   historyimport.Options
+	metricStore     metricpresetservice.MetricStore
 }
 
 // Complete fills the defaults and validates the options.
@@ -133,7 +143,16 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	var metricStore metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
+	if o.MetricStoreURL != "" {
+		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL, Timeout: metricQueryTimeout})
+		if err != nil {
+			return Completed{}, err
+		}
+		metricStore = prometheus
+	}
 	c := Completed{
+		metricStore:     metricStore,
 		secrets:         secrets,
 		retention:       retention,
 		notification:    notification,
@@ -219,7 +238,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := registerMachines(rec, machineDeps{pool: pool, wake: wake, opts: c.machine, secrets: c.secrets}); err != nil {
+	if err := registerMachines(rec, machineDeps{pool: pool, wake: wake, opts: c.machine, secrets: c.secrets, metricStore: c.metricStore}); err != nil {
 		return nil, err
 	}
 	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
