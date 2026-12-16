@@ -11,9 +11,9 @@
 //     and a setting that makes the call impossible are a registryclient.Stop; a tag that fails
 //     is counted in Failed. A call reads within Options.PageLimit. The Next cursor is
 //     `<list cursor>#<index>` when the limit stops it inside a page, and the next call
-//     continues from that repository; the starting repository of a call that does not finish in time is counted in Failed and
-//     skipped.
-//     Reach, quota and tag delete end within Options.CallLimit.
+//     continues from that repository; the starting repository of a call that does not finish
+//     in time is counted in Failed and skipped. Reach, quota and tag delete end within
+//     Options.CallLimit.
 //   - The repositories come from the catalog (docker, ocp), the Harbor API (harbor, harbor2),
 //     the GitHub packages API (github), the GitLab registry API (gitlab, with the
 //     `api_endpoint` of the server settings) or DescribeRepositories signed with the AWS
