@@ -13,6 +13,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 // CreateProject is the resolver for the createProject field.
@@ -212,14 +214,12 @@ func (r *projectResolver) SessionGroups(ctx context.Context, obj *gen.Project, f
 
 // VfolderAutoMounts is the resolver for the vfolderAutoMounts field.
 func (r *projectResolver) VfolderAutoMounts(ctx context.Context, obj *gen.Project, filter *gen.VFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("Project", "vfolderAutoMounts", "VFolderAutoMountPage")
+	return r.autoMountsOf(ctx, vfolderautomount.Scope{Projects: []entity.ProjectID{projectID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // Vfolders is the resolver for the vfolders field.
 func (r *projectResolver) Vfolders(ctx context.Context, obj *gen.Project, filter *gen.VFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("Project", "vfolders", "VFolderPage")
+	return r.vfoldersOf(ctx, vfolder.Scope{Projects: []entity.ProjectID{projectID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

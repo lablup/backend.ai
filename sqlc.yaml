@@ -639,9 +639,9 @@ sql:
   # userusagebucket
   # - {<<: *store, queries: internal/store/api/userusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/userusagebucket/internal/sqlgen}}}
   # vfolderautomount
-  # - {<<: *store, queries: internal/store/api/vfolderautomount/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolderautomount/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/vfolderautomount/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolderautomount/internal/sqlgen}}}
   # vfolder
-  # - {<<: *store, queries: internal/store/api/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolder/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolder/internal/sqlgen}}}
   # Worker stores:
   # worker agent
   - {<<: *store, queries: internal/store/worker/agent/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/agent/internal/sqlgen}}}
@@ -666,7 +666,7 @@ sql:
   # worker session
   # - {<<: *store, queries: internal/store/worker/session/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/session/internal/sqlgen}}}
   # worker vfolder
-  # - {<<: *store, queries: internal/store/worker/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/vfolder/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/vfolder/internal/sqlgen}}}
   # worker project
   # - {<<: *store, queries: internal/store/worker/project/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/project/internal/sqlgen}}}
   # worker user
