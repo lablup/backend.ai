@@ -1,0 +1,422 @@
+package sessionmachine_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/runtime/fake"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
+	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
+	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
+	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+)
+
+const (
+	waitFor    = 30 * time.Second
+	checkEvery = 50 * time.Millisecond
+	stopWithin = 10 * time.Second
+	cpuPerSes  = 2
+)
+
+// The agents have fixed ids so the placement, which takes the lowest id with room, is known.
+const (
+	agentAText = "00000000-0000-7000-8000-00000000000a"
+	agentBText = "00000000-0000-7000-8000-00000000000b"
+)
+
+func agentAID() uuid.UUID { return uuid.MustParse(agentAText) }
+
+func agentBID() uuid.UUID { return uuid.MustParse(agentBText) }
+
+// env is a database with a slot type, two resource groups, a user and a project, and a worker
+// that runs the Machines of the session and the kernel on a runtime.
+type env struct {
+	t       *testing.T
+	pool    *pgxpool.Pool
+	slot    uuid.UUID
+	groupA  uuid.UUID
+	groupB  uuid.UUID
+	user    uuid.UUID
+	project uuid.UUID
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{
+		t: t, pool: dbtest.New(t), slot: uuid.Must(uuid.NewV7()),
+		groupA: uuid.Must(uuid.NewV7()), groupB: uuid.Must(uuid.NewV7()),
+		user: uuid.Must(uuid.NewV7()), project: uuid.Must(uuid.NewV7()),
+	}
+	e.tx(func(tx pgx.Tx) {
+		e.exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES ($1, 'cpu', 'count')`, e.slot)
+	})
+	return e
+}
+
+// tx runs fn in a committed transaction that does not check the foreign keys, so a fixture
+// names only the rows the test reads.
+func (e *env) tx(fn func(tx pgx.Tx)) {
+	e.t.Helper()
+	err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
+		e.exec(tx, `SET LOCAL session_replication_role = replica`)
+		fn(tx)
+		return nil
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) exec(tx pgx.Tx, sql string, args ...any) {
+	e.t.Helper()
+	if _, err := tx.Exec(e.t.Context(), sql, args...); err != nil {
+		e.t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// addAgent adds an agent of the group with cpu capacity.
+func (e *env) addAgent(id, group uuid.UUID, cpu int) {
+	e.t.Helper()
+	e.tx(func(tx pgx.Tx) {
+		e.exec(tx, `INSERT INTO agents (id, name, resource_group_id, version, architecture) VALUES ($1, $2, $3, '1', 'x86_64')`, id, "agent-"+id.String(), group)
+		e.exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity) VALUES ($1, $2, $3)`, id, e.slot, cpu)
+	})
+}
+
+// limit gives the user a policy of at most n concurrent sessions in the group.
+func (e *env) limit(group uuid.UUID, n int) {
+	e.t.Helper()
+	policy := uuid.Must(uuid.NewV7())
+	e.tx(func(tx pgx.Tx) {
+		e.exec(tx, `INSERT INTO resource_policies (id, name, default_for_unspecified, max_concurrent_sessions) VALUES ($1, $2, 'UNLIMITED', $3)`, policy, "limit-"+policy.String(), n)
+		e.exec(tx, `INSERT INTO user_resource_group_assignments (user_id, resource_group_id, resource_policy_id) VALUES ($1, $2, $3)`, e.user, group, policy)
+	})
+}
+
+// addSession adds a pending session of the user in the group with one kernel of cpuPerSes cpu.
+func (e *env) addSession(group uuid.UUID, name string) (sessionID, kernelID uuid.UUID) {
+	e.t.Helper()
+	sessionID, kernelID = uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	groupID := uuid.Must(uuid.NewV7())
+	e.tx(func(tx pgx.Tx) {
+		e.exec(tx, `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+			VALUES ($1, $2, 'interactive', 0, 1, $3, $4, $5, 'pending', 'strict', '{}', 'running', now(), now())`, sessionID, name, group, e.project, e.user)
+		e.exec(tx, `INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) VALUES ($1, $2, 'main', 1, 'img', 'x86_64')`, groupID, sessionID)
+		e.exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+			VALUES ($1, $2, $3, 1, 0, 'main1', 'pending', now(), now())`, kernelID, sessionID, groupID)
+		e.exec(tx, `INSERT INTO resource_allocations (kernel_id, requested, resource_slot_type_id) VALUES ($1, $2, $3)`, kernelID, cpuPerSes, e.slot)
+	})
+	return sessionID, kernelID
+}
+
+// start runs a worker with the Machines of the session and the kernel on rt, until the test
+// ends. A second start with the same holder after stop is a restart of the worker.
+func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
+	e.t.Helper()
+	leases, err := leasestore.New(e.pool)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	failures, err := workerhistory.New(e.pool)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	notes := make(chan worker.Notification, 1)
+	notes <- worker.Notification{Connected: true}
+	w, err := reconcile.NewWorker(
+		reconcile.Config{Holder: "e2e-" + uuid.Must(uuid.NewV7()).String(), LeaseTTL: 5 * time.Second},
+		reconcile.Deps{Leases: leases, Notifications: notes, Failures: failures, Clock: reconcile.SystemClock{}},
+	)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	wake, err := wakeup.New(e.pool, wakeup.Options{})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	store, err := workersession.New(e.pool, wake)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	set, err := sessionmachine.Actions(store, rt)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	ses, err := sessionmachine.New(store, set.Sessions...)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	ker, err := sessionmachine.NewKernel(store, set.Kernels...)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	opts := reconcile.Options{
+		Workers: 1, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
+		PollInterval: 150 * time.Millisecond, ScanGap: 20 * time.Millisecond,
+	}
+	if err := reconcile.Register(w, ses, opts); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := reconcile.Register(w, ker, opts); err != nil {
+		e.t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(requestctx.WithActor(e.t.Context(), requestctx.WorkerActor()))
+	r := &running{t: e.t, cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		_ = w.Run(ctx)
+	}()
+	e.t.Cleanup(r.stop)
+	return r.stop
+}
+
+// running is a started worker.
+type running struct {
+	t      *testing.T
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// stop ends the worker and waits for it. It can be called twice.
+func (r *running) stop() {
+	defer r.cancel()
+	r.cancel()
+	select {
+	case <-r.done:
+	case <-time.After(stopWithin):
+		r.t.Error("the worker did not stop")
+	}
+}
+
+// waitUntil checks cond until it holds or waitFor passes.
+func (e *env) waitUntil(what string, cond func() bool) {
+	e.t.Helper()
+	deadline := time.Now().Add(waitFor)
+	for !cond() {
+		if time.Now().After(deadline) {
+			e.t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(checkEvery)
+	}
+}
+
+func (e *env) state(id uuid.UUID) string {
+	e.t.Helper()
+	var s string
+	if err := e.pool.QueryRow(e.t.Context(), `SELECT state FROM sessions WHERE id = $1`, id).Scan(&s); err != nil {
+		e.t.Fatal(err)
+	}
+	return s
+}
+
+func (e *env) waitState(id uuid.UUID, want string) {
+	e.t.Helper()
+	e.waitUntil("session "+id.String()+" to be "+want, func() bool { return e.state(id) == want })
+}
+
+// occupied returns the reserved and the used cpu of the agent.
+func (e *env) occupied(agent uuid.UUID) (reserved, used int) {
+	e.t.Helper()
+	if err := e.pool.QueryRow(e.t.Context(), `SELECT reserved::int, used::int FROM agent_resources WHERE agent_id = $1 AND resource_slot_type_id = $2`, agent, e.slot).Scan(&reserved, &used); err != nil {
+		e.t.Fatal(err)
+	}
+	return reserved, used
+}
+
+// transitions returns the states a session moved to, in order.
+func (e *env) transitions(id uuid.UUID) []string {
+	e.t.Helper()
+	rows, err := e.pool.Query(e.t.Context(), `SELECT to_state FROM transition_history
+		WHERE target_type = 'session' AND target_id = $1 AND category = 'state' AND from_state IS DISTINCT FROM to_state
+		ORDER BY created_at, id`, id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got
+}
+
+func (e *env) setDesired(id uuid.UUID, desired string, force bool) {
+	e.t.Helper()
+	if _, err := e.pool.Exec(e.t.Context(), `UPDATE sessions SET desired_state = $2, force_requested_at = CASE WHEN $3 THEN now() END, updated_at = now() WHERE id = $1`, id, desired, force); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func equal(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// A session goes from pending to running with the fake runtime, with a history row for each state.
+func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
+	e := newEnv(t)
+	e.addAgent(agentAID(), e.groupA, 8)
+	id, kernel := e.addSession(e.groupA, "run")
+	rt := fake.NewKernels()
+	e.start(rt)
+	e.waitState(id, "running")
+	want := []string{"preparing", "creating", "running"}
+	if got := e.transitions(id); !equal(got, want) {
+		t.Fatalf("history = %v, want %v", got, want)
+	}
+	if reserved, used := e.occupied(agentAID()); reserved != 0 || used != cpuPerSes {
+		t.Fatalf("agent occupied reserved %d used %d, want 0 and %d", reserved, used, cpuPerSes)
+	}
+	if n := rt.Creates(kernel.String()); n != 1 {
+		t.Fatalf("create requests = %d, want 1", n)
+	}
+}
+
+// Two sessions of a user at a limit of one concurrent session in group A: the second session of
+// group A waits and the session of group B runs. When the first session of group A ends, the
+// waiting one runs.
+func TestALimitBlocksOneResourceGroupOnly(t *testing.T) {
+	e := newEnv(t)
+	e.addAgent(agentAID(), e.groupA, 8)
+	e.addAgent(agentBID(), e.groupB, 8)
+	e.limit(e.groupA, 1)
+	first, _ := e.addSession(e.groupA, "first")
+	rt := fake.NewKernels()
+	e.start(rt)
+	e.waitState(first, "running")
+
+	blocked, _ := e.addSession(e.groupA, "blocked")
+	other, _ := e.addSession(e.groupB, "other")
+	e.waitState(other, "running")
+	time.Sleep(10 * checkEvery)
+	if got := e.state(blocked); got != "pending" {
+		t.Fatalf("session at the limit = %s, want pending", got)
+	}
+
+	e.setDesired(first, "terminated", false)
+	e.waitState(first, "terminated")
+	e.waitState(blocked, "running")
+}
+
+// The runtime runs a kernel on another agent than the one it was placed on: the kernel takes the
+// actual agent and the occupied quantities of both agents are right.
+func TestAKernelOnAnotherAgentMovesTheOccupancy(t *testing.T) {
+	e := newEnv(t)
+	e.addAgent(agentAID(), e.groupA, 8)
+	e.addAgent(agentBID(), e.groupA, 8)
+	id, kernel := e.addSession(e.groupA, "moved")
+	rt := fake.NewKernels()
+	rt.RunOn(kernel.String(), entity.NewID[entity.AgentKind](agentBID()))
+	e.start(rt)
+	e.waitState(id, "running")
+	var agent uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT agent_id FROM kernels WHERE id = $1`, kernel).Scan(&agent); err != nil {
+		t.Fatal(err)
+	}
+	if agent != agentBID() {
+		t.Fatalf("kernel agent = %s, want %s", agent, agentBID())
+	}
+	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
+		t.Fatalf("placed agent reserved %d used %d, want 0 and 0", r, u)
+	}
+	if r, u := e.occupied(agentBID()); r != 0 || u != cpuPerSes {
+		t.Fatalf("actual agent reserved %d used %d, want 0 and %d", r, u, cpuPerSes)
+	}
+}
+
+// The runtime no longer knows a running kernel: the session terminates and the agent has its
+// quantity back.
+func TestAKernelThatDisappearsEndsTheSessionAndFreesTheAgent(t *testing.T) {
+	e := newEnv(t)
+	e.addAgent(agentAID(), e.groupA, 8)
+	id, kernel := e.addSession(e.groupA, "gone")
+	rt := fake.NewKernels()
+	e.start(rt)
+	e.waitState(id, "running")
+	rt.Disappear(kernel.String())
+	e.waitState(id, "terminated")
+	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
+		t.Fatalf("agent reserved %d used %d, want 0 and 0", r, u)
+	}
+}
+
+// unreachable is a runtime no call reaches.
+type unreachable struct{}
+
+func (unreachable) PrepareImage(context.Context, session.ImageRequest) (session.Reply, error) {
+	return session.Reply{}, errors.New("unreachable")
+}
+
+func (unreachable) CreateKernel(context.Context, session.KernelRequest) (session.Reply, error) {
+	return session.Reply{}, errors.New("unreachable")
+}
+
+func (unreachable) DeleteKernel(context.Context, string) error { return errors.New("unreachable") }
+
+func (unreachable) Observe(context.Context, []string) ([]session.KernelReport, error) {
+	return nil, errors.New("unreachable")
+}
+
+// A forced termination reaches terminated while the runtime answers nothing.
+func TestForceTerminateDoesNotWaitForTheRuntime(t *testing.T) {
+	e := newEnv(t)
+	e.addAgent(agentAID(), e.groupA, 8)
+	id, _ := e.addSession(e.groupA, "forced")
+	e.start(unreachable{})
+	e.waitState(id, "preparing")
+	if r, _ := e.occupied(agentAID()); r != cpuPerSes {
+		t.Fatalf("reserved before the force = %d, want %d", r, cpuPerSes)
+	}
+	e.setDesired(id, "terminated", true)
+	e.waitState(id, "terminated")
+	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
+		t.Fatalf("agent reserved %d used %d, want 0 and 0", r, u)
+	}
+}
+
+// A worker that stops after it sent the create request of a kernel and starts again goes on to
+// running with one kernel, one history row of each state and the quantity taken once. The
+// request is idempotent: a repeat of it has no effect.
+func TestARestartedWorkerContinuesWithoutDuplicatingTheKernel(t *testing.T) {
+	e := newEnv(t)
+	e.addAgent(agentAID(), e.groupA, 8)
+	id, kernel := e.addSession(e.groupA, "restart")
+	rt := fake.NewKernels()
+	stop := e.start(rt)
+	e.waitUntil("the runtime to get the create request", func() bool { return rt.Creates(kernel.String()) > 0 })
+	stop()
+	e.start(rt)
+	e.waitState(id, "running")
+	if got := e.transitions(id); !equal(got, []string{"preparing", "creating", "running"}) {
+		t.Fatalf("history = %v, want one row of each state", got)
+	}
+	var kernels int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM kernels WHERE session_id = $1`, id).Scan(&kernels); err != nil {
+		t.Fatal(err)
+	}
+	if kernels != 1 {
+		t.Fatalf("kernels = %d, want 1", kernels)
+	}
+	if r, u := e.occupied(agentAID()); r != 0 || u != cpuPerSes {
+		t.Fatalf("agent reserved %d used %d, want 0 and %d", r, u, cpuPerSes)
+	}
+}

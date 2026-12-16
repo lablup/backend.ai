@@ -1,0 +1,368 @@
+package sessionmachine_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+)
+
+func newSession() entity.SessionID {
+	return entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+}
+
+func kernelType() entity.Type { return entity.KernelKind{}.FieldType() }
+
+func newKernel() entity.KernelID {
+	return entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7()))
+}
+
+// fakeStore returns the facts it is given and keeps the arguments.
+type fakeStore struct {
+	outcome  session.Outcome
+	kernels  session.KernelOutcome
+	answers  session.ActionOutcome
+	images   []session.ImageRequest
+	requests []session.KernelRequest
+	refs     []session.KernelRef
+	changed  []entity.KernelID
+	err      error
+
+	recorded session.Answers
+	reports  []session.KernelReport
+}
+
+func (f *fakeStore) Current(context.Context, []entity.SessionID) ([]sessionmachine.Row, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) Candidates(context.Context, session.Transition, session.Scan) ([]entity.SessionID, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) Apply(context.Context, session.Transition, []entity.SessionID) (session.Outcome, error) {
+	return f.outcome, f.err
+}
+
+func (f *fakeStore) CurrentKernels(context.Context, []entity.KernelID) ([]sessionmachine.KernelRow, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) KernelCandidates(context.Context, session.KernelTransition, session.Scan) ([]entity.KernelID, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) ApplyKernel(context.Context, session.KernelTransition, []entity.KernelID) (session.KernelOutcome, error) {
+	return f.kernels, f.err
+}
+
+func (f *fakeStore) ActionCandidates(context.Context, session.ActionScan) ([]entity.SessionID, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) ImageRequests(context.Context, []entity.SessionID) ([]session.ImageRequest, error) {
+	return f.images, f.err
+}
+
+func (f *fakeStore) KernelRequests(context.Context, []entity.SessionID) ([]session.KernelRequest, error) {
+	return f.requests, f.err
+}
+
+func (f *fakeStore) DeleteRequests(context.Context, []entity.SessionID) ([]session.KernelRef, error) {
+	return f.refs, f.err
+}
+
+func (f *fakeStore) RecordAnswers(_ context.Context, a session.Answers) (session.ActionOutcome, error) {
+	f.recorded = a
+	return f.answers, f.err
+}
+
+func (f *fakeStore) ObserveCandidates(context.Context, session.ObserveScan) ([]entity.KernelID, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) RecordObservations(_ context.Context, r []session.KernelReport) ([]entity.KernelID, error) {
+	f.reports = r
+	return f.changed, f.err
+}
+
+// fakeRuntime answers every request with reply and err, and reports what it is given.
+type fakeRuntime struct {
+	reply   session.Reply
+	err     error
+	reports []session.KernelReport
+	asked   int
+}
+
+func (r *fakeRuntime) PrepareImage(context.Context, session.ImageRequest) (session.Reply, error) {
+	r.asked++
+	return r.reply, r.err
+}
+
+func (r *fakeRuntime) CreateKernel(context.Context, session.KernelRequest) (session.Reply, error) {
+	r.asked++
+	return r.reply, r.err
+}
+
+func (r *fakeRuntime) DeleteKernel(context.Context, string) error {
+	r.asked++
+	return r.err
+}
+
+func (r *fakeRuntime) Observe(context.Context, []string) ([]session.KernelReport, error) {
+	return r.reports, r.err
+}
+
+func kinds(rs []reconcile.Result) []reconcile.ResultKind {
+	out := make([]reconcile.ResultKind, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, r.Kind)
+	}
+	return out
+}
+
+func sessionRows(state session.State, ids ...entity.SessionID) []sessionmachine.Row {
+	out := make([]sessionmachine.Row, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, sessionmachine.Row{ID: id.Runtime(), State: state})
+	}
+	return out
+}
+
+func stepOf(t *testing.T, m *sessionmachine.Machine, phase string, from session.State) reconcile.Step[session.State, session.DesiredState] {
+	t.Helper()
+	for _, s := range m.Steps() {
+		if tr := s.Transition(); tr.Phase == phase && tr.From == from {
+			return s
+		}
+	}
+	t.Fatalf("no step %s from %s", phase, from)
+	return nil
+}
+
+func TestMachineHasAStepForEachTransition(t *testing.T) {
+	m, err := sessionmachine.New(&fakeStore{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if m.Type() != "session" {
+		t.Fatalf("Type = %s, want session", m.Type())
+	}
+	var got, want []string
+	for _, s := range m.Steps() {
+		got = append(got, s.Transition().Phase+"/"+string(s.Transition().From)+"/"+string(s.Transition().Desired))
+	}
+	for _, tr := range session.Transitions() {
+		want = append(want, tr.Phase+"/"+string(tr.From)+"/"+string(tr.Desired))
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("steps = %v, want %v", got, want)
+	}
+}
+
+func TestNewRejectsANilStore(t *testing.T) {
+	if _, err := sessionmachine.New(nil); err == nil {
+		t.Fatal("New(nil) = nil error")
+	}
+	if _, err := sessionmachine.NewKernel(nil); err == nil {
+		t.Fatal("NewKernel(nil) = nil error")
+	}
+}
+
+func TestScheduleIsDoneForAPlacedSessionWaitForAWaitingOneAndStaleForTheOthers(t *testing.T) {
+	placed, waiting, gone := newSession(), newSession(), newSession()
+	s := &fakeStore{outcome: session.Outcome{Moved: []entity.SessionID{placed}, Waiting: []entity.SessionID{waiting}}}
+	m, err := sessionmachine.New(s)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	got, err := stepOf(t, m, session.PhaseSchedule, session.StatePending).Apply(context.Background(),
+		sessionRows(session.StatePending, placed, waiting, gone))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	want := []reconcile.ResultKind{reconcile.Done, reconcile.Wait, reconcile.Stale}
+	if !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+}
+
+func TestStepPassesTheErrorOfTheStore(t *testing.T) {
+	boom := errors.New("boom")
+	m, err := sessionmachine.New(&fakeStore{err: boom})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	_, err = stepOf(t, m, session.PhaseRun, session.StateCreating).Apply(context.Background(), sessionRows(session.StateCreating, newSession()))
+	if !errors.Is(err, boom) {
+		t.Fatalf("error = %v, want %v", err, boom)
+	}
+}
+
+func TestKernelStepIsDoneForAMovedKernelAndStaleForAnother(t *testing.T) {
+	a, b := newKernel(), newKernel()
+	m, err := sessionmachine.NewKernel(&fakeStore{kernels: session.KernelOutcome{Moved: []entity.KernelID{a}}})
+	if err != nil {
+		t.Fatalf("NewKernel: %v", err)
+	}
+	if m.Type() != kernelType() {
+		t.Fatalf("Type = %s, want the kernel field type", m.Type())
+	}
+	var step reconcile.Step[session.KernelState, session.KernelDesired]
+	for _, s := range m.Steps() {
+		if s.Transition().Phase == session.PhaseKernelRun {
+			step = s
+		}
+	}
+	rows := []sessionmachine.KernelRow{
+		{ID: entity.RuntimeID{Type: m.Type(), UUID: a.UUID()}, State: session.KernelCreating},
+		{ID: entity.RuntimeID{Type: m.Type(), UUID: b.UUID()}, State: session.KernelCreating},
+	}
+	got, err := step.Apply(context.Background(), rows)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Done, reconcile.Stale}; !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+}
+
+func actionOf(t *testing.T, set sessionmachine.ActionSet, phase string, state session.State) reconcile.Action[session.State, session.DesiredState] {
+	t.Helper()
+	for _, a := range set.Sessions {
+		if a.Phase() == phase && a.State() == state {
+			return a
+		}
+	}
+	t.Fatalf("no action %s in %s", phase, state)
+	return nil
+}
+
+func TestCreateKernelsActionMapsTheAnswersToResults(t *testing.T) {
+	ok, retry, rejected, none := newSession(), newSession(), newSession(), newSession()
+	req := func(s entity.SessionID) session.KernelRequest {
+		return session.KernelRequest{Name: uuid.Must(uuid.NewV7()).String(), Kernel: newKernel(), SessionID: s}
+	}
+	s := &fakeStore{
+		requests: []session.KernelRequest{req(ok), req(retry), req(rejected)},
+		answers:  session.ActionOutcome{Retry: []entity.SessionID{retry}, Applied: []entity.SessionID{rejected}},
+	}
+	set, err := sessionmachine.Actions(s, &fakeRuntime{})
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	a := actionOf(t, set, session.PhaseCreateKernels, session.StateCreating)
+	got, err := a.Apply(context.Background(), sessionRows(session.StateCreating, ok, retry, rejected, none))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	want := []reconcile.ResultKind{reconcile.Done, reconcile.Retry, reconcile.Applied, reconcile.Stale}
+	if !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+	if len(s.recorded.List) != 3 || s.recorded.Phase != session.PhaseCreateKernels {
+		t.Fatalf("recorded %+v, want 3 answers of create_kernels", s.recorded)
+	}
+}
+
+func TestACallThatFailsIsRecordedAsAnError(t *testing.T) {
+	id := newSession()
+	s := &fakeStore{refs: []session.KernelRef{{Kernel: newKernel(), SessionID: id}}}
+	set, err := sessionmachine.Actions(s, &fakeRuntime{err: errors.New("unreachable")})
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	_, err = actionOf(t, set, session.PhaseDeleteKernels, session.StateTerminating).Apply(context.Background(), sessionRows(session.StateTerminating, id))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(s.recorded.List) != 1 || s.recorded.List[0].Err != "unreachable" {
+		t.Fatalf("recorded %+v, want one answer with the error", s.recorded.List)
+	}
+}
+
+func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t *testing.T) {
+	for _, c := range []struct {
+		state session.KernelState
+		want  int
+	}{{session.KernelRunning, 1}, {session.KernelTerminating, 1}, {session.KernelCreating, 0}} {
+		k := newKernel()
+		s := &fakeStore{changed: []entity.KernelID{k}}
+		rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, At: time.Now()}}}
+		set, err := sessionmachine.Actions(s, rt)
+		if err != nil {
+			t.Fatalf("Actions: %v", err)
+		}
+		for _, a := range set.Kernels {
+			if a.State() != c.state {
+				continue
+			}
+			rows := []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: c.state}}
+			got, err := a.Apply(context.Background(), rows)
+			if err != nil {
+				t.Fatalf("%s: Apply: %v", c.state, err)
+			}
+			if len(s.reports) != c.want {
+				t.Fatalf("%s: recorded %d reports, want %d", c.state, len(s.reports), c.want)
+			}
+			if c.want == 1 && s.reports[0].State != session.ObservedTerminated {
+				t.Fatalf("%s: recorded state %s, want terminated", c.state, s.reports[0].State)
+			}
+			if got[0].Kind != reconcile.Applied {
+				t.Fatalf("%s: result %s, want applied (the store says the state changed)", c.state, got[0].Kind)
+			}
+		}
+	}
+}
+
+// noLeases, noFailures and nowClock satisfy the worker's dependencies for a registration test.
+type noLeases struct{}
+
+func (noLeases) TryAcquire(context.Context, string, string, time.Duration) (worker.Lease, bool, error) {
+	return worker.Lease{}, false, nil
+}
+func (noLeases) Renew(context.Context, worker.Lease, time.Duration) (bool, error) { return false, nil }
+func (noLeases) Release(context.Context, worker.Lease) error                      { return nil }
+
+type noFailures struct{}
+
+func (noFailures) RecordFailures(context.Context, []worker.FailureRecord) error { return nil }
+
+func TestTheMachinesRegisterWithTheirActions(t *testing.T) {
+	w, err := reconcile.NewWorker(
+		reconcile.Config{Holder: "h", LeaseTTL: time.Minute},
+		reconcile.Deps{Leases: noLeases{}, Notifications: make(chan worker.Notification), Failures: noFailures{}, Clock: reconcile.SystemClock{}},
+	)
+	if err != nil {
+		t.Fatalf("NewWorker: %v", err)
+	}
+	opts := reconcile.Options{Workers: 1, Batch: 10, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute}, PollInterval: time.Second, ScanGap: time.Second}
+	s := &fakeStore{}
+	set, err := sessionmachine.Actions(s, &fakeRuntime{})
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	ses, err := sessionmachine.New(s, set.Sessions...)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ker, err := sessionmachine.NewKernel(s, set.Kernels...)
+	if err != nil {
+		t.Fatalf("NewKernel: %v", err)
+	}
+	if err := reconcile.Register(w, ses, opts); err != nil {
+		t.Fatalf("Register session: %v", err)
+	}
+	if err := reconcile.Register(w, ker, opts); err != nil {
+		t.Fatalf("Register kernel: %v", err)
+	}
+}
