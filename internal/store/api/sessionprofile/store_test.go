@@ -76,6 +76,9 @@ func isKind(err error, want errcode.Kind) bool {
 
 func TestCreateWithImageAndResourcesAndGet(t *testing.T) {
 	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
 	var imageUUID uuid.UUID
 	err := e.pool.QueryRow(t.Context(), `WITH s AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('profile-registry', 'https://profile-registry.example.com', 'docker') RETURNING id),
 		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM s RETURNING id)
