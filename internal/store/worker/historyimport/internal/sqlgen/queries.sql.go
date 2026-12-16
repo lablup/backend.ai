@@ -129,6 +129,8 @@ type ReadDeploymentHistoryRow struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+// The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) ReadDeploymentHistory(ctx context.Context, db DBTX, arg ReadDeploymentHistoryParams) ([]ReadDeploymentHistoryRow, error) {
 	rows, err := db.Query(ctx, readDeploymentHistory,
 		arg.Since,
@@ -200,6 +202,8 @@ type ReadKernelHistoryRow struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+// The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) ReadKernelHistory(ctx context.Context, db DBTX, arg ReadKernelHistoryParams) ([]ReadKernelHistoryRow, error) {
 	rows, err := db.Query(ctx, readKernelHistory,
 		arg.Since,
@@ -271,6 +275,8 @@ type ReadReplicaGroupHistoryRow struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+// The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) ReadReplicaGroupHistory(ctx context.Context, db DBTX, arg ReadReplicaGroupHistoryParams) ([]ReadReplicaGroupHistoryRow, error) {
 	rows, err := db.Query(ctx, readReplicaGroupHistory,
 		arg.Since,
@@ -342,6 +348,8 @@ type ReadRouteHistoryRow struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+// The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) ReadRouteHistory(ctx context.Context, db DBTX, arg ReadRouteHistoryParams) ([]ReadRouteHistoryRow, error) {
 	rows, err := db.Query(ctx, readRouteHistory,
 		arg.Since,
@@ -413,6 +421,8 @@ type ReadSessionHistoryRow struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+// The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) ReadSessionHistory(ctx context.Context, db DBTX, arg ReadSessionHistoryParams) ([]ReadSessionHistoryRow, error) {
 	rows, err := db.Query(ctx, readSessionHistory,
 		arg.Since,

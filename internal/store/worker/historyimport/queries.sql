@@ -25,6 +25,8 @@ FROM (
 ON CONFLICT (created_at, id) DO NOTHING;
 
 -- name: ReadSessionHistory :many
+-- The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT id, session_id AS target_id, ''::text AS category, phase, from_status, to_status, result, error_code, message,
     sub_steps::text AS sub_steps, attempts, created_at, updated_at
 FROM session_scheduling_history
@@ -33,6 +35,8 @@ ORDER BY created_at DESC, id DESC
 LIMIT @batch::integer;
 
 -- name: ReadKernelHistory :many
+-- The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT id, kernel_id AS target_id, ''::text AS category, phase, from_status, to_status, result, error_code, message,
     ''::text AS sub_steps, attempts, created_at, updated_at
 FROM kernel_scheduling_history
@@ -41,6 +45,8 @@ ORDER BY created_at DESC, id DESC
 LIMIT @batch::integer;
 
 -- name: ReadDeploymentHistory :many
+-- The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT id, deployment_id AS target_id, handler_category AS category, phase, from_status, to_status, result, error_code, message,
     sub_steps::text AS sub_steps, attempts, created_at, updated_at
 FROM deployment_history
@@ -49,6 +55,8 @@ ORDER BY created_at DESC, id DESC
 LIMIT @batch::integer;
 
 -- name: ReadRouteHistory :many
+-- The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT id, route_id AS target_id, category, phase, from_status, to_status, result, error_code, message,
     sub_steps::text AS sub_steps, attempts, created_at, updated_at
 FROM route_history
@@ -57,6 +65,8 @@ ORDER BY created_at DESC, id DESC
 LIMIT @batch::integer;
 
 -- name: ReadReplicaGroupHistory :many
+-- The copy reads the whole old table, newest first: there is no index on created_at. Remove the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT id, replica_group_id AS target_id, category, phase, from_status, to_status, result, error_code, message,
     sub_steps::text AS sub_steps, attempts, created_at, updated_at
 FROM replica_group_history
