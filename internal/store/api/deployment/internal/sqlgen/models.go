@@ -3,3 +3,12 @@
 //   sqlc v1.31.1
 
 package sqlgen
+
+import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
+)
+
+type AgentDeploymentRelation struct {
+	DeploymentID entity.DeploymentID
+	AgentID      entity.AgentID
+}

@@ -20,6 +20,10 @@ type updateSpec struct {
 	q  *sqlgen.Queries
 	id entity.DeploymentID
 	in deployment.UpdateInput
+	// woke, when set, is set to true when the update changes a value the worker reads. The
+	// values are compared in the transaction of the update, with the row it locked. An item of
+	// a bulk update that is rolled back later can still set it: the worker wakes once more.
+	woke *bool
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployment.Deployment], error) {
@@ -48,7 +52,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	if err != nil {
 		return row.Updated[deployment.Deployment]{}, db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
-	return row.Updated[deployment.Deployment]{Value: toDeployment(got), Change: row.Changed}, nil
+	after := toDeployment(got)
+	if u.woke != nil && deployment.WorkerFieldsDiffer(toDeployment(sqlgen.GetDeploymentRow(cur)), after) {
+		*u.woke = true
+	}
+	return row.Updated[deployment.Deployment]{Value: after, Change: row.Changed}, nil
 }
 
 // params builds the statement arguments.

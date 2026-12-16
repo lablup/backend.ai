@@ -32,6 +32,7 @@ func (r *Resolver) UseDeployments(ops deploymentapi.Ops) {
 
 func (*deploymentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[deploymentTypeName] = dataloadgen.NewLoader(r.deploymentNodes, opts...)
+	r.addDeploymentChildLoaders(opts, nodes)
 }
 
 // deploymentTypeName is the GraphQL type name of a deployment, the type name of its Relay id.
@@ -159,26 +160,39 @@ func deploymentOrders(keys []*gen.DeploymentOrderBy) []query.Order[deployment.Or
 	return out
 }
 
-// adminDeploymentFilter converts a filter of the global search. A field the search does not
-// support yet is rejected rather than ignored.
+// adminDeploymentFilter converts a filter of the global search.
 func adminDeploymentFilter(f gen.AdminDeploymentFilter) (deployment.Filter, error) {
-	for _, u := range []struct {
-		name string
-		set  bool
-	}{
-		{"tags", f.Tags != nil}, {"replicaCount", f.ReplicaCount != nil}, {"desiredReplicaCount", f.DesiredReplicaCount != nil},
-		{"revisions", f.Revisions != nil}, {"replicas", f.Replicas != nil}, {"agents", f.Agents != nil}, {"labels", f.Labels != nil},
-	} {
-		if u.set {
-			return deployment.Filter{}, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter(u.name))
-		}
-	}
 	out := baseDeploymentFilter(gen.DeploymentFilter{
 		EntityID: f.EntityID, Name: f.Name, DomainID: f.DomainID, ProjectID: f.ProjectID, ResourceGroupID: f.ResourceGroupID,
 		CreatorID: f.CreatorID, OwnerID: f.OwnerID, DesiredState: f.DesiredState, State: f.State, Strategy: f.Strategy,
 		OpenToPublic: f.OpenToPublic, URL: f.URL, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TerminatedAt: f.TerminatedAt,
+		Tags: f.Tags, ReplicaCount: f.ReplicaCount, DesiredReplicaCount: f.DesiredReplicaCount,
 	})
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
+	if r := f.Revisions; r != nil {
+		if out.Revisions, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DeploymentRevisionFilter) (deployment.RevisionFilter, error) {
+			return deploymentRevisionFilter(gen.AdminDeploymentRevisionFilter{
+				FieldID: v.FieldID, DeploymentID: v.DeploymentID, RevisionNumber: v.RevisionNumber, ImageID: v.ImageID, ModelVfolderID: v.ModelVfolderID,
+				ResourceGroupID: v.ResourceGroupID, RuntimeVariantID: v.RuntimeVariantID, RevisionPresetID: v.RevisionPresetID,
+				ClusterMode: v.ClusterMode, ClusterSize: v.ClusterSize, CreatedAt: v.CreatedAt,
+			})
+		}); err != nil {
+			return deployment.Filter{}, err
+		}
+	}
+	if r := f.Replicas; r != nil {
+		if out.Replicas, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ReplicaFilter) (deployment.ReplicaFilter, error) {
+			return deploymentReplicaFilter(*replicaFilterOf(&v))
+		}); err != nil {
+			return deployment.Filter{}, err
+		}
+	}
+	if r := f.Agents; r != nil {
+		out.Agents, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DeploymentAgentFilter) (deployment.AgentFilter, error) {
+			return deployment.AgentFilter{AgentID: uuidFilter(v.AgentID), DeploymentID: uuidFilter(v.DeploymentID)}, nil
+		})
+	}
 	if out.And, err = nestedDeploymentFilters(f.And); err != nil {
 		return deployment.Filter{}, err
 	}
@@ -218,6 +232,7 @@ func baseDeploymentFilter(f gen.DeploymentFilter) deployment.Filter {
 		out.DesiredState = enumFilter[gen.DeploymentDesiredState, deployment.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
 	out.OpenToPublic = f.OpenToPublic
+	out.Tags, out.ReplicaCount, out.DesiredReplicaCount = stringFilter(f.Tags), intFilter(f.ReplicaCount), intFilter(f.DesiredReplicaCount)
 	out.CreatedAt, out.UpdatedAt, out.TerminatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt), timeFilter(f.TerminatedAt)
 	return out
 }

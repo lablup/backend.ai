@@ -1,0 +1,287 @@
+package deploymentstore_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+// image inserts a ready image and returns its id.
+func (e *env) image(t *testing.T) entity.ImageID {
+	t.Helper()
+	name := "img" + suffix()
+	id := e.scan(t, `WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ($1, $2, 'docker') RETURNING id),
+		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id)
+		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
+		SELECT $1, 'registry.example.com', 'lib', $1, 'latest', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json FROM n
+		RETURNING id`, name, "https://"+name+".example.com")
+	return entity.NewID[entity.ImageKind](id)
+}
+
+// modelFolder inserts a ready folder of the project and returns its id.
+func (e *env) modelFolder(t *testing.T) entity.VFolderID {
+	t.Helper()
+	id := e.scan(t, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
+		VALUES ('model'||$2::text, $1, '/mnt/model', 'user:x', 'model', false, 'rw', 'ready') RETURNING id`, e.project, suffix())
+	return entity.NewID[entity.VFolderKind](id)
+}
+
+func (e *env) revisionInput(t *testing.T, image entity.ImageID, folder entity.VFolderID) deployment.RevisionInput {
+	t.Helper()
+	variant := entity.NewID[entity.RuntimeVariantKind](e.variant)
+	return deployment.RevisionInput{RuntimeVariantID: &variant, ImageID: &image, ModelMount: deployment.ModelMountInput{VFolderID: folder}}
+}
+
+func (e *env) count(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(t.Context(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return n
+}
+
+func TestCreateWritesTheDeploymentItsFirstRevisionAndTheGroups(t *testing.T) {
+	e := newEnv(t)
+	in := deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
+		Revision: e.revisionInput(t, e.image(t), e.modelFolder(t)),
+	}
+	got, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.OwnerID.UUID() != e.user || got.CreatorID == nil || got.CreatorID.UUID() != e.user {
+		t.Fatalf("owner = %v, creator = %v, want the acting user", got.OwnerID, got.CreatorID)
+	}
+	id := got.ID.UUID()
+	var target, primary uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT target_revision_id, primary_replica_group_id FROM deployments WHERE id = $1`, id).Scan(&target, &primary); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployment_revisions WHERE id = $1 AND deployment_id = $2 AND revision_number = 1`, target, id); n != 1 {
+		t.Fatalf("the target revision is the first revision of the deployment: %d rows", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM replica_groups WHERE id = $1 AND deployment_id = $2`, primary, id); n != 1 {
+		t.Fatalf("the primary replica group is of the deployment: %d rows", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM session_groups g JOIN replica_groups r ON r.session_group_id = g.id WHERE r.id = $1 AND g.project_id = $2`, primary, e.project); n != 1 {
+		t.Fatalf("the primary replica group has a session group of the project: %d rows", n)
+	}
+	if got.TargetRevisionID == nil || *got.TargetRevisionID != target {
+		t.Fatalf("target revision = %v, want %s", got.TargetRevisionID, target)
+	}
+	if _, err := e.store.Get(e.admin, got.ID); err != nil {
+		t.Fatalf("the deployment has its node in the graph: %v", err)
+	}
+	if e.wake.n.Load() != 1 {
+		t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+	}
+}
+
+func TestActivate(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	current := e.revision(t, id, 1)
+	next := e.revision(t, id, 2)
+	group := e.replicaGroup(t, id, current)
+	e.exec(t, `UPDATE deployments SET primary_replica_group_id = $2, target_revision_id = $3 WHERE id = $1`, id.UUID(), group, current)
+	activate := func(revision uuid.UUID) error {
+		_, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: id, RevisionID: entity.NewFieldID[deployment.RevisionKind](revision)})
+		return err
+	}
+	t.Run("the current revision with nothing under way is a conflict", func(t *testing.T) {
+		wantKind(t, activate(current), errcode.Conflict)
+		if e.wake.n.Load() != 0 {
+			t.Fatal("a refused activation does not wake the worker")
+		}
+	})
+	t.Run("the current revision while another revision is the target is accepted", func(t *testing.T) {
+		e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, id.UUID(), next)
+		if err := activate(current); err != nil {
+			t.Fatal(err)
+		}
+		e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, id.UUID(), current)
+		e.wake.n.Store(0)
+	})
+	t.Run("another revision becomes the target and wakes the worker", func(t *testing.T) {
+		if err := activate(next); err != nil {
+			t.Fatal(err)
+		}
+		var target uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `SELECT target_revision_id FROM deployments WHERE id = $1`, id.UUID()).Scan(&target); err != nil || target != next {
+			t.Fatalf("target = %s, err = %v, want %s", target, err, next)
+		}
+		if e.wake.n.Load() != 1 {
+			t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+		}
+	})
+	t.Run("the target revision again does not wake the worker", func(t *testing.T) {
+		if err := activate(next); err != nil {
+			t.Fatal(err)
+		}
+		if e.wake.n.Load() != 1 {
+			t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+		}
+	})
+}
+
+func TestAddRevisionPrunesPastTheHistoryLimit(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	first := e.revision(t, id, 1)
+	e.exec(t, `UPDATE deployments SET target_revision_id = $2, revision_history_limit = 2 WHERE id = $1`, id.UUID(), first)
+	image, folder := e.image(t), e.modelFolder(t)
+	for range 3 {
+		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: e.revisionInput(t, image, folder)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployment_revisions WHERE deployment_id = $1`, id.UUID()); n != 3 {
+		t.Fatalf("revisions = %d, want the target and the newest 2", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployment_revisions WHERE id = $1`, first); n != 1 {
+		t.Fatal("the target revision is not pruned")
+	}
+	if e.wake.n.Load() != 0 {
+		t.Fatalf("a revision added without activation wakes nobody, notifications = %d", e.wake.n.Load())
+	}
+}
+
+func TestPurgeOfTheLastRuleClearsTheDesiredCountAndWakesTheWorker(t *testing.T) {
+	e := newEnv(t)
+	preset := e.scan(t, `INSERT INTO metric_presets (name, metric_name, query_template, filter_labels, group_labels, target_type)
+		VALUES ($1, 'm', 'avg(m{${{labels}}}) by (${{group_by}})', '{}', '{}', 'session') RETURNING id`, "mp"+suffix())
+	id := e.insert(t, fixture{name: "web"})
+	rule := func() deployment.AutoScalingRule {
+		min := "0.5"
+		r, err := e.store.CreateRule(e.admin, id, deployment.RuleInput{MetricPresetID: entity.NewID[entity.MetricPresetKind](preset), StepSize: 1, CooldownSeconds: 60, MinThreshold: &min})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	first, second := rule(), rule()
+	e.exec(t, `UPDATE deployments SET desired_replica_count = 4 WHERE id = $1`, id.UUID())
+	if _, err := e.store.PurgeRule(e.admin, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1 AND desired_replica_count = 4`, id.UUID()); n != 1 || e.wake.n.Load() != 0 {
+		t.Fatalf("a rule is left: desired count kept = %d, notifications = %d", n, e.wake.n.Load())
+	}
+	if _, err := e.store.PurgeRule(e.admin, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1 AND desired_replica_count IS NULL`, id.UUID()); n != 1 || e.wake.n.Load() != 1 {
+		t.Fatalf("the last rule is gone: desired count cleared = %d, notifications = %d", n, e.wake.n.Load())
+	}
+}
+
+func TestReplicaSearchFillsTheSessionAndTheHealthState(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	revision := e.revision(t, id, 1)
+	group := e.replicaGroup(t, id, revision)
+	replica := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic) VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, id.UUID(), group, revision)
+	other := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic) VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, id.UUID(), group, revision)
+	session := e.scan(t, `INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id)
+		VALUES (gen_random_uuid()::text, 'interactive', 0, 1, $1, $2, 'running', 'strict', '{}', 'running', now(), now(), $3) RETURNING id`, e.group, e.project, replica)
+	e.exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state) VALUES ('health_check', $2, 'replica', $1, 'healthy')`, replica, "hc-"+suffix())
+	search := func(f deployment.ReplicaFilter) []deployment.Replica {
+		res, err := e.store.SearchReplicas(e.admin, id, deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]{Filter: f, Skip: query.Skip{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Items
+	}
+	items := search(deployment.ReplicaFilter{})
+	if len(items) != 2 {
+		t.Fatalf("replicas = %d, want 2", len(items))
+	}
+	for _, r := range items {
+		switch r.ID.UUID() {
+		case replica:
+			if r.SessionID == nil || r.SessionID.UUID() != session || r.HealthState == nil || *r.HealthState != "healthy" {
+				t.Fatalf("replica = %+v, want its session and the health state healthy", r)
+			}
+		case other:
+			if r.SessionID != nil || r.HealthState != nil {
+				t.Fatalf("replica = %+v, want no session and no health state", r)
+			}
+		}
+	}
+	sessionID := session
+	if got := search(deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &sessionID}}); len(got) != 1 || got[0].ID.UUID() != replica {
+		t.Fatalf("session filter = %+v, want the replica of the session", got)
+	}
+	healthy := "healthy"
+	if got := search(deployment.ReplicaFilter{HealthState: &query.StringFilter{Equals: &healthy}}); len(got) != 1 || got[0].ID.UUID() != replica {
+		t.Fatalf("health filter = %+v, want the healthy replica", got)
+	}
+	if got := search(deployment.ReplicaFilter{Not: []deployment.ReplicaFilter{{HealthState: &query.StringFilter{Equals: &healthy}}}}); len(got) != 1 || got[0].ID.UUID() != other {
+		t.Fatalf("NOT filter = %+v, want the other replica", got)
+	}
+}
+
+func TestUpdateWakesTheWorkerOnlyForAChangedValue(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web", replicaCount: 2})
+	update := func(count int32) {
+		if _, err := e.store.Update(e.admin, id, deployment.UpdateInput{ReplicaCount: patch.Set(count)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update(2)
+	if e.wake.n.Load() != 0 {
+		t.Fatalf("the same replica count wakes nobody, notifications = %d", e.wake.n.Load())
+	}
+	update(3)
+	if e.wake.n.Load() != 1 {
+		t.Fatalf("a new replica count wakes the worker, notifications = %d", e.wake.n.Load())
+	}
+}
+
+func TestUpdateWakesTheWorkerWhenTheEffectiveCountChanges(t *testing.T) {
+	e := newEnv(t)
+	desired := 5
+	id := e.insert(t, fixture{name: "web", replicaCount: 2, desiredCount: &desired})
+	// The same replica count clears the desired count of an auto scaling rule: the worker aims
+	// at 2 instead of 5.
+	if _, err := e.store.Update(e.admin, id, deployment.UpdateInput{ReplicaCount: patch.Set(int32(2))}); err != nil {
+		t.Fatal(err)
+	}
+	if e.wake.n.Load() != 1 {
+		t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+	}
+}
+
+func TestSearchOfAReplicaRelationWithASessionFilterIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	e.insert(t, fixture{name: "web"})
+	session := uuid.Must(uuid.NewV7())
+	f := deployment.Filter{Replicas: &deployment.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
+	_, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	other := e.insert(t, fixture{name: "other"})
+	want := e.sessionOfUser(t, sessionSeed{dep: id, project: e.project})
+	e.sessionOfUser(t, sessionSeed{dep: other, project: e.project})
+	res, err := e.store.ListSessions(e.admin, id, session.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != want {
+		t.Fatalf("sessions = %+v, want only the session of the replica of the deployment", res)
+	}
+}

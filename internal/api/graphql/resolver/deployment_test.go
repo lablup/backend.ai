@@ -133,16 +133,17 @@ func TestDeploymentQuery(t *testing.T) {
 	}
 }
 
-func TestAdminDeploymentsRejectsUnsupportedFilter(t *testing.T) {
+func TestAdminDeploymentsAppliesTheFilterAndTheOrder(t *testing.T) {
 	ops := newDeploymentFake()
 	h := deploymentHandler(t, ops)
-	out := postDeployment(t, h, `{ adminDeployments(filter: {tags: {equals: "a"}}) { totalCount } }`, nil)
-	if out["errors"] == nil {
-		t.Fatal("a filter field that is not supported is an error")
+	out := postDeployment(t, h, `{ adminDeployments(filter: {tags: {equals: "a"}, replicaCount: {equals: 2}, replicas: {exists: true}}) { totalCount } }`, nil)
+	if out["errors"] != nil {
+		t.Fatalf("errors: %v", out["errors"])
 	}
-	if len(ops.search) != 0 {
-		t.Fatal("the search must not run")
+	if f := ops.search[0].Filter; f.Tags == nil || f.ReplicaCount == nil || f.Replicas == nil || f.Replicas.Exists == nil || !*f.Replicas.Exists {
+		t.Fatalf("filter = %+v, want the tags, the replica count and the replicas relation", f)
 	}
+	ops.search = nil
 	out = postDeployment(t, h, `{ adminDeployments(filter: {name: {equals: "web"}, state: {in: [READY, DEPLOYING]}}, orderBy: [{name: ASC}], limit: 5) { totalCount items { name } } }`, nil)
 	if out["errors"] != nil {
 		t.Fatalf("errors: %v", out["errors"])

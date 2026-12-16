@@ -270,29 +270,27 @@ func orders(keys []gen.DeploymentOrderBy) ([]query.Order[deployment.OrderField],
 	return out, nil
 }
 
-// adminFilter converts a filter of the global search. A field the search does not support yet
-// is rejected rather than ignored.
+// adminFilter converts a filter of the global search.
 func adminFilter(f gen.AdminDeploymentFilter) (deployment.Filter, error) {
-	for _, u := range []struct {
-		name string
-		set  bool
-	}{
-		{"tags", f.Tags != nil}, {"replica_count", f.ReplicaCount != nil}, {"desired_replica_count", f.DesiredReplicaCount != nil},
-		{"revisions", f.Revisions != nil}, {"replicas", f.Replicas != nil}, {"agents", f.Agents != nil}, {"labels", f.Labels != nil},
-	} {
-		if u.set {
-			return deployment.Filter{}, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter(u.name))
-		}
-	}
 	out, err := baseFilter(gen.DeploymentFilter{
 		CreatedAt: f.CreatedAt, CreatorId: f.CreatorId, DesiredState: f.DesiredState, DomainId: f.DomainId, Id: f.Id,
 		Name: f.Name, OpenToPublic: f.OpenToPublic, OwnerId: f.OwnerId, ProjectId: f.ProjectId,
 		ResourceGroupId: f.ResourceGroupId, State: f.State, Strategy: f.Strategy, TerminatedAt: f.TerminatedAt,
-		UpdatedAt: f.UpdatedAt, Url: f.Url,
+		UpdatedAt: f.UpdatedAt, Url: f.Url, Tags: f.Tags, ReplicaCount: f.ReplicaCount, DesiredReplicaCount: f.DesiredReplicaCount,
 	})
 	if err != nil {
 		return deployment.Filter{}, err
 	}
+	if f.Labels != nil {
+		out.Labels = restfilter.Labels(labelRelationInput(*f.Labels))
+	}
+	if out.Revisions, err = revisionRelation(f.Revisions); err != nil {
+		return deployment.Filter{}, err
+	}
+	if out.Replicas, err = replicaRelation(f.Replicas); err != nil {
+		return deployment.Filter{}, err
+	}
+	out.Agents = agentRelation(f.Agents)
 	if out.And, err = nested(f.AND); err != nil {
 		return deployment.Filter{}, err
 	}
@@ -339,6 +337,9 @@ func baseFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
 		return out, err
 	}
 	out.OpenToPublic = f.OpenToPublic
+	out.Tags = restfilter.String((*restfilter.StringInput)(f.Tags))
+	out.ReplicaCount = restfilter.Int((*restfilter.IntInput)(f.ReplicaCount))
+	out.DesiredReplicaCount = restfilter.Int((*restfilter.IntInput)(f.DesiredReplicaCount))
 	out.CreatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt))
 	out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	out.TerminatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.TerminatedAt))

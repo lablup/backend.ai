@@ -1,0 +1,423 @@
+package deploymentstore
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// revisionValues are the values of a new revision after the preset and the defaults filled
+// what the request left out.
+type revisionValues struct {
+	preset      *entity.DeploymentPresetID
+	variant     entity.RuntimeVariantID
+	image       entity.ImageID
+	mode        deployment.ClusterMode
+	size        int32
+	opts        []byte
+	environ     []byte
+	override    []byte
+	startup     *string
+	bootstrap   *string
+	slots       []deployment.SlotQuantity
+	presets     []deployment.PresetValue
+	defaults    presetDefaults
+	hasPreset   bool
+	termination float64
+}
+
+// presetDefaults are the deployment values a preset sets.
+type presetDefaults struct {
+	replicaCount         int32
+	openToPublic         *bool
+	revisionHistoryLimit *int32
+	strategy             string
+	strategySettings     []byte
+}
+
+// revisionReferences are the READ of the image and of each folder a revision request names.
+func revisionReferences(op errcode.Operation, in deployment.RevisionInput) []rbac.Requirement {
+	var refs []rbac.Requirement
+	if in.ImageID != nil {
+		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadImageOperation(op), ID: in.ImageID.Runtime()})
+	}
+	seen := map[entity.VFolderID]bool{}
+	for _, id := range append([]entity.VFolderID{in.ModelMount.VFolderID}, mountIDs(in.Mounts)...) {
+		if !seen[id] {
+			seen[id] = true
+			refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadVFolderOperation(op), ID: id.Runtime()})
+		}
+	}
+	return refs
+}
+
+func mountIDs(ms []deployment.MountInput) []entity.VFolderID {
+	out := make([]entity.VFolderID, len(ms))
+	for i, m := range ms {
+		out[i] = m.VFolderID
+	}
+	return out
+}
+
+// resolveRevision fills the values a request leaves out from its preset, then from the
+// defaults, and checks them against the tables the revision refers to.
+func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, in deployment.RevisionInput) (revisionValues, error) {
+	typ := deployment.Type()
+	v := revisionValues{mode: deployment.ClusterSingleNode, size: 1, opts: []byte("{}"), environ: []byte("{}"), termination: deployment.DefaultTerminationGracePeriod}
+	invalid := func(msg string) error { return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(msg) }
+	var variant *entity.RuntimeVariantID
+	var image *entity.ImageID
+	slotByType := map[entity.ResourceSlotTypeID]string{}
+	values := map[entity.RuntimeVariantPresetID]string{}
+	var overrides [][]byte
+	if in.PresetID != nil {
+		p, found, err := db.Optional(s.q.GetRevisionPreset(ctx, tx, *in.PresetID))
+		switch {
+		case err != nil:
+			return v, db.TranslateError(err, typ, op)
+		case !found:
+			return v, invalid("the revision preset does not exist")
+		}
+		v.preset, v.hasPreset = in.PresetID, true
+		variant, image = &p.RuntimeVariantID, &p.ImageID
+		v.mode, v.size = deployment.ClusterMode(p.ClusterMode), p.ClusterSize
+		v.opts, v.environ = p.ResourceOpts, p.Environ
+		v.startup, v.bootstrap = textPtr(p.StartupCommand), textPtr(p.BootstrapScript)
+		if len(p.ModelDefinition) > 0 {
+			overrides = append(overrides, p.ModelDefinition)
+		}
+		v.defaults = presetDefaults{replicaCount: p.ReplicaCount, strategy: p.Strategy, strategySettings: p.StrategySettings}
+		if p.OpenToPublic.Valid {
+			v.defaults.openToPublic = &p.OpenToPublic.Bool
+		}
+		if p.RevisionHistoryLimit.Valid {
+			v.defaults.revisionHistoryLimit = &p.RevisionHistoryLimit.Int32
+		}
+		slots, err := s.q.ListRevisionPresetSlots(ctx, tx, *in.PresetID)
+		if err != nil {
+			return v, db.TranslateError(err, typ, op)
+		}
+		for _, sl := range slots {
+			slotByType[sl.ResourceSlotTypeID] = sl.Quantity
+		}
+		vals, err := s.q.ListRevisionPresetValues(ctx, tx, *in.PresetID)
+		if err != nil {
+			return v, db.TranslateError(err, typ, op)
+		}
+		for _, pv := range vals {
+			values[pv.RuntimeVariantPresetID] = pv.Value
+		}
+	}
+	if in.RuntimeVariantID != nil {
+		variant = in.RuntimeVariantID
+	}
+	if variant == nil {
+		return v, invalid("runtimeVariantId is needed when there is no revision preset")
+	}
+	v.variant = *variant
+	if in.ImageID != nil {
+		image = in.ImageID
+	}
+	if image == nil {
+		return v, invalid("imageId is needed when there is no revision preset")
+	}
+	v.image = *image
+	if in.ClusterMode != nil {
+		v.mode = *in.ClusterMode
+	}
+	if in.ClusterSize != nil {
+		v.size = *in.ClusterSize
+	}
+	var err error
+	if v.opts, err = mergeObjects(v.opts, in.ResourceOpts); err != nil {
+		return v, invalid("resourceOpts is a JSON object")
+	}
+	if v.environ, err = mergeObjects(v.environ, in.Environ); err != nil {
+		return v, invalid("environ is a JSON object")
+	}
+	if len(in.ModelDefinition) > 0 && string(in.ModelDefinition) != "null" {
+		overrides = append(overrides, in.ModelDefinition)
+	}
+	if v.override, err = mergeAll(overrides); err != nil {
+		return v, invalid("modelDefinition is a JSON object")
+	}
+	if in.StartupCommand != nil {
+		v.startup = in.StartupCommand
+	}
+	if in.BootstrapScript != nil {
+		v.bootstrap = in.BootstrapScript
+	}
+	if in.TerminationGracePeriod != nil {
+		v.termination = *in.TerminationGracePeriod
+	}
+	if ok, err := s.q.RuntimeVariantExists(ctx, tx, v.variant); err != nil {
+		return v, db.TranslateError(err, typ, op)
+	} else if !ok {
+		return v, invalid("the runtime variant does not exist")
+	}
+	if ok, err := s.q.ImageExists(ctx, tx, v.image); err != nil {
+		return v, db.TranslateError(err, typ, op)
+	} else if !ok {
+		return v, invalid("the image does not exist or is not ready")
+	}
+	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{fromPreset: slotByType, in: in.Slots}); err != nil {
+		return v, err
+	}
+	if v.presets, err = s.resolvePresetValues(ctx, tx, op, presetRequest{variant: v.variant, fromPreset: values, in: in.PresetValues}); err != nil {
+		return v, err
+	}
+	return v, nil
+}
+
+// slotRequest is the slots of a preset and the slots of a request.
+type slotRequest struct {
+	fromPreset map[entity.ResourceSlotTypeID]string
+	in         []deployment.SlotInput
+}
+
+// presetRequest is the preset values of a revision and the values of a request, of one runtime
+// variant.
+type presetRequest struct {
+	variant    entity.RuntimeVariantID
+	fromPreset map[entity.RuntimeVariantPresetID]string
+	in         []deployment.PresetValueInput
+}
+
+// newRevision is a revision to write: the deployment and its resource group, the request and
+// the values after the preset and the defaults.
+type newRevision struct {
+	dep   entity.DeploymentID
+	group entity.ResourceGroupID
+	in    deployment.RevisionInput
+	v     revisionValues
+}
+
+// resolveSlots merges the slots of the preset with those of the request by slot type.
+func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, req slotRequest) ([]deployment.SlotQuantity, error) {
+	typ, fromPreset, in := deployment.Type(), req.fromPreset, req.in
+	byType := map[entity.ResourceSlotTypeID]string{}
+	for k, q := range fromPreset {
+		byType[k] = q
+	}
+	names := make([]string, len(in))
+	for i, sl := range in {
+		names[i] = sl.SlotName
+	}
+	known, err := s.q.ListResourceSlotTypesByName(ctx, tx, names)
+	if err != nil {
+		return nil, db.TranslateError(err, typ, op)
+	}
+	idOf := make(map[string]entity.ResourceSlotTypeID, len(known))
+	for _, k := range known {
+		idOf[k.SlotName] = k.ID
+	}
+	for _, sl := range in {
+		id, ok := idOf[sl.SlotName]
+		if !ok {
+			return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(fmt.Sprintf("%q is not a resource slot", sl.SlotName))
+		}
+		byType[id] = sl.Quantity
+	}
+	ids := make([]uuid.UUID, 0, len(byType))
+	for id := range byType {
+		ids = append(ids, id.UUID())
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	rows, err := s.q.ListResourceSlotTypesByID(ctx, tx, ids)
+	if err != nil {
+		return nil, db.TranslateError(err, typ, op)
+	}
+	nameOf := make(map[entity.ResourceSlotTypeID]string, len(rows))
+	for _, r := range rows {
+		nameOf[r.ID] = r.SlotName
+	}
+	out := make([]deployment.SlotQuantity, 0, len(ids))
+	for _, raw := range ids {
+		id := entity.NewID[entity.ResourceSlotTypeKind](raw)
+		out = append(out, deployment.SlotQuantity{TypeID: id, SlotName: nameOf[id], Quantity: byType[id]})
+	}
+	return out, nil
+}
+
+// resolvePresetValues merges the values of the preset with those of the request and reads the
+// target, the type and the key of each runtime variant preset. A runtime variant preset of
+// another variant is invalid.
+func (s *Store) resolvePresetValues(ctx context.Context, tx pgx.Tx, op errcode.Operation, req presetRequest) ([]deployment.PresetValue, error) {
+	typ, variant, fromPreset, in := deployment.Type(), req.variant, req.fromPreset, req.in
+	merged := map[entity.RuntimeVariantPresetID]string{}
+	for k, v := range fromPreset {
+		merged[k] = v
+	}
+	for _, v := range in {
+		merged[v.RuntimeVariantPresetID] = v.Value
+	}
+	if len(merged) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, 0, len(merged))
+	for id := range merged {
+		ids = append(ids, id.UUID())
+	}
+	rows, err := s.q.ListRuntimeVariantPresetsOf(ctx, tx, ids)
+	if err != nil {
+		return nil, db.TranslateError(err, typ, op)
+	}
+	if len(rows) != len(ids) {
+		return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a runtime variant preset of presetValues does not exist")
+	}
+	out := make([]deployment.PresetValue, 0, len(rows))
+	for _, r := range rows {
+		if r.RuntimeVariantID != variant {
+			return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a runtime variant preset of presetValues belongs to another runtime variant")
+		}
+		id := r.ID
+		out = append(out, deployment.PresetValue{RuntimeVariantPresetID: &id, PresetTarget: r.PresetTarget, ValueType: r.ValueType, Key: r.Key, Value: merged[r.ID]})
+	}
+	return out, nil
+}
+
+// insertRevision writes the revision row with its slots, mounts and preset values. The caller
+// holds the lock of the deployment, which gives the revision number.
+func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, nr newRevision) (uuid.UUID, error) {
+	typ, dep, group, in, v := deployment.Type(), nr.dep, nr.group, nr.in, nr.v
+	num, err := s.q.NextRevisionNumber(ctx, tx, dep)
+	if err != nil {
+		return uuid.Nil, db.TranslateError(err, typ, op)
+	}
+	if err := s.checkFolders(ctx, tx, op, in); err != nil {
+		return uuid.Nil, err
+	}
+	mount := in.ModelMount
+	perm := deployment.MountReadOnly
+	if mount.Permission != nil {
+		perm = *mount.Permission
+	}
+	dest := deployment.DefaultModelMountDestination
+	if mount.Destination != nil {
+		dest = *mount.Destination
+	}
+	folder := mount.VFolderID
+	id, err := s.q.CreateRevision(ctx, tx, sqlgen.CreateRevisionParams{
+		DeploymentID: dep, RevisionNumber: num, ImageID: &v.image, ResourceGroupID: &group,
+		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, RuntimeVariantID: v.variant,
+		Environ: v.environ, ModelVfolderID: &folder, ModelMountDestination: dest, ModelMountSubpath: text(mount.Subpath),
+		ModelMountPermission: perm, ModelDefinitionPath: text(mount.DefinitionPath), ModelDefinitionOverride: v.override,
+		StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap), CallbackUrl: text(in.CallbackURL),
+		TerminationGracePeriod: v.termination, RevisionPresetID: v.preset,
+	})
+	if err != nil {
+		return uuid.Nil, db.TranslateError(err, typ, op)
+	}
+	for _, sl := range v.slots {
+		var q pgtype.Numeric
+		if err := q.Scan(sl.Quantity); err != nil {
+			return uuid.Nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a slot quantity is a number")
+		}
+		if err := s.q.InsertRevisionSlots(ctx, tx, sqlgen.InsertRevisionSlotsParams{RevisionID: id, ResourceSlotTypeID: sl.TypeID, Quantity: q}); err != nil {
+			return uuid.Nil, db.TranslateError(err, typ, op)
+		}
+	}
+	for _, m := range in.Mounts {
+		mp := deployment.MountReadOnly
+		if m.Permission != nil {
+			mp = *m.Permission
+		}
+		f := m.VFolderID
+		if err := s.q.InsertRevisionMounts(ctx, tx, sqlgen.InsertRevisionMountsParams{
+			RevisionID: id, VfolderID: &f, MountDestination: text(m.Destination), MountPermission: mp, Subpath: text(m.Subpath),
+		}); err != nil {
+			return uuid.Nil, db.TranslateError(err, typ, op)
+		}
+	}
+	for _, pv := range v.presets {
+		if err := s.q.InsertRevisionPresetValues(ctx, tx, sqlgen.InsertRevisionPresetValuesParams{
+			RevisionID: id, RuntimeVariantPresetID: pv.RuntimeVariantPresetID, PresetTarget: pv.PresetTarget,
+			Key: pv.Key, Value: pv.Value, ValueType: pv.ValueType,
+		}); err != nil {
+			return uuid.Nil, db.TranslateError(err, typ, op)
+		}
+	}
+	return id, nil
+}
+
+// checkFolders checks that each folder the request mounts exists and is ready.
+func (s *Store) checkFolders(ctx context.Context, tx pgx.Tx, op errcode.Operation, in deployment.RevisionInput) error {
+	want := map[entity.VFolderID]bool{in.ModelMount.VFolderID: true}
+	for _, m := range in.Mounts {
+		want[m.VFolderID] = true
+	}
+	ids := make([]uuid.UUID, 0, len(want))
+	for id := range want {
+		ids = append(ids, id.UUID())
+	}
+	got, err := s.q.VFoldersExist(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), op)
+	}
+	if len(got) != len(ids) {
+		return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("a folder of the revision does not exist or is not ready")
+	}
+	return nil
+}
+
+func text(p *string) pgtype.Text {
+	if p == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *p, Valid: true}
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}
+
+// mergeObjects returns the JSON object base with the keys of over on it.
+func mergeObjects(base []byte, over json.RawMessage) ([]byte, error) {
+	out := map[string]json.RawMessage{}
+	if len(base) > 0 {
+		if err := json.Unmarshal(base, &out); err != nil {
+			return nil, err
+		}
+	}
+	if len(over) > 0 && string(over) != "null" {
+		var o map[string]json.RawMessage
+		if err := json.Unmarshal(over, &o); err != nil || o == nil {
+			return nil, fmt.Errorf("not an object")
+		}
+		for k, v := range o {
+			out[k] = v
+		}
+	}
+	return json.Marshal(out)
+}
+
+// mergeAll merges JSON objects in order, a later key replacing an earlier one at the top
+// level. It returns nil for none.
+func mergeAll(list [][]byte) ([]byte, error) {
+	if len(list) == 0 {
+		return nil, nil
+	}
+	var out []byte
+	for _, l := range list {
+		var err error
+		if out, err = mergeObjects(out, l); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

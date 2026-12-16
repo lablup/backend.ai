@@ -14,32 +14,45 @@ import (
 
 // Replica is the resolver for the replica field.
 func (r *queryResolver) Replica(ctx context.Context, id uuid.UUID) (*gen.Replica, error) {
-	var zero *gen.Replica
-	return zero, notImplemented("Query", "replica", "Replica")
+	v, err := r.Deployments.GetReplica(ctx, replicaID(id))
+	if err != nil {
+		return nil, err
+	}
+	return replicaNode(v), nil
 }
 
 // AdminReplicas is the resolver for the adminReplicas field.
 func (r *queryResolver) AdminReplicas(ctx context.Context, filter *gen.AdminReplicaFilter, orderBy []*gen.ReplicaOrderBy, limit *int, offset *int) (*gen.ReplicaPage, error) {
-	var zero *gen.ReplicaPage
-	return zero, notImplemented("Query", "adminReplicas", "ReplicaPage")
+	in, err := replicaSearch(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.AdminSearchReplicas(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return replicaPage(res), nil
 }
 
 // ReplicaGroup is the resolver for the replicaGroup field.
 func (r *replicaResolver) ReplicaGroup(ctx context.Context, obj *gen.Replica) (*gen.ReplicaGroup, error) {
-	var zero *gen.ReplicaGroup
-	return zero, notImplemented("Replica", "replicaGroup", "ReplicaGroup")
+	return linkedNode[*gen.ReplicaGroup](ctx, r.Resolver, replicaGroupTypeName, obj.ReplicaGroupID)
 }
 
 // Revision is the resolver for the revision field.
 func (r *replicaResolver) Revision(ctx context.Context, obj *gen.Replica) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("Replica", "revision", "DeploymentRevision")
+	if obj.RevisionID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeploymentRevision](ctx, r.Resolver, deploymentRevisionTypeName, *obj.RevisionID)
 }
 
 // Session is the resolver for the session field.
 func (r *replicaResolver) Session(ctx context.Context, obj *gen.Replica) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Replica", "session", "Session")
+	if obj.SessionID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.Session](ctx, r.Resolver, sessionTypeName, *obj.SessionID)
 }
 
 // Replica returns gen.ReplicaResolver implementation.
