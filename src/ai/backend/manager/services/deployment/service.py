@@ -1,6 +1,7 @@
 """Deployment service for managing model deployments."""
 
 import logging
+from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from ai.backend.common.data.model_deployment.types import (
 )
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.request import (
     MintEndpointTokenRequest,
+    RevokeEndpointTokensRequest,
 )
 from ai.backend.common.exception import BackendAIError
 from ai.backend.logging.structured import StructuredLogger
@@ -1013,13 +1015,38 @@ class DeploymentService:
         self, action: DeleteAccessTokenAction
     ) -> DeleteAccessTokenActionResult:
         """Delete an access token."""
+        await self._revoke_access_tokens([action.access_token_id])
         success = await self._deployment_repository.delete_access_token(action.access_token_id)
         return DeleteAccessTokenActionResult(success=success)
+
+    async def _revoke_access_tokens(self, token_ids: list[UUID]) -> None:
+        """Make the app-proxy worker reject the tokens before their rows are deleted.
+
+        A resource group without a proxy target has no worker accepting the tokens, so it is skipped.
+        """
+        targets = await self._deployment_repository.get_access_token_revocation_targets(token_ids)
+        if not targets:
+            return
+        tokens_by_resource_group: defaultdict[str, list[str]] = defaultdict(list)
+        for target in targets:
+            tokens_by_resource_group[target.resource_group].append(target.token)
+        proxy_targets = await self._deployment_repository.fetch_resource_group_proxy_targets(
+            set(tokens_by_resource_group)
+        )
+        for resource_group, tokens in tokens_by_resource_group.items():
+            proxy_target = proxy_targets.get(resource_group)
+            if proxy_target is None:
+                continue
+            client = self._appproxy_client_pool.load_client(
+                proxy_target.addr, proxy_target.api_token
+            )
+            await client.revoke_endpoint_tokens(RevokeEndpointTokensRequest(tokens=tokens))
 
     async def bulk_delete_access_tokens(
         self, action: BulkDeleteAccessTokensAction
     ) -> BulkFieldOpsResult[ModelDeploymentAccessTokenData]:
         """Bulk delete access tokens."""
+        await self._revoke_access_tokens(list(action.access_token_ids))
         deleted = await self._deployment_repository.bulk_delete_access_tokens(
             list(action.access_token_ids)
         )

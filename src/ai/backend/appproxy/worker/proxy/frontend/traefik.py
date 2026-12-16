@@ -10,7 +10,7 @@ from typing import Final, override
 from aiohttp import web
 
 from ai.backend.appproxy.common.config import ContentEncodingConfig, get_default_redis_key_ttl
-from ai.backend.appproxy.common.errors import ServerMisconfiguredError
+from ai.backend.appproxy.common.errors import InvalidCredentials, ServerMisconfiguredError
 from ai.backend.appproxy.worker.errors import MissingTraefikConfigError
 from ai.backend.appproxy.worker.proxy.backend.base import BaseBackendArgs
 from ai.backend.appproxy.worker.proxy.backend.traefik import TraefikBackend
@@ -110,6 +110,7 @@ class TraefikFrontend(BaseFrontend[TraefikBackend]):
         app.router.add_head("/{key}/mark-last-used-time", self.mark_last_used_time)
         app.router.add_head("/{key}/mark-active", self.mark_active)
         app.router.add_head("/{key}/mark-inactive", self.mark_inactive)
+        app.router.add_head("/{circuit_id}/check-token", self.check_token)
         self._runner = web.AppRunner(
             app,
             access_log=None,
@@ -182,6 +183,17 @@ class TraefikFrontend(BaseFrontend[TraefikBackend]):
         except KeyError:
             log.debug("circuit {} to mark inactive is not active", key)
 
+        return web.StreamResponse(status=204)
+
+    async def check_token(self, request: web.Request) -> web.StreamResponse:
+        """Answers the Go plugin whether the forwarded inference token may pass: 204 or 401."""
+        try:
+            await self.ensure_inference_token(
+                request.headers.get("Authorization"), uuid.UUID(request.match_info["circuit_id"])
+            )
+        except InvalidCredentials as e:
+            log.trace("rejected an inference token: {}", e)
+            return web.StreamResponse(status=401)
         return web.StreamResponse(status=204)
 
     async def active_circuit_writer(self) -> None:

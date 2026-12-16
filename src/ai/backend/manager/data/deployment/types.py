@@ -1077,6 +1077,14 @@ class ModelDeploymentAccessTokenData(FieldData):
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class AccessTokenRevocationTarget:
+    """An access token and the resource group whose app-proxy coordinator minted it."""
+
+    token: str
+    resource_group: str
+
+
 @dataclass
 class ModelReplicaData(FieldData):
     id: UUID
