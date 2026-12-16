@@ -30602,7 +30602,7 @@ extend type Query {
   """
   myAppConfigs(input: GetAppConfigsInput!): AppConfigList!
   """
-  Added in 27.01.0. Read the merged settings of the public scope. It reads the public fragments only and leaves no audit log. Merged as ` + "`" + `myAppConfigs` + "`" + ` merges, with the public scope alone. A name with no definition or no fragment gives ` + "`" + `{}` + "`" + `.
+  Added in 27.01.0. Read the merged settings of the public scope. It reads the public fragments only and leaves no audit log. The caller needs to be logged in; a client before the login reads them with ` + "`" + `POST /v2/app-configs/public/get` + "`" + `. Merged as ` + "`" + `myAppConfigs` + "`" + ` merges, with the public scope alone. A name with no definition or no fragment gives ` + "`" + `{}` + "`" + `.
   """
   publicAppConfigs(input: GetAppConfigsInput!): AppConfigList!
 }
@@ -53842,7 +53842,7 @@ input PartialBulkUpdateSchedulingProfileInput {
 }
 
 """
-Added in 27.01.0. Input for purge several scheduling profiles, each answered for separately.
+Added in 27.01.0. Input for deleting several scheduling profiles for good, each answered for separately.
 """
 input PartialBulkPurgeSchedulingProfileInput {
   """
@@ -53856,7 +53856,7 @@ Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An 
 """
 type PartialBulkSchedulingProfilePayload {
   """
-  The scheduling profiles processed, as they stand after the request.
+  The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
   """
   successes: [SchedulingProfile!]!
   """
@@ -54697,7 +54697,7 @@ input PartialBulkUpdateSessionProfileInput {
 }
 
 """
-Added in 27.01.0. Input for purge several session profiles, each answered for separately.
+Added in 27.01.0. Input for deleting several session profiles for good, each answered for separately.
 """
 input PartialBulkPurgeSessionProfileInput {
   """
@@ -54711,7 +54711,7 @@ Added in 27.01.0. Result of a partial bulk operation on session profiles. An ite
 """
 type PartialBulkSessionProfilePayload {
   """
-  The session profiles processed, as they stand after the request.
+  The session profiles processed, as they stand after the request; for a purge, as they were just before.
   """
   successes: [SessionProfile!]!
   """
@@ -54951,7 +54951,7 @@ type SessionTemplate implements Node {
   """
   designatedAgents: [Agent!]!
   """
-  Added in 27.01.0. UUIDs of the agents the template names, as ` + "`" + `designatedAgents` + "`" + ` lists them.
+  Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (` + "`" + `designatedAgents` + "`" + ` leaves them out).
   """
   designatedAgentIds: [UUID!]!
   """
@@ -55736,7 +55736,7 @@ type Session implements Node {
   """
   designatedAgents: [Agent!]!
   """
-  Added in 27.01.0. UUIDs of the agents the session names, as ` + "`" + `designatedAgents` + "`" + ` lists them.
+  Added in 27.01.0. UUIDs of every agent the session names, including those the caller may not read (` + "`" + `designatedAgents` + "`" + ` leaves them out).
   """
   designatedAgentIds: [UUID!]!
   """
@@ -55744,7 +55744,7 @@ type Session implements Node {
   """
   dependencies: [Session!]!
   """
-  Added in 27.01.0. UUIDs of the sessions this session waits for, as ` + "`" + `dependencies` + "`" + ` lists them.
+  Added in 27.01.0. UUIDs of every session this session waits for, including those the caller may not read (` + "`" + `dependencies` + "`" + ` leaves them out).
   """
   dependencyIds: [UUID!]!
   """

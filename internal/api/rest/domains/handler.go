@@ -31,6 +31,9 @@ type Handler struct {
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, stores domainapi.Stores, v *validate.Validator) {
+	if stores.Storage == nil {
+		panic("domainsrest: the storage group assignments are not given")
+	}
 	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Domains, registries: stores.Registries, storage: stores.Storage}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,

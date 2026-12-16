@@ -204,3 +204,19 @@ func TestGlobalSearchFiltersByLabelsAndReadsTheResourcePolicy(t *testing.T) {
 		t.Fatalf("resource policy = %v, want none for a new domain", res.Items[0].ResourcePolicyID)
 	}
 }
+
+func TestGetReadsTheResourcePolicy(t *testing.T) {
+	e := newEnv(t)
+	d := e.create(t, "governed-site")
+	var policy uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO resource_policies (name, is_user_default, is_project_default, default_for_unspecified) VALUES ($1, false, false, 'UNLIMITED') RETURNING id`, "p-"+uuid.Must(uuid.NewV7()).String()).Scan(&policy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET resource_policy_id = $1 WHERE id = $2`, policy, d.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.Get(e.admin, d.ID)
+	if err != nil || got.ResourcePolicyID == nil || got.ResourcePolicyID.UUID() != policy {
+		t.Fatalf("get = %+v, %v, want the resource policy", got, err)
+	}
+}

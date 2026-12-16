@@ -342,7 +342,7 @@ type Session implements Node {
   """
   designatedAgents: [Agent!]!
   """
-  Added in 27.01.0. UUIDs of the agents the session names, as `designatedAgents` lists them.
+  Added in 27.01.0. UUIDs of every agent the session names, including those the caller may not read (`designatedAgents` leaves them out).
   """
   designatedAgentIds: [UUID!]!
   """
@@ -350,7 +350,7 @@ type Session implements Node {
   """
   dependencies: [Session!]!
   """
-  Added in 27.01.0. UUIDs of the sessions this session waits for, as `dependencies` lists them.
+  Added in 27.01.0. UUIDs of every session this session waits for, including those the caller may not read (`dependencies` leaves them out).
   """
   dependencyIds: [UUID!]!
   """

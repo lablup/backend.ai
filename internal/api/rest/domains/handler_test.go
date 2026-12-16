@@ -16,20 +16,37 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 type api struct {
-	env *domainstoretest.Env
-	mux *http.ServeMux
+	env     *domainstoretest.Env
+	mux     *http.ServeMux
+	storage *fakeStorage
+}
+
+// fakeStorage answers the storage group assignments of the domains it is given.
+type fakeStorage struct {
+	items map[entity.DomainID][]storagegroup.DomainAssignment
+}
+
+func (f *fakeStorage) DomainAssignmentLists(_ context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, storagegroup.DomainAssignmentList], error) {
+	var out query.Partial[entity.DomainID, storagegroup.DomainAssignmentList]
+	for _, id := range ids {
+		out.Successes = append(out.Successes, storagegroup.DomainAssignmentList{DomainID: id, Items: f.items[id]})
+	}
+	return out, nil
 }
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	env := domainstoretest.New(t, dbtest.New(t))
 	mux := http.NewServeMux()
-	domainsrest.Mount(mux, "/api", domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries()}, validate.New())
-	return &api{env: env, mux: mux}
+	storage := &fakeStorage{items: map[entity.DomainID][]storagegroup.DomainAssignment{}}
+	domainsrest.Mount(mux, "/api", domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries(), Storage: storage}, validate.New())
+	return &api{env: env, mux: mux, storage: storage}
 }
 
 type result struct {
@@ -684,4 +701,48 @@ func TestPartialBulkRegistryInputErrors(t *testing.T) {
 		wantStatus(t, a.post(t, path, `{"items":[]}`), http.StatusBadRequest, "")
 		wantStatus(t, a.post(t, path, `{"items":[`+pair+`,`+pair+`]}`), http.StatusBadRequest, "")
 	}
+}
+
+func TestResponseListsTheStorageGroupAssignmentsAndNoResourcePolicy(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	r := a.admin(t, http.MethodGet, "/"+idOf(d), "")
+	wantStatus(t, r, http.StatusOK, "")
+	if list, ok := r.body["storage_group_assignments"].([]any); !ok || len(list) != 0 {
+		t.Errorf("storage_group_assignments = %v, want an empty list", r.body["storage_group_assignments"])
+	}
+	if r.body["resource_policy_id"] != nil {
+		t.Errorf("resource_policy_id = %v, want null", r.body["resource_policy_id"])
+	}
+	group := entity.NewID[entity.StorageGroupKind](uuid.Must(uuid.NewV7()))
+	a.storage.items[d.ID] = []storagegroup.DomainAssignment{{DomainID: d.ID, Assignment: storagegroup.Assignment{StorageGroupID: group}}}
+	r = a.admin(t, http.MethodGet, "/"+idOf(d), "")
+	list, _ := r.body["storage_group_assignments"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["storage_group_id"] != group.UUID().String() {
+		t.Errorf("storage_group_assignments = %v, want the one assignment", r.body["storage_group_assignments"])
+	}
+}
+
+func TestSearchFiltersByLabels(t *testing.T) {
+	a := newAPI(t)
+	tagged := a.env.Create(t, "tagged")
+	a.env.Create(t, "plain")
+	if _, err := a.env.Pool.Exec(t.Context(),
+		`INSERT INTO entity_labels (entity_type, entity_id, key, value) VALUES ($1, $2, 'env', 'prod')`, string(domain.Type()), tagged.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	r := a.admin(t, http.MethodPost, "/search", `{"filter":{"labels":{"some":{"key":{"equals":"env"}}}}}`)
+	wantStatus(t, r, http.StatusOK, "")
+	if got := names(t, r); len(got) != 1 || got[0] != "tagged" {
+		t.Errorf("names = %v, want only the labelled domain", got)
+	}
+}
+
+func TestMountRefusesNoStorage(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("Mount with no storage did not panic")
+		}
+	}()
+	domainsrest.Mount(http.NewServeMux(), "/api", domainapi.Stores{}, validate.New())
 }

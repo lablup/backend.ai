@@ -9054,7 +9054,7 @@ type PartialBulkPurgeSSHKeyInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
-// Added in 27.01.0. Input for purge several scheduling profiles, each answered for separately.
+// Added in 27.01.0. Input for deleting several scheduling profiles for good, each answered for separately.
 type PartialBulkPurgeSchedulingProfileInput struct {
 	// UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
@@ -9066,7 +9066,7 @@ type PartialBulkPurgeSessionGroupInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
-// Added in 27.01.0. Input for purge several session profiles, each answered for separately.
+// Added in 27.01.0. Input for deleting several session profiles for good, each answered for separately.
 type PartialBulkPurgeSessionProfileInput struct {
 	// UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
@@ -9318,7 +9318,7 @@ type PartialBulkSSHKeyPayload struct {
 
 // Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkSchedulingProfilePayload struct {
-	// The scheduling profiles processed, as they stand after the request.
+	// The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
 	Successes []*SchedulingProfile `json:"successes"`
 	// The items not processed, each with the reason.
 	Failed []*PartialBulkFailure `json:"failed"`
@@ -9342,7 +9342,7 @@ type PartialBulkSessionPayload struct {
 
 // Added in 27.01.0. Result of a partial bulk operation on session profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkSessionProfilePayload struct {
-	// The session profiles processed, as they stand after the request.
+	// The session profiles processed, as they stand after the request; for a purge, as they were just before.
 	Successes []*SessionProfile `json:"successes"`
 	// The items not processed, each with the reason.
 	Failed []*PartialBulkFailure `json:"failed"`
@@ -13952,11 +13952,11 @@ type Session struct {
 	Replica *Replica `json:"replica,omitempty"`
 	// The agents the session names. An agent the caller may not read is left out.
 	DesignatedAgents []*Agent `json:"designatedAgents"`
-	// Added in 27.01.0. UUIDs of the agents the session names, as `designatedAgents` lists them.
+	// Added in 27.01.0. UUIDs of every agent the session names, including those the caller may not read (`designatedAgents` leaves them out).
 	DesignatedAgentIds []uuid.UUID `json:"designatedAgentIds"`
 	// The sessions this session waits for. A session the caller may not read is left out.
 	Dependencies []*Session `json:"dependencies"`
-	// Added in 27.01.0. UUIDs of the sessions this session waits for, as `dependencies` lists them.
+	// Added in 27.01.0. UUIDs of every session this session waits for, including those the caller may not read (`dependencies` leaves them out).
 	DependencyIds []uuid.UUID `json:"dependencyIds"`
 	// The kernel group with the role `main`.
 	MainKernelGroup *KernelGroup `json:"mainKernelGroup,omitempty"`
@@ -14497,7 +14497,7 @@ type SessionTemplate struct {
 	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
 	// The agents the template names. An agent the caller may not read is left out.
 	DesignatedAgents []*Agent `json:"designatedAgents"`
-	// Added in 27.01.0. UUIDs of the agents the template names, as `designatedAgents` lists them.
+	// Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (`designatedAgents` leaves them out).
 	DesignatedAgentIds []uuid.UUID `json:"designatedAgentIds"`
 	// The kernel groups of the template.
 	KernelGroups []*SessionTemplateKernelGroup `json:"kernelGroups"`

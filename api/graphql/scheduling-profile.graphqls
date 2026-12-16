@@ -613,7 +613,7 @@ input PartialBulkUpdateSchedulingProfileInput {
 }
 
 """
-Added in 27.01.0. Input for purge several scheduling profiles, each answered for separately.
+Added in 27.01.0. Input for deleting several scheduling profiles for good, each answered for separately.
 """
 input PartialBulkPurgeSchedulingProfileInput {
   """
@@ -627,7 +627,7 @@ Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An 
 """
 type PartialBulkSchedulingProfilePayload {
   """
-  The scheduling profiles processed, as they stand after the request.
+  The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
   """
   successes: [SchedulingProfile!]!
   """

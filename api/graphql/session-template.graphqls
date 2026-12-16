@@ -187,7 +187,7 @@ type SessionTemplate implements Node {
   """
   designatedAgents: [Agent!]!
   """
-  Added in 27.01.0. UUIDs of the agents the template names, as `designatedAgents` lists them.
+  Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (`designatedAgents` leaves them out).
   """
   designatedAgentIds: [UUID!]!
   """

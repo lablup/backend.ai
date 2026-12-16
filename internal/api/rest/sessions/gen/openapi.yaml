@@ -1417,13 +1417,13 @@ components:
           format: date-time
           type: string
         dependency_ids:
-          description: UUIDs of the sessions this session waits for.
+          description: UUIDs of every session this session waits for, including those the caller may not read.
           items:
             format: uuid
             type: string
           type: array
         designated_agent_ids:
-          description: UUIDs of the agents the session names.
+          description: UUIDs of every agent the session names, including those the caller may not read.
           items:
             format: uuid
             type: string

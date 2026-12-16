@@ -78,7 +78,8 @@ type UpdateInput struct {
 	Changes
 }
 
-// UpdateItem is one profile of a partial bulk update.
+// UpdateItem is one profile of a partial bulk update. It has no ItemID and ItemInput: UpdateInput.Validate
+// takes the kinds and the profile, so the store wraps it for standard.
 type UpdateItem struct {
 	ID    entity.SchedulingProfileID
 	Input UpdateInput

@@ -457,7 +457,7 @@ input PartialBulkUpdateSessionProfileInput {
 }
 
 """
-Added in 27.01.0. Input for purge several session profiles, each answered for separately.
+Added in 27.01.0. Input for deleting several session profiles for good, each answered for separately.
 """
 input PartialBulkPurgeSessionProfileInput {
   """
@@ -471,7 +471,7 @@ Added in 27.01.0. Result of a partial bulk operation on session profiles. An ite
 """
 type PartialBulkSessionProfilePayload {
   """
-  The session profiles processed, as they stand after the request.
+  The session profiles processed, as they stand after the request; for a purge, as they were just before.
   """
   successes: [SessionProfile!]!
   """

@@ -106,7 +106,7 @@ components:
       - name
       type: object
     PartialBulkPurgeSessionProfileInput:
-      description: Input for purge several session profiles, each answered for separately.
+      description: Input for deleting several session profiles for good, each answered for separately.
       properties:
         ids:
           description: UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
@@ -130,7 +130,7 @@ components:
             $ref: '#/components/schemas/PartialBulkFailure'
           type: array
         successes:
-          description: The session profiles processed, as they stand after the request.
+          description: The session profiles processed, as they stand after the request; for a purge, as they were just before.
           items:
             $ref: '#/components/schemas/SessionProfile'
           type: array
@@ -744,14 +744,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkSessionProfilePayload'
-          description: The session profiles removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+          description: The session profiles removed, as they were just before, and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
         '400':
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The list is empty or an item is named twice.
-      summary: Purge several session profiles. Each item is answered for separately.
+      summary: Delete several session profiles for good. Each item is answered for separately.
       tags:
       - session-profiles
   /v2/session-profiles/partial-bulk-update:

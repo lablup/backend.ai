@@ -34,7 +34,7 @@ type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 func restMounts(st stores) []restMount {
 	mounts := []restMount{
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries(), Storage: storageAssignments(st)}, v)
+			domainsrest.Mount(mux, baseURL, domainapi.Stores{Domains: st.domain, Registries: st.domain.Registries(), Storage: st.storage}, v)
 		},
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			historyrest.Mount(mux, baseURL, st.history, v)
@@ -201,15 +201,4 @@ func apiHandler(p apiParts) http.Handler {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}
 	return middleware.Chain(chain...)(mux)
-}
-
-// storageAssignments returns the storage group store the response of the domain tag reads
-// the assignments from, nil when no slot holds it.
-func storageAssignments(st stores) domainapi.StorageAssignments {
-	for _, sl := range st.slots {
-		if s, ok := sl.(*storageGroupSlot); ok && s.store != nil {
-			return s.store
-		}
-	}
-	return nil
 }

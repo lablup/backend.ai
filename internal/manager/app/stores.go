@@ -18,6 +18,7 @@ import (
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	storagegroupstore "github.com/lablup/backend.ai/internal/store/api/storagegroup"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -32,7 +33,9 @@ type stores struct {
 	domain    *domainstore.Store
 	history   *historystore.Store
 	entityExt *entityextstore.Store
-	slots     []slot
+	// storage is the storage group store the REST response of the domain reads its assignments from.
+	storage *storagegroupstore.Store
+	slots   []slot
 }
 
 // check returns an error naming the first store that is nil. A nil *Store given to a
@@ -45,6 +48,8 @@ func (st stores) check() error {
 		return errors.New("the history store is not built")
 	case st.entityExt == nil:
 		return errors.New("the entity extension store is not built")
+	case st.storage == nil:
+		return errors.New("the storage group store is not built")
 	}
 	return nil
 }
@@ -114,7 +119,13 @@ func newStores(d storeDeps) (stores, error) {
 	if err != nil {
 		return stores{}, err
 	}
-	return stores{domain: domain, history: hist, entityExt: extStore, slots: slots}, nil
+	var storage *storagegroupstore.Store
+	for _, sl := range slots {
+		if s, ok := sl.(*storageGroupSlot); ok {
+			storage = s.store
+		}
+	}
+	return stores{domain: domain, history: hist, entityExt: extStore, storage: storage, slots: slots}, nil
 }
 
 // buildSlots builds every slot after the stores of the domain, the history and the entity

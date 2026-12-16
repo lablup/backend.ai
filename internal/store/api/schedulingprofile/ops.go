@@ -96,8 +96,8 @@ type weightsWrite struct {
 	in schedulingprofile.ReplaceWeightsInput
 }
 
-func (weightsWrite) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: schedulingprofile.ReplaceWeightsOperation()}
+func (w weightsWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: schedulingprofile.ReplaceWeightsOperation(), ID: w.id.Runtime()}
 }
 
 func (w weightsWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (schedulingprofile.Profile, error) {

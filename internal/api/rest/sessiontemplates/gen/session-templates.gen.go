@@ -484,7 +484,7 @@ type SessionTemplate struct {
 	// DeletedAt Time the template was soft deleted.
 	DeletedAt *time.Time `json:"deleted_at"`
 
-	// DesignatedAgentIds UUIDs of the agents the template names.
+	// DesignatedAgentIds UUIDs of every agent the template names, including those the caller may not read.
 	DesignatedAgentIds []openapi_types.UUID `json:"designated_agent_ids"`
 
 	// DomainId UUID of the domain.

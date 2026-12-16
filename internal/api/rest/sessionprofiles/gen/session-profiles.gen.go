@@ -294,7 +294,7 @@ type PartialBulkFailure struct {
 	Message string `json:"message"`
 }
 
-// PartialBulkPurgeSessionProfileInput Input for purge several session profiles, each answered for separately.
+// PartialBulkPurgeSessionProfileInput Input for deleting several session profiles for good, each answered for separately.
 type PartialBulkPurgeSessionProfileInput struct {
 	// Ids UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
 	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
@@ -305,7 +305,7 @@ type PartialBulkSessionProfilePayload struct {
 	// Failed The items not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
 
-	// Successes The session profiles processed, as they stand after the request.
+	// Successes The session profiles processed, as they stand after the request; for a purge, as they were just before.
 	Successes []SessionProfile `json:"successes"`
 }
 
@@ -794,7 +794,7 @@ type ServerInterface interface {
 	// AdminAggregateSessionProfiles Aggregate session profiles in total (a superadmin or a monitor, as the search).
 	// (POST /v2/session-profiles/aggregate)
 	AdminAggregateSessionProfiles(w http.ResponseWriter, r *http.Request)
-	// PartialBulkPurgeSessionProfile Purge several session profiles. Each item is answered for separately.
+	// PartialBulkPurgeSessionProfile Delete several session profiles for good. Each item is answered for separately.
 	// (POST /v2/session-profiles/partial-bulk-purge)
 	PartialBulkPurgeSessionProfile(w http.ResponseWriter, r *http.Request)
 	// PartialBulkUpdateSessionProfile Update several session profiles. Each item is answered for separately.
@@ -1594,7 +1594,7 @@ type StrictServerInterface interface {
 	// AdminAggregateSessionProfiles Aggregate session profiles in total (a superadmin or a monitor, as the search).
 	// (POST /v2/session-profiles/aggregate)
 	AdminAggregateSessionProfiles(ctx context.Context, request AdminAggregateSessionProfilesRequestObject) (AdminAggregateSessionProfilesResponseObject, error)
-	// PartialBulkPurgeSessionProfile Purge several session profiles. Each item is answered for separately.
+	// PartialBulkPurgeSessionProfile Delete several session profiles for good. Each item is answered for separately.
 	// (POST /v2/session-profiles/partial-bulk-purge)
 	PartialBulkPurgeSessionProfile(ctx context.Context, request PartialBulkPurgeSessionProfileRequestObject) (PartialBulkPurgeSessionProfileResponseObject, error)
 	// PartialBulkUpdateSessionProfile Update several session profiles. Each item is answered for separately.

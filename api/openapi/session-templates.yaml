@@ -258,7 +258,7 @@ components:
           nullable: true
           type: string
         designated_agent_ids:
-          description: UUIDs of the agents the template names.
+          description: UUIDs of every agent the template names, including those the caller may not read.
           items:
             format: uuid
             type: string

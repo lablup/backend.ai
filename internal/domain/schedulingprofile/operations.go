@@ -6,8 +6,8 @@ import (
 )
 
 // The operations of a scheduling profile the gate decides and the audit record names. A
-// create and a weight replacement are decided on the global singleton; an update and a purge on
-// the id of the profile.
+// create is decided on the global singleton; an update, a weight replacement and a purge on the
+// id of the profile.
 
 // CreateOperation is the create.
 func CreateOperation() rbac.GlobalOp {
@@ -40,8 +40,8 @@ func UpdateOperation() rbac.SingleOp {
 }
 
 // ReplaceWeightsOperation is the replacement of the slot weights of the fair share.
-func ReplaceWeightsOperation() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "replace_scheduling_profile_fair_share_weights", errcode.Update)}
+func ReplaceWeightsOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "replace_scheduling_profile_fair_share_weights", errcode.Update)}
 }
 
 // PurgeOperation is the purge of one scheduling profile.

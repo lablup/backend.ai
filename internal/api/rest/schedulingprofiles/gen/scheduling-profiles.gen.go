@@ -410,7 +410,7 @@ type PartialBulkFailure struct {
 	Message string `json:"message"`
 }
 
-// PartialBulkPurgeSchedulingProfileInput Input for purge several scheduling profiles, each answered for separately.
+// PartialBulkPurgeSchedulingProfileInput Input for deleting several scheduling profiles for good, each answered for separately.
 type PartialBulkPurgeSchedulingProfileInput struct {
 	// Ids UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
 	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
@@ -421,7 +421,7 @@ type PartialBulkSchedulingProfilePayload struct {
 	// Failed The items not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
 
-	// Successes The scheduling profiles processed, as they stand after the request.
+	// Successes The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
 	Successes []SchedulingProfile `json:"successes"`
 }
 
@@ -912,7 +912,7 @@ type ServerInterface interface {
 	// AdminAggregateSchedulingProfiles Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
 	// (POST /v2/scheduling-profiles/aggregate)
 	AdminAggregateSchedulingProfiles(w http.ResponseWriter, r *http.Request)
-	// PartialBulkPurgeSchedulingProfile Purge several scheduling profiles. Each item is answered for separately.
+	// PartialBulkPurgeSchedulingProfile Delete several scheduling profiles for good. Each item is answered for separately.
 	// (POST /v2/scheduling-profiles/partial-bulk-purge)
 	PartialBulkPurgeSchedulingProfile(w http.ResponseWriter, r *http.Request)
 	// PartialBulkUpdateSchedulingProfile Update several scheduling profiles. Each item is answered for separately.
@@ -1817,7 +1817,7 @@ type StrictServerInterface interface {
 	// AdminAggregateSchedulingProfiles Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
 	// (POST /v2/scheduling-profiles/aggregate)
 	AdminAggregateSchedulingProfiles(ctx context.Context, request AdminAggregateSchedulingProfilesRequestObject) (AdminAggregateSchedulingProfilesResponseObject, error)
-	// PartialBulkPurgeSchedulingProfile Purge several scheduling profiles. Each item is answered for separately.
+	// PartialBulkPurgeSchedulingProfile Delete several scheduling profiles for good. Each item is answered for separately.
 	// (POST /v2/scheduling-profiles/partial-bulk-purge)
 	PartialBulkPurgeSchedulingProfile(ctx context.Context, request PartialBulkPurgeSchedulingProfileRequestObject) (PartialBulkPurgeSchedulingProfileResponseObject, error)
 	// PartialBulkUpdateSchedulingProfile Update several scheduling profiles. Each item is answered for separately.
