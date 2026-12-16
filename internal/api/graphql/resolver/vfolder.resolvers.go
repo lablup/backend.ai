@@ -7,6 +7,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -14,6 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/vfolderapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/modelcard"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
@@ -287,8 +290,15 @@ func (r *vFolderResolver) Creator(ctx context.Context, obj *gen.VFolder) (*gen.U
 
 // StorageVolume is the resolver for the storageVolume field.
 func (r *vFolderResolver) StorageVolume(ctx context.Context, obj *gen.VFolder) (*gen.StorageVolume, error) {
-	var zero *gen.StorageVolume
-	return zero, notImplemented("VFolder", "storageVolume", "StorageVolume")
+	if obj.StorageVolumeID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[storageVolumeTypeName].Load(ctx, nodeKey{First: *obj.StorageVolumeID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.StorageVolume)
+	return v, nil
 }
 
 // MountPolicies is the resolver for the mountPolicies field.
@@ -315,14 +325,43 @@ func (r *vFolderResolver) AutoMounts(ctx context.Context, obj *gen.VFolder, filt
 
 // Sessions is the resolver for the sessions field.
 func (r *vFolderResolver) Sessions(ctx context.Context, obj *gen.VFolder, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("VFolder", "sessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := underSessionSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.VFolders.ListSessions(ctx, vfolderID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // ModelCards is the resolver for the modelCards field.
 func (r *vFolderResolver) ModelCards(ctx context.Context, obj *gen.VFolder, filter *gen.ModelCardFilter, orderBy []*gen.ModelCardOrderBy, limit *int, offset *int) (*gen.ModelCardPage, error) {
-	var zero *gen.ModelCardPage
-	return zero, notImplemented("VFolder", "modelCards", "ModelCardPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	only := query.UUIDFilter{Equals: &obj.EntityID}
+	in := modelcard.SearchInput{Page: page, Skip: pageSkip(ctx), Filter: modelcard.Filter{VFolderID: &only}}
+	if filter != nil {
+		in.Filter.And = []modelcard.Filter{modelCardBaseFilter(*filter)}
+	}
+	if orderBy != nil {
+		in.Order = modelCardOrders(orderBy)
+	}
+	res, err := r.Resolver.ModelCards.ScopedSearch(ctx, []modelcard.Scope{modelcard.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	if errors.Is(err, errcode.Forbidden) {
+		return modelCardPage(query.Result[modelcard.ModelCard]{}), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return modelCardPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

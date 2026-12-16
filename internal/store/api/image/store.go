@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/image/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -51,6 +52,10 @@ type Store struct {
 	searcher      *search.Searcher[image.Image]
 	aliasSearcher *search.Searcher[image.Alias]
 	orders        search.OrderMap[image.OrderField]
+
+	sessionSpec     *search.Spec
+	sessionSearcher *search.Searcher[session.Session]
+	sessionOrders   search.OrderMap[session.OrderField]
 }
 
 // New returns the Store. It builds the sqlc queries and the searchers of the tables.
@@ -87,14 +92,26 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	sessionSpec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.Sessions,
+		Entity:    session.Type(),
+		ID:        schema.SessionsID,
+		CreatedAt: schema.SessionsCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:           standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
-		gate:          d.Gate,
-		q:             sqlgen.New(),
-		spec:          spec,
-		searcher:      search.New(spec, imageScanner{}),
-		aliasSearcher: search.New(aliasSpec, aliasScanner{}),
+		sessionSpec:     sessionSpec,
+		sessionSearcher: search.New(sessionSpec, sessionScanner{}),
+		sessionOrders:   sessionOrderMap(),
+		std:             standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		gate:            d.Gate,
+		q:               sqlgen.New(),
+		spec:            spec,
+		searcher:        search.New(spec, imageScanner{}),
+		aliasSearcher:   search.New(aliasSpec, aliasScanner{}),
 		orders: search.OrderMap[image.OrderField]{
 			image.OrderCreatedAt:    search.Col(schema.ImagesCreatedAt),
 			image.OrderUpdatedAt:    search.Col(schema.ImagesUpdatedAt),

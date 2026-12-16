@@ -10,15 +10,21 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/imageapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 )
 
 // Namespace is the resolver for the namespace field.
 func (r *imageResolver) Namespace(ctx context.Context, obj *gen.Image) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("Image", "namespace", "ContainerRegistryNamespace")
+	n, err := r.loadersOf(ctx).nodes[containerRegistryNamespaceTypeName].Load(ctx, nodeKey{First: obj.NamespaceID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ContainerRegistryNamespace)
+	return v, nil
 }
 
 // Aliases is the resolver for the aliases field.
@@ -37,14 +43,24 @@ func (r *imageResolver) InstalledAgents(ctx context.Context, obj *gen.Image, lim
 
 // Sessions is the resolver for the sessions field.
 func (r *imageResolver) Sessions(ctx context.Context, obj *gen.Image, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Image", "sessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := underSessionSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Images.ListSessions(ctx, imageID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *imageResolver) EntityLabels(ctx context.Context, obj *gen.Image, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Image", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, image.EntityType(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // UpdateImage is the resolver for the updateImage field.
@@ -143,8 +159,14 @@ func (r *mutationResolver) RemoveImageAlias(ctx context.Context, id uuid.UUID) (
 
 // ScanImage is the resolver for the scanImage field.
 func (r *mutationResolver) ScanImage(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespaceScan, error) {
-	var zero *gen.ContainerRegistryNamespaceScan
-	return zero, notImplemented("Mutation", "scanImage", "ContainerRegistryNamespaceScan")
+	if r.ContainerRegistryNamespaceScans == nil {
+		return nil, errcode.NewEntity(image.EntityType(), errcode.Update, errcode.Internal).WithMsg("the namespace scan operations are not set")
+	}
+	v, err := imageapi.RequestScan(ctx, r.Images, r.ContainerRegistryNamespaceScans, imageID(id))
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceScanNode(v), nil
 }
 
 // PurgeAgentImages is the resolver for the purgeAgentImages field.

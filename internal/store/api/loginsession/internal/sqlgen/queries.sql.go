@@ -45,15 +45,16 @@ func (q *Queries) GetLoginSession(ctx context.Context, db DBTX, id uuid.UUID) (G
 }
 
 const insertLoginHistory = `-- name: InsertLoginHistory :exec
-INSERT INTO login_history (user_id, domain_id, result)
-SELECT $1, $2, $3
-FROM generate_series(1, $4::int)
+INSERT INTO login_history (user_id, domain_id, result, client_ip)
+SELECT $1, $2, $3, ($4::text)::inet
+FROM generate_series(1, $5::int)
 `
 
 type InsertLoginHistoryParams struct {
 	UserID   entity.UserID
 	DomainID *entity.DomainID
 	Result   string
+	ClientIp pgtype.Text
 	Count    int32
 }
 
@@ -62,9 +63,48 @@ func (q *Queries) InsertLoginHistory(ctx context.Context, db DBTX, arg InsertLog
 		arg.UserID,
 		arg.DomainID,
 		arg.Result,
+		arg.ClientIp,
 		arg.Count,
 	)
 	return err
+}
+
+const listLoginHistoryMaskingPolicies = `-- name: ListLoginHistoryMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'login_history')
+`
+
+type ListLoginHistoryMaskingPoliciesRow struct {
+	TargetType string
+	Mode       string
+	Ipv4Prefix pgtype.Int2
+	Ipv6Prefix pgtype.Int2
+}
+
+func (q *Queries) ListLoginHistoryMaskingPolicies(ctx context.Context, db DBTX) ([]ListLoginHistoryMaskingPoliciesRow, error) {
+	rows, err := db.Query(ctx, listLoginHistoryMaskingPolicies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLoginHistoryMaskingPoliciesRow{}
+	for rows.Next() {
+		var i ListLoginHistoryMaskingPoliciesRow
+		if err := rows.Scan(
+			&i.TargetType,
+			&i.Mode,
+			&i.Ipv4Prefix,
+			&i.Ipv6Prefix,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLoginSessionOwners = `-- name: ListLoginSessionOwners :many

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/errorlogapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/errorlogs/gen"
@@ -61,22 +63,48 @@ func (h *Handler) CreateErrorLog(ctx context.Context, req gen.CreateErrorLogRequ
 	return gen.CreateErrorLog201JSONResponse(response(l)), nil
 }
 
-// GetErrorLog is not implemented: the permission is the read of the owner of the log, which
-// the request does not name.
-func (h *Handler) GetErrorLog(context.Context, gen.GetErrorLogRequestObject) (gen.GetErrorLogResponseObject, error) {
-	return nil, errorlogapi.NotImplemented(errcode.Read, "the get of an error log is not implemented")
+// GetErrorLog reads an error log.
+func (h *Handler) GetErrorLog(ctx context.Context, req gen.GetErrorLogRequestObject) (gen.GetErrorLogResponseObject, error) {
+	l, err := h.ops.Get(ctx, logID(req.ErrorLogId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetErrorLog200JSONResponse(response(l)), nil
 }
 
-// UpdateErrorLog is not implemented: the permission is the update of the owner of the log,
-// which the request does not name.
-func (h *Handler) UpdateErrorLog(context.Context, gen.UpdateErrorLogRequestObject) (gen.UpdateErrorLogResponseObject, error) {
-	return nil, errorlogapi.NotImplemented(errcode.Update, "the update of an error log is not implemented")
+// UpdateErrorLog clears an error log from the list or puts it back.
+func (h *Handler) UpdateErrorLog(ctx context.Context, req gen.UpdateErrorLogRequestObject) (gen.UpdateErrorLogResponseObject, error) {
+	l, err := h.ops.Update(ctx, logID(req.ErrorLogId), errorlog.UpdateInput{IsCleared: req.Body.IsCleared})
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateErrorLog200JSONResponse(response(l)), nil
 }
 
-// PartialBulkUpdateErrorLog is not implemented, as UpdateErrorLog.
-func (h *Handler) PartialBulkUpdateErrorLog(context.Context, gen.PartialBulkUpdateErrorLogRequestObject) (gen.PartialBulkUpdateErrorLogResponseObject, error) {
-	return nil, errorlogapi.NotImplemented(errcode.Update, "the partial bulk update of error logs is not implemented")
+// PartialBulkUpdateErrorLog clears or restores each error log of the items.
+func (h *Handler) PartialBulkUpdateErrorLog(ctx context.Context, req gen.PartialBulkUpdateErrorLogRequestObject) (gen.PartialBulkUpdateErrorLogResponseObject, error) {
+	items := make([]errorlog.BulkUpdateItem, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		items[i] = errorlog.BulkUpdateItem{ID: logID(it.Id), Input: errorlog.UpdateInput{IsCleared: it.Input.IsCleared}}
+	}
+	res, err := h.ops.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkErrorLogPayload{
+		Successes: make([]gen.ErrorLog, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, l := range res.Successes {
+		out.Successes = append(out.Successes, response(l))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: errorlogapi.FailureMessage(f.Err)})
+	}
+	return gen.PartialBulkUpdateErrorLog200JSONResponse(out), nil
 }
+
+func logID(id uuid.UUID) entity.ErrorLogID { return entity.NewFieldID[entity.ErrorLogKind](id) }
 
 // AdminSearchErrorLogs reads one page of the error logs of every user.
 func (h *Handler) AdminSearchErrorLogs(ctx context.Context, req gen.AdminSearchErrorLogsRequestObject) (gen.AdminSearchErrorLogsResponseObject, error) {

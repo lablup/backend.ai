@@ -5,13 +5,12 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/auditlog"
+	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"

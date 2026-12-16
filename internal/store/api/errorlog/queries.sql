@@ -7,3 +7,9 @@ RETURNING id, user_id, severity, source, message, context_lang, context_env, req
 SELECT id, user_id, severity, source, message, context_lang, context_env, request_url, request_status, traceback, is_cleared, created_at
 FROM error_logs
 WHERE id = ANY(@ids::uuid[]);
+
+-- name: UpdateErrorLog :one
+UPDATE error_logs
+SET is_cleared = @is_cleared
+WHERE id = @id
+RETURNING id, user_id, severity, source, message, context_lang, context_env, request_url, request_status, traceback, is_cleared, created_at;

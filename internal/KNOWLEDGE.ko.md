@@ -100,7 +100,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | worker 는 시작할 때 이전 scheduling history table 5개의 최근 180일을 최신 순으로 10,000 row 씩 `transition_history` 로 복사한다. batch 와 그 위치(`transition_history_imports`)는 함께 커밋하므로 다시 시작하면 마지막 batch 뒤에서 이어가고 row 는 두 번 복사되지 않는다. `-history-import-off` 와 `-history-import-period` 로 끄거나 줄인다. 실패는 로그에 남기고 worker 를 멈추지 않는다 | `internal/worker/historyimport`, `internal/store/worker/historyimport` |
 | 관리 명령(`manager secrets`)은 gate 와 audit 기록 없이 secret 재암호화 pass(`store/api/secretreencrypt` 의 `Runner`)를 실행한다 | `internal/manager/app/secretscmd.go` |
 | to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
-| error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 만 받는 get, update 는 owner 를 요청이 지목하지 않아 gate 를 만들 수 없어 구현하지 않았다 | `internal/store/api/errorlog/store.go` |
+| error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 로 받는 get, update, bulk update 는 owner user 를 트랜잭션 안에서 읽어 `FieldOwnerRequirement`, `BulkFieldOwners` 로 gate 를 묻는다. owner 없는 log 는 자기 자신을 owner 로 삼아 superadmin(읽기, 쓰기)과 monitor(읽기)만 통과한다 | `internal/store/api/errorlog/store.go` |
 | fragment 의 settings 는 JSON object 이고, 갱신은 한 문장 `(settings || set) - unset` 으로 계산해 동시에 바뀐 다른 key 를 유지한다 | `internal/store/api/appconfig/queries.sql` |
 | fragment 검색과 병합 읽기는 NULL 을 허용하는 column 의 부정 조건(`notEquals`, `notIn`)에 NULL row 를 포함한다 | `internal/store/api/appconfig/search.go` |
 | 정수 입력(allow list item 의 `rank`, error log 의 `requestStatus`)은 API 변환 계층이 32비트 범위를 검사하고 범위 밖이면 400 이다. REST 응답의 scope type 은 선언한 enum 값(소문자)이고 GraphQL 은 대문자 enum 이다 | `internal/api/appconfigapi/appconfigapi.go` |

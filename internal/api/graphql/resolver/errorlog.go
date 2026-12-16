@@ -38,6 +38,8 @@ func errorLogNode(l errorlog.ErrorLog) *gen.ErrorLog {
 	return out
 }
 
+func errorLogID(id uuid.UUID) entity.ErrorLogID { return entity.NewFieldID[entity.ErrorLogKind](id) }
+
 func errorLogSeverityToAPI(s errorlog.Severity) string { return strings.ToUpper(string(s)) }
 
 func errorLogPage(res query.Result[errorlog.ErrorLog]) *gen.ErrorLogPage {

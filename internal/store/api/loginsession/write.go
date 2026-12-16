@@ -4,7 +4,9 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/loginsession"
@@ -104,7 +106,11 @@ func (s *Store) writeHistory(ctx context.Context, tx pgx.Tx, user entity.UserID,
 	if a, ok := requestctx.ActorFrom(ctx); ok && a.Requester.ID == user {
 		result = resultRevokedByUser
 	}
-	err = s.q.InsertLoginHistory(ctx, tx, sqlgen.InsertLoginHistoryParams{UserID: user, DomainID: &domainID, Result: result, Count: int32(n)})
+	clientIP, err := s.maskedClientIP(ctx, tx)
+	if err != nil {
+		return err
+	}
+	err = s.q.InsertLoginHistory(ctx, tx, sqlgen.InsertLoginHistoryParams{UserID: user, DomainID: &domainID, Result: result, ClientIp: clientText(clientIP), Count: int32(n)})
 	if err != nil {
 		return db.TranslateError(err, loginsession.Type(), errcode.Update)
 	}
@@ -175,4 +181,37 @@ func (w revokeUserWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 		return nil, err
 	}
 	return out, nil
+}
+
+// maskedClientIP returns the address of the request as the client IP masking policy of the login
+// history, else the default one, stores it: nil when the policy drops it or the request has none.
+func (s *Store) maskedClientIP(ctx context.Context, tx pgx.Tx) (*string, error) {
+	addr, ok := requestctx.ClientIPFrom(ctx)
+	if !ok {
+		return nil, nil
+	}
+	rows, err := s.q.ListLoginHistoryMaskingPolicies(ctx, tx)
+	if err != nil {
+		return nil, db.TranslateError(err, loginsession.Type(), errcode.Update)
+	}
+	policies := make([]clientipmasking.Policy, len(rows))
+	for i, r := range rows {
+		policies[i] = clientipmasking.Policy{TargetType: clientipmasking.Target(r.TargetType), Mode: clientipmasking.Mode(r.Mode)}
+		if r.Ipv4Prefix.Valid {
+			n := int(r.Ipv4Prefix.Int16)
+			policies[i].IPv4Prefix = &n
+		}
+		if r.Ipv6Prefix.Valid {
+			n := int(r.Ipv6Prefix.Int16)
+			policies[i].IPv6Prefix = &n
+		}
+	}
+	return clientipmasking.MaskWrite(policies, clientipmasking.TargetLoginHistory, addr), nil
+}
+
+func clientText(v *string) pgtype.Text {
+	if v == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *v, Valid: true}
 }

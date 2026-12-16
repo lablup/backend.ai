@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/errorlogapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -30,20 +31,43 @@ func (r *mutationResolver) CreateErrorLog(ctx context.Context, input gen.CreateE
 
 // UpdateErrorLog is the resolver for the updateErrorLog field.
 func (r *mutationResolver) UpdateErrorLog(ctx context.Context, id uuid.UUID, input gen.UpdateErrorLogInput) (*gen.ErrorLog, error) {
-	var zero *gen.ErrorLog
-	return zero, notImplemented("Mutation", "updateErrorLog", "ErrorLog")
+	l, err := r.ErrorLogs.Update(ctx, errorLogID(id), errorlog.UpdateInput{IsCleared: input.IsCleared})
+	if err != nil {
+		return nil, err
+	}
+	return errorLogNode(l), nil
 }
 
 // PartialBulkUpdateErrorLog is the resolver for the partialBulkUpdateErrorLog field.
 func (r *mutationResolver) PartialBulkUpdateErrorLog(ctx context.Context, input gen.PartialBulkUpdateErrorLogInput) (*gen.PartialBulkErrorLogPayload, error) {
-	var zero *gen.PartialBulkErrorLogPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateErrorLog", "PartialBulkErrorLogPayload")
+	items := make([]errorlog.BulkUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = errorlog.BulkUpdateItem{ID: errorLogID(it.ID), Input: errorlog.UpdateInput{IsCleared: it.Input.IsCleared}}
+	}
+	res, err := r.ErrorLogs.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkErrorLogPayload{
+		Successes: make([]*gen.ErrorLog, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, l := range res.Successes {
+		out.Successes = append(out.Successes, errorLogNode(l))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: errorlogapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // ErrorLog is the resolver for the errorLog field.
 func (r *queryResolver) ErrorLog(ctx context.Context, id uuid.UUID) (*gen.ErrorLog, error) {
-	var zero *gen.ErrorLog
-	return zero, notImplemented("Query", "errorLog", "ErrorLog")
+	l, err := r.ErrorLogs.Get(ctx, errorLogID(id))
+	if err != nil {
+		return nil, err
+	}
+	return errorLogNode(l), nil
 }
 
 // AdminErrorLogs is the resolver for the adminErrorLogs field.
