@@ -382,3 +382,39 @@ func TestListPermissionsPagesEachPresetAndFailsTheUnreadable(t *testing.T) {
 		t.Errorf("stranger = %+v, want both presets forbidden", stranger)
 	}
 }
+
+// A preset id in the filter of ListPermissions applies together with the preset the page is
+// of: another preset id leaves the permissions of the page out.
+func TestListPermissionsKeepsThePresetIDOfTheFilter(t *testing.T) {
+	e := newEnv(t)
+	mine, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "mine-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "other-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := []rolepreset.PermissionItem{{EntityType: string(entity.ProjectKind{}.Type()), Bit: rbac.PermissionRead}}
+	if _, err := e.presets.AddPermissions(e.admin, mine.ID, item); err != nil {
+		t.Fatal(err)
+	}
+	list := func(filterID entity.RolePresetID) int {
+		t.Helper()
+		id := filterID.UUID()
+		got, err := e.presets.ListPermissions(e.admin, rolepreset.PermissionListInput{
+			Presets: []entity.RolePresetID{mine.ID},
+			Filter:  rolepreset.PermissionFilter{PresetID: &query.UUIDFilter{Equals: &id}},
+		})
+		if err != nil || len(got.Successes) != 1 {
+			t.Fatalf("ListPermissions() = %+v, %v", got, err)
+		}
+		return len(got.Successes[0].Page.Items)
+	}
+	if n := list(mine.ID); n != 1 {
+		t.Errorf("the id of the preset of the page = %d permissions, want 1", n)
+	}
+	if n := list(other.ID); n != 0 {
+		t.Errorf("the id of another preset = %d permissions, want 0", n)
+	}
+}

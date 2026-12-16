@@ -368,8 +368,5 @@ func (r *Resolver) storageVolumesInGroup(ctx context.Context, group uuid.UUID, f
 	if err != nil {
 		return nil, err
 	}
-	if len(lists) == 0 {
-		return &gen.StorageVolumePage{Items: []*gen.StorageVolume{}}, nil
-	}
 	return storageVolumePage(lists[0].Page), nil
 }

@@ -42,6 +42,7 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[resourcegroup.ResourceGroup]
 	orders   search.OrderMap[resourcegroup.OrderField]
+	sessions sessionLister
 
 	domains    *RelationStore[entity.DomainKind]
 	projects   *RelationStore[entity.ProjectKind]
@@ -106,6 +107,9 @@ func New(d Deps) (*Store, error) {
 		},
 	}
 	s.rows = resourceGroupRows{s: s}
+	if s.sessions, err = newSessionLister(); err != nil {
+		return nil, err
+	}
 	if err := s.buildRelations(); err != nil {
 		return nil, err
 	}

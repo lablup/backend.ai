@@ -103,6 +103,11 @@ func (e env) group(t *testing.T) uuid.UUID {
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO storage_groups (id, name) VALUES ($1, $2)`, id, id.String()); err != nil {
 		t.Fatal(err)
 	}
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.StorageGroupKind](id).Runtime())
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return id
 }
 
@@ -264,6 +269,49 @@ func TestListUnderStorageGroups(t *testing.T) {
 	}); !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("a group named twice = %v, want InvalidInput", err)
 	}
+}
+
+func TestListUnderStorageGroupsAsksTheReadOfEachGroup(t *testing.T) {
+	e := newEnv(t)
+	allowed, other := e.group(t), e.group(t)
+	e.volume(t, "in-allowed", &allowed)
+	e.volume(t, "in-other", &other)
+	user := e.userWithReadIn(t, entity.NewID[entity.StorageGroupKind](allowed).Runtime())
+	lists, err := e.store.ListUnderStorageGroups(user, storagevolume.GroupListInput{
+		Groups: []entity.StorageGroupID{entity.NewID[entity.StorageGroupKind](allowed), entity.NewID[entity.StorageGroupKind](other)},
+	})
+	if err != nil || len(lists) != 2 {
+		t.Fatalf("ListUnderStorageGroups() = %+v, %v", lists, err)
+	}
+	if len(lists[0].Page.Items) != 1 || lists[0].Page.Items[0].Name != "in-allowed" {
+		t.Errorf("the allowed group = %+v", lists[0])
+	}
+	if len(lists[1].Page.Items) != 0 || lists[1].Page.Total != 0 {
+		t.Errorf("a group in which the user may not read has an empty page, got %+v", lists[1])
+	}
+}
+
+// userWithReadIn is a user who holds READ on the storage volumes of one scope and is not a
+// superadmin.
+func (e env) userWithReadIn(t *testing.T, scope entity.RuntimeID) context.Context {
+	t.Helper()
+	w := e.world(t, worldPolicies{user: e.policy(t)})
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(storagevolume.Type()), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, w.user, role); err != nil {
+		t.Fatal(err)
+	}
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](w.user), Role: rbac.User}
+	ctx := requestctx.WithRequestID(context.Background(), "request-3")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
 // userWithUpdate is a user who holds UPDATE on every storage volume and is not a superadmin.

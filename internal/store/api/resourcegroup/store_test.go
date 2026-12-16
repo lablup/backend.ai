@@ -568,3 +568,76 @@ func (e *env) addProfile(t *testing.T) entity.SchedulingProfileID {
 	}
 	return entity.NewID[entity.SchedulingProfileKind](id)
 }
+
+// userWithSessionReadIn is a user who holds READ on the sessions of one resource group and is
+// not a superadmin.
+func (e *env) userWithSessionReadIn(t *testing.T, group resourcegroup.ResourceGroup) context.Context {
+	t.Helper()
+	user, role := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		stmts := []struct {
+			sql  string
+			args []any
+		}{
+			{`SET LOCAL session_replication_role = replica`, nil},
+			{`INSERT INTO roles (id, name, source, state, scope_type, scope_id) VALUES ($1, $2, 'custom', 'ready', 'resource_group', $3)`,
+				[]any{role, "role-" + role.String(), group.ID.UUID()}},
+			{`INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'session', $2, true)`, []any{role, int16(rbac.PermissionRead)}},
+			{`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, []any{user, role}},
+		}
+		for _, s := range stmts {
+			if _, err := tx.Exec(t.Context(), s.sql, s.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithRequestID(context.Background(), "request-2")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](user), Role: rbac.User}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// session inserts a session of the resource group.
+func (e *env) session(t *testing.T, name string, group resourcegroup.ResourceGroup) entity.SessionID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+			VALUES ($1, $2, 'interactive', 0, 1, $3, $4, 'running', 'strict', '{}', 'running', now(), now())`, id, name, group.ID.UUID(), uuid.Must(uuid.NewV7()))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.SessionKind](id)
+}
+
+func TestListSessionsAsksTheReadOfEachResourceGroup(t *testing.T) {
+	e := newEnv(t)
+	allowed, other := e.create(t, "sessions-allowed"), e.create(t, "sessions-other")
+	mine := e.session(t, "in-allowed", allowed)
+	e.session(t, "in-other", other)
+	ids := []entity.ResourceGroupID{allowed.ID, other.ID}
+
+	lists, err := e.store.ListSessions(e.admin, resourcegroupstore.SessionListInput{ResourceGroups: ids})
+	if err != nil || len(lists) != 2 || lists[0].Page.Total != 1 || lists[1].Page.Total != 1 {
+		t.Fatalf("a superadmin reads every resource group: %+v, %v", lists, err)
+	}
+	lists, err = e.store.ListSessions(e.userWithSessionReadIn(t, allowed), resourcegroupstore.SessionListInput{ResourceGroups: ids})
+	if err != nil || len(lists) != 2 {
+		t.Fatalf("ListSessions() = %+v, %v", lists, err)
+	}
+	if len(lists[0].Page.Items) != 1 || lists[0].Page.Items[0] != mine {
+		t.Errorf("the allowed resource group = %+v", lists[0])
+	}
+	if len(lists[1].Page.Items) != 0 || lists[1].Page.Total != 0 {
+		t.Errorf("a resource group in which the user may not read has an empty page, got %+v", lists[1])
+	}
+}

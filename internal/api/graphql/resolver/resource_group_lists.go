@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
-	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // relationArgs are the arguments of a relation list field under a resource group and what the
@@ -161,39 +160,37 @@ func (l *resourceGroupLoaders) resourceGroup(ctx context.Context, id uuid.UUID) 
 	return nil, errcode.NewEntity(resourcegroup.Type(), errcode.Read, errcode.NotFound).WithMsg("resource group " + id.String() + " does not exist")
 }
 
-// resourceGroupSessions reads the page of the sessions of one resource group. The sessions are
-// read as a global search with the resource group as one more condition, so a caller who may
-// not search every session gets the error of that search.
+// resourceGroupSessions reads the page of the sessions of one resource group: the store lists
+// the session ids by the READ of the session type in the scope of the resource group, and each
+// session is a node of the node loader. A resource group in which the caller may not read
+// sessions has an empty page.
 func (r *Resolver) resourceGroupSessions(ctx context.Context, group uuid.UUID, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit, offset *int) (*gen.SessionPage, error) {
-	ops, err := r.sessions()
+	si, err := sessionSearchInput(ctx, orderBy, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	in.Filter = session.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &group}}
+	in := resourcegroupapi.SessionListInput{ResourceGroups: []entity.ResourceGroupID{resourceGroupID(group)}, Order: si.Order, Page: si.Page, Skip: si.Skip}
 	if filter != nil {
-		f, err := sessionFilter(gen.AdminSessionFilter{
-			EntityID: filter.EntityID, Name: filter.Name, SessionType: filter.SessionType, Tier: filter.Tier,
-			Priority: filter.Priority, IsPreemptible: filter.IsPreemptible, ClusterSize: filter.ClusterSize, Tag: filter.Tag,
-			State: filter.State, DesiredState: filter.DesiredState, Result: filter.Result, NetworkType: filter.NetworkType,
-			NetworkID: filter.NetworkID, ProjectID: filter.ProjectID, UserID: filter.UserID, ResourceGroupID: filter.ResourceGroupID,
-			SessionGroupID: filter.SessionGroupID, ReplicaID: filter.ReplicaID, BatchTimeoutSec: filter.BatchTimeoutSec,
-			RequestedStartsAt: filter.RequestedStartsAt, StartedAt: filter.StartedAt, TerminatedAt: filter.TerminatedAt,
-			CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
-		})
+		if in.Filter, err = scopedSessionFilter(sessionFilterScoped(*filter)); err != nil {
+			return nil, err
+		}
+	}
+	lists, err := r.ResourceGroups.ListSessions(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	page := lists[0].Page
+	out := &gen.SessionPage{Items: make([]*gen.Session, 0, len(page.Items)), TotalCount: page.Total}
+	for _, id := range page.Items {
+		n, err := r.loadNode(ctx, sessionTypeName, id.UUID())
 		if err != nil {
 			return nil, err
 		}
-		in.Filter = session.Filter{And: []session.Filter{f, in.Filter}}
+		if v, ok := n.(*gen.Session); ok {
+			out.Items = append(out.Items, v)
+		}
 	}
-	res, err := ops.GlobalSearch(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return r.sessionPage(ctx, ops, res)
+	return out, nil
 }
 
 // resourceGroupDeployments reads the page of the deployments of one resource group, as a global

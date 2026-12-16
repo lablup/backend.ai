@@ -22,7 +22,7 @@ func withDefaultState(f rolepreset.Filter) search.Cond {
 func filterCond(f rolepreset.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, presetIDConds(f.EntityID)...)
+		cs = append(cs, presetIDConds(schema.RolePresetsID, f.EntityID)...)
 	}
 	if f.Name != nil {
 		cs = append(cs, search.Match(schema.RolePresetsName, *f.Name))
@@ -96,33 +96,7 @@ func stateCond(f *query.EnumFilter[lifecycle.State]) search.Cond {
 	return search.And(cs...)
 }
 
-func presetIDConds(f *query.UUIDFilter) []search.Cond {
-	id := entity.NewID[entity.RolePresetKind]
-	ids := func(vs []uuid.UUID) []entity.RolePresetID {
-		out := make([]entity.RolePresetID, len(vs))
-		for i, v := range vs {
-			out[i] = id(v)
-		}
-		return out
-	}
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(schema.RolePresetsID, id(*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.NotOrNull(schema.RolePresetsID, search.Eq(schema.RolePresetsID, id(*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.In(schema.RolePresetsID, ids(f.In)))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.NotOrNull(schema.RolePresetsID, search.In(schema.RolePresetsID, ids(f.NotIn))))
-	}
-	return cs
-}
-
-func permissionPresetIDConds(f *query.UUIDFilter) []search.Cond {
-	col := schema.RolePermissionPresetsRolePresetID
+func presetIDConds(col schema.Col[entity.RolePresetID], f *query.UUIDFilter) []search.Cond {
 	id := entity.NewID[entity.RolePresetKind]
 	ids := func(vs []uuid.UUID) []entity.RolePresetID {
 		out := make([]entity.RolePresetID, len(vs))
@@ -177,7 +151,7 @@ func permissionCond(f rolepreset.PermissionFilter) search.Cond {
 		cs = append(cs, uuidConds(schema.RolePermissionPresetsID, f.FieldID)...)
 	}
 	if f.PresetID != nil {
-		cs = append(cs, permissionPresetIDConds(f.PresetID)...)
+		cs = append(cs, presetIDConds(schema.RolePermissionPresetsRolePresetID, f.PresetID)...)
 	}
 	if f.EntityType != nil {
 		cs = append(cs, search.Match(schema.RolePermissionPresetsEntityType, *f.EntityType))

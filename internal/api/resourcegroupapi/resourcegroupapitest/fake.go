@@ -120,6 +120,15 @@ func (f *Fake) GlobalAggregate(_ context.Context, in resourcegroup.AggregateInpu
 	return f.AggregateRes, nil
 }
 
+// ListSessions answers an empty page for each resource group.
+func (f *Fake) ListSessions(_ context.Context, in resourcegroupapi.SessionListInput) ([]resourcegroup.SessionList, error) {
+	out := make([]resourcegroup.SessionList, len(in.ResourceGroups))
+	for i, id := range in.ResourceGroups {
+		out[i] = resourcegroup.SessionList{ResourceGroupID: id, Page: query.Result[entity.SessionID]{Items: []entity.SessionID{}}}
+	}
+	return out, nil
+}
+
 func (f *Fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
 	f.infoMu.Lock()
 	defer f.infoMu.Unlock()
