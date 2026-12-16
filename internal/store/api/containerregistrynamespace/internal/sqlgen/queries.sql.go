@@ -285,6 +285,66 @@ func (q *Queries) IssueContainerRegistryNamespaceWebhookSecret(ctx context.Conte
 	return i, err
 }
 
+const listNamespaceIDsOfRegistries = `-- name: ListNamespaceIDsOfRegistries :many
+SELECT id
+FROM container_registry_namespaces
+WHERE registry_id = ANY($1::uuid[])
+    AND (cardinality($2::uuid[]) = 0 OR id = ANY($2::uuid[]))
+    AND NOT (id = ANY($3::uuid[]))
+`
+
+type ListNamespaceIDsOfRegistriesParams struct {
+	RegistryIds []uuid.UUID
+	Included    []uuid.UUID
+	Excluded    []uuid.UUID
+}
+
+func (q *Queries) ListNamespaceIDsOfRegistries(ctx context.Context, db DBTX, arg ListNamespaceIDsOfRegistriesParams) ([]entity.ContainerRegistryNamespaceID, error) {
+	rows, err := db.Query(ctx, listNamespaceIDsOfRegistries, arg.RegistryIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ContainerRegistryNamespaceID{}
+	for rows.Next() {
+		var id entity.ContainerRegistryNamespaceID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsOfDomains = `-- name: ListProjectsOfDomains :many
+SELECT id
+FROM projects
+WHERE domain_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListProjectsOfDomains(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, listProjectsOfDomains, domainIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRelatedNamespaceProjects = `-- name: ListRelatedNamespaceProjects :many
 SELECT DISTINCT project_id
 FROM project_container_registry_relations
@@ -386,6 +446,44 @@ func (q *Queries) ProjectHasOtherDefault(ctx context.Context, db DBTX, arg Proje
 	var taken bool
 	err := row.Scan(&taken)
 	return taken, err
+}
+
+const requestPurgeContainerRegistryNamespace = `-- name: RequestPurgeContainerRegistryNamespace :one
+UPDATE container_registry_namespaces
+SET desired_state = 'purged', updated_at = now()
+WHERE id = $1 AND desired_state IS NULL AND state = 'ready'
+RETURNING id, registry_id, namespace, settings, (webhook_secret_hash IS NOT NULL)::boolean AS has_webhook_secret, is_global, desired_state, state, created_at, updated_at
+`
+
+type RequestPurgeContainerRegistryNamespaceRow struct {
+	ID               entity.ContainerRegistryNamespaceID
+	RegistryID       entity.ContainerRegistryID
+	Namespace        string
+	Settings         []byte
+	HasWebhookSecret bool
+	IsGlobal         bool
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) RequestPurgeContainerRegistryNamespace(ctx context.Context, db DBTX, id entity.ContainerRegistryNamespaceID) (RequestPurgeContainerRegistryNamespaceRow, error) {
+	row := db.QueryRow(ctx, requestPurgeContainerRegistryNamespace, id)
+	var i RequestPurgeContainerRegistryNamespaceRow
+	err := row.Scan(
+		&i.ID,
+		&i.RegistryID,
+		&i.Namespace,
+		&i.Settings,
+		&i.HasWebhookSecret,
+		&i.IsGlobal,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const setProjectRegistryDefault = `-- name: SetProjectRegistryDefault :execrows

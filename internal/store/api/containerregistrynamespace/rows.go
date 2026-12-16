@@ -27,8 +27,10 @@ func (namespaceRows) Ops() standard.Ops {
 	return standard.Ops{
 		Get:               registrynamespace.GetOperation(),
 		Update:            registrynamespace.UpdateOperation(),
+		Purge:             registrynamespace.PurgeOperation(),
 		BulkGet:           registrynamespace.BulkGetOperation(),
 		PartialBulkUpdate: registrynamespace.PartialBulkUpdateOperation(),
+		PartialBulkPurge:  registrynamespace.PartialBulkPurgeOperation(),
 	}
 }
 
@@ -50,6 +52,21 @@ func (namespaceRows) Updatable(cur registrynamespace.Namespace) error {
 
 func (r namespaceRows) UpdateRow(id entity.ContainerRegistryNamespaceID, in registrynamespace.UpdateInput) row.Updater[registrynamespace.Namespace] {
 	return updateSpec{q: r.s.q, id: id, in: in}
+}
+
+// SoftDeleteRow is not used: a namespace has no soft delete.
+func (namespaceRows) SoftDeleteRow(entity.ContainerRegistryNamespaceID) row.Updater[registrynamespace.Namespace] {
+	return noLifetime{}
+}
+
+// RestoreRow is not used: a namespace has no soft delete.
+func (namespaceRows) RestoreRow(entity.ContainerRegistryNamespaceID) row.Updater[registrynamespace.Namespace] {
+	return noLifetime{}
+}
+
+// RequestPurgeRow asks the worker to delete a ready namespace with its images.
+func (r namespaceRows) RequestPurgeRow(id entity.ContainerRegistryNamespaceID) row.PurgeRequester[registrynamespace.Namespace] {
+	return purgeRequestSpec{q: r.s.q, id: id}
 }
 
 func (namespaceRows) SearchOp() rbac.GlobalOp { return registrynamespace.SearchOperation() }

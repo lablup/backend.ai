@@ -53,3 +53,40 @@ func nested(list *[]gen.AdminContainerRegistryNamespaceFilter) ([]registrynamesp
 	}
 	return out, nil
 }
+
+// scopedFilter converts the filter of the scoped search, which has the conditions of the
+// global one.
+func scopedFilter(f gen.ScopedContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
+	list, err := adminList(&[]gen.ScopedContainerRegistryNamespaceFilter{f})
+	if err != nil {
+		return registrynamespace.Filter{}, err
+	}
+	return globalFilter((*list)[0])
+}
+
+// adminList converts the nested list of a scoped filter to the form of the global one.
+func adminList(list *[]gen.ScopedContainerRegistryNamespaceFilter) (*[]gen.AdminContainerRegistryNamespaceFilter, error) {
+	if list == nil {
+		return nil, nil
+	}
+	out := make([]gen.AdminContainerRegistryNamespaceFilter, len(*list))
+	for i, f := range *list {
+		g := gen.AdminContainerRegistryNamespaceFilter{
+			CreatedAt: f.CreatedAt, DesiredState: f.DesiredState, HasWebhookSecret: f.HasWebhookSecret, Id: f.Id,
+			Images: f.Images, IsGlobal: f.IsGlobal, Labels: f.Labels, Namespace: f.Namespace, Projects: f.Projects,
+			RegistryId: f.RegistryId, State: f.State, UpdatedAt: f.UpdatedAt,
+		}
+		var err error
+		if g.AND, err = adminList(f.AND); err != nil {
+			return nil, err
+		}
+		if g.OR, err = adminList(f.OR); err != nil {
+			return nil, err
+		}
+		if g.NOT, err = adminList(f.NOT); err != nil {
+			return nil, err
+		}
+		out[i] = g
+	}
+	return &out, nil
+}

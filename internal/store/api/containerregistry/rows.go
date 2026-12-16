@@ -27,8 +27,10 @@ func (registryRows) Ops() standard.Ops {
 	return standard.Ops{
 		Get:               containerregistry.GetOperation(),
 		Update:            containerregistry.UpdateOperation(),
+		Purge:             containerregistry.PurgeOperation(),
 		BulkGet:           containerregistry.BulkGetOperation(),
 		PartialBulkUpdate: containerregistry.PartialBulkUpdateOperation(),
+		PartialBulkPurge:  containerregistry.PartialBulkPurgeOperation(),
 	}
 }
 
@@ -50,6 +52,21 @@ func (registryRows) Updatable(cur containerregistry.Registry) error {
 
 func (r registryRows) UpdateRow(id entity.ContainerRegistryID, in containerregistry.UpdateInput) row.Updater[containerregistry.Registry] {
 	return updateSpec{q: r.s.q, id: id, in: in}
+}
+
+// SoftDeleteRow is not used: a server has no soft delete.
+func (registryRows) SoftDeleteRow(entity.ContainerRegistryID) row.Updater[containerregistry.Registry] {
+	return noLifetime{}
+}
+
+// RestoreRow is not used: a server has no soft delete.
+func (registryRows) RestoreRow(entity.ContainerRegistryID) row.Updater[containerregistry.Registry] {
+	return noLifetime{}
+}
+
+// RequestPurgeRow asks the worker to delete a ready server with its namespaces.
+func (r registryRows) RequestPurgeRow(id entity.ContainerRegistryID) row.PurgeRequester[containerregistry.Registry] {
+	return purgeRequestSpec{q: r.s.q, id: id}
 }
 
 func (registryRows) SearchOp() rbac.GlobalOp { return containerregistry.SearchOperation() }

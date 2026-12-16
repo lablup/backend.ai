@@ -26,6 +26,10 @@ type Ops interface {
 	capability.Updater[entity.ContainerRegistryID, containerregistry.UpdateInput, containerregistry.UpdateItem, containerregistry.Registry]
 	capability.GlobalOffsetSearcher[containerregistry.SearchInput, containerregistry.Registry]
 	capability.GlobalAggregator[containerregistry.AggregateInput]
+	capability.Purger[entity.ContainerRegistryID, containerregistry.Registry]
+	// Types lists the types of the servers with the shape of their values. Every
+	// authenticated account may call it.
+	Types(ctx context.Context) ([]containerregistry.TypeInfo, error)
 }
 
 // NamespaceOps are the operations of the container registry namespace the API calls.
@@ -35,6 +39,11 @@ type NamespaceOps interface {
 	capability.Updater[entity.ContainerRegistryNamespaceID, registrynamespace.UpdateInput, registrynamespace.UpdateItem, registrynamespace.Namespace]
 	capability.GlobalOffsetSearcher[registrynamespace.SearchInput, registrynamespace.Namespace]
 	capability.GlobalAggregator[registrynamespace.AggregateInput]
+	capability.Purger[entity.ContainerRegistryNamespaceID, registrynamespace.Namespace]
+	capability.ScopedOffsetSearcher[registrynamespace.Scope, registrynamespace.SearchInput, registrynamespace.Namespace]
+	// ListByRegistry reads one page of the namespaces under each server of the input in one
+	// read; a server the caller may not read is in Failed.
+	ListByRegistry(ctx context.Context, in registrynamespace.RegistryListInput) (query.Partial[entity.ContainerRegistryID, registrynamespace.RegistryList], error)
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
 	// IssueWebhookSecret makes a webhook secret and returns it, shown once.
 	IssueWebhookSecret(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registrynamespace.IssuedSecret, error)

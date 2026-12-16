@@ -10,6 +10,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/registryapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
@@ -42,8 +45,7 @@ func (r *containerRegistryNamespaceResolver) Scans(ctx context.Context, obj *gen
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *containerRegistryNamespaceResolver) EntityLabels(ctx context.Context, obj *gen.ContainerRegistryNamespace, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ContainerRegistryNamespace", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, registrynamespace.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateContainerRegistryNamespace is the resolver for the adminCreateContainerRegistryNamespace field.
@@ -96,14 +98,34 @@ func (r *mutationResolver) IssueContainerRegistryNamespaceWebhookSecret(ctx cont
 
 // PurgeContainerRegistryNamespace is the resolver for the purgeContainerRegistryNamespace field.
 func (r *mutationResolver) PurgeContainerRegistryNamespace(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespace, error) {
-	var zero *gen.ContainerRegistryNamespace
-	return zero, notImplemented("Mutation", "purgeContainerRegistryNamespace", "ContainerRegistryNamespace")
+	v, err := r.ContainerRegistryNamespaces.Purge(ctx, containerRegistryNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespaceNode(v), nil
 }
 
 // PartialBulkPurgeContainerRegistryNamespace is the resolver for the partialBulkPurgeContainerRegistryNamespace field.
 func (r *mutationResolver) PartialBulkPurgeContainerRegistryNamespace(ctx context.Context, input gen.PartialBulkPurgeContainerRegistryNamespaceInput) (*gen.PartialBulkContainerRegistryNamespacePayload, error) {
-	var zero *gen.PartialBulkContainerRegistryNamespacePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeContainerRegistryNamespace", "PartialBulkContainerRegistryNamespacePayload")
+	ids := make([]entity.ContainerRegistryNamespaceID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = containerRegistryNamespaceID(id)
+	}
+	res, err := r.ContainerRegistryNamespaces.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkContainerRegistryNamespacePayload{
+		Successes: make([]*gen.ContainerRegistryNamespace, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, containerRegistryNamespaceNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: registryapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // ScanContainerRegistryNamespace is the resolver for the scanContainerRegistryNamespace field.
@@ -169,8 +191,21 @@ func (r *queryResolver) AdminContainerRegistryNamespaces(ctx context.Context, fi
 
 // ScopedContainerRegistryNamespaces is the resolver for the scopedContainerRegistryNamespaces field.
 func (r *queryResolver) ScopedContainerRegistryNamespaces(ctx context.Context, scope gen.ContainerRegistryNamespaceScope, filter *gen.ScopedContainerRegistryNamespaceFilter, orderBy []*gen.ContainerRegistryNamespaceOrderBy, limit *int, offset *int) (*gen.ContainerRegistryNamespacePage, error) {
-	var zero *gen.ContainerRegistryNamespacePage
-	return zero, notImplemented("Query", "scopedContainerRegistryNamespaces", "ContainerRegistryNamespacePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := registrynamespace.SearchInput{Order: containerRegistryNamespaceOrders(orderBy), Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = scopedContainerRegistryNamespaceFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.ContainerRegistryNamespaces.ScopedSearch(ctx, containerRegistryNamespaceScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return containerRegistryNamespacePage(res), nil
 }
 
 // AdminContainerRegistryNamespaceAggregate is the resolver for the adminContainerRegistryNamespaceAggregate field.

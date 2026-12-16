@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/registryapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -216,4 +217,90 @@ func (r *Resolver) containerRegistryNamespaceNodes(ctx context.Context, keys []n
 		}
 	}
 	return out, nil
+}
+
+// plainContainerRegistryNamespaceFilter converts the filter of the namespaces under a server,
+// which has the conditions of the global filter that name no relation.
+func plainContainerRegistryNamespaceFilter(f gen.ContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
+	return adminContainerRegistryNamespaceFilter(gen.AdminContainerRegistryNamespaceFilter{
+		EntityID: f.EntityID, RegistryID: f.RegistryID, Namespace: f.Namespace, HasWebhookSecret: f.HasWebhookSecret,
+		IsGlobal: f.IsGlobal, DesiredState: f.DesiredState, State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+	})
+}
+
+// scopedContainerRegistryNamespaceFilter converts the filter of the scoped search, which has
+// the conditions of the global filter.
+func scopedContainerRegistryNamespaceFilter(f gen.ScopedContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
+	return adminContainerRegistryNamespaceFilter(*adminFromScopedNamespaceFilter(&f))
+}
+
+func adminFromScopedNamespaceFilter(f *gen.ScopedContainerRegistryNamespaceFilter) *gen.AdminContainerRegistryNamespaceFilter {
+	if f == nil {
+		return nil
+	}
+	list := func(in []*gen.ScopedContainerRegistryNamespaceFilter) []*gen.AdminContainerRegistryNamespaceFilter {
+		if in == nil {
+			return nil
+		}
+		out := make([]*gen.AdminContainerRegistryNamespaceFilter, len(in))
+		for i, c := range in {
+			out[i] = adminFromScopedNamespaceFilter(c)
+		}
+		return out
+	}
+	return &gen.AdminContainerRegistryNamespaceFilter{
+		EntityID: f.EntityID, RegistryID: f.RegistryID, Namespace: f.Namespace, HasWebhookSecret: f.HasWebhookSecret,
+		IsGlobal: f.IsGlobal, DesiredState: f.DesiredState, State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		Images: f.Images, Projects: f.Projects, Labels: f.Labels,
+		And: list(f.And), Or: list(f.Or), Not: list(f.Not),
+	}
+}
+
+// containerRegistryNamespaceScopes converts the scope of the scoped search: the domains
+// first, then the projects.
+func containerRegistryNamespaceScopes(s gen.ContainerRegistryNamespaceScope) []registrynamespace.Scope {
+	out := make([]registrynamespace.Scope, 0, len(s.DomainIds)+len(s.ProjectIds))
+	for _, id := range s.DomainIds {
+		out = append(out, registrynamespace.DomainScope(entity.NewID[entity.DomainKind](id)))
+	}
+	for _, id := range s.ProjectIds {
+		out = append(out, registrynamespace.ProjectScope(entity.NewID[entity.ProjectKind](id)))
+	}
+	return out
+}
+
+func containerRegistryNamespacePage(res query.Result[registrynamespace.Namespace]) *gen.ContainerRegistryNamespacePage {
+	out := &gen.ContainerRegistryNamespacePage{Items: make([]*gen.ContainerRegistryNamespace, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, containerRegistryNamespaceNode(v))
+	}
+	return out
+}
+
+// registryNamespaceList reads the page of the namespaces under one server.
+func (r *Resolver) registryNamespaceList(ctx context.Context, registry uuid.UUID, filter *gen.ContainerRegistryNamespaceFilter, orderBy []*gen.ContainerRegistryNamespaceOrderBy, limit, offset *int) (*gen.ContainerRegistryNamespacePage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := registrynamespace.RegistryListInput{
+		Registries:  []entity.ContainerRegistryID{containerRegistryID(registry)},
+		SearchInput: registrynamespace.SearchInput{Order: containerRegistryNamespaceOrders(orderBy), Page: page, Skip: pageSkip(ctx)},
+	}
+	if filter != nil {
+		if in.Filter, err = plainContainerRegistryNamespaceFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.ContainerRegistryNamespaces.ListByRegistry(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	if len(res.Successes) == 0 {
+		return &gen.ContainerRegistryNamespacePage{Items: []*gen.ContainerRegistryNamespace{}}, nil
+	}
+	return containerRegistryNamespacePage(res.Successes[0].Page), nil
 }

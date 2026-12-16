@@ -250,3 +250,70 @@ func groupKeyIndex(groups []query.Group[registrynamespace.GroupField], f registr
 func invalidSearch(msg string) error {
 	return errcode.NewEntity(registrynamespace.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
+
+// ScopedSearch searches the namespaces related to the projects of scopes: a project stands
+// for itself and a domain for its projects. The caller needs the READ of the namespaces in
+// every scope. A filter with no state condition returns the ready namespaces only. It reads
+// from the standby when the standby replayed the write positions of the request and records no
+// audit entry.
+func (s *Store) ScopedSearch(ctx context.Context, scopes []registrynamespace.Scope, in registrynamespace.SearchInput) (query.Result[registrynamespace.Namespace], error) {
+	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
+}
+
+// scopedRead is the read of ScopedSearch.
+type scopedRead struct {
+	s      *Store
+	scopes []registrynamespace.Scope
+	in     registrynamespace.SearchInput
+}
+
+func (r scopedRead) Requirement() rbac.Requirement {
+	ids := make([]entity.RuntimeID, len(r.scopes))
+	for i, sc := range r.scopes {
+		ids[i] = sc.Runtime()
+	}
+	return rbac.ScopeRequirement{Op: registrynamespace.ScopedSearchOperation(), Scopes: ids}
+}
+
+func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[registrynamespace.Namespace], error) {
+	var zero query.Result[registrynamespace.Namespace]
+	q, err := r.s.rows.SearchQuery(r.in)
+	if err != nil {
+		return zero, err
+	}
+	scopes, err := r.s.expandDomains(ctx, tx, g.Scopes)
+	if err != nil {
+		return zero, err
+	}
+	if len(scopes) == 0 {
+		return zero, nil
+	}
+	return r.s.searcher.Scoped(ctx, tx, scopes, q)
+}
+
+// expandDomains replaces each domain of scopes with the projects of the domain.
+func (s *Store) expandDomains(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) ([]entity.RuntimeID, error) {
+	domain := entity.DomainKind{}.Type()
+	var domains []uuid.UUID
+	out := make([]entity.RuntimeID, 0, len(scopes))
+	for _, sc := range scopes {
+		if sc.Type == domain {
+			domains = append(domains, sc.UUID)
+			continue
+		}
+		out = append(out, sc)
+	}
+	if len(domains) == 0 {
+		return out, nil
+	}
+	projects, err := s.q.ListProjectsOfDomains(ctx, tx, domains)
+	if err != nil {
+		return nil, db.TranslateError(err, registrynamespace.Type(), errcode.Search)
+	}
+	for _, p := range projects {
+		out = append(out, p.Runtime())
+	}
+	return out, nil
+}

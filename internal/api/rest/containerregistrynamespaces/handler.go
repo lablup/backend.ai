@@ -138,23 +138,89 @@ func (h *Handler) AdminSearchContainerRegistryNamespaces(ctx context.Context, re
 
 // The operations below are not implemented and answer 501.
 
-// PartialBulkPurgeContainerRegistryNamespace is not implemented.
-func (h *Handler) PartialBulkPurgeContainerRegistryNamespace(context.Context, gen.PartialBulkPurgeContainerRegistryNamespaceRequestObject) (gen.PartialBulkPurgeContainerRegistryNamespaceResponseObject, error) {
-	return nil, notImplemented(errcode.Purge)
+// PartialBulkPurgeContainerRegistryNamespace requests the permanent deletion of each namespace of the ids.
+func (h *Handler) PartialBulkPurgeContainerRegistryNamespace(ctx context.Context, req gen.PartialBulkPurgeContainerRegistryNamespaceRequestObject) (gen.PartialBulkPurgeContainerRegistryNamespaceResponseObject, error) {
+	ids := make([]entity.ContainerRegistryNamespaceID, len(req.Body.Ids))
+	for i, id := range req.Body.Ids {
+		ids[i] = namespaceID(id)
+	}
+	res, err := h.ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkContainerRegistryNamespacePayload{
+		Successes: make([]gen.ContainerRegistryNamespace, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, response(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: registryapi.FailureMessage(f.Err)})
+	}
+	return gen.PartialBulkPurgeContainerRegistryNamespace202JSONResponse(out), nil
 }
 
-// ScopedSearchContainerRegistryNamespaces is not implemented.
-func (h *Handler) ScopedSearchContainerRegistryNamespaces(context.Context, gen.ScopedSearchContainerRegistryNamespacesRequestObject) (gen.ScopedSearchContainerRegistryNamespacesResponseObject, error) {
-	return nil, notImplemented(errcode.Search)
+// ScopedSearchContainerRegistryNamespaces reads one page of the namespaces the scope reaches.
+func (h *Handler) ScopedSearchContainerRegistryNamespaces(ctx context.Context, req gen.ScopedSearchContainerRegistryNamespacesRequestObject) (gen.ScopedSearchContainerRegistryNamespacesResponseObject, error) {
+	b := req.Body
+	scopes := scopesOf(b.Scope)
+	if len(scopes) == 0 {
+		return nil, registryapi.NamespaceInvalidInput(errcode.Search, "the scope names no domain and no project")
+	}
+	var in registrynamespace.SearchInput
+	page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in.Page = page
+	if b.Filter != nil {
+		if in.Filter, err = scopedFilter(*b.Filter); err != nil {
+			return nil, err
+		}
+	}
+	if b.OrderBy != nil {
+		if in.Order, err = orders(*b.OrderBy); err != nil {
+			return nil, err
+		}
+	}
+	res, err := h.ops.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ContainerRegistryNamespacePage{Items: make([]gen.ContainerRegistryNamespace, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, response(v))
+	}
+	return gen.ScopedSearchContainerRegistryNamespaces200JSONResponse(out), nil
 }
 
-// PurgeContainerRegistryNamespace is not implemented.
-func (h *Handler) PurgeContainerRegistryNamespace(context.Context, gen.PurgeContainerRegistryNamespaceRequestObject) (gen.PurgeContainerRegistryNamespaceResponseObject, error) {
-	return nil, notImplemented(errcode.Purge)
+// scopesOf converts the scope of a body: the domains first, then the projects.
+func scopesOf(s *gen.ContainerRegistryNamespaceScope) []registrynamespace.Scope {
+	if s == nil {
+		return nil
+	}
+	var out []registrynamespace.Scope
+	if s.DomainIds != nil {
+		for _, id := range *s.DomainIds {
+			out = append(out, registrynamespace.DomainScope(entity.NewID[entity.DomainKind](id)))
+		}
+	}
+	if s.ProjectIds != nil {
+		for _, id := range *s.ProjectIds {
+			out = append(out, registrynamespace.ProjectScope(entity.NewID[entity.ProjectKind](id)))
+		}
+	}
+	return out
 }
 
-func notImplemented(op errcode.Operation) error {
-	return errcode.NewEntity(registrynamespace.Type(), op, errcode.NotImplemented).WithMsg("the operation is not implemented")
+// PurgeContainerRegistryNamespace requests the permanent deletion of a namespace and its images.
+func (h *Handler) PurgeContainerRegistryNamespace(ctx context.Context, req gen.PurgeContainerRegistryNamespaceRequestObject) (gen.PurgeContainerRegistryNamespaceResponseObject, error) {
+	v, err := h.ops.Purge(ctx, namespaceID(req.ContainerRegistryNamespaceId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeContainerRegistryNamespace202JSONResponse(response(v)), nil
 }
 
 func namespaceID(id openapi_types.UUID) entity.ContainerRegistryNamespaceID {

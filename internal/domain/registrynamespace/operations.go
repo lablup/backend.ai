@@ -1,6 +1,7 @@
 package registrynamespace
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -51,6 +52,30 @@ func UpdateIsGlobalOperation() rbac.SingleOp {
 // PartialBulkUpdateIsGlobalOperation is the partial bulk change of is_global.
 func PartialBulkUpdateIsGlobalOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_container_registry_namespace_is_global", errcode.Update)}
+}
+
+// PurgeOperation is the purge request of one namespace.
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_container_registry_namespace", errcode.Purge)}
+}
+
+// PartialBulkPurgeOperation is the partial bulk purge request.
+func PartialBulkPurgeOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_container_registry_namespaces", errcode.Purge)}
+}
+
+// ScopedSearchOperation is the search of the namespaces of domains and projects.
+func ScopedSearchOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "scoped_search_container_registry_namespaces", errcode.Search)}
+}
+
+// ListRegistryNamespacesOperation is the list of the namespaces under several servers. The
+// permission is asked of each server and of each namespace under it.
+func ListRegistryNamespacesOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.ContainerRegistryKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "list_container_registry_namespaces", CodeOperation: errcode.Search,
+	}}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

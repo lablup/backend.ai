@@ -1,6 +1,7 @@
 package registrynamespace
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -92,4 +93,32 @@ type AggregateInput struct {
 	Order []query.Order[AggregatePart]
 	// Limit is the number of groups; nil is query.DefaultLimit.
 	Limit *int
+}
+
+// Scope is one scope of the scoped search: a domain or a project. Make it with DomainScope or
+// ProjectScope.
+type Scope struct {
+	id entity.RuntimeID
+}
+
+// Runtime returns the scope as an entity id.
+func (s Scope) Runtime() entity.RuntimeID { return s.id }
+
+// DomainScope is the scope of a domain: the namespaces related to its projects.
+func DomainScope(id entity.DomainID) Scope { return Scope{id: id.Runtime()} }
+
+// ProjectScope is the scope of a project.
+func ProjectScope(id entity.ProjectID) Scope { return Scope{id: id.Runtime()} }
+
+// RegistryListInput is the input of the list of the namespaces under several servers: the
+// filter, the order, the page and the skip apply to each server on its own.
+type RegistryListInput struct {
+	Registries []entity.ContainerRegistryID
+	SearchInput
+}
+
+// RegistryList is the page of the namespaces under one server.
+type RegistryList struct {
+	RegistryID entity.ContainerRegistryID
+	Page       query.Result[Namespace]
 }

@@ -110,23 +110,52 @@ func (h *Handler) AdminSearchContainerRegistries(ctx context.Context, req gen.Ad
 	return gen.AdminSearchContainerRegistries200JSONResponse(out), nil
 }
 
-// PurgeContainerRegistry is not implemented.
-func (h *Handler) PurgeContainerRegistry(context.Context, gen.PurgeContainerRegistryRequestObject) (gen.PurgeContainerRegistryResponseObject, error) {
-	return nil, notImplemented(errcode.Purge)
+// PurgeContainerRegistry requests the permanent deletion of a server and its namespaces.
+func (h *Handler) PurgeContainerRegistry(ctx context.Context, req gen.PurgeContainerRegistryRequestObject) (gen.PurgeContainerRegistryResponseObject, error) {
+	v, err := h.ops.Purge(ctx, registryID(req.ContainerRegistryId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeContainerRegistry202JSONResponse(response(v)), nil
 }
 
-// PartialBulkPurgeContainerRegistry is not implemented.
-func (h *Handler) PartialBulkPurgeContainerRegistry(context.Context, gen.PartialBulkPurgeContainerRegistryRequestObject) (gen.PartialBulkPurgeContainerRegistryResponseObject, error) {
-	return nil, notImplemented(errcode.Purge)
+// PartialBulkPurgeContainerRegistry requests the permanent deletion of each server of the ids.
+func (h *Handler) PartialBulkPurgeContainerRegistry(ctx context.Context, req gen.PartialBulkPurgeContainerRegistryRequestObject) (gen.PartialBulkPurgeContainerRegistryResponseObject, error) {
+	ids := make([]entity.ContainerRegistryID, len(req.Body.Ids))
+	for i, id := range req.Body.Ids {
+		ids[i] = registryID(id)
+	}
+	res, err := h.ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkContainerRegistryPayload{
+		Successes: make([]gen.ContainerRegistry, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, response(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: registryapi.FailureMessage(f.Err)})
+	}
+	return gen.PartialBulkPurgeContainerRegistry202JSONResponse(out), nil
 }
 
-// ListContainerRegistryTypes is not implemented.
-func (h *Handler) ListContainerRegistryTypes(context.Context, gen.ListContainerRegistryTypesRequestObject) (gen.ListContainerRegistryTypesResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
-}
-
-func notImplemented(op errcode.Operation) error {
-	return errcode.NewEntity(containerregistry.Type(), op, errcode.NotImplemented).WithMsg("the operation is not implemented")
+// ListContainerRegistryTypes lists the types of the servers with the shape of their values.
+func (h *Handler) ListContainerRegistryTypes(ctx context.Context, _ gen.ListContainerRegistryTypesRequestObject) (gen.ListContainerRegistryTypesResponseObject, error) {
+	types, err := h.ops.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ContainerRegistryTypes{Items: make([]gen.ContainerRegistryType, len(types))}
+	for i, t := range types {
+		out.Items[i] = gen.ContainerRegistryType{
+			Name: t.Name, SettingsSchema: t.SettingsSchema, NamespaceSettingsSchema: t.NamespaceSettingsSchema,
+			CredentialTypes: t.CredentialTypes, NamespaceRequired: t.NamespaceRequired, Webhook: t.Webhook, QueryKeys: t.QueryKeys,
+		}
+	}
+	return gen.ListContainerRegistryTypes200JSONResponse(out), nil
 }
 
 func registryID(id openapi_types.UUID) entity.ContainerRegistryID {

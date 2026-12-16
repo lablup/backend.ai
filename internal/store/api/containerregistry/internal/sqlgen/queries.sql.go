@@ -100,6 +100,44 @@ func (q *Queries) GetContainerRegistry(ctx context.Context, db DBTX, id entity.C
 	return i, err
 }
 
+const requestPurgeContainerRegistry = `-- name: RequestPurgeContainerRegistry :one
+UPDATE container_registries
+SET desired_state = 'purged', updated_at = now()
+WHERE id = $1 AND desired_state IS NULL AND state = 'ready'
+RETURNING id, registry_name, url, ssl_verify, type, settings, desired_state, state, created_at, updated_at
+`
+
+type RequestPurgeContainerRegistryRow struct {
+	ID           entity.ContainerRegistryID
+	RegistryName string
+	Url          string
+	SslVerify    bool
+	Type         string
+	Settings     []byte
+	DesiredState pgtype.Text
+	State        string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) RequestPurgeContainerRegistry(ctx context.Context, db DBTX, id entity.ContainerRegistryID) (RequestPurgeContainerRegistryRow, error) {
+	row := db.QueryRow(ctx, requestPurgeContainerRegistry, id)
+	var i RequestPurgeContainerRegistryRow
+	err := row.Scan(
+		&i.ID,
+		&i.RegistryName,
+		&i.Url,
+		&i.SslVerify,
+		&i.Type,
+		&i.Settings,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateContainerRegistry = `-- name: UpdateContainerRegistry :one
 UPDATE container_registries
 SET registry_name = COALESCE($1::varchar, registry_name),

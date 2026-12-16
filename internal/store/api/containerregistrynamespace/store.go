@@ -78,6 +78,12 @@ func New(d Deps) (*Store, error) {
 		Entity:    registrynamespace.Type(),
 		ID:        schema.ContainerRegistryNamespacesID,
 		CreatedAt: schema.ContainerRegistryNamespacesCreatedAt,
+		ScopeLinks: map[entity.Type]search.ScopeLink{
+			entity.ProjectKind{}.Type(): {
+				Key:   schema.ProjectContainerRegistryRelationsNamespaceID,
+				Scope: schema.ProjectContainerRegistryRelationsProjectID,
+			},
+		},
 	})
 	if err != nil {
 		return nil, err
