@@ -1061,8 +1061,10 @@ set_toml() {
 check_fresh_install() {
   # The passwords are applied only when the data directories are initialized,
   # so an existing installation cannot be re-keyed in place.
+  # The data directories belong to the container users, and the HA ones live under tmp/.
   if [ -f docker-compose.halfstack.current.yml ] \
-      || [ -n "$(ls -A "${HALFSTACK_VOLUME_PATH}/postgres-data" "${HALFSTACK_VOLUME_PATH}/etcd-data" 2>/dev/null)" ]; then
+      || [ -n "$($docker_sudo ls -A "${HALFSTACK_VOLUME_PATH}/postgres-data" "${HALFSTACK_VOLUME_PATH}/etcd-data" \
+        tmp/backend.ai-halfstack-ha/postgres-data tmp/backend.ai-halfstack-ha/etcd01-data 2>/dev/null)" ]; then
     show_error "--randomize-credentials requires a fresh install. Run $(dirname $0)/delete-dev.sh first."
     exit 1
   fi
