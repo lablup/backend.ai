@@ -131,10 +131,10 @@ func (f *Fixture) Group(name string) entity.ResourceGroupID {
 	return g
 }
 
-// Private makes the resource group visible only to what it is assigned to.
-func (f *Fixture) Private(group entity.ResourceGroupID) {
+// Deactivate makes the resource group inactive.
+func (f *Fixture) Deactivate(group entity.ResourceGroupID) {
 	f.T.Helper()
-	f.exec(`UPDATE resource_groups SET is_public = false WHERE id = @id`, args{"id": group.UUID()})
+	f.exec(`UPDATE resource_groups SET is_active = false WHERE id = @id`, args{"id": group.UUID()})
 }
 
 // Disable makes the slot type inactive.
@@ -159,7 +159,7 @@ func (f *Fixture) Agent(group entity.ResourceGroupID) entity.AgentID {
 	id := f.id(`INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('agent-'||gen_random_uuid()::text, @group, '1', 'x86_64') RETURNING id`,
 		args{"group": group.UUID()})
 	f.exec(`INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
-		VALUES ('node', @id::text, 'agent', @id, 'alive', now(), '{}')`, args{"id": id})
+		VALUES ('node', @id::uuid::text, 'agent', @id::uuid, 'alive', now(), '{}')`, args{"id": id})
 	a := entity.NewID[entity.AgentKind](id)
 	f.Provision(a.Runtime())
 	return a
@@ -192,8 +192,8 @@ func (f *Fixture) Session(s SessionSpec) entity.SessionID {
 	if s.Name == "" {
 		s.Name = "s-" + uuid.Must(uuid.NewV7()).String()
 	}
-	sid := entity.NewID[entity.SessionKind](f.id(`INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-		VALUES (@name, 'interactive', 0, 1, @group, @project, @user, @state, 'strict', '{}', 'running', now(), now()) RETURNING id`,
+	sid := entity.NewID[entity.SessionKind](f.id(`INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, terminated_at, state_changed_at, updated_at)
+		VALUES (@name, 'interactive', 0, 1, @group, @project, @user, @state::varchar, 'strict', '{}', 'running', CASE WHEN @state::varchar IN ('terminated', 'cancelled') THEN now() END, now(), now()) RETURNING id`,
 		args{"name": s.Name, "group": s.Group.UUID(), "project": s.Project.UUID(), "user": s.User.UUID(), "state": s.State}))
 	f.Provision(sid.Runtime(), s.Project.Runtime())
 	return sid
@@ -205,7 +205,8 @@ type KernelSpec struct {
 	Agent   *entity.AgentID
 	// State is the state of the kernel; the empty state is running.
 	State string
-	// Earlier marks a kernel of an earlier run: it is not current and it has ended.
+	// Earlier marks a kernel of an earlier run: it is not current. A kernel in the state
+	// terminated or cancelled has its terminated_at set.
 	Earlier bool
 }
 
@@ -216,7 +217,17 @@ func (f *Fixture) Kernel(k KernelSpec) (kernelID, groupID uuid.UUID) {
 	if k.State == "" {
 		k.State = "running"
 	}
-	if err := f.Pool.QueryRow(f.T.Context(), `SELECT id FROM kernel_groups WHERE session_id = @session`, args{"session": k.Session.UUID()}).Scan(&groupID); err != nil {
+	rows, err := f.Pool.Query(f.T.Context(), `SELECT id FROM kernel_groups WHERE session_id = @session`, args{"session": k.Session.UUID()})
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	groups, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	if len(groups) > 0 {
+		groupID = groups[0]
+	} else {
 		groupID = f.id(`INSERT INTO kernel_groups (session_id, role, replica_count) VALUES (@session, 'main', 1) RETURNING id`, args{"session": k.Session.UUID()})
 	}
 	var agent *uuid.UUID
@@ -225,7 +236,7 @@ func (f *Fixture) Kernel(k KernelSpec) (kernelID, groupID uuid.UUID) {
 		agent = &a
 	}
 	kernelID = f.id(`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, terminated_at, state_changed_at, updated_at)
-		VALUES (@session, @group, @agent, 1, 0, 'main1', @state, NOT @earlier::bool, CASE WHEN @earlier::bool THEN now() END, now(), now()) RETURNING id`,
+		VALUES (@session, @group, @agent, 1, 0, 'main1', @state::varchar, NOT @earlier::bool, CASE WHEN @state::varchar IN ('terminated', 'cancelled') THEN now() END, now(), now()) RETURNING id`,
 		args{"session": k.Session.UUID(), "group": groupID, "agent": agent, "state": k.State, "earlier": k.Earlier})
 	return kernelID, groupID
 }

@@ -62,6 +62,11 @@ func newEnv(t *testing.T) *env {
 	e.project, e.other = f.Project(e.domain), f.Project(e.domain)
 	groupA, groupB := f.Group("allocations-a"), f.Group("allocations-b")
 	e.groupA, e.groupB = groupA.UUID(), groupB.UUID()
+	for _, g := range []entity.ResourceGroupID{groupA, groupB} {
+		f.Relate(e.domain.Runtime(), g)
+		f.Relate(e.project.Runtime(), g)
+		f.Relate(e.userID.Runtime(), g)
+	}
 	var kernels [2]uuid.UUID
 	for i, s := range []sessionfixture.SessionSpec{
 		{Project: e.project, User: e.userID, Group: groupA},
