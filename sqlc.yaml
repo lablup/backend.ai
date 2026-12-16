@@ -615,7 +615,7 @@ sql:
   # projectusagebucket
   # - {<<: *store, queries: internal/store/api/projectusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/projectusagebucket/internal/sqlgen}}}
   # resourceallocation
-  # - {<<: *store, queries: internal/store/api/resourceallocation/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceallocation/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/resourceallocation/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceallocation/internal/sqlgen}}}
   # resourcegroup
   # - {<<: *store, queries: internal/store/api/resourcegroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcegroup/internal/sqlgen}}}
   # resourcepolicy

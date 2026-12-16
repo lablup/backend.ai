@@ -1,0 +1,22 @@
+// Package resourceallocationstore is the store of the resource allocations that the API server
+// uses. A resource allocation is a field of the kernel: one row for each kernel and resource
+// slot with the quantity it requested, held, reserved and used. A method runs one operation as
+// one transaction through internal/store/api/pipeline: the gate decides, the body reads, and a
+// read has no audit record. There is no service layer.
+//
+//   - Search and Aggregate read every resource allocation (the global READ of the sessions).
+//   - ScopedSearch reads the resource allocations of the kernels of the sessions named: the
+//     READ of every session, or the global READ.
+//   - ScopedAggregates answers one scope at a time (a session, a user, a project or a domain).
+//     A scope the caller may not read has the reason in its entry and the others are answered.
+//   - SearchOfKernel reads the resource allocations of one kernel. The kernel is named by its
+//     id alone, so the gate reads its session first (rbac.FieldOwnerRequirement).
+//   - EffectiveLimits, AdminEffectiveLimits and PresetAvailabilities compute what a user can
+//     assign in a project and a resource group from the resource policies of the user, the
+//     project and the domain, the quantities the sessions occupy, and the free resources of the
+//     agents of the resource group.
+//
+// A filter on the resource group, and the scope of a user, a project or a domain, are read
+// into the kernel ids they select before the search. It imports internal/domain and
+// internal/store/common and internal/store/api.
+package resourceallocationstore

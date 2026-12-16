@@ -1,0 +1,320 @@
+package resourceallocationstore
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/resourceallocation/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+)
+
+// kernelsOf reads the ids of the kernels a list of ids selects.
+type kernelsOf func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error)
+
+// Search reads one page of every resource allocation. The caller needs the global READ of the
+// sessions. It reads from the standby when the standby replayed the write positions of the
+// request and records no audit entry.
+func (s *Store) Search(ctx context.Context, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error) {
+	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in,
+		req: rbac.GlobalRequirement{Op: resourceallocation.SearchOperation()}})
+}
+
+// ScopedSearch reads one page of the resource allocations of the sessions named. The caller
+// needs the READ of every session, or the global READ.
+func (s *Store) ScopedSearch(ctx context.Context, in resourceallocation.ScopedSearchInput) (query.Result[resourceallocation.Allocation], error) {
+	if len(in.Sessions) == 0 || len(in.Sessions) > resourceallocation.MaxScopes {
+		return query.Result[resourceallocation.Allocation]{}, resourceallocation.Invalid(errcode.Search, "a scoped search names 1 to 100 sessions")
+	}
+	ids := make([]uuid.UUID, len(in.Sessions))
+	owners := make([]rbac.SingleRequirement, len(in.Sessions))
+	for i, id := range in.Sessions {
+		ids[i] = id.UUID()
+		owners[i] = rbac.SingleRequirement{Op: resourceallocation.ScopedSearchOperation(), ID: id.Runtime()}
+	}
+	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in.SearchInput,
+		req:   rbac.FieldRequirement{Owners: owners, Global: resourceallocation.SearchOperation()},
+		extra: sessionKernels(ids)})
+}
+
+// SearchOfKernel reads one page of the resource allocations of a kernel. The caller needs the
+// READ of the session of the kernel. A kernel that does not exist and one the caller may not
+// read answer the same invalid input for a caller that is not a superadmin.
+func (s *Store) SearchOfKernel(ctx context.Context, id entity.KernelID, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error) {
+	return pipeline.Read(ctx, s.env, kernelRead{searchRead: searchRead{s: s, in: in,
+		req:   rbac.FieldOwnerRequirement{Op: resourceallocation.SearchOfKernelOperation()},
+		extra: func(context.Context, pgx.Tx) (search.Cond, error) { return search.Eq(kernelIDCol, id), nil }},
+		id: id})
+}
+
+type searchRead struct {
+	s     *Store
+	in    resourceallocation.SearchInput
+	req   rbac.Requirement
+	extra func(context.Context, pgx.Tx) (search.Cond, error)
+}
+
+func (r searchRead) Requirement() rbac.Requirement { return r.req }
+
+func (searchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[resourceallocation.Allocation], error) {
+	var extra search.Cond
+	if r.extra != nil {
+		c, err := r.extra(ctx, tx)
+		if err != nil {
+			return query.Result[resourceallocation.Allocation]{}, err
+		}
+		extra = c
+	}
+	return r.s.page(ctx, tx, r.in, extra)
+}
+
+// kernelRead is the read under one kernel: the owner of the rows is the session of the kernel.
+type kernelRead struct {
+	searchRead
+	id entity.KernelID
+}
+
+func (r kernelRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	sid, err := r.s.q.GetKernelSession(ctx, tx, r.id.UUID())
+	if err != nil {
+		return nil, db.TranslateError(err, resourceallocation.Type(), errcode.Search)
+	}
+	return []entity.RuntimeID{sid.Runtime()}, nil
+}
+
+// sessionKernels is the condition of the rows of the kernels of the sessions.
+func sessionKernels(sessions []uuid.UUID) func(context.Context, pgx.Tx) (search.Cond, error) {
+	return func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
+		return kernelIn(ctx, tx, sessions, func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
+			return sqlgen.New().KernelIDsOfSessions(ctx, tx, ids)
+		})
+	}
+}
+
+// page reads one page under the condition of the filter and the extra condition, then reads
+// the rest of each row.
+func (s *Store) page(ctx context.Context, tx pgx.Tx, in resourceallocation.SearchInput, extra search.Cond) (query.Result[resourceallocation.Allocation], error) {
+	order, err := search.Resolve(s.spec, s.orders, in.Order)
+	if err != nil {
+		return query.Result[resourceallocation.Allocation]{}, err
+	}
+	where, err := s.cond(ctx, tx, in.Filter)
+	if err != nil {
+		return query.Result[resourceallocation.Allocation]{}, err
+	}
+	ids, err := s.searcher.Global(ctx, tx, search.Query{
+		Where: search.And(where, extra), Order: order, Page: in.Page, Skip: in.Skip,
+		Columns: []schema.AnyCol{schema.ResourceAllocationsID},
+	})
+	if err != nil {
+		return query.Result[resourceallocation.Allocation]{}, err
+	}
+	out := query.Result[resourceallocation.Allocation]{Total: ids.Total, HasNext: ids.HasNext, HasPrevious: ids.HasPrevious}
+	if len(ids.Items) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ListAllocationsByID(ctx, tx, ids.Items)
+	if err != nil {
+		return out, db.TranslateError(err, resourceallocation.Type(), errcode.Search)
+	}
+	byID := make(map[uuid.UUID]resourceallocation.Allocation, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = toAllocation(row)
+	}
+	out.Items = make([]resourceallocation.Allocation, 0, len(ids.Items))
+	for _, id := range ids.Items {
+		if a, ok := byID[id]; ok {
+			out.Items = append(out.Items, a)
+		}
+	}
+	return out, nil
+}
+
+func toAllocation(r sqlgen.ListAllocationsByIDRow) resourceallocation.Allocation {
+	a := resourceallocation.Allocation{
+		ID: entity.NewFieldID[entity.ResourceAllocationKind](r.ID), KernelID: entity.NewFieldID[entity.KernelKind](r.KernelID),
+		SlotName: r.SlotName, Requested: r.Requested, Prereserved: r.Prereserved, Reserved: r.Reserved,
+		PrereservedAt: timeOf(r.PrereservedAt), ReservedAt: timeOf(r.ReservedAt), UsedAt: timeOf(r.UsedAt), FreedAt: timeOf(r.FreedAt),
+	}
+	if r.HasUsed {
+		a.Used = &r.Used
+	}
+	if t := timeOf(r.CreatedAt); t != nil {
+		a.CreatedAt = *t
+	}
+	return a
+}
+
+func timeOf(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
+}
+
+// cond turns a filter into a condition. The slot name is read into the slot types it selects,
+// and the resource group into the kernels of its sessions, before the search.
+func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter) (search.Cond, error) {
+	var cs []search.Cond
+	if f.ID != nil {
+		cs = append(cs, uuidCond(*f.ID, func(id uuid.UUID) search.Cond { return search.Eq(schema.ResourceAllocationsID, id) }))
+	}
+	if f.KernelID != nil {
+		cs = append(cs, uuidCond(*f.KernelID, func(id uuid.UUID) search.Cond {
+			return search.Eq(kernelIDCol, entity.NewFieldID[entity.KernelKind](id))
+		}))
+	}
+	if f.ResourceGroupID != nil {
+		c, err := s.groupCond(ctx, tx, *f.ResourceGroupID)
+		if err != nil {
+			return search.Cond{}, err
+		}
+		cs = append(cs, c)
+	}
+	if f.SlotName != nil {
+		ids, err := s.slotTypeSearcher.Global(ctx, tx, search.Query{
+			Where: search.Match(schema.ResourceSlotTypesSlotName, *f.SlotName), Page: query.Page{Limit: new(slotTypeLimit)},
+			Skip: query.Skip{Total: true}, Columns: []schema.AnyCol{schema.ResourceSlotTypesID},
+		})
+		if err != nil {
+			return search.Cond{}, err
+		}
+		cs = append(cs, search.In(schema.ResourceAllocationsResourceSlotTypeID, ids.Items))
+	}
+	if f.Requested != nil {
+		cs = append(cs, search.Numeric(schema.ResourceAllocationsRequested, *f.Requested))
+	}
+	if f.Used != nil {
+		cs = append(cs, search.Numeric(schema.ResourceAllocationsUsed, *f.Used))
+	}
+	if f.FreedAt != nil {
+		cs = append(cs, search.Time(schema.ResourceAllocationsFreedAt, *f.FreedAt))
+	}
+	for _, sub := range []struct {
+		list []resourceallocation.Filter
+		mode func(...search.Cond) search.Cond
+	}{{f.And, search.And}, {f.Or, search.Or}} {
+		if sub.list == nil {
+			continue
+		}
+		c, err := s.conds(ctx, tx, sub.list)
+		if err != nil {
+			return search.Cond{}, err
+		}
+		cs = append(cs, sub.mode(c...))
+	}
+	if f.Not != nil {
+		c, err := s.conds(ctx, tx, f.Not)
+		if err != nil {
+			return search.Cond{}, err
+		}
+		cs = append(cs, search.Not(search.Or(c...)))
+	}
+	return search.And(cs...), nil
+}
+
+func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Filter) ([]search.Cond, error) {
+	out := make([]search.Cond, len(fs))
+	for i, f := range fs {
+		c, err := s.cond(ctx, tx, f)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = c
+	}
+	return out, nil
+}
+
+// groupCond matches the rows of the kernels of the sessions in the resource groups the filter
+// names. A negated operator excludes those rows.
+func (s *Store) groupCond(ctx context.Context, tx pgx.Tx, f query.UUIDFilter) (search.Cond, error) {
+	byGroup := func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
+		return s.q.KernelIDsOfResourceGroups(ctx, tx, ids)
+	}
+	var cs []search.Cond
+	add := func(ids []uuid.UUID, negate bool) error {
+		c, err := kernelIn(ctx, tx, ids, byGroup)
+		if err != nil {
+			return err
+		}
+		if negate {
+			c = search.Not(c)
+		}
+		cs = append(cs, c)
+		return nil
+	}
+	steps := []struct {
+		ids    []uuid.UUID
+		set    bool
+		negate bool
+	}{
+		{one(f.Equals), f.Equals != nil, false}, {one(f.NotEquals), f.NotEquals != nil, true},
+		{f.In, f.In != nil, false}, {f.NotIn, f.NotIn != nil, true},
+	}
+	for _, st := range steps {
+		if !st.set {
+			continue
+		}
+		if err := add(st.ids, st.negate); err != nil {
+			return search.Cond{}, err
+		}
+	}
+	return search.And(cs...), nil
+}
+
+func one(id *uuid.UUID) []uuid.UUID {
+	if id == nil {
+		return nil
+	}
+	return []uuid.UUID{*id}
+}
+
+// kernelIn reads the kernels of the ids and matches the rows of those kernels.
+func kernelIn(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, of kernelsOf) (search.Cond, error) {
+	kernels, err := of(ctx, tx, ids)
+	if err != nil {
+		return search.Cond{}, db.TranslateError(err, resourceallocation.Type(), errcode.Search)
+	}
+	typed := make([]entity.KernelID, len(kernels))
+	for i, k := range kernels {
+		typed[i] = entity.NewFieldID[entity.KernelKind](k)
+	}
+	return search.In(kernelIDCol, typed), nil
+}
+
+func uuidCond(f query.UUIDFilter, eq func(uuid.UUID) search.Cond) search.Cond {
+	many := func(ids []uuid.UUID) []search.Cond {
+		out := make([]search.Cond, len(ids))
+		for i, id := range ids {
+			out[i] = eq(id)
+		}
+		return out
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, eq(*f.Equals))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(eq(*f.NotEquals)))
+	}
+	if f.In != nil {
+		cs = append(cs, search.Or(many(f.In)...))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(search.Or(many(f.NotIn)...)))
+	}
+	return search.And(cs...)
+}

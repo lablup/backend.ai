@@ -48,8 +48,18 @@ func (r *kernelResolver) Agent(ctx context.Context, obj *gen.Kernel) (*gen.Agent
 
 // ResourceAllocations is the resolver for the resourceAllocations field.
 func (r *kernelResolver) ResourceAllocations(ctx context.Context, obj *gen.Kernel, filter *gen.ResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
-	var zero *gen.ResourceAllocationPage
-	return zero, notImplemented("Kernel", "resourceAllocations", "ResourceAllocationPage")
+	in, err := resourceAllocationSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourceAllocationFilter(*filter)
+	}
+	res, err := r.Resolver.ResourceAllocations.SearchOfKernel(ctx, kernelEntityID(obj.FieldID), in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceAllocationPage(res), nil
 }
 
 // Kernel is the resolver for the kernel field.
