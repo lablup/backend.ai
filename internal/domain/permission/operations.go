@@ -47,3 +47,9 @@ func BulkAddOperation() rbac.BulkOp {
 func BulkRemoveOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_remove_role_permissions", errcode.Update)}
 }
+
+// HeldOperation is the read of the permissions the acting user holds, within the scope of the
+// acting user itself.
+func HeldOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "read_my_held_permissions", errcode.Read)}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/role"
 )
 
 // Ops are the operations of the permissions of a role the API calls. The store methods document
@@ -24,7 +25,19 @@ type Ops interface {
 	Remove(ctx context.Context, ids []uuid.UUID) (permission.RemoveResult, error)
 	Replace(ctx context.Context, in permission.ReplaceInput) ([]permission.Permission, error)
 	GlobalSearch(ctx context.Context, in permission.SearchInput) (query.Result[permission.Permission], error)
+	Held(ctx context.Context, queries []permission.HeldQuery) ([]permission.Held, error)
 	ScopedSearch(ctx context.Context, scopes []permission.Scope, in permission.SearchInput) (query.Result[permission.Permission], error)
+}
+
+// RoleGetter reads the role a replace of permissions answers with.
+type RoleGetter interface {
+	Get(ctx context.Context, id entity.RoleID) (role.Role, error)
+}
+
+// Stores are the operations the REST handlers call.
+type Stores struct {
+	Permissions Ops
+	Roles       RoleGetter
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

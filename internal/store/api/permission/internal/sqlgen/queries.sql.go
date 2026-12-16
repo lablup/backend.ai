@@ -45,6 +45,39 @@ func (q *Queries) GetPermission(ctx context.Context, db DBTX, id uuid.UUID) (Per
 	return i, err
 }
 
+const heldPermissionBits = `-- name: HeldPermissionBits :one
+SELECT COALESCE(bit_or(p.permission), 0)::int AS bits
+FROM roles AS r
+JOIN role_user_relations AS ur ON ur.role_id = r.id
+JOIN permissions AS p ON p.role_id = r.id
+WHERE r.scope_type = $1
+  AND r.scope_id = $2
+  AND r.state = 'ready'
+  AND ur.user_id = $3
+  AND p.entity_type = $4
+  AND p.all_fields
+`
+
+type HeldPermissionBitsParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	UserID     entity.UserID
+	EntityType string
+}
+
+// The operations the ready roles of a scope, held by a user, give on an entity type.
+func (q *Queries) HeldPermissionBits(ctx context.Context, db DBTX, arg HeldPermissionBitsParams) (int32, error) {
+	row := db.QueryRow(ctx, heldPermissionBits,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.UserID,
+		arg.EntityType,
+	)
+	var bits int32
+	err := row.Scan(&bits)
+	return bits, err
+}
+
 const insertRolePermission = `-- name: InsertRolePermission :one
 INSERT INTO permissions (role_id, entity_type, permission, all_fields)
 VALUES ($1, $2, $3, true)

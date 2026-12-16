@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/permissionapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 )
 
@@ -131,8 +132,23 @@ func (r *queryResolver) EntityTypes(ctx context.Context) (*gen.EntityTypes, erro
 
 // MyHeldPermissions is the resolver for the myHeldPermissions field.
 func (r *queryResolver) MyHeldPermissions(ctx context.Context, input gen.MyHeldPermissionsInput) (*gen.MyHeldPermissionsPayload, error) {
-	var zero *gen.MyHeldPermissionsPayload
-	return zero, notImplemented("Query", "myHeldPermissions", "MyHeldPermissionsPayload")
+	queries := make([]permission.HeldQuery, len(input.Items))
+	for i, it := range input.Items {
+		queries[i] = permission.HeldQuery{ScopeType: entity.Type(it.ScopeType), ScopeID: it.ScopeID, EntityType: it.EntityType}
+	}
+	held, err := r.Permissions.Held(ctx, queries)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.MyHeldPermissionsPayload{Items: make([]*gen.HeldPermission, len(held))}
+	for i, h := range held {
+		item := &gen.HeldPermission{ScopeType: string(h.ScopeType), ScopeID: h.ScopeID, EntityType: h.EntityType, Permissions: make([]gen.PermissionBit, len(h.Bits))}
+		for j, b := range h.Bits {
+			item.Permissions[j] = permissionBitName(int(b))
+		}
+		out.Items[i] = item
+	}
+	return out, nil
 }
 
 // Permission returns gen.PermissionResolver implementation.

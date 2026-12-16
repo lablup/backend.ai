@@ -36,3 +36,16 @@ DELETE FROM permissions WHERE id = @id;
 
 -- name: PermissionOwnerRoles :many
 SELECT id, role_id FROM permissions WHERE id = ANY(@ids::uuid[]);
+
+-- name: HeldPermissionBits :one
+-- The operations the ready roles of a scope, held by a user, give on an entity type.
+SELECT COALESCE(bit_or(p.permission), 0)::int AS bits
+FROM roles AS r
+JOIN role_user_relations AS ur ON ur.role_id = r.id
+JOIN permissions AS p ON p.role_id = r.id
+WHERE r.scope_type = @scope_type
+  AND r.scope_id = @scope_id
+  AND r.state = 'ready'
+  AND ur.user_id = @user_id
+  AND p.entity_type = @entity_type
+  AND p.all_fields;

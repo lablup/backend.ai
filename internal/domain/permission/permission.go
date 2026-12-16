@@ -58,3 +58,16 @@ type AddResult struct {
 
 // RemoveResult is the answer of a partial bulk remove: each permission as it was before.
 type RemoveResult = query.Partial[uuid.UUID, Permission]
+
+// HeldQuery asks the permissions the acting user holds on an entity type in a scope.
+type HeldQuery struct {
+	ScopeType  entity.Type
+	ScopeID    uuid.UUID
+	EntityType string
+}
+
+// Held is the answer of a HeldQuery: the operations the roles of the scope give.
+type Held struct {
+	HeldQuery
+	Bits []rbac.Permission
+}
