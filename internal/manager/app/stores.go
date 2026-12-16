@@ -54,7 +54,9 @@ type storeDeps struct {
 	positions *writepos.Recorder
 	wake      *wakeup.Notifier
 	// registries are the entity extension registries of the entity kinds.
-	registries        []entityext.Switchable
+	registries []entityext.Switchable
+	// regs are the registries registries lists, by entity kind, for the slots that read one.
+	regs              registries
 	entityExtNotifier *wakeup.Notifier
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).

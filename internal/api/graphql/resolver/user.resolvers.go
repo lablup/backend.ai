@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -265,8 +266,7 @@ func (r *userResolver) BootstrapScripts(ctx context.Context, obj *gen.User, filt
 
 // IdleCheckers is the resolver for the idleCheckers field.
 func (r *userResolver) IdleCheckers(ctx context.Context, obj *gen.User, filter *gen.IdleCheckerBindingFilter, orderBy []*gen.IdleCheckerBindingOrderBy, limit *int, offset *int) (*gen.IdleCheckerBindingPage, error) {
-	var zero *gen.IdleCheckerBindingPage
-	return zero, notImplemented("User", "idleCheckers", "IdleCheckerBindingPage")
+	return r.bindingsUnder(ctx, idlechecker.ScopeUser, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // VfolderAutoMounts is the resolver for the vfolderAutoMounts field.
