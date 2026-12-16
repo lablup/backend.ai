@@ -41,8 +41,9 @@ type v2Fake struct {
 	accepts string
 	// pageSize is the number of rows a catalog page and a tag page holds.
 	pageSize int
-	// tagDelay is how long a tag list takes to answer.
-	tagDelay time.Duration
+	// tagDelay is how long a tag list takes to answer; tagDelays is it for one image.
+	tagDelay  time.Duration
+	tagDelays map[string]time.Duration
 	// Requests are the paths served, in order.
 	requests []string
 }
@@ -206,7 +207,11 @@ func (f *v2Fake) catalog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *v2Fake) tagList(w http.ResponseWriter, r *http.Request, image string) {
-	time.Sleep(f.tagDelay)
+	delay := f.tagDelay
+	if d, ok := f.tagDelays[image]; ok {
+		delay = d
+	}
+	time.Sleep(delay)
 	var tags []string
 	for t := range f.repos[image] {
 		tags = append(tags, t)

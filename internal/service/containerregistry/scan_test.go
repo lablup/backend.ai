@@ -237,26 +237,25 @@ func TestACredentialNeverShowsItsSecret(t *testing.T) {
 	}
 }
 
-// The delay of a tag list and the limit of a page are far apart (500 ms against 1.25 s), so the
-// third repository ends after the limit and the second before it, with a slow runner too.
+// Only c is slow (2 s against the limit of 1 s), so a and b end at once and c never ends in time.
 func TestScanPageContinuesFromTheRepositoryTheTimeLimitStopsAt(t *testing.T) {
 	f := newV2Fake(t, "")
-	f.tagDelay = 500 * time.Millisecond
+	f.tagDelays = map[string]time.Duration{"ns/c": 2 * time.Second}
 	f.addImage("ns/a", "1", "amd64", nil)
 	f.addImage("ns/b", "1", "amd64", nil)
 	f.addImage("ns/c", "1", "amd64", nil)
-	o := registryOptions()
-	o.PageLimit = 1250 * time.Millisecond
-	c := newClient(o)
 	tg := f.target("docker", "ns")
-	first, err := c.ScanPage(t.Context(), registryclient.ScanRequest{Target: tg})
+	o := registryOptions()
+	o.PageLimit = time.Second
+	first, err := newClient(o).ScanPage(t.Context(), registryclient.ScanRequest{Target: tg})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Stop != nil || first.Failed != 0 || len(first.Images) != 2 || first.Next != "#2" {
 		t.Fatalf("first page = %+v", first)
 	}
-	second, err := c.ScanPage(t.Context(), registryclient.ScanRequest{Target: tg, Cursor: first.Next})
+	o.PageLimit = 10 * time.Second
+	second, err := newClient(o).ScanPage(t.Context(), registryclient.ScanRequest{Target: tg, Cursor: first.Next})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +270,7 @@ func TestScanPageCountsARepositoryThatTakesLongerThanTheLimitAsFailed(t *testing
 	f.addImage("ns/a", "1", "amd64", nil)
 	f.addImage("ns/b", "1", "amd64", nil)
 	o := registryOptions()
-	o.PageLimit = 250 * time.Millisecond
+	o.PageLimit = 500 * time.Millisecond
 	page, err := newClient(o).ScanPage(t.Context(), registryclient.ScanRequest{Target: f.target("docker", "ns")})
 	if err != nil {
 		t.Fatal(err)

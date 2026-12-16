@@ -16,12 +16,15 @@
 //   - ListByNamespace is a pipeline.ReadNested: one page of the scans under each namespace in
 //     one statement, the latest first.
 //   - Receive is the Harbor webhook. It makes no gate decision: the caller is the secret,
-//     proved by a pipeline.ReadPublic, and only a match runs the pipeline.WriteAsWorker. The namespaces of the harbor2 servers that carry the project of the
-//     event are the candidates, and the one whose stored SHA-256 hash the header matches is the
-//     namespace; a missing header and a header that matches none are the same unauthorized
-//     error. A PUSH_ARTIFACT makes one scan with a reference for each tag, at most
-//     registrynamespace.MaxWebhookReferences, in one transaction (each scan reads the namespace again under the share lock and is unauthorized when its hash or project no longer match) with the worker as the actor,
-//     and wakes the Machine after the commit; any other event is ignored.
+//     proved by a pipeline.ReadPublic, and only a match runs the pipeline.WriteAsWorker. The
+//     namespaces of the harbor2 servers that carry the project of the event are the candidates,
+//     and the one whose stored SHA-256 hash the header matches is the namespace; a missing
+//     header and a header that matches none are the same unauthorized error. A PUSH_ARTIFACT
+//     makes one scan with a reference for each tag, at most
+//     registrynamespace.MaxWebhookReferences, in one transaction with the worker as the actor.
+//     Each scan reads the namespace again under the share lock and is unauthorized when its hash
+//     or project no longer match. The Machine is woken after the commit; any other event is
+//     ignored.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package scanstore
