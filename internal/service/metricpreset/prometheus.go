@@ -55,7 +55,7 @@ type Prometheus struct {
 func NewPrometheus(o PrometheusOptions) (*Prometheus, error) {
 	base, err := url.Parse(o.BaseURL)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
-		return nil, fmt.Errorf("metric store: %q is not an http or https address", o.BaseURL)
+		return nil, fmt.Errorf("metric store: %q is not an http or https address", redact(o.BaseURL))
 	}
 	if o.Timeout == 0 {
 		o.Timeout = DefaultTimeout
@@ -82,7 +82,7 @@ func (p *Prometheus) Range(ctx context.Context, expr string, r metricpreset.Time
 }
 
 func unixTime(t time.Time) string {
-	return strconv.FormatFloat(float64(t.UnixNano())/float64(time.Second), 'f', 3, 64)
+	return strconv.FormatFloat(float64(t.Unix())+float64(t.Nanosecond())/float64(time.Second), 'f', 3, 64)
 }
 
 // answer is the body of an answer of the query API.
@@ -208,4 +208,13 @@ func (s sample) series() (metricpreset.Series, error) {
 		out.Values = append(out.Values, pt)
 	}
 	return out, nil
+}
+
+// redact hides the password of the userinfo of an address.
+func redact(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return "(unparsable)"
+	}
+	return u.Redacted()
 }

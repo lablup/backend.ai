@@ -135,3 +135,11 @@ func TestNewPrometheusChecksTheAddress(t *testing.T) {
 		}
 	}
 }
+
+// The error of an address does not show the password of its userinfo.
+func TestNewPrometheusErrorHidesThePassword(t *testing.T) {
+	_, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: "ftp://user:secret@host"})
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("err = %v", err)
+	}
+}

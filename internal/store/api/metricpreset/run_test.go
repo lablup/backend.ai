@@ -65,23 +65,7 @@ func (e *env) govern(t *testing.T, project, target entity.RuntimeID) {
 func (e *env) holder(t *testing.T, scope entity.RuntimeID, types ...entity.Type) context.Context {
 	t.Helper()
 	ctx, user := userCtxWithID(rbac.User)
-	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
-		t.Fatal(err)
-	}
-	var role uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`, "holder-"+scope.UUID.String(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
-		t.Fatal(err)
-	}
-	for _, typ := range types {
-		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-			role, string(typ), int16(rbac.PermissionRead)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
-		t.Fatal(err)
-	}
+	e.grantRead(t, scope, user, types...)
 	return ctx
 }
 
@@ -126,20 +110,23 @@ func (e *env) provision(t *testing.T, id entity.RuntimeID) {
 	}
 }
 
-// grantRead gives the user a role in the scope with READ on the entity type.
-func (e *env) grantRead(t *testing.T, scope entity.RuntimeID, user entity.UserID, typ entity.Type) {
+// grantRead gives the user a role in the scope with READ on the entity types. The users table is
+// outside the graph, so the foreign key of the relation is dropped.
+func (e *env) grantRead(t *testing.T, scope entity.RuntimeID, user entity.UserID, types ...entity.Type) {
 	t.Helper()
 	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
 		t.Fatal(err)
 	}
 	var role uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`, "reader-"+user.UUID().String(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
+		VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`, "role-"+user.UUID().String(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-		role, string(typ), int16(rbac.PermissionRead)); err != nil {
-		t.Fatal(err)
+	for _, typ := range types {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+			role, string(typ), int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
 		t.Fatal(err)

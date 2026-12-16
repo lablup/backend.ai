@@ -298,7 +298,7 @@ func TestPlanPutsTheConditionsOfTheAccessInTheLabels(t *testing.T) {
 	}
 }
 
-// A range query holds at most 11000 points per series: the server refuses a longer one before
+// A range query is at most 11000 steps: the server refuses a longer one before
 // the metric store does.
 func TestARangeOverTheLimitOfPointsIsRefused(t *testing.T) {
 	p := presetOf(targetOf(metricpreset.TargetSession))
@@ -309,8 +309,9 @@ func TestARangeOverTheLimitOfPointsIsRefused(t *testing.T) {
 		step  string
 		ok    bool
 	}{
-		{"11000 points", end.Add(-10999 * time.Second), "1s", true},
-		{"11001 points", end.Add(-11000 * time.Second), "1s", false},
+		{"11000 steps", end.Add(-11000 * time.Second), "1s", true},
+		{"11001 steps", end.Add(-11001 * time.Second), "1s", false},
+		{"year 1 to 9999", time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC), "10d", false},
 		{"a month at 60s", end.Add(-30 * 24 * time.Hour), "60s", false},
 		{"a month at 5m", end.Add(-30 * 24 * time.Hour), "5m", true},
 		{"a compound step", end.Add(-24 * time.Hour), "1m30s", true},
@@ -319,7 +320,11 @@ func TestARangeOverTheLimitOfPointsIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			in := metricpreset.ExecuteInput{TimeRange: &metricpreset.TimeRange{Start: c.start, End: end, Step: c.step}}
+			stop := end
+			if c.start.Year() == 1 {
+				stop = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+			}
+			in := metricpreset.ExecuteInput{TimeRange: &metricpreset.TimeRange{Start: c.start, End: stop, Step: c.step}}
 			_, err := p.PlanRun(metricpreset.Access{}, in, "5m")
 			if c.ok && err != nil {
 				t.Fatalf("err = %v", err)

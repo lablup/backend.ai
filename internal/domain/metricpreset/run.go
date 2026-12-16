@@ -352,13 +352,16 @@ func (r TimeRange) validate() error {
 	if step <= 0 {
 		return invalidRun("the step must be longer than zero")
 	}
-	if points := r.End.Sub(r.Start).Seconds()/step + 1; points > MaxRangePoints {
-		return invalidRun(fmt.Sprintf("the time range has %.0f points, over the %d a query holds; use a longer step", points, MaxRangePoints))
+	// The seconds come from Unix(), not Sub: a Duration holds 292 years at most.
+	span := float64(r.End.Unix()-r.Start.Unix()) + float64(r.End.Nanosecond()-r.Start.Nanosecond())/float64(time.Second)
+	if steps := span / step; steps > MaxRangePoints {
+		return invalidRun(fmt.Sprintf("the time range is %.0f steps, over the %d a query holds; use a longer step", steps, MaxRangePoints))
 	}
 	return nil
 }
 
-// MaxRangePoints is the most points a series of a range query holds: the limit of Prometheus.
+// MaxRangePoints is the most steps of a range query: Prometheus refuses a range of more than
+// 11000 times its step.
 const MaxRangePoints = 11000
 
 // durationSeconds is the length in seconds of a duration that matches windowPattern.

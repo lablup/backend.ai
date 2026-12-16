@@ -43,14 +43,7 @@ func (s *metricPresetSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	var metrics metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
-	if d.metricStoreURL != "" {
-		metrics, err = metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: d.metricStoreURL})
-		if err != nil {
-			return err
-		}
-	}
-	runner, err := metricpresetservice.New(metricpresetservice.Deps{Store: presets, Metrics: metrics}, metricpresetservice.Options{})
+	runner, err := metricpresetservice.New(metricpresetservice.Deps{Store: presets, Metrics: d.metrics}, metricpresetservice.Options{})
 	if err != nil {
 		return err
 	}

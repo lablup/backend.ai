@@ -69,7 +69,7 @@ type Completed struct {
 	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
 	secrets           *secret.Pool
-	metricStoreURL    string
+	metrics           metricpresetservice.MetricStore
 }
 
 // Complete fills the defaults and validates the options.
@@ -107,10 +107,13 @@ func (o Options) Complete() (Completed, error) {
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
+	var metrics metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
 	if o.MetricStoreURL != "" {
-		if _, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL}); err != nil {
+		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL})
+		if err != nil {
 			return Completed{}, err
 		}
+		metrics = prometheus
 	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {
@@ -130,7 +133,7 @@ func (o Options) Complete() (Completed, error) {
 		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
 		secrets:           secrets,
-		metricStoreURL:    o.MetricStoreURL,
+		metrics:           metrics,
 	}, nil
 }
 
@@ -160,10 +163,10 @@ type Server struct {
 	nodeWait time.Duration
 	// secrets encrypts and decrypts the secret columns of the stores.
 	secrets *secret.Pool
-	// metricStoreURL is the address of the metric store; empty means not configured.
-	metricStoreURL string
-	http           *http.Server
-	addr           string
+	// metrics is the metric store of the metric preset runs.
+	metrics metricpresetservice.MetricStore
+	http    *http.Server
+	addr    string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -190,7 +193,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		auth:              c.authenticator,
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
-		metricStoreURL:    c.metricStoreURL,
+		metrics:           c.metrics,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -244,7 +247,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metricStoreURL: s.metricStoreURL,
+		secrets: s.secrets, metrics: s.metrics,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)
