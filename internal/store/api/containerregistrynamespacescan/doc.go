@@ -20,7 +20,7 @@
 //     event are the candidates, and the one whose stored SHA-256 hash the header matches is the
 //     namespace; a missing header and a header that matches none are the same unauthorized
 //     error. A PUSH_ARTIFACT makes one scan with a reference for each tag, at most
-//     registrynamespace.MaxWebhookReferences, in one transaction with the worker as the actor,
+//     registrynamespace.MaxWebhookReferences, in one transaction (each scan reads the namespace again under the share lock and is unauthorized when its hash or project no longer match) with the worker as the actor,
 //     and wakes the Machine after the commit; any other event is ignored.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

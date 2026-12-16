@@ -178,9 +178,9 @@ func NoQuota(code errcode.Operation, typ string) error {
 	return errcode.NewEntity(Type(), code, errcode.Conflict).WithMsg(fmt.Sprintf("the %s registry type has no quota", typ))
 }
 
-// QuotaFailed is the error of a registry that refused a quota call, with its reason.
+// QuotaFailed is the bad gateway of a registry that failed a quota call, with its reason.
 func QuotaFailed(code errcode.Operation, reason string) error {
-	return errcode.NewEntity(Type(), code, errcode.Internal).WithMsg("the registry failed the quota call: " + reason)
+	return errcode.NewEntity(Type(), code, errcode.BadGateway).WithMsg("the registry failed the quota call: " + reason)
 }
 
 // WebhookUnauthorized is the answer to a webhook whose secret is missing or wrong, and to a
@@ -224,16 +224,8 @@ func HashSecret(secret string) []byte {
 	return sum[:]
 }
 
-// SecretMatches reports whether the header is the secret whose hash is stored. A header or a
-// hash that is empty never matches.
-func SecretMatches(header string, stored []byte) bool {
-	if header == "" || len(stored) == 0 {
-		return false
-	}
-	return HashMatches(HashSecret(header), stored)
-}
-
-// HashMatches reports whether the hash of a header equals the stored hash, in constant time.
+// HashMatches reports whether the hash of a header equals the stored hash, in constant time. A
+// stored hash that is empty never matches.
 func HashMatches(hash, stored []byte) bool {
 	return len(stored) > 0 && subtle.ConstantTimeCompare(hash, stored) == 1
 }

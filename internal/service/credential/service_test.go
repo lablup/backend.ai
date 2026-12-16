@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -16,20 +17,20 @@ import (
 
 // fakeStore answers the decision of the check and records the replace.
 type fakeStore struct {
-	target           registryclient.Target
-	err              error
-	replaced         []string
-	replacedRegistry entity.ContainerRegistryID
-	replaces         int
+	target          registryclient.Target
+	err             error
+	replaced        []string
+	replacedChecked credential.Checked
+	replaces        int
 }
 
 func (f *fakeStore) CheckTarget(context.Context, entity.CredentialID) (registryclient.Target, error) {
 	return f.target, f.err
 }
 
-func (f *fakeStore) ReplaceAccess(_ context.Context, id entity.CredentialID, registry entity.ContainerRegistryID, names []string) (credential.Credential, error) {
+func (f *fakeStore) ReplaceAccess(_ context.Context, id entity.CredentialID, checked credential.Checked, names []string) (credential.Credential, error) {
 	f.replaces++
-	f.replacedRegistry = registry
+	f.replacedChecked = checked
 	f.replaced = names
 	return credential.Credential{ID: id}, nil
 }
@@ -65,7 +66,7 @@ func TestNewRequiresAStore(t *testing.T) {
 }
 
 func TestCheckReplacesTheAccessWithTheNamespacesTheRegistryNamed(t *testing.T) {
-	target := registryclient.Target{Registry: newRegistryID(), Type: "harbor2", URL: "https://harbor.example.com", Credential: registryclient.Credential{Kind: registryclient.KindBasic, Username: "u", Secret: "p"}}
+	target := registryclient.Target{Registry: newRegistryID(), CredentialUpdatedAt: time.Now(), Type: "harbor2", URL: "https://harbor.example.com", Credential: registryclient.Credential{Kind: registryclient.KindBasic, Username: "u", Secret: "p"}}
 	store, registry := &fakeStore{target: target}, registryclient.NewFake()
 	registry.SetReach(target, "library", "ml")
 	id := newID()
@@ -73,8 +74,8 @@ func TestCheckReplacesTheAccessWithTheNamespacesTheRegistryNamed(t *testing.T) {
 	if err != nil || got.ID != id {
 		t.Fatalf("Check() = %+v, %v", got, err)
 	}
-	if store.replacedRegistry != target.Registry {
-		t.Errorf("replaced the access of the registry %v, want %v", store.replacedRegistry, target.Registry)
+	if store.replacedChecked.Registry != target.Registry || !store.replacedChecked.UpdatedAt.Equal(target.CredentialUpdatedAt) {
+		t.Errorf("replaced with %+v, want the registry %v and the time %v", store.replacedChecked, target.Registry, target.CredentialUpdatedAt)
 	}
 	if store.replaces != 1 || len(store.replaced) != 2 || store.replaced[0] != "library" {
 		t.Errorf("replaced = %v (%d)", store.replaced, store.replaces)

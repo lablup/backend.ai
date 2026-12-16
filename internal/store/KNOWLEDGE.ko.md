@@ -80,7 +80,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 
 - `row`, `graph`, `history`, `runtimeobject` 는 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다. `wakeup` 은 커밋 후 primary pool 의 자기 연결로 보냅니다.
 - API 서버(`internal/api`, `internal/manager`, `internal/store/api`)는 `pipeline` 으로만 데이터베이스에 접근합니다. 그 밖에서 `pgx.BeginFunc`, `pgx.BeginTxFunc` 와 트랜잭션을 열거나 쿼리를 보내는 `pgxpool.Pool` method 는 forbidigo 가 거부합니다. 기동 때 singleton 읽기, 쓰기 위치 읽기와 커밋 후 기록, 깨우기 전송, entity extension 상태 읽기(`entityextstore.Store.Reload`, 기동 때와 listener 반복에서, 매번 시간 제한을 둠)와 그 전송(채널 `entity_extensions` 의 `wakeup.Notifier`)은 pool 에서 sqlc 쿼리를 실행하는 예외입니다.
-- 요청자가 없고 호출자가 본문에서 스스로 증명하는 변경(webhook 의 secret)은 `pipeline.WriteAsWorker` 로 실행합니다. gate 판정과 audit entry 가 없고 actor 는 worker 이며, history row 가 흔적입니다. 증명은 `pipeline.ReadPublic` 으로 먼저 읽고 맞은 때만 쓰며, 그 경로는 slot 의 `openPaths()` 에 둡니다.
+- 외부 서비스 호출(registry 등)이 실패한 오류는 `errcode.BadGateway`(502)입니다. 5xx 응답은 msg 를 숨기고 로그에만 남깁니다. 외부 서비스가 요청을 거부한 것은 4xx 입니다(자격 검사의 거부는 409).
 - common 안에서 `graph` 를 호출하는 패키지는 `row` 뿐입니다.
 - `schema` 의 column 상수와 sqlc 의 id 타입은 migration 에서 만들어집니다. entity table 의 PK 는 UUID `id` 이고(정책 table 3개 제외), 그 id 를 참조하는 FK column 도 같은 entity 타입입니다(`sqlc.yaml`).
 - `runtime_objects` 와 `runtime_observations` 는 외부 실행 환경의 관측을 담습니다(BEP-1087). `runtime_observations` 는 `(runtime_object_id, target_type, target_id)` 복합 FK 로 대상이 같은 `runtime_objects` row 만 참조합니다.

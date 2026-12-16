@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 const (
 	DefaultTimeout   = 30 * time.Second
 	DefaultPageLimit = 5 * time.Minute
+	DefaultCallLimit = 60 * time.Second
 	DefaultGitHubAPI = "https://api.github.com"
 	// maxListPages bounds the requests one page of a scan or one reach makes to the list of
 	// repositories, so a registry whose list holds few matching names does not hold a call.
@@ -33,6 +35,9 @@ type Options struct {
 	// PageLimit is the time one ScanPage reads the tags of a page of repositories. A repository
 	// the limit leaves unread is counted in Failed. Zero means DefaultPageLimit.
 	PageLimit time.Duration
+	// CallLimit is the time of the whole of one Reach, quota or tag delete call. Zero means
+	// DefaultCallLimit.
+	CallLimit time.Duration
 	// GitHubAPI is the address of the GitHub API that lists the packages of an owner. Empty
 	// means DefaultGitHubAPI.
 	GitHubAPI string
@@ -59,6 +64,9 @@ func New(o Options) *Client {
 	}
 	if o.PageLimit == 0 {
 		o.PageLimit = DefaultPageLimit
+	}
+	if o.CallLimit == 0 {
+		o.CallLimit = DefaultCallLimit
 	}
 	if o.GitHubAPI == "" {
 		o.GitHubAPI = DefaultGitHubAPI
@@ -116,7 +124,7 @@ func loginAnonymous(ctx context.Context, k *call, scope string) (http.Header, er
 
 // stopOf returns the Stop of an error that no attempt overcomes, and nil for any other.
 func stopOf(err error) *registryclient.Stop {
-	if se, ok := err.(*settingsError); ok { //nolint:errorlint // returned unwrapped
+	if se, ok := err.(*settingsError); ok {
 		return &registryclient.Stop{Code: registryclient.StopSettings, Message: se.msg}
 	}
 	if isRefused(err) {
@@ -184,23 +192,31 @@ func (p prepared) scanNamespace(parent context.Context, cursor string) (registry
 	if k.t.Type == "docker" && strings.HasSuffix(k.base.Hostname(), dockerHubSuffix) {
 		return registryclient.Page{}, invalidSettings("a whole Docker Hub account is not scanned: its API rate limit is too low")
 	}
-	list, err := p.ops.list(ctx, k, cursor)
+	listCursor, start := splitCursor(cursor)
+	list, err := p.ops.list(ctx, k, listCursor)
 	if err != nil {
 		return registryclient.Page{}, err
 	}
 	page := registryclient.Page{Next: list.next}
-	for i, repo := range list.names {
+	for i := min(start, len(list.names)); i < len(list.names); i++ {
 		if err := parent.Err(); err != nil {
 			return registryclient.Page{}, err
 		}
-		if ctx.Err() != nil {
-			page.Failed += len(list.names) - i
+		res, failed := p.scanRepository(ctx, list.names[i])
+		if ctx.Err() != nil && i > start {
+			page.Next = joinCursor(listCursor, i)
 			break
 		}
-		res, failed := p.scanRepository(ctx, repo)
 		page.Images = append(page.Images, res.images...)
 		page.Skipped += res.skipped
 		page.Failed += failed
+		if ctx.Err() != nil {
+			page.Failed = max(page.Failed, 1)
+			if i+1 < len(list.names) {
+				page.Next = joinCursor(listCursor, i+1)
+			}
+			break
+		}
 	}
 	if err := parent.Err(); err != nil {
 		return registryclient.Page{}, err
@@ -216,6 +232,27 @@ func (p prepared) scanNamespace(parent context.Context, cursor string) (registry
 		return a.Architecture < b.Architecture
 	})
 	return page, nil
+}
+
+// cursorSep separates the cursor of the list of a type from the index of the repository in the
+// page it returned.
+const cursorSep = "#"
+
+// splitCursor returns the cursor of the list and the index of the first repository to read.
+func splitCursor(cursor string) (string, int) {
+	i := strings.LastIndex(cursor, cursorSep)
+	if i < 0 {
+		return cursor, 0
+	}
+	n, err := strconv.Atoi(cursor[i+1:])
+	if err != nil || n < 0 {
+		return cursor, 0
+	}
+	return cursor[:i], n
+}
+
+func joinCursor(listCursor string, index int) string {
+	return listCursor + cursorSep + strconv.Itoa(index)
 }
 
 // imagePath is the repository below the namespace as the path in the registry.
@@ -277,7 +314,9 @@ func (p prepared) scanReference(ctx context.Context, reference string) (registry
 
 // Reach returns the names of the namespaces the login of the target reaches. The second result
 // is false when the registry refuses the login.
-func (c *Client) Reach(ctx context.Context, t registryclient.Target) ([]string, bool, error) {
+func (c *Client) Reach(parent context.Context, t registryclient.Target) ([]string, bool, error) {
+	ctx, cancel := context.WithTimeout(parent, c.o.CallLimit)
+	defer cancel()
 	p, err := c.prepare(t)
 	if err != nil {
 		return nil, false, err

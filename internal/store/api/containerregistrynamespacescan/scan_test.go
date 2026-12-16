@@ -258,6 +258,8 @@ func TestWebhookOfAProjectWithNoSecretOrNoNamespaceOrNoWebhookTypeIsUnauthorized
 	wantKind(t, "a project no namespace has", err, errcode.Unauthorized)
 	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: push("", "1")})
 	wantKind(t, "an event with no project", err, errcode.Unauthorized)
+	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: "", Event: push("library", "1")})
+	wantKind(t, "an empty secret", err, errcode.Unauthorized)
 	docker := e.newNamespace(t, "docker")
 	e.secretOf(t, docker, "docker-secret")
 	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: "docker-secret", Event: push("library", "1")})

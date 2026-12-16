@@ -284,7 +284,7 @@ func (s *Server) Start(ctx context.Context) error {
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage, networkDriver: s.networkDriver,
 		storageProxies: s.storageProxies,
-		registry: s.registry,
+		registry:       s.registry,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

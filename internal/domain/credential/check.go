@@ -1,6 +1,9 @@
 package credential
 
 import (
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -16,10 +19,17 @@ func ServesNothing() error {
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the credential serves no container registry")
 }
 
+// Checked is what a check read before it called the registry. The write of its answer is a
+// conflict when the credential serves another server or was changed since.
+type Checked struct {
+	Registry  entity.ContainerRegistryID
+	UpdatedAt time.Time
+}
+
 // ServerChanged is the conflict of a check whose credential serves another server than the
-// one the check asked.
+// one the check asked, or was changed since.
 func ServerChanged() error {
-	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the credential serves another container registry than the one that was checked")
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the credential or its container registry changed since the check")
 }
 
 // CheckFailed is the bad gateway of a registry that cannot be reached. The response hides the

@@ -73,24 +73,24 @@ func (r checkRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (reg
 	if err != nil {
 		return registryclient.Target{}, fmt.Errorf("the credential %s: %w", r.id, err)
 	}
-	return registryclient.Target{Registry: server.ID, Type: server.Type, URL: server.Url, SSLVerify: server.SslVerify, ServerSettings: settings, Credential: login}, nil
+	return registryclient.Target{Registry: server.ID, CredentialUpdatedAt: cred.UpdatedAt.Time, Type: server.Type, URL: server.Url, SSLVerify: server.SslVerify, ServerSettings: settings, Credential: login}, nil
 }
 
 // ReplaceAccess replaces the namespaces the credential reaches with the namespaces of the
-// server registry that the server named, and returns the credential. A credential that serves
-// another server by now is a conflict. A name no namespace of the server
+// server the check read, and returns the credential. A credential that serves another server
+// by now, or was changed since the check, is a conflict. A name no namespace of the server
 // has, and a namespace whose purge is requested, are left out. The gate is the UPDATE of the
 // credential, and the audit entry names the credential.
-func (s *Store) ReplaceAccess(ctx context.Context, id entity.CredentialID, registry entity.ContainerRegistryID, names []string) (credential.Credential, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, replaceAccess{s: s, id: id, registry: registry, names: names})
+func (s *Store) ReplaceAccess(ctx context.Context, id entity.CredentialID, checked credential.Checked, names []string) (credential.Credential, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, replaceAccess{s: s, id: id, checked: checked, names: names})
 }
 
 // replaceAccess is the write of ReplaceAccess.
 type replaceAccess struct {
-	s        *Store
-	id       entity.CredentialID
-	registry entity.ContainerRegistryID
-	names    []string
+	s       *Store
+	id      entity.CredentialID
+	checked credential.Checked
+	names   []string
 }
 
 func (w replaceAccess) Requirement() rbac.Requirement {
@@ -116,7 +116,7 @@ func (w replaceAccess) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	if !found {
 		return credential.Credential{}, credential.ServesNothing()
 	}
-	if server.ID != w.registry {
+	if server.ID != w.checked.Registry || !cred.UpdatedAt.Time.Equal(w.checked.UpdatedAt) {
 		return credential.Credential{}, credential.ServerChanged()
 	}
 	if err := w.s.q.DeleteCredentialAccess(ctx, tx, w.id); err != nil {

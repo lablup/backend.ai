@@ -133,18 +133,44 @@ func (w requestWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 
 // request writes the scan in the transaction tx after it checks the namespace and the server.
 func (s *Store) request(ctx context.Context, tx pgx.Tx, id entity.ContainerRegistryNamespaceID, reference *string) (registrynamespace.Scan, error) {
+	return s.requestProved(ctx, tx, scanCall{id: id, reference: reference})
+}
+
+// scanCall is one scan request. A webhook sets proof, which the namespace read under the share
+// lock has to match again.
+type scanCall struct {
+	id        entity.ContainerRegistryNamespaceID
+	reference *string
+	proof     *webhookProof
+}
+
+// webhookProof is what the read of the webhook found: the hash of the secret and the project of
+// the event.
+type webhookProof struct {
+	hash    []byte
+	project string
+}
+
+func (p webhookProof) matches(t sqlgen.ShareScanTargetRow) bool {
+	return registrynamespace.HashMatches(p.hash, t.WebhookSecretHash) && t.Namespace == p.project
+}
+
+func (s *Store) requestProved(ctx context.Context, tx pgx.Tx, c scanCall) (registrynamespace.Scan, error) {
 	const code = errcode.Create
-	target, found, err := db.Optional(s.q.ShareScanTarget(ctx, tx, id))
+	target, found, err := db.Optional(s.q.ShareScanTarget(ctx, tx, c.id))
 	if err != nil {
 		return registrynamespace.Scan{}, db.TranslateError(err, registrynamespace.ScanType(), code)
 	}
 	if !found {
 		return registrynamespace.Scan{}, errcode.NewEntity(registrynamespace.Type(), code, errcode.NotFound)
 	}
+	if c.proof != nil && !c.proof.matches(target) {
+		return registrynamespace.Scan{}, registrynamespace.WebhookUnauthorized()
+	}
 	if err := s.checkScannable(ctx, tx, code, target); err != nil {
 		return registrynamespace.Scan{}, err
 	}
-	return s.insert(ctx, tx, id, reference)
+	return s.insert(ctx, tx, c.id, c.reference)
 }
 
 // checkScannable returns a conflict for a namespace or a server that is not ready, a type

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -92,6 +93,8 @@ type Target struct {
 	// Registry is the id of the server the target was read from. A call that writes the answer
 	// back names it.
 	Registry entity.ContainerRegistryID
+	// CredentialUpdatedAt is when the credential of the target was last changed.
+	CredentialUpdatedAt time.Time
 	// Type is the type of the container registry server (`harbor2`).
 	Type string
 	URL  string

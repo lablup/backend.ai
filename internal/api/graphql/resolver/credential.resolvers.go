@@ -101,6 +101,9 @@ func (r *mutationResolver) PartialBulkPurgeCredential(ctx context.Context, input
 
 // CheckCredential is the resolver for the checkCredential field.
 func (r *mutationResolver) CheckCredential(ctx context.Context, id uuid.UUID) (*gen.Credential, error) {
+	if r.CredentialCheck == nil {
+		return nil, errcode.NewEntity(credential.Type(), errcode.Update, errcode.Internal).WithMsg("the credential check is not set")
+	}
 	v, err := r.CredentialCheck.Check(ctx, credentialID(id))
 	if err != nil {
 		return nil, err

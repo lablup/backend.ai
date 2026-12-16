@@ -115,14 +115,14 @@ func TestReplaceAccessKeepsTheNamespacesTheRegistryNamed(t *testing.T) {
 	other := insertRegistry(t, e, "harbor2")
 	insertNamespace(t, e, other, "library")
 
-	got, err := e.store.ReplaceAccess(e.admin, cred, registry, []string{"library", "ml", "purging", "nothing"})
+	got, err := e.store.ReplaceAccess(e.admin, cred, checkedOf(t, e, cred), []string{"library", "ml", "purging", "nothing"})
 	if err != nil || got.ID != cred {
 		t.Fatalf("ReplaceAccess() = %+v, %v", got, err)
 	}
 	if want := []string{"library", "ml"}; !slices.Equal(reached(t, e, cred), want) {
 		t.Fatalf("reached = %v, want %v", reached(t, e, cred), want)
 	}
-	if _, err := e.store.ReplaceAccess(e.admin, cred, registry, nil); err != nil || len(reached(t, e, cred)) != 0 {
+	if _, err := e.store.ReplaceAccess(e.admin, cred, checkedOf(t, e, cred), nil); err != nil || len(reached(t, e, cred)) != 0 {
 		t.Fatalf("an empty answer left %v (%v)", reached(t, e, cred), err)
 	}
 }
@@ -130,18 +130,35 @@ func TestReplaceAccessKeepsTheNamespacesTheRegistryNamed(t *testing.T) {
 func TestReplaceAccessErrors(t *testing.T) {
 	e := newEnv(t)
 	cred, registry := servedCredential(t, e)
-	if _, err := e.store.ReplaceAccess(e.user, cred, registry, nil); err == nil {
+	if _, err := e.store.ReplaceAccess(e.user, cred, checkedOf(t, e, cred), nil); err == nil {
 		t.Error("a user with no UPDATE replaced the access")
 	}
 	other := insertRegistry(t, e, "harbor2")
-	if _, err := e.store.ReplaceAccess(e.admin, cred, other, nil); err == nil || kindOf(t, err) != errcode.Conflict {
+	checked := checkedOf(t, e, cred)
+	if _, err := e.store.ReplaceAccess(e.admin, cred, credential.Checked{Registry: other, UpdatedAt: checked.UpdatedAt}, nil); err == nil || kindOf(t, err) != errcode.Conflict {
 		t.Errorf("a credential that serves another server than the checked one: err = %v", err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE credentials SET updated_at = updated_at + interval '1 second' WHERE id = $1`, cred.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReplaceAccess(e.admin, cred, checked, nil); err == nil || kindOf(t, err) != errcode.Conflict {
+		t.Errorf("a credential changed since the check: err = %v", err)
 	}
 	unserved, err := e.store.Create(e.admin, basicInput("unserved-"+suffix()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.ReplaceAccess(e.admin, unserved.ID, registry, nil); err == nil || kindOf(t, err) != errcode.Conflict {
+	if _, err := e.store.ReplaceAccess(e.admin, unserved.ID, credential.Checked{Registry: registry}, nil); err == nil || kindOf(t, err) != errcode.Conflict {
 		t.Errorf("a credential that serves no server: err = %v", err)
 	}
+}
+
+// checkedOf is what a check of the credential reads.
+func checkedOf(t *testing.T, e env, id entity.CredentialID) credential.Checked {
+	t.Helper()
+	target, err := e.store.CheckTarget(e.admin, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return credential.Checked{Registry: target.Registry, UpdatedAt: target.CredentialUpdatedAt}
 }

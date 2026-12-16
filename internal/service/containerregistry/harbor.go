@@ -67,7 +67,9 @@ func (k *call) quotaOf(ctx context.Context) (harborQuota, error) {
 }
 
 // Quota reads the storage quota of the Harbor project of the target.
-func (c *Client) Quota(ctx context.Context, t registryclient.Target) (registryclient.Quota, error) {
+func (c *Client) Quota(parent context.Context, t registryclient.Target) (registryclient.Quota, error) {
+	ctx, cancel := context.WithTimeout(parent, c.o.CallLimit)
+	defer cancel()
 	k, err := c.harborCall(t)
 	if err != nil {
 		return registryclient.Quota{}, err
@@ -93,7 +95,9 @@ func (c *Client) DeleteQuota(ctx context.Context, t registryclient.Target) error
 	return c.putQuota(ctx, t, harborUnlimited)
 }
 
-func (c *Client) putQuota(ctx context.Context, t registryclient.Target, storage int64) error {
+func (c *Client) putQuota(parent context.Context, t registryclient.Target, storage int64) error {
+	ctx, cancel := context.WithTimeout(parent, c.o.CallLimit)
+	defer cancel()
 	k, err := c.harborCall(t)
 	if err != nil {
 		return err
@@ -120,7 +124,9 @@ func (c *Client) putQuota(ctx context.Context, t registryclient.Target, storage 
 
 // DeleteTag deletes the artifact of the tag of a repository of the Harbor project of the
 // target. A tag Harbor does not have is deleted already.
-func (c *Client) DeleteTag(ctx context.Context, t registryclient.Target, repository, tag string) error {
+func (c *Client) DeleteTag(parent context.Context, t registryclient.Target, repository, tag string) error {
+	ctx, cancel := context.WithTimeout(parent, c.o.CallLimit)
+	defer cancel()
 	k, err := c.harborCall(t)
 	if err != nil {
 		return err

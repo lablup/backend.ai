@@ -30,7 +30,7 @@ const defaultTokenUser = "token"
 // with isNotFound.
 var ErrNotFound = errors.New("not found")
 
-func isNotFound(err error) bool { return err == ErrNotFound } //nolint:errorlint // returned unwrapped
+func isNotFound(err error) bool { return err == ErrNotFound }
 
 // refusedError is a call the registry refuses for its login. It is returned as it is, never
 // wrapped: detect with isRefused.
@@ -41,7 +41,7 @@ func (e *refusedError) Error() string { return e.msg }
 func refused(msg string) error { return &refusedError{msg: msg} }
 
 func isRefused(err error) bool {
-	_, ok := err.(*refusedError) //nolint:errorlint // returned unwrapped
+	_, ok := err.(*refusedError)
 	return ok
 }
 
@@ -75,9 +75,14 @@ func invalidSettings(msg string) error { return &settingsError{msg: msg} }
 // newHTTPClient returns a client with the timeout; verify is false for a server whose
 // certificate is not checked.
 func newHTTPClient(o Options, verify bool) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the default transport is an *http.Transport
+	tr, ok := http.DefaultTransport.(*http.Transport)
+	if ok {
+		tr = tr.Clone()
+	} else {
+		tr = &http.Transport{}
+	}
 	if !verify {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the server of the registry is set not to be verified
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
 	return &http.Client{Transport: tr, Timeout: o.Timeout, CheckRedirect: refuseDowngrade}
 }

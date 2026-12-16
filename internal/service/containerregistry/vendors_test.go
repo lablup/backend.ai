@@ -335,3 +335,20 @@ func TestECRRegionThatIsNotARegionNameIsASettingsStop(t *testing.T) {
 		}
 	}
 }
+
+func TestReachAndQuotaEndWithTheCallLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	o := registryOptions()
+	o.CallLimit = 100 * time.Millisecond
+	c := newClient(o)
+	tg := registryclient.Target{Type: "harbor2", URL: srv.URL, SSLVerify: true, Namespace: "library"}
+	if _, _, err := c.Reach(t.Context(), tg); err == nil {
+		t.Error("a reach that never answers returned no error")
+	}
+	if _, err := c.Quota(t.Context(), tg); err == nil {
+		t.Error("a quota read that never answers returned no error")
+	}
+}

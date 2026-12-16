@@ -25,7 +25,7 @@ func TestIssueWebhookSecretStoresOnlyTheHash(t *testing.T) {
 	if err := e.pool.QueryRow(t.Context(), `SELECT webhook_secret_hash FROM container_registry_namespaces WHERE id = $1`, ns.UUID()).Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
-	if !registrynamespace.SecretMatches(issued.Secret, hash) || string(hash) == issued.Secret {
+	if !registrynamespace.HashMatches(registrynamespace.HashSecret(issued.Secret), hash) || string(hash) == issued.Secret {
 		t.Fatalf("the stored hash %x does not belong to the secret", hash)
 	}
 }
