@@ -539,7 +539,7 @@ sql:
   # credential
   # - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
   # deploymentrevisionpreset
-  # - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
   # domainfairshare
   # - {<<: *store, queries: internal/store/api/domainfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainfairshare/internal/sqlgen}}}
   # domainusagebucket
@@ -565,7 +565,7 @@ sql:
   # metricpreset
   # - {<<: *store, queries: internal/store/api/metricpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metricpreset/internal/sqlgen}}}
   # modelcard
-  # - {<<: *store, queries: internal/store/api/modelcard/queries.sql, gen: {go: {<<: *go, out: internal/store/api/modelcard/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/modelcard/queries.sql, gen: {go: {<<: *go, out: internal/store/api/modelcard/internal/sqlgen}}}
   # network
   # - {<<: *store, queries: internal/store/api/network/queries.sql, gen: {go: {<<: *go, out: internal/store/api/network/internal/sqlgen}}}
   # notificationchannel

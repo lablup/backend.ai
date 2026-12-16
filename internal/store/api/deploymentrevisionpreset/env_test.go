@@ -1,0 +1,106 @@
+package deploymentrevisionpresetstore_test
+
+import (
+	"context"
+	"net/netip"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	deploymentrevisionpresetstore "github.com/lablup/backend.ai/internal/store/api/deploymentrevisionpreset"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+)
+
+type dropAudit struct{}
+
+func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+type env struct {
+	pool  *pgxpool.Pool
+	store *deploymentrevisionpresetstore.Store
+	admin context.Context
+	user  context.Context
+}
+
+func userCtx(role rbac.SystemRole) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	u := requestctx.ActorUser{ID: user, Role: role}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// newEnv builds the store on a test database; the test is skipped under -short.
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := deploymentrevisionpresetstore.New(deploymentrevisionpresetstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     dropAudit{},
+		Graph:     graph.New(),
+		Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+}
+
+// fixture is the rows a preset names: a runtime variant with a preset of each value type, an
+// image and the slot types cpu and mem.
+type fixture struct {
+	variant entity.RuntimeVariantID
+	image   entity.ImageID
+	str     entity.RuntimeVariantPresetID
+	number  entity.RuntimeVariantPresetID
+}
+
+func (e *env) seed(t *testing.T, name string) fixture {
+	t.Helper()
+	ctx := t.Context()
+	var f fixture
+	var variant, str, number uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ($1, '{}') RETURNING id`, name).Scan(&variant); err != nil {
+		t.Fatal(err)
+	}
+	insert := `INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key) VALUES ($1, $2, 1, 'env', $3, $2) RETURNING id`
+	if err := e.pool.QueryRow(ctx, insert, variant, "text", "str").Scan(&str); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, insert, variant, "count", "int").Scan(&number); err != nil {
+		t.Fatal(err)
+	}
+	for _, slot := range []string{"cpu", "mem"} {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, slot); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var image uuid.UUID
+	if err := e.pool.QueryRow(ctx, `WITH s AS (INSERT INTO container_registries (registry_name, url, type) VALUES ($1, $2, 'docker') RETURNING id),
+		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM s RETURNING id)
+		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
+		SELECT $3, 'registry.example.com', 'lib', $3, 'latest', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json FROM n RETURNING id`,
+		"reg-"+name, "https://"+name+".example.com", "img-"+name).Scan(&image); err != nil {
+		t.Fatal(err)
+	}
+	f.image = entity.NewID[entity.ImageKind](image)
+	f.variant = entity.NewID[entity.RuntimeVariantKind](variant)
+	f.str = entity.NewID[entity.RuntimeVariantPresetKind](str)
+	f.number = entity.NewID[entity.RuntimeVariantPresetKind](number)
+	return f
+}
