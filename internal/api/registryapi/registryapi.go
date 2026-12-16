@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
+	"github.com/lablup/backend.ai/internal/domain/credential"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -45,8 +46,31 @@ type NamespaceOps interface {
 	// read; a server the caller may not read is in Failed.
 	ListByRegistry(ctx context.Context, in registrynamespace.RegistryListInput) (query.Partial[entity.ContainerRegistryID, registrynamespace.RegistryList], error)
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
+	// ListByCredential reads one page of the namespaces each credential reaches in one read; a
+	// credential the caller may not read is in Failed.
+	ListByCredential(ctx context.Context, in registrynamespace.CredentialListInput) (query.Partial[entity.CredentialID, registrynamespace.CredentialList], error)
 	// IssueWebhookSecret makes a webhook secret and returns it, shown once.
 	IssueWebhookSecret(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registrynamespace.IssuedSecret, error)
+}
+
+// CredentialOps are the operations of the credential the API calls. The store methods document
+// the permission and the failures of each. A response holds the names of the secret fields and
+// never the secret.
+type CredentialOps interface {
+	capability.Creator[credential.CreateInput, credential.Credential]
+	capability.Getter[entity.CredentialID, credential.Credential]
+	capability.Purger[entity.CredentialID, credential.Credential]
+	capability.ScopedOffsetSearcher[credential.Scope, credential.SearchInput, credential.Credential]
+	Update(ctx context.Context, id entity.CredentialID, in credential.UpdateInput) (credential.Credential, error)
+	// Link makes a credential serve a server and Unlink ends it.
+	Link(ctx context.Context, item credential.Link) (credential.Link, error)
+	Unlink(ctx context.Context, item credential.Link) (credential.Link, error)
+	// ListByRegistry reads one page of the credentials that serve each server of the input in
+	// one read; a server the caller may not read is in Failed.
+	ListByRegistry(ctx context.Context, in credential.RegistryListInput) (query.Partial[entity.ContainerRegistryID, credential.RegistryList], error)
+	// Types lists the credential kinds with the shape of their values. Every authenticated
+	// account may call it.
+	Types(ctx context.Context) ([]credential.TypeInfo, error)
 }
 
 // QuotaOps are the quota operations of the container registry namespace the API calls. Each
@@ -129,4 +153,14 @@ func ParseSettings(t entity.Type, op errcode.Operation, raw []byte) (entityext.S
 		return entityext.Settings{}, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg(FailureMessage(err)).Wrap(err)
 	}
 	return s, nil
+}
+
+// CredentialInvalidFilter is InvalidFilter for the credential.
+func CredentialInvalidFilter(msg string) error {
+	return errcode.NewEntity(credential.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
+}
+
+// CredentialInvalidInput is InvalidInput for the credential.
+func CredentialInvalidInput(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(credential.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }
