@@ -1044,31 +1044,38 @@ const findAgent = `-- name: FindAgent :one
 SELECT a.id
 FROM agents a
 WHERE a.resource_group_id = $1 AND a.schedulable
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.id = ANY($2::uuid[]) AND g.architecture IS NOT NULL AND g.architecture <> a.architecture
+    )
     AND (
-        NOT $2::bool
-        OR NOT EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $3)
-        OR EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $3 AND d.agent_id = a.id)
+        NOT $3::bool
+        OR NOT EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4)
+        OR EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id)
     )
     AND NOT EXISTS (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id, sum(al.requested) AS demand
             FROM resource_allocations al
-            WHERE al.kernel_id = ANY($4::uuid[]) AND al.freed_at IS NULL
+            WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
         WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
     )
-ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $3 AND d.agent_id = a.id) DESC, a.id
+ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
 LIMIT 1
 `
 
 type FindAgentParams struct {
 	ResourceGroupID entity.ResourceGroupID
+	KernelIds       []uuid.UUID
 	Strict          bool
 	SessionID       entity.SessionID
-	KernelIds       []uuid.UUID
 }
 
 // The first agent of the resource group whose free quantity covers the requested quantity of
@@ -1076,9 +1083,9 @@ type FindAgentParams struct {
 func (q *Queries) FindAgent(ctx context.Context, db DBTX, arg FindAgentParams) (entity.AgentID, error) {
 	row := db.QueryRow(ctx, findAgent,
 		arg.ResourceGroupID,
+		arg.KernelIds,
 		arg.Strict,
 		arg.SessionID,
-		arg.KernelIds,
 	)
 	var id entity.AgentID
 	err := row.Scan(&id)
@@ -1089,7 +1096,7 @@ const forceCandidates = `-- name: ForceCandidates :many
 SELECT s.id
 FROM sessions s
 WHERE s.state = $1 AND s.desired_state = $2
-    AND s.force_requested_at IS NOT NULL
+    AND s.force_requested_at IS NOT NULL AND s.terminated_at IS NULL
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1529,6 +1536,45 @@ func (q *Queries) LockKernels(ctx context.Context, db DBTX, arg LockKernelsParam
 	return items, nil
 }
 
+const lockScheduler = `-- name: LockScheduler :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+// Serializes the placements: one transaction places at a time.
+func (q *Queries) LockScheduler(ctx context.Context, db DBTX, key int64) error {
+	_, err := db.Exec(ctx, lockScheduler, key)
+	return err
+}
+
+const lockSessionKernels = `-- name: LockSessionKernels :many
+SELECT k.id
+FROM kernels k
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current
+ORDER BY k.id
+FOR UPDATE
+`
+
+// The current kernels of the sessions, locked in the order of their ids.
+func (q *Queries) LockSessionKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockSessionKernels, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSessions = `-- name: LockSessions :many
 SELECT s.id, s.session_type, s.cluster_mode, s.agent_selection_policy, s.tier, s.created_at,
     s.resource_group_id, s.project_id, s.user_id, s.requested_starts_at
@@ -1765,6 +1811,7 @@ SELECT k.id
 FROM kernels k
 WHERE k.is_current AND k.state = $1 AND NOT (k.id = ANY($2::uuid[]))
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed')
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -2154,26 +2201,43 @@ func (q *Queries) RequestCandidates(ctx context.Context, db DBTX, arg RequestCan
 	return items, nil
 }
 
-const reserveAllocations = `-- name: ReserveAllocations :exec
+const reserveAllocations = `-- name: ReserveAllocations :one
 WITH asg AS (
     SELECT unnest($1::uuid[]) AS kernel_id, unnest($2::uuid[]) AS agent_id
+),
+want AS (
+    SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id, a.requested
+    FROM resource_allocations a
+    JOIN asg ON a.kernel_id = asg.kernel_id
+    WHERE a.freed_at IS NULL AND a.reserved_at IS NULL
+),
+fit AS (
+    SELECT w.agent_id, w.resource_slot_type_id, sum(w.requested) AS quantity
+    FROM want w
+    GROUP BY w.agent_id, w.resource_slot_type_id
+),
+room AS (
+    SELECT f.agent_id, f.resource_slot_type_id, f.quantity
+    FROM fit f
+    JOIN agent_resources r ON r.agent_id = f.agent_id AND r.resource_slot_type_id = f.resource_slot_type_id
+    WHERE r.capacity - r.prereserved - r.reserved - r.used >= f.quantity
 ),
 upd AS (
     UPDATE resource_allocations a
     SET reserved = a.requested, prereserved = 0, reserved_at = now()
-    FROM asg
-    WHERE a.kernel_id = asg.kernel_id AND a.freed_at IS NULL AND a.reserved_at IS NULL
-    RETURNING asg.agent_id, a.resource_slot_type_id, a.requested
+    FROM want w
+    JOIN room g ON g.agent_id = w.agent_id AND g.resource_slot_type_id = w.resource_slot_type_id
+    WHERE a.id = w.allocation_id
+    RETURNING a.id
+),
+agent_upd AS (
+    UPDATE agent_resources r
+    SET reserved = r.reserved + g.quantity, updated_at = now()
+    FROM room g
+    WHERE r.agent_id = g.agent_id AND r.resource_slot_type_id = g.resource_slot_type_id
+    RETURNING r.id
 )
-UPDATE agent_resources r
-SET reserved = r.reserved + t.quantity,
-    updated_at = now()
-FROM (
-    SELECT u.agent_id, u.resource_slot_type_id, sum(u.requested) AS quantity
-    FROM upd u
-    GROUP BY u.agent_id, u.resource_slot_type_id
-) t
-WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type_id
+SELECT (SELECT count(*) FROM want)::bigint AS expected, (SELECT count(*) FROM upd)::bigint AS reserved
 `
 
 type ReserveAllocationsParams struct {
@@ -2181,11 +2245,20 @@ type ReserveAllocationsParams struct {
 	AgentIds  []uuid.UUID
 }
 
+type ReserveAllocationsRow struct {
+	Expected int64
+	Reserved int64
+}
+
 // Reserves the requested quantity of each kernel on its agent, once: an allocation that has
-// a reserved_at is not reserved again.
-func (q *Queries) ReserveAllocations(ctx context.Context, db DBTX, arg ReserveAllocationsParams) error {
-	_, err := db.Exec(ctx, reserveAllocations, arg.KernelIds, arg.AgentIds)
-	return err
+// a reserved_at is not reserved again. An agent whose free quantity does not cover what the
+// kernels ask of a slot reserves nothing for that slot, so the returned count of reserved
+// allocations is below the expected one.
+func (q *Queries) ReserveAllocations(ctx context.Context, db DBTX, arg ReserveAllocationsParams) (ReserveAllocationsRow, error) {
+	row := db.QueryRow(ctx, reserveAllocations, arg.KernelIds, arg.AgentIds)
+	var i ReserveAllocationsRow
+	err := row.Scan(&i.Expected, &i.Reserved)
+	return i, err
 }
 
 const retireKernels = `-- name: RetireKernels :many
@@ -2238,7 +2311,7 @@ upd AS (
     UPDATE resource_allocations a
     SET used = a.reserved, used_at = now(), reserved = 0
     FROM src
-    WHERE a.kernel_id = src.kernel_id AND a.freed_at IS NULL
+    WHERE a.kernel_id = src.kernel_id AND a.freed_at IS NULL AND a.used_at IS NULL
     RETURNING src.placed, src.actual, a.resource_slot_type_id, a.used AS quantity
 ),
 deltas AS (
@@ -2309,26 +2382,42 @@ SELECT s.id
 FROM sessions s
 WHERE s.state = $1 AND s.desired_state = $2
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND EXISTS (SELECT 1 FROM agents ag WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM users u
+        JOIN resource_policies p ON p.id = u.resource_policy_id
+        WHERE u.id = s.user_id AND p.max_concurrent_sessions IS NOT NULL
+            AND (SELECT count(*) FROM sessions c WHERE c.user_id = u.id AND c.state = ANY($3::text[])) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM user_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        WHERE a.user_id = s.user_id AND a.resource_group_id = s.resource_group_id AND p.max_concurrent_sessions IS NOT NULL
+            AND (SELECT count(*) FROM sessions c WHERE c.user_id = a.user_id AND c.resource_group_id = a.resource_group_id AND c.state = ANY($3::text[])) >= p.max_concurrent_sessions
+    )
     AND NOT EXISTS (
         SELECT 1
         FROM (
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3)
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $4)
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY s.tier DESC, s.created_at, s.id
-LIMIT $7
+LIMIT $8
 `
 
 type ScheduleCandidatesParams struct {
 	FromState    string
 	DesiredState string
+	Holding      []string
 	Phase        pgtype.Text
 	BaseSeconds  float64
 	MaxExponent  int32
@@ -2340,6 +2429,7 @@ func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleC
 	rows, err := db.Query(ctx, scheduleCandidates,
 		arg.FromState,
 		arg.DesiredState,
+		arg.Holding,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -2396,6 +2486,35 @@ func (q *Queries) SessionKernels(ctx context.Context, db DBTX, sessionIds []uuid
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unknownAgentKernels = `-- name: UnknownAgentKernels :many
+SELECT k.id
+FROM kernels k
+JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
+WHERE k.id = ANY($1::uuid[]) AND o.observed_state = 'running' AND o.observed->>'agent_id' IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM agents ag WHERE ag.id = (o.observed->>'agent_id')::uuid)
+`
+
+// The kernels of ids whose runtime reports an agent that does not exist.
+func (q *Queries) UnknownAgentKernels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, unknownAgentKernels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

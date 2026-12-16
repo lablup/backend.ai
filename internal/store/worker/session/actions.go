@@ -22,6 +22,9 @@ import (
 // codeRuntimeUnavailable is the error code of a request the runtime did not take.
 const codeRuntimeUnavailable = "runtime_unavailable"
 
+// codeUnknownAgent is the error code of a kernel the runtime reports on an agent that does not exist.
+const codeUnknownAgent = "unknown_agent"
+
 // ActionCandidates returns at most a.Limit sessions in a.State that need the request of the
 // Action a.Phase, leaving out a.Skip and the sessions within the backoff of a failure of the
 // phase.

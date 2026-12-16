@@ -24,6 +24,9 @@ const (
 	scopeDomain  = "domain"
 )
 
+// scheduleLockKey is the key of the advisory lock that serializes the placements.
+const scheduleLockKey int64 = 0x7363686564756c65
+
 // noRoom ends the transaction of one session's placement without a change: the session waits.
 type noRoom struct{}
 
@@ -43,36 +46,28 @@ func (a *applying) schedule(ctx context.Context, rows []sqlgen.LockSessionsRow) 
 		)
 	})
 	var out session.Outcome
-	var placed []sqlgen.LockSessionsRow
 	for _, r := range rows {
 		ok, err := a.place(ctx, r)
 		if err != nil {
 			return session.Outcome{}, err
 		}
-		if !ok {
+		if ok {
+			out.Moved = append(out.Moved, r.ID)
+		} else {
 			out.Waiting = append(out.Waiting, r.ID)
-			continue
 		}
-		placed = append(placed, r)
 	}
-	if len(placed) == 0 {
-		return out, nil
-	}
-	moved, err := a.move(ctx, placed)
-	if err != nil {
-		return session.Outcome{}, err
-	}
-	out.Moved = moved
 	return out, nil
 }
 
-// place reserves the quantity of the kernels of the session on the agents and gives them to
-// the kernels, in a savepoint that is rolled back when the session waits. It reports whether the
-// session was placed.
+// place reserves the quantity of the kernels of the session on the agents, gives them to the
+// kernels and moves the session, in a savepoint that is rolled back when the session waits, so
+// the next session counts this one against the limits. It reports whether the session was
+// placed.
 func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool, error) {
 	var moved []uuid.UUID
 	err := pgx.BeginFunc(ctx, a.tx, func(sub pgx.Tx) error {
-		p := placing{q: a.s.q, tx: sub, row: row}
+		p := placing{q: a.s.q, tx: sub, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
 		var ok bool
 		var err error
 		moved, ok, err = p.run(ctx)
@@ -96,15 +91,19 @@ func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool,
 			Target: kernelTarget(id), From: lifecycle.State(session.KernelPending), To: lifecycle.State(session.KernelPreparing),
 		})
 	}
+	a.changes.States = append(a.changes.States, a.sessionChange(row.ID))
 	a.kernels = a.kernels || len(moved) > 0
 	return true, nil
 }
 
 // placing places the kernels of one session in the transaction of its savepoint.
 type placing struct {
-	q   *sqlgen.Queries
-	tx  pgx.Tx
-	row sqlgen.LockSessionsRow
+	q       *sqlgen.Queries
+	tx      pgx.Tx
+	row     sqlgen.LockSessionsRow
+	from    session.State
+	desired session.DesiredState
+	to      session.State
 }
 
 // run checks the limits, finds the agents, reserves and assigns. It returns the kernels it
@@ -132,8 +131,9 @@ func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 		return nil, false, err
 	}
 	if p.row.ClusterMode == string(session.SingleNode) {
-		if err := p.q.ReserveAllocations(ctx, p.tx, sqlgen.ReserveAllocationsParams{KernelIds: kernels, AgentIds: agents}); err != nil {
-			return nil, false, fmt.Errorf("reserve the allocations: %w", err)
+		reserved, err := p.reserve(ctx, kernels, agents)
+		if err != nil || !reserved {
+			return nil, false, err
 		}
 	}
 	assigned, err := p.q.AssignKernels(ctx, p.tx, sqlgen.AssignKernelsParams{KernelIds: kernels, AgentIds: agents})
@@ -143,7 +143,26 @@ func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 	if len(assigned) != len(kernels) {
 		return nil, false, fmt.Errorf("assigned %d of %d kernels", len(assigned), len(kernels))
 	}
+	moved, err := p.q.MoveSessions(ctx, p.tx, sqlgen.MoveSessionsParams{
+		ToState: string(p.to), Ids: []uuid.UUID{p.row.ID.UUID()}, FromState: string(p.from), DesiredState: string(p.desired),
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("move the session: %w", err)
+	}
+	if len(moved) != 1 {
+		return nil, false, nil
+	}
 	return assigned, true, nil
+}
+
+// reserve reserves the allocations of the kernels on the agents. It reports false when an agent
+// has no room left for one of them.
+func (p placing) reserve(ctx context.Context, kernels, agents []uuid.UUID) (bool, error) {
+	got, err := p.q.ReserveAllocations(ctx, p.tx, sqlgen.ReserveAllocationsParams{KernelIds: kernels, AgentIds: agents})
+	if err != nil {
+		return false, fmt.Errorf("reserve the allocations: %w", err)
+	}
+	return got.Reserved == got.Expected, nil
 }
 
 // agents returns the agent of each kernel. A single-node session has one agent for all of its
@@ -168,8 +187,9 @@ func (p placing) agents(ctx context.Context, kernels []uuid.UUID) ([]uuid.UUID, 
 		if err != nil || !ok {
 			return nil, false, err
 		}
-		if err := p.q.ReserveAllocations(ctx, p.tx, sqlgen.ReserveAllocationsParams{KernelIds: []uuid.UUID{k}, AgentIds: []uuid.UUID{agent}}); err != nil {
-			return nil, false, fmt.Errorf("reserve the allocation of the kernel %s: %w", k, err)
+		reserved, err := p.reserve(ctx, []uuid.UUID{k}, []uuid.UUID{agent})
+		if err != nil || !reserved {
+			return nil, false, err
 		}
 		out = append(out, agent)
 	}

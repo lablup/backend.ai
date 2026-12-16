@@ -2,7 +2,10 @@ package workersession
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -11,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
@@ -78,7 +82,7 @@ func (s *Store) ApplyKernel(ctx context.Context, t session.KernelTransition, ids
 		if err := s.history.Record(ctx, tx, changes); err != nil {
 			return nil, err
 		}
-		if len(moved) == 0 {
+		if len(moved) == 0 && (t.Phase != session.PhaseKernelRun || len(lockedIDs) == 0) {
 			return nil, nil
 		}
 		return []entity.Type{sessionType()}, nil
@@ -110,6 +114,13 @@ func (s *Store) moveKernelsOf(ctx context.Context, tx pgx.Tx, t session.KernelTr
 	}
 	switch t.Phase {
 	case session.PhaseKernelRun:
+		met, err = s.dropUnknownAgents(ctx, tx, met)
+		if err != nil {
+			return nil, err
+		}
+		if len(met) == 0 {
+			return nil, nil
+		}
 		if err := s.q.RunAllocations(ctx, tx, met); err != nil {
 			return nil, fmt.Errorf("move the reserved quantity to used: %w", err)
 		}
@@ -150,4 +161,31 @@ func runKernelIDs(rows []sqlgen.RunKernelsRow) []entity.KernelID {
 		out = append(out, entity.NewFieldID[entity.KernelKind](r.ID))
 	}
 	return out
+}
+
+// dropUnknownAgents turns the report of a kernel that runs on an agent that does not exist into
+// a failed observation, so the session fails instead of the move failing again and again on the
+// foreign key. It returns the other kernels.
+func (s *Store) dropUnknownAgents(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
+	unknown, err := s.q.UnknownAgentKernels(ctx, tx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("find the kernels on an unknown agent: %w", err)
+	}
+	if len(unknown) == 0 {
+		return ids, nil
+	}
+	body, err := json.Marshal(session.KernelObserved{ErrorCode: codeUnknownAgent, Message: "the runtime reports an agent that does not exist"})
+	if err != nil {
+		return nil, fmt.Errorf("encode the reason: %w", err)
+	}
+	for _, id := range unknown {
+		_, err := s.objects.Record(ctx, tx, runtimeobject.Report{
+			Key:   runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id)},
+			State: string(session.ObservedFailed), At: time.Now(), Observed: body,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id uuid.UUID) bool { return slices.Contains(unknown, id) }), nil
 }

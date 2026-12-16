@@ -70,6 +70,11 @@ type reason struct {
 }
 
 func (a *applying) run(ctx context.Context, ids []entity.SessionID) (session.Outcome, error) {
+	if a.t.Phase == session.PhaseSchedule {
+		if err := a.s.q.LockScheduler(ctx, a.tx, scheduleLockKey); err != nil {
+			return session.Outcome{}, fmt.Errorf("lock the scheduler: %w", err)
+		}
+	}
 	locked, err := a.s.q.LockSessions(ctx, a.tx, sqlgen.LockSessionsParams{
 		Ids: sessionUUIDs(ids), FromState: string(a.t.From), DesiredState: string(a.t.Desired),
 		Forced: a.t.Phase == session.PhaseForceTerminate,
@@ -271,9 +276,12 @@ func (a *applying) moveKernels(ctx context.Context, ids []entity.SessionID, from
 	return nil
 }
 
-// freeAndMove frees the allocations of the current kernels of the sessions and moves the
+// freeAndMove locks the current kernels in the order of their ids, frees the allocations of the current kernels of the sessions and moves the
 // kernels in the from states to the to state.
 func (a *applying) freeAndMove(ctx context.Context, ids []entity.SessionID, from []string, to session.KernelState) error {
+	if _, err := a.s.q.LockSessionKernels(ctx, a.tx, sessionUUIDs(ids)); err != nil {
+		return fmt.Errorf("lock the kernels: %w", err)
+	}
 	ks, err := a.s.q.SessionKernels(ctx, a.tx, sessionUUIDs(ids))
 	if err != nil {
 		return fmt.Errorf("read the kernels: %w", err)

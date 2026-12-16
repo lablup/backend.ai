@@ -34,7 +34,7 @@ LIMIT @lim;
 SELECT s.id
 FROM sessions s
 WHERE s.state = @from_state AND s.desired_state = @desired_state
-    AND s.force_requested_at IS NOT NULL
+    AND s.force_requested_at IS NOT NULL AND s.terminated_at IS NULL
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -56,6 +56,21 @@ SELECT s.id
 FROM sessions s
 WHERE s.state = @from_state AND s.desired_state = @desired_state
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND EXISTS (SELECT 1 FROM agents ag WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM users u
+        JOIN resource_policies p ON p.id = u.resource_policy_id
+        WHERE u.id = s.user_id AND p.max_concurrent_sessions IS NOT NULL
+            AND (SELECT count(*) FROM sessions c WHERE c.user_id = u.id AND c.state = ANY(@holding::text[])) >= p.max_concurrent_sessions
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM user_resource_group_assignments a
+        JOIN resource_policies p ON p.id = a.resource_policy_id
+        WHERE a.user_id = s.user_id AND a.resource_group_id = s.resource_group_id AND p.max_concurrent_sessions IS NOT NULL
+            AND (SELECT count(*) FROM sessions c WHERE c.user_id = a.user_id AND c.resource_group_id = a.resource_group_id AND c.state = ANY(@holding::text[])) >= p.max_concurrent_sessions
+    )
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -270,6 +285,22 @@ FROM old
 WHERE k.id = old.id
 RETURNING k.id, old.state AS from_state;
 
+-- name: LockSessionKernels :many
+-- The current kernels of the sessions, locked in the order of their ids.
+SELECT k.id
+FROM kernels k
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+ORDER BY k.id
+FOR UPDATE;
+
+-- name: UnknownAgentKernels :many
+-- The kernels of ids whose runtime reports an agent that does not exist.
+SELECT k.id
+FROM kernels k
+JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
+WHERE k.id = ANY(@ids::uuid[]) AND o.observed_state = 'running' AND o.observed->>'agent_id' IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM agents ag WHERE ag.id = (o.observed->>'agent_id')::uuid);
+
 -- name: FailedReasons :many
 -- The reason a runtime gave up on a kernel, for the history row of the session.
 SELECT k.session_id, COALESCE(o.observed->>'error_code', '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
@@ -302,28 +333,51 @@ FROM (
 ) t
 WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type_id;
 
--- name: ReserveAllocations :exec
+-- name: LockScheduler :exec
+-- Serializes the placements: one transaction places at a time.
+SELECT pg_advisory_xact_lock(@key::bigint);
+
+-- name: ReserveAllocations :one
 -- Reserves the requested quantity of each kernel on its agent, once: an allocation that has
--- a reserved_at is not reserved again.
+-- a reserved_at is not reserved again. An agent whose free quantity does not cover what the
+-- kernels ask of a slot reserves nothing for that slot, so the returned count of reserved
+-- allocations is below the expected one.
 WITH asg AS (
     SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id
+),
+want AS (
+    SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id, a.requested
+    FROM resource_allocations a
+    JOIN asg ON a.kernel_id = asg.kernel_id
+    WHERE a.freed_at IS NULL AND a.reserved_at IS NULL
+),
+fit AS (
+    SELECT w.agent_id, w.resource_slot_type_id, sum(w.requested) AS quantity
+    FROM want w
+    GROUP BY w.agent_id, w.resource_slot_type_id
+),
+room AS (
+    SELECT f.agent_id, f.resource_slot_type_id, f.quantity
+    FROM fit f
+    JOIN agent_resources r ON r.agent_id = f.agent_id AND r.resource_slot_type_id = f.resource_slot_type_id
+    WHERE r.capacity - r.prereserved - r.reserved - r.used >= f.quantity
 ),
 upd AS (
     UPDATE resource_allocations a
     SET reserved = a.requested, prereserved = 0, reserved_at = now()
-    FROM asg
-    WHERE a.kernel_id = asg.kernel_id AND a.freed_at IS NULL AND a.reserved_at IS NULL
-    RETURNING asg.agent_id, a.resource_slot_type_id, a.requested
+    FROM want w
+    JOIN room g ON g.agent_id = w.agent_id AND g.resource_slot_type_id = w.resource_slot_type_id
+    WHERE a.id = w.allocation_id
+    RETURNING a.id
+),
+agent_upd AS (
+    UPDATE agent_resources r
+    SET reserved = r.reserved + g.quantity, updated_at = now()
+    FROM room g
+    WHERE r.agent_id = g.agent_id AND r.resource_slot_type_id = g.resource_slot_type_id
+    RETURNING r.id
 )
-UPDATE agent_resources r
-SET reserved = r.reserved + t.quantity,
-    updated_at = now()
-FROM (
-    SELECT u.agent_id, u.resource_slot_type_id, sum(u.requested) AS quantity
-    FROM upd u
-    GROUP BY u.agent_id, u.resource_slot_type_id
-) t
-WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type_id;
+SELECT (SELECT count(*) FROM want)::bigint AS expected, (SELECT count(*) FROM upd)::bigint AS reserved;
 
 -- name: AssignKernels :many
 UPDATE kernels k
@@ -340,6 +394,13 @@ RETURNING k.id;
 SELECT a.id
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.id = ANY(@kernel_ids::uuid[]) AND g.architecture IS NOT NULL AND g.architecture <> a.architecture
+    )
     AND (
         NOT @strict::bool
         OR NOT EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id)
@@ -727,6 +788,7 @@ SELECT k.id
 FROM kernels k
 WHERE k.is_current AND k.state = @from_state AND NOT (k.id = ANY(@skip::uuid[]))
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed')
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -795,7 +857,7 @@ upd AS (
     UPDATE resource_allocations a
     SET used = a.reserved, used_at = now(), reserved = 0
     FROM src
-    WHERE a.kernel_id = src.kernel_id AND a.freed_at IS NULL
+    WHERE a.kernel_id = src.kernel_id AND a.freed_at IS NULL AND a.used_at IS NULL
     RETURNING src.placed, src.actual, a.resource_slot_type_id, a.used AS quantity
 ),
 deltas AS (

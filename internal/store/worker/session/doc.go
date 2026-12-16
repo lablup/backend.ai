@@ -8,6 +8,9 @@
 //
 // The resource policy, the allocation and the agent are read and written with the queries of
 // this package, since the stores of those entities are not imported. The placement is the
-// first agent of the resource group whose free quantity covers the session; the scheduling
-// algorithm, the reservation that waits for a preemption and the preemption are not here.
+// first alive agent of the resource group, of the architecture of the image, whose free quantity
+// covers the session. The placements run one at a time under an advisory lock, each session in a
+// savepoint that holds its reservation and its move, so the next session counts it against the
+// limits and the capacity; the candidates leave out a session whose owner is at the limit and a
+// session of a resource group without a schedulable agent. The scheduling algorithm, the reservation that waits for a preemption and the preemption are not here.
 package workersession

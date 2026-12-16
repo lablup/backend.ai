@@ -65,6 +65,8 @@ func Transitions() []Transition {
 		out = append(out, Transition{Phase: PhaseBeginTerminate, From: from, Desired: DesiredTerminated, To: StateTerminating})
 	}
 	out = append(out, Transition{Phase: PhaseTerminateStopped, From: StateStopped, Desired: DesiredTerminated, To: StateTerminated})
+	// With desired stopped, begin_stop above already moves every kernel to terminating, so the
+	// transition of the spec for desired stopped never runs and only desired running is listed.
 	for _, from := range []State{StatePreparing, StateCreating, StateRunning} {
 		out = append(out, Transition{Phase: PhaseKernelTerminated, From: from, Desired: DesiredRunning, To: StateTerminating})
 	}
