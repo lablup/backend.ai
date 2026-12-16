@@ -409,6 +409,12 @@ sql:
         <<: *go
         out: internal/store/api/auditlog/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/usagebucket/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/usagebucket/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/metricpresetcategory/queries.sql
     gen:
       go:
@@ -507,6 +513,12 @@ sql:
         <<: *go
         out: internal/store/worker/user/internal/sqlgen
   - <<: *store
+    queries: internal/store/worker/fairshare/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/fairshare/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/runtimeobject/queries.sql
     gen:
       go:
@@ -561,7 +573,7 @@ sql:
   # deploymentrevisionpreset
   - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
   # domainfairshare
-  # - {<<: *store, queries: internal/store/api/domainfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainfairshare/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/fairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/fairshare/internal/sqlgen}}}
   # domainusagebucket
   # - {<<: *store, queries: internal/store/api/domainusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainusagebucket/internal/sqlgen}}}
   # entityshare
