@@ -3,6 +3,7 @@ package agentstore_test
 import (
 	"errors"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -325,5 +326,82 @@ func TestReportNamesNoGroupGoesToTheDefaultGroup(t *testing.T) {
 	}
 	if _, err := e.reporter.Report(t.Context(), report("agent-2", epoch())); !errors.Is(err, errcode.NotFound) {
 		t.Fatalf("report with no default group = %v, want NotFound", err)
+	}
+}
+
+// TestResourceParentFilters covers the three shapes of the agent ids the parent filters select:
+// a group with a status, a status alone, and schedulable alone.
+func TestResourceParentFilters(t *testing.T) {
+	e := newEnv(t)
+	other := e.resourceGroup(t, "other", false)
+	for _, n := range []string{"a-1", "a-2", "a-3"} {
+		if _, err := e.reporter.Report(t.Context(), report(n, epoch())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sql := range []string{
+		`UPDATE agents SET resource_group_id = '` + other.UUID().String() + `' WHERE name = 'a-2'`,
+		`UPDATE agents SET schedulable = false WHERE name = 'a-3'`,
+		`UPDATE runtime_objects SET observed_state = 'lost' WHERE external_id IN ('a-2', 'a-3')`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(f agent.ResourceFilter) []string {
+		t.Helper()
+		res, err := e.store.ResourceGlobalSearch(e.admin, agent.ResourceSearchInput{Filter: f})
+		if err != nil {
+			t.Fatalf("ResourceGlobalSearch(%+v) = %v", f, err)
+		}
+		var out []string
+		for _, it := range res.Items {
+			out = append(out, e.agentName(t, it.AgentID))
+		}
+		slices.Sort(out)
+		return out
+	}
+	group := e.group.UUID()
+	alive, lost, no := agent.StatusAlive, agent.StatusLost, false
+	cases := []struct {
+		name string
+		f    agent.ResourceFilter
+		want []string
+	}{
+		{"group and status", agent.ResourceFilter{ResourceGroupID: &query.UUIDFilter{Equals: &group}, Status: &query.EnumFilter[agent.Status]{Equals: &alive}}, []string{"a-1"}},
+		{"status only", agent.ResourceFilter{Status: &query.EnumFilter[agent.Status]{Equals: &lost}}, []string{"a-2", "a-3"}},
+		{"schedulable only", agent.ResourceFilter{Schedulable: &no}, []string{"a-3"}},
+	}
+	for _, c := range cases {
+		if got := names(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%s = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func (e *env) agentName(t *testing.T, id entity.AgentID) string {
+	t.Helper()
+	got, err := e.store.Get(e.admin, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Name
+}
+
+// A designation by a session of the group the agent moves to does not hold the agent.
+func TestMoveIgnoresADesignationOfTheSameGroup(t *testing.T) {
+	e := newEnv(t)
+	other := e.resourceGroup(t, "other", false)
+	if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE agents SET resource_group_id = $1`, other.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	a := e.agentByName(t, "agent-1")
+	e.holdBy(t, a.ID, false)
+	res, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: e.group, Policy: agent.PolicyTerminate})
+	if err != nil || len(res.ConflictingSessionIDs) != 0 {
+		t.Fatalf("Move to the group of the session = %+v, %v, want no conflict", res, err)
 	}
 }

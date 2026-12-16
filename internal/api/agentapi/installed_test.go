@@ -2,12 +2,15 @@ package agentapi_test
 
 import (
 	"context"
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/agentapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -64,5 +67,26 @@ func TestInstalledImagePageReadsInChunksAndPages(t *testing.T) {
 	}
 	if images.calls != 3 {
 		t.Fatalf("BulkGet calls = %d, want 3", images.calls)
+	}
+}
+
+func TestInstalledImagePageRejectsALimitOverTheMaximum(t *testing.T) {
+	limit := 101
+	_, err := agentapi.InstalledImageReader{Agents: fakeAgents{}, Images: &fakeImages{t: t}}.Page(t.Context(), entity.AgentID{}, query.Page{Limit: &limit})
+	if !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("limit 101 = %v, want InvalidInput", err)
+	}
+	huge := math.MaxInt
+	if _, err = (agentapi.InstalledImageReader{Agents: fakeAgents{}, Images: &fakeImages{t: t}}).Page(t.Context(), entity.AgentID{}, query.Page{Limit: &huge}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("the largest limit = %v, want InvalidInput", err)
+	}
+}
+
+func TestInstalledImagePageOffsetPastTheEnd(t *testing.T) {
+	ids := []entity.ImageID{entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))}
+	offset := 5
+	res, err := agentapi.InstalledImageReader{Agents: fakeAgents{ids: ids}, Images: &fakeImages{t: t}}.Page(t.Context(), entity.AgentID{}, query.Page{Offset: &offset})
+	if err != nil || len(res.Items) != 0 || res.Total != 1 {
+		t.Fatalf("page past the end = %+v, %v, want no items and total 1", res, err)
 	}
 }

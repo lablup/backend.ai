@@ -337,7 +337,7 @@ func (r *Resolver) agentPageOf(ctx context.Context, group uuid.UUID, filter *gen
 }
 
 // agentInstalledImages returns the page of the images installed on the agent: the ids from the
-// agent store, read as images through the image Ops, which apply the gate of the image search.
+// agent store, read as images through the image Ops, which apply the gate of the image read.
 func (r *Resolver) agentInstalledImages(ctx context.Context, id uuid.UUID, filter *gen.ImageFilter, orderBy []*gen.ImageOrderBy, limit, offset *int) (*gen.ImagePage, error) {
 	if filter != nil || orderBy != nil {
 		return nil, agentapi.InvalidFilter(agentapi.UnsupportedImageQuery)

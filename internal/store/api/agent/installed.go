@@ -18,7 +18,7 @@ import (
 
 // InstalledImages returns the ids of the images installed on an agent, the newest report
 // first. The caller reads the images through the image Ops, which apply the gate of the image
-// search, so an image the acting user may not read is not in the list. It needs the READ of
+// read, so an image the acting user may not read is not in the list. It needs the READ of
 // the agent. A read records no audit entry.
 func (s *Store) InstalledImages(ctx context.Context, id entity.AgentID) ([]entity.ImageID, error) {
 	return pipeline.Read(ctx, s.std.Pipeline, installedImagesRead{s: s, id: id})

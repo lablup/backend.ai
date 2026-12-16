@@ -303,9 +303,15 @@ func (s *Store) parentCond(ctx context.Context, tx pgx.Tx, f agent.ResourceFilte
 	return search.In(schema.AgentResourcesAgentID, ids), nil
 }
 
-// allStatuses lists every status a runtime object of an agent can have.
+// allStatuses lists the valid agent statuses. A schedulable-only filter selects through them
+// because every agent has a runtime object.
 func allStatuses() []string {
-	return []string{string(agent.StatusAlive), string(agent.StatusLost), string(agent.StatusRestarting), string(agent.StatusTerminated)}
+	all := agent.Statuses()
+	out := make([]string, len(all))
+	for i, st := range all {
+		out[i] = string(st)
+	}
+	return out
 }
 
 func uuidEqualsOrIn(f query.UUIDFilter) ([]uuid.UUID, bool) {

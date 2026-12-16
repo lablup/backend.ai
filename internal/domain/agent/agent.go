@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,14 +26,13 @@ const (
 	StatusTerminated Status = "terminated"
 )
 
-// Valid reports whether s is one of the statuses.
-func (s Status) Valid() bool {
-	switch s {
-	case StatusAlive, StatusLost, StatusRestarting, StatusTerminated:
-		return true
-	}
-	return false
+// Statuses lists the valid statuses.
+func Statuses() []Status {
+	return []Status{StatusAlive, StatusLost, StatusRestarting, StatusTerminated}
 }
+
+// Valid reports whether s is one of the statuses.
+func (s Status) Valid() bool { return slices.Contains(Statuses(), s) }
 
 // Gone reports whether the agent is not running: a LOST or TERMINATED agent may be purged.
 func (s Status) Gone() bool { return s == StatusLost || s == StatusTerminated }
