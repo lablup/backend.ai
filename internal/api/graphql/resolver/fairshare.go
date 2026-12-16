@@ -124,21 +124,6 @@ func decimalIn(d *scalar.Decimal) *query.Decimal {
 	return decimalPtr(d)
 }
 
-// nodeOf reads the node of type name with key, as a typed node: nil when it is missing.
-func nodeOf[T gen.Node](ctx context.Context, r *Resolver, name string, key nodeKey) (T, error) {
-	var zero T
-	loader, ok := r.loadersOf(ctx).nodes[name]
-	if !ok {
-		return zero, nil
-	}
-	n, err := loader.Load(ctx, key)
-	if err != nil {
-		return zero, err
-	}
-	v, _ := n.(T)
-	return v, nil
-}
-
 func (r *Resolver) fairShareResourceGroup(ctx context.Context, id uuid.UUID) (*gen.ResourceGroup, error) {
-	return nodeOf[*gen.ResourceGroup](ctx, r, resourceGroupTypeName, nodeKey{First: id})
+	return relatedNode[*gen.ResourceGroup](ctx, r, resourceGroupTypeName, id)
 }

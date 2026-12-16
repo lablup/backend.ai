@@ -145,7 +145,11 @@ func (s *base) shares(ctx context.Context, tx pgx.Tx, rows []raw, sr slotReader)
 	}
 	out := make([]fairshare.Share, len(rows))
 	for i, r := range rows {
-		out[i] = r.share(byGroup[r.ResourceGroup], slots[r.ID])
+		w, ok := byGroup[r.ResourceGroup]
+		if !ok {
+			return nil, errcode.NewEntity(t, errcode.Read, errcode.NotFound).WithMsg("the resource group has no scheduling profile")
+		}
+		out[i] = r.share(w, slots[r.ID])
 	}
 	return out, nil
 }

@@ -20,7 +20,7 @@ func (r *domainFairShareResolver) ResourceGroup(ctx context.Context, obj *gen.Do
 
 // Domain is the resolver for the domain field.
 func (r *domainFairShareResolver) Domain(ctx context.Context, obj *gen.DomainFairShare) (*gen.Domain, error) {
-	return nodeOf[*gen.Domain](ctx, r.Resolver, domainTypeName, nodeKey{First: obj.DomainID})
+	return relatedNode[*gen.Domain](ctx, r.Resolver, domainTypeName, obj.DomainID)
 }
 
 // UpsertDomainFairShareWeight is the resolver for the upsertDomainFairShareWeight field.
@@ -102,7 +102,7 @@ func (r *projectFairShareResolver) ResourceGroup(ctx context.Context, obj *gen.P
 
 // Project is the resolver for the project field.
 func (r *projectFairShareResolver) Project(ctx context.Context, obj *gen.ProjectFairShare) (*gen.Project, error) {
-	return nodeOf[*gen.Project](ctx, r.Resolver, projectTypeName, nodeKey{First: obj.ProjectID})
+	return relatedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // AdminDomainFairShares is the resolver for the adminDomainFairShares field.
@@ -214,12 +214,12 @@ func (r *userFairShareResolver) ResourceGroup(ctx context.Context, obj *gen.User
 
 // User is the resolver for the user field.
 func (r *userFairShareResolver) User(ctx context.Context, obj *gen.UserFairShare) (*gen.User, error) {
-	return nodeOf[*gen.User](ctx, r.Resolver, userTypeName, nodeKey{First: obj.UserID})
+	return relatedNode[*gen.User](ctx, r.Resolver, userTypeName, obj.UserID)
 }
 
 // Project is the resolver for the project field.
 func (r *userFairShareResolver) Project(ctx context.Context, obj *gen.UserFairShare) (*gen.Project, error) {
-	return nodeOf[*gen.Project](ctx, r.Resolver, projectTypeName, nodeKey{First: obj.ProjectID})
+	return relatedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // DomainFairShare returns gen.DomainFairShareResolver implementation.

@@ -11,5 +11,7 @@
 //   - Calculator.Run calculates every resource group at once and after each Options.Interval;
 //     one group that fails is logged and the others run.
 //
+// Each runs under its lease, so one worker instance at a time observes and one calculates.
+//
 // Neither is registered yet: the worker app adds them when the sessions move.
 package fairsharemachine

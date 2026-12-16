@@ -172,7 +172,7 @@ func (k *projectKind) setWeight(ctx context.Context, tx pgx.Tx, key fairshare.Pr
 func (k *projectKind) domainCond(ctx context.Context, tx pgx.Tx, f *query.UUIDFilter) (search.Cond, error) {
 	var failed error
 	cond := idOps(f, func(domains []uuid.UUID) search.Cond {
-		ids, err := k.b.q.ListDomainsOfProjects(ctx, tx, domains)
+		ids, err := k.b.q.ListProjectsOfDomains(ctx, tx, domains)
 		if err != nil {
 			failed = db.TranslateError(err, k.shareType(), errcode.Search)
 			return search.Cond{}

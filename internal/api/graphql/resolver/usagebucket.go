@@ -117,8 +117,8 @@ func usageScopes(ids []uuid.UUID) []entity.ResourceGroupID {
 	return out
 }
 
-// relatedNode reads the node of a type that a usage bucket refers to by id through the loader
-// of the request. It is nil when the type has no loader, or the node is gone or unreadable.
+// relatedNode reads the node of a type that a usage bucket or a fair share refers to by id
+// through the loader of the request. It is nil when the type has no loader, or the node is gone or unreadable.
 func relatedNode[T gen.Node](ctx context.Context, r *Resolver, typeName string, id uuid.UUID) (T, error) {
 	var zero T
 	l, ok := r.loadersOf(ctx).nodes[typeName]

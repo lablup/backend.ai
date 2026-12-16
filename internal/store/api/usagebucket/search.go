@@ -177,10 +177,15 @@ func (s *Store) filterCond(f usagebucket.Filter) search.Cond {
 	return search.And(cs...)
 }
 
+// filterConds converts the filters of an And, an Or or a Not. A list with no filter and a
+// filter with no condition are invalid input, as in the aggregate.
 func (s *Store) filterConds(fs []usagebucket.Filter) []search.Cond {
+	if len(fs) == 0 {
+		return []search.Cond{search.Invalid("a nested filter has no condition")}
+	}
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = s.filterCond(f)
+		out[i] = search.Or(s.filterCond(f))
 	}
 	return out
 }

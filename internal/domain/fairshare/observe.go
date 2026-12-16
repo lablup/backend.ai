@@ -33,6 +33,10 @@ type ObservedKernel struct {
 	LastObservedAt *time.Time
 	// TerminatedAt is nil while the kernel runs.
 	TerminatedAt *time.Time
+	// LookbackDays is the lookback of the profile of the resource group. A kernel that was never
+	// observed is recorded from the start of the lookback at the earliest, since the calculation
+	// reads no usage before it. Zero means no limit.
+	LookbackDays int
 	// Allocated is the amount of each slot the kernel held, by slot name.
 	Allocated map[string]float64
 }
@@ -44,6 +48,13 @@ type UsageRecord struct {
 	Usage                                                 map[string]float64
 }
 
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
 // Plan returns the records of the kernel from its last observation, or its start, to the end
 // of its observation, and that end. A running kernel is observed up to the last slice
 // boundary before now; a terminated kernel up to its termination, so its last slice may be
@@ -52,6 +63,9 @@ func (k ObservedKernel) Plan(now time.Time) ([]UsageRecord, time.Time) {
 	from := k.StartedAt
 	if k.LastObservedAt != nil {
 		from = *k.LastObservedAt
+	} else if k.LookbackDays > 0 {
+		first := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -(k.LookbackDays - 1))
+		from = later(from, first)
 	}
 	to := SliceBoundary(now)
 	if k.TerminatedAt != nil {
@@ -118,7 +132,7 @@ func add(into map[BucketKey]map[string]float64, key BucketKey, usage map[string]
 		sum = make(map[string]float64, len(usage))
 		into[key] = sum
 	}
-	for _, name := range sortedKeys(usage) {
+	for _, name := range SortedNames(usage) {
 		sum[name] += usage[name]
 	}
 }

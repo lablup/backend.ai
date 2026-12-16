@@ -517,13 +517,6 @@ sql:
         <<: *go
         out: internal/store/common/runtimeobject/internal/sqlgen
 
-  - <<: *store
-    queries: internal/store/api/fairshare/queries.sql
-    gen:
-      go:
-        <<: *go
-        out: internal/store/api/fairshare/internal/sqlgen
-
   # Stores of the entities that have not moved. A moved entity uncomments its own line(s) and
   # adds its queries.sql; a line is the only change in this file, so entities do not conflict.
   # API server stores:
@@ -565,6 +558,8 @@ sql:
   # - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
   # deploymentrevisionpreset
   - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
+  # domainfairshare
+  - {<<: *store, queries: internal/store/api/fairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/fairshare/internal/sqlgen}}}
   # domainusagebucket
   # - {<<: *store, queries: internal/store/api/domainusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainusagebucket/internal/sqlgen}}}
   # entityshare
@@ -599,6 +594,8 @@ sql:
   # - {<<: *store, queries: internal/store/api/permission/queries.sql, gen: {go: {<<: *go, out: internal/store/api/permission/internal/sqlgen}}}
   # projectcontainerregistry
   # - {<<: *store, queries: internal/store/api/projectcontainerregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/api/projectcontainerregistry/internal/sqlgen}}}
+  # projectfairshare
+  # - {<<: *store, queries: internal/store/api/projectfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/projectfairshare/internal/sqlgen}}}
   # project
   # - {<<: *store, queries: internal/store/api/project/queries.sql, gen: {go: {<<: *go, out: internal/store/api/project/internal/sqlgen}}}
   # projectusagebucket
@@ -647,6 +644,8 @@ sql:
   - {<<: *store, queries: internal/store/api/storagevolume/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagevolume/internal/sqlgen}}}
   # systemsessionenviron
   # - {<<: *store, queries: internal/store/api/systemsessionenviron/queries.sql, gen: {go: {<<: *go, out: internal/store/api/systemsessionenviron/internal/sqlgen}}}
+  # userfairshare
+  # - {<<: *store, queries: internal/store/api/userfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/userfairshare/internal/sqlgen}}}
   # user
   # - {<<: *store, queries: internal/store/api/user/queries.sql, gen: {go: {<<: *go, out: internal/store/api/user/internal/sqlgen}}}
   # userusagebucket

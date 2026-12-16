@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/fairshare"
 )
 
@@ -83,4 +84,43 @@ func TestAggregateBucketsSumsByDayAndLevel(t *testing.T) {
 	assert.Equal(t, k.User, b.Users[0].User)
 	assert.Equal(t, uuid.Nil, b.Domains[0].Project)
 	assert.Equal(t, uuid.Nil, b.Projects[0].User)
+}
+
+func TestPlanOfAKernelNeverObservedStartsAtTheLookback(t *testing.T) {
+	k := kernel(at(7, 0, 0).AddDate(0, 0, -10))
+	k.LookbackDays = 2
+	records, _ := k.Plan(at(0, 7, 0))
+	require.NotEmpty(t, records)
+	assert.Equal(t, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), records[0].PeriodStart)
+}
+
+func TestPlanOfAKernelObservedBeforeIgnoresTheLookback(t *testing.T) {
+	k := kernel(at(7, 0, 0).AddDate(0, 0, -10))
+	seen := at(7, 45, 0).AddDate(0, 0, -5)
+	k.LookbackDays, k.LastObservedAt = 2, &seen
+	records, _ := k.Plan(at(0, 7, 0))
+	assert.Equal(t, seen, records[0].PeriodStart)
+}
+
+func TestValidateScopes(t *testing.T) {
+	one := []entity.ResourceGroupID{entity.NewID[entity.ResourceGroupKind](id())}
+	many := make([]entity.ResourceGroupID, fairshare.MaxScopes+1)
+	for i := range many {
+		many[i] = entity.NewID[entity.ResourceGroupKind](id())
+	}
+	for name, tc := range map[string]struct {
+		scopes []entity.ResourceGroupID
+		ok     bool
+	}{
+		"none":     {nil, false},
+		"one":      {one, true},
+		"twice":    {append(one, one[0]), false},
+		"100":      {many[:fairshare.MaxScopes], true},
+		"over 100": {many, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := fairshare.ValidateScopes(fairshare.DomainShareType(), tc.scopes)
+			assert.Equal(t, tc.ok, err == nil)
+		})
+	}
 }

@@ -1,4 +1,6 @@
 -- name: ListDomainShares :many
+-- The targets of every resource group are read, so the cross join scans the targets: delete the
+-- mark when the read narrows the targets by an index.
 /* @sqlc-vet-disable */
 SELECT g.id AS resource_group_id, d.id AS domain_id, f.id AS fair_share_id, f.weight,
        f.fair_share_factor, f.normalized_usage,
@@ -11,6 +13,8 @@ WHERE g.id = ANY(@resource_group_ids::uuid[])
   AND (cardinality(@domain_ids::uuid[]) = 0 OR d.id = ANY(@domain_ids::uuid[]));
 
 -- name: ListProjectShares :many
+-- The targets of every resource group are read, so the cross join scans the targets: delete the
+-- mark when the read narrows the targets by an index.
 /* @sqlc-vet-disable */
 SELECT g.id AS resource_group_id, p.id AS project_id, p.domain_id, f.id AS fair_share_id, f.weight,
        f.fair_share_factor, f.normalized_usage,
@@ -24,6 +28,8 @@ WHERE g.id = ANY(@resource_group_ids::uuid[])
   AND (cardinality(@domain_ids::uuid[]) = 0 OR p.domain_id = ANY(@domain_ids::uuid[]));
 
 -- name: ListUserShares :many
+-- The targets of every resource group are read, so the cross join scans the targets: delete the
+-- mark when the read narrows the targets by an index.
 /* @sqlc-vet-disable */
 SELECT g.id AS resource_group_id, m.user_id, m.project_id, f.id AS fair_share_id, f.weight,
        f.fair_share_factor, f.normalized_usage,
@@ -89,7 +95,7 @@ SELECT id, domain_id
 FROM projects
 WHERE id = ANY(@project_ids::uuid[]);
 
--- name: ListDomainsOfProjects :many
+-- name: ListProjectsOfDomains :many
 SELECT id
 FROM projects
 WHERE domain_id = ANY(@domain_ids::uuid[]);

@@ -113,7 +113,7 @@ func (in CalcInput) target(t Target, start time.Time) Calculated {
 			continue
 		}
 		decay := in.decay(d.Date)
-		for _, name := range sortedKeys(d.Slots) {
+		for _, name := range SortedNames(d.Slots) {
 			total[name] += d.Slots[name] * decay
 		}
 	}
@@ -140,7 +140,7 @@ func (in CalcInput) decay(day time.Time) float64 {
 // A slot with no capacity is left out.
 func (in CalcInput) normalized(total map[string]float64) float64 {
 	var sum, weights float64
-	for _, name := range sortedKeys(total) {
+	for _, name := range SortedNames(total) {
 		capacity := in.Capacity[name]
 		if capacity <= 0 {
 			continue
@@ -193,7 +193,8 @@ func (in CalcInput) rank(res CalcResult) map[UserProject]int32 {
 	return ranks
 }
 
-func sortedKeys(m map[string]float64) []string {
+// SortedNames returns the keys of m in order.
+func SortedNames(m map[string]float64) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -211,7 +212,7 @@ func FormatFixed(v float64) query.Decimal {
 // SlotsOf returns the amounts of a usage by slot name, in the text form of the slot columns.
 func SlotsOf(total map[string]float64) []Slot {
 	out := make([]Slot, 0, len(total))
-	for _, name := range sortedKeys(total) {
+	for _, name := range SortedNames(total) {
 		out = append(out, Slot{Name: name, Quantity: FormatFixed(total[name])})
 	}
 	return out

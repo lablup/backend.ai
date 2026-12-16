@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,18 +56,16 @@ func lim(limit int) int32 {
 	return int32(min(limit, math.MaxInt32))
 }
 
-func sortedNames(m map[string]float64) []string {
-	names := make([]string, 0, len(m))
-	for name := range m {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
+// touched is the buckets a usage insert wrote, by kind.
+type touched struct {
+	domains, projects, users []uuid.UUID
 }
 
 // setCapacities sets the capacity of the slot rows of the usage buckets of the resource group
-// to the capacity of its agents.
-func (s *Store) setCapacities(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID) (map[string]float64, error) {
+// to the capacity of its agents and returns the capacity by slot name. A calculation sets every
+// bucket of the group (only is nil); an observation sets the buckets it wrote (only). Both lock
+// the rows by bucket and slot.
+func (s *Store) setCapacities(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID, only *touched) (map[string]float64, error) {
 	rows, err := s.q.GroupCapacity(ctx, tx, id)
 	if err != nil {
 		return nil, fmt.Errorf("read the capacity of the resource group %s: %w", id, err)
@@ -83,13 +80,23 @@ func (s *Store) setCapacities(ctx context.Context, tx pgx.Tx, id entity.Resource
 	if len(rows) == 0 {
 		return capacity, nil
 	}
-	if err := s.q.SetDomainBucketCapacities(ctx, tx, sqlgen.SetDomainBucketCapacitiesParams{ResourceGroupID: id, SlotTypeIds: types, Capacities: amounts}); err != nil {
+	every := only == nil
+	if only == nil {
+		only = &touched{}
+	}
+	if err := s.q.SetDomainBucketCapacities(ctx, tx, sqlgen.SetDomainBucketCapacitiesParams{
+		ResourceGroupID: id, SlotTypeIds: types, Capacities: amounts, Every: every, BucketIds: only.domains,
+	}); err != nil {
 		return nil, fmt.Errorf("set the capacity of the domain usage buckets: %w", err)
 	}
-	if err := s.q.SetProjectBucketCapacities(ctx, tx, sqlgen.SetProjectBucketCapacitiesParams{ResourceGroupID: id, SlotTypeIds: types, Capacities: amounts}); err != nil {
+	if err := s.q.SetProjectBucketCapacities(ctx, tx, sqlgen.SetProjectBucketCapacitiesParams{
+		ResourceGroupID: id, SlotTypeIds: types, Capacities: amounts, Every: every, BucketIds: only.projects,
+	}); err != nil {
 		return nil, fmt.Errorf("set the capacity of the project usage buckets: %w", err)
 	}
-	if err := s.q.SetUserBucketCapacities(ctx, tx, sqlgen.SetUserBucketCapacitiesParams{ResourceGroupID: id, SlotTypeIds: types, Capacities: amounts}); err != nil {
+	if err := s.q.SetUserBucketCapacities(ctx, tx, sqlgen.SetUserBucketCapacitiesParams{
+		ResourceGroupID: id, SlotTypeIds: types, Capacities: amounts, Every: every, BucketIds: only.users,
+	}); err != nil {
 		return nil, fmt.Errorf("set the capacity of the user usage buckets: %w", err)
 	}
 	return capacity, nil

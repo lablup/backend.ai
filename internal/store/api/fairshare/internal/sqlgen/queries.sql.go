@@ -77,6 +77,8 @@ type ListDomainSharesRow struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+// The targets of every resource group are read, so the cross join scans the targets: delete the
+// mark when the read narrows the targets by an index.
 // @sqlc-vet-disable
 func (q *Queries) ListDomainShares(ctx context.Context, db DBTX, arg ListDomainSharesParams) ([]ListDomainSharesRow, error) {
 	rows, err := db.Query(ctx, listDomainShares, arg.ResourceGroupIds, arg.DomainIds)
@@ -103,32 +105,6 @@ func (q *Queries) ListDomainShares(ctx context.Context, db DBTX, arg ListDomainS
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listDomainsOfProjects = `-- name: ListDomainsOfProjects :many
-SELECT id
-FROM projects
-WHERE domain_id = ANY($1::uuid[])
-`
-
-func (q *Queries) ListDomainsOfProjects(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]entity.ProjectID, error) {
-	rows, err := db.Query(ctx, listDomainsOfProjects, domainIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ProjectID{}
-	for rows.Next() {
-		var id entity.ProjectID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -234,6 +210,8 @@ type ListProjectSharesRow struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+// The targets of every resource group are read, so the cross join scans the targets: delete the
+// mark when the read narrows the targets by an index.
 // @sqlc-vet-disable
 func (q *Queries) ListProjectShares(ctx context.Context, db DBTX, arg ListProjectSharesParams) ([]ListProjectSharesRow, error) {
 	rows, err := db.Query(ctx, listProjectShares, arg.ResourceGroupIds, arg.ProjectIds, arg.DomainIds)
@@ -261,6 +239,32 @@ func (q *Queries) ListProjectShares(ctx context.Context, db DBTX, arg ListProjec
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsOfDomains = `-- name: ListProjectsOfDomains :many
+SELECT id
+FROM projects
+WHERE domain_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListProjectsOfDomains(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, listProjectsOfDomains, domainIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -377,6 +381,8 @@ type ListUserSharesRow struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+// The targets of every resource group are read, so the cross join scans the targets: delete the
+// mark when the read narrows the targets by an index.
 // @sqlc-vet-disable
 func (q *Queries) ListUserShares(ctx context.Context, db DBTX, arg ListUserSharesParams) ([]ListUserSharesRow, error) {
 	rows, err := db.Query(ctx, listUserShares, arg.ProjectIds, arg.UserIds, arg.ResourceGroupIds)

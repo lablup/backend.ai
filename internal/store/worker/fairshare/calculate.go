@@ -40,7 +40,7 @@ func (s *Store) calculate(ctx context.Context, tx pgx.Tx, id entity.ResourceGrou
 	if profile.FairShareHalfLifeDays <= 0 || profile.FairShareLookbackDays <= 0 || profile.DefaultWeight <= 0 {
 		return fmt.Errorf("the scheduling profile of the resource group %s needs a half life, a lookback and a default weight above 0", id)
 	}
-	capacity, err := s.setCapacities(ctx, tx, id)
+	capacity, err := s.setCapacities(ctx, tx, id, nil)
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func (r *result) writeDomains(ctx context.Context) error {
 	for _, k := range sortedIDs(res.Domains) {
 		c := res.Domains[k]
 		up.DomainIds, up.Factors, up.Normalized = append(up.DomainIds, k), append(up.Factors, c.FairShareFactor), append(up.Normalized, c.NormalizedUsage)
-		for _, name := range sortedNames(c.TotalDecayedUsage) {
+		for _, name := range fairshare.SortedNames(c.TotalDecayedUsage) {
 			slots.DomainIds, slots.SlotNames, slots.Usages = append(slots.DomainIds, k), append(slots.SlotNames, name), append(slots.Usages, c.TotalDecayedUsage[name])
 		}
 	}
@@ -250,7 +250,7 @@ func (r *result) writeProjects(ctx context.Context) error {
 	for _, k := range sortedIDs(res.Projects) {
 		c := res.Projects[k]
 		up.ProjectIds, up.Factors, up.Normalized = append(up.ProjectIds, k), append(up.Factors, c.FairShareFactor), append(up.Normalized, c.NormalizedUsage)
-		for _, name := range sortedNames(c.TotalDecayedUsage) {
+		for _, name := range fairshare.SortedNames(c.TotalDecayedUsage) {
 			slots.ProjectIds, slots.SlotNames, slots.Usages = append(slots.ProjectIds, k), append(slots.SlotNames, name), append(slots.Usages, c.TotalDecayedUsage[name])
 		}
 	}
@@ -280,7 +280,7 @@ func (r *result) writeUsers(ctx context.Context) error {
 		c := res.Users[k]
 		up.UserIds, up.ProjectIds = append(up.UserIds, k.User), append(up.ProjectIds, k.Project)
 		up.Factors, up.Normalized, up.Ranks = append(up.Factors, c.FairShareFactor), append(up.Normalized, c.NormalizedUsage), append(up.Ranks, res.Ranks[k])
-		for _, name := range sortedNames(c.TotalDecayedUsage) {
+		for _, name := range fairshare.SortedNames(c.TotalDecayedUsage) {
 			slots.UserIds, slots.ProjectIds = append(slots.UserIds, k.User), append(slots.ProjectIds, k.Project)
 			slots.SlotNames, slots.Usages = append(slots.SlotNames, name), append(slots.Usages, c.TotalDecayedUsage[name])
 		}

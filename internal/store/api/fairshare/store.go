@@ -118,8 +118,8 @@ func (o *ops[T, K]) GlobalSearch(ctx context.Context, in fairshare.SearchInput) 
 // ScopedSearch reads the fair shares of every target in the resource groups, with the default
 // for a target with no row, after the READ of each resource group.
 func (o *ops[T, K]) ScopedSearch(ctx context.Context, in fairshare.ScopedSearchInput) (query.Result[T], error) {
-	if len(in.ResourceGroups) == 0 {
-		return query.Result[T]{}, errcode.NewEntity(o.k.shareType(), errcode.Search, errcode.InvalidInput).WithMsg("no resource group is named")
+	if err := fairshare.ValidateScopes(o.k.shareType(), in.ResourceGroups); err != nil {
+		return query.Result[T]{}, err
 	}
 	return pipeline.Read(ctx, o.env, scopedRead[T, K]{o: o, in: in})
 }

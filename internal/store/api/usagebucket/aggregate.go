@@ -257,6 +257,14 @@ type aggregateRow struct {
 // maxKeys is the number of key columns every row has: the groups, then null text.
 const maxKeys = usagebucket.MaxGroupBy
 
+// scanKeys is the number of key columns scanAggregateRow reads. These two constants do not
+// compile when it differs from maxKeys.
+const (
+	scanKeys      = 2
+	_        uint = maxKeys - scanKeys
+	_        uint = scanKeys - maxKeys
+)
+
 // resultColumns is the select list of the result: maxKeys key columns as text, then the
 // measures and the grouping. A time key is written as an RFC 3339 text in UTC.
 func (s *Store) resultColumns(groups []usagebucket.Group) string {

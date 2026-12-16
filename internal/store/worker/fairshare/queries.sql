@@ -1,11 +1,14 @@
 -- name: ObserveRunning :many
 -- The running kernels with time to observe: the slice they are in is not complete, so the
--- observation ends at @boundary, the last slice boundary.
+-- observation ends at @boundary, the last slice boundary. lookback_days is the lookback of the
+-- profile of the resource group.
 SELECT k.id AS kernel_id, k.session_id, s.user_id, s.project_id, p.domain_id, s.resource_group_id,
-    k.started_at, k.last_observed_at, k.terminated_at
+    k.started_at, k.last_observed_at, k.terminated_at, sp.fair_share_lookback_days AS lookback_days
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
+JOIN resource_groups g ON g.id = s.resource_group_id
+JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
 WHERE k.started_at IS NOT NULL AND k.terminated_at IS NULL AND s.user_id IS NOT NULL
     AND (k.last_observed_at IS NULL OR k.last_observed_at < @boundary::timestamptz)
     AND COALESCE(k.last_observed_at, k.started_at) < @boundary::timestamptz
@@ -14,9 +17,11 @@ LIMIT @lim
 FOR UPDATE OF k SKIP LOCKED;
 
 -- name: ObserveTerminated :many
--- The kernels that ended after their last observation, within the lookback of their resource group.
+-- The kernels that ended after their last observation, within the lookback of their resource
+-- group. @since is the longest lookback of any profile before now, a bound the index on
+-- terminated_at can range over; the lookback of the group narrows it.
 SELECT k.id AS kernel_id, k.session_id, s.user_id, s.project_id, p.domain_id, s.resource_group_id,
-    k.started_at, k.last_observed_at, k.terminated_at
+    k.started_at, k.last_observed_at, k.terminated_at, sp.fair_share_lookback_days AS lookback_days
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
@@ -24,10 +29,14 @@ JOIN resource_groups g ON g.id = s.resource_group_id
 JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
 WHERE k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL AND s.user_id IS NOT NULL
     AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+    AND k.terminated_at >= @since::timestamptz
     AND k.terminated_at >= sqlc.arg(now)::timestamptz - sp.fair_share_lookback_days * interval '1 day'
 ORDER BY k.terminated_at, k.id
 LIMIT @lim
 FOR UPDATE OF k SKIP LOCKED;
+
+-- name: MaxLookbackDays :one
+SELECT COALESCE(max(fair_share_lookback_days), 0)::int AS days FROM scheduling_profiles;
 
 -- name: KernelAllocations :many
 -- What each kernel was ever allocated: the allocations that were used.
@@ -47,14 +56,15 @@ SELECT u.record_id, t.id, u.usage::numeric
 FROM (SELECT unnest(@record_ids::uuid[]) AS record_id, unnest(@slot_names::text[]) AS slot_name, unnest(@usages::float8[]) AS usage) AS u
 JOIN resource_slot_types t ON t.slot_name = u.slot_name;
 
--- name: AddDomainUsage :exec
--- Adds the usage to the bucket of its day, which it creates. A new slot row has no capacity until the next calculation.
+-- name: AddDomainUsage :many
+-- Adds the usage to the bucket of its day, which it creates, and returns the id of each bucket it
+-- touched. A new slot row has capacity 0 until the capacity of the bucket is set.
 WITH delta AS (
     SELECT u.resource_group_id, u.domain_id, (u.day AT TIME ZONE 'UTC')::date AS day, u.slot_name, u.usage
     FROM (SELECT unnest(@resource_group_ids::uuid[]) AS resource_group_id, unnest(@domain_ids::uuid[]) AS domain_id, unnest(@days::timestamptz[]) AS day, unnest(@slot_names::text[]) AS slot_name, unnest(@usages::float8[]) AS usage) AS u
 ), buckets AS (
     INSERT INTO domain_usage_buckets (resource_group_id, domain_id, period_start, period_end)
-    SELECT DISTINCT d.resource_group_id, d.domain_id, d.day, d.day FROM delta d WHERE true
+    SELECT DISTINCT d.resource_group_id, d.domain_id, d.day, d.day FROM delta d WHERE true ORDER BY d.resource_group_id, d.domain_id, d.day
     ON CONFLICT (domain_id, resource_group_id, period_start) DO UPDATE SET updated_at = now()
     RETURNING id, resource_group_id, domain_id, period_start
 )
@@ -64,16 +74,18 @@ FROM delta d
 JOIN buckets b ON b.resource_group_id = d.resource_group_id AND b.domain_id = d.domain_id AND b.period_start = d.day
 JOIN resource_slot_types t ON t.slot_name = d.slot_name
 GROUP BY b.id, t.id
+ORDER BY b.id, t.id
 ON CONFLICT (usage_bucket_id, resource_slot_type_id)
-    DO UPDATE SET resource_usage = domain_usage_bucket_slots.resource_usage + EXCLUDED.resource_usage;
+    DO UPDATE SET resource_usage = domain_usage_bucket_slots.resource_usage + EXCLUDED.resource_usage
+    RETURNING usage_bucket_id;
 
--- name: AddProjectUsage :exec
+-- name: AddProjectUsage :many
 WITH delta AS (
     SELECT u.resource_group_id, u.domain_id, u.project_id, (u.day AT TIME ZONE 'UTC')::date AS day, u.slot_name, u.usage
     FROM (SELECT unnest(@resource_group_ids::uuid[]) AS resource_group_id, unnest(@domain_ids::uuid[]) AS domain_id, unnest(@project_ids::uuid[]) AS project_id, unnest(@days::timestamptz[]) AS day, unnest(@slot_names::text[]) AS slot_name, unnest(@usages::float8[]) AS usage) AS u
 ), buckets AS (
     INSERT INTO project_usage_buckets (resource_group_id, domain_id, project_id, period_start, period_end)
-    SELECT DISTINCT d.resource_group_id, d.domain_id, d.project_id, d.day, d.day FROM delta d WHERE true
+    SELECT DISTINCT d.resource_group_id, d.domain_id, d.project_id, d.day, d.day FROM delta d WHERE true ORDER BY d.resource_group_id, d.project_id, d.day
     ON CONFLICT (project_id, resource_group_id, period_start) DO UPDATE SET updated_at = now()
     RETURNING id, resource_group_id, project_id, period_start
 )
@@ -83,16 +95,18 @@ FROM delta d
 JOIN buckets b ON b.resource_group_id = d.resource_group_id AND b.project_id = d.project_id AND b.period_start = d.day
 JOIN resource_slot_types t ON t.slot_name = d.slot_name
 GROUP BY b.id, t.id
+ORDER BY b.id, t.id
 ON CONFLICT (usage_bucket_id, resource_slot_type_id)
-    DO UPDATE SET resource_usage = project_usage_bucket_slots.resource_usage + EXCLUDED.resource_usage;
+    DO UPDATE SET resource_usage = project_usage_bucket_slots.resource_usage + EXCLUDED.resource_usage
+    RETURNING usage_bucket_id;
 
--- name: AddUserUsage :exec
+-- name: AddUserUsage :many
 WITH delta AS (
     SELECT u.resource_group_id, u.domain_id, u.project_id, u.user_id, (u.day AT TIME ZONE 'UTC')::date AS day, u.slot_name, u.usage
     FROM (SELECT unnest(@resource_group_ids::uuid[]) AS resource_group_id, unnest(@domain_ids::uuid[]) AS domain_id, unnest(@project_ids::uuid[]) AS project_id, unnest(@user_ids::uuid[]) AS user_id, unnest(@days::timestamptz[]) AS day, unnest(@slot_names::text[]) AS slot_name, unnest(@usages::float8[]) AS usage) AS u
 ), buckets AS (
     INSERT INTO user_usage_buckets (resource_group_id, domain_id, project_id, user_id, period_start, period_end)
-    SELECT DISTINCT d.resource_group_id, d.domain_id, d.project_id, d.user_id, d.day, d.day FROM delta d WHERE true
+    SELECT DISTINCT d.resource_group_id, d.domain_id, d.project_id, d.user_id, d.day, d.day FROM delta d WHERE true ORDER BY d.resource_group_id, d.user_id, d.project_id, d.day
     ON CONFLICT (user_id, project_id, resource_group_id, period_start) DO UPDATE SET updated_at = now()
     RETURNING id, resource_group_id, project_id, user_id, period_start
 )
@@ -102,8 +116,10 @@ FROM delta d
 JOIN buckets b ON b.resource_group_id = d.resource_group_id AND b.project_id = d.project_id AND b.user_id = d.user_id AND b.period_start = d.day
 JOIN resource_slot_types t ON t.slot_name = d.slot_name
 GROUP BY b.id, t.id
+ORDER BY b.id, t.id
 ON CONFLICT (usage_bucket_id, resource_slot_type_id)
-    DO UPDATE SET resource_usage = user_usage_bucket_slots.resource_usage + EXCLUDED.resource_usage;
+    DO UPDATE SET resource_usage = user_usage_bucket_slots.resource_usage + EXCLUDED.resource_usage
+    RETURNING usage_bucket_id;
 
 -- name: MarkObserved :exec
 UPDATE kernels k
@@ -138,25 +154,61 @@ GROUP BY t.id, t.slot_name
 ORDER BY t.slot_name;
 
 -- name: SetDomainBucketCapacities :exec
+-- Sets the capacity of the slot rows of the buckets of the resource group: every bucket when
+-- @every, else the buckets in @bucket_ids. The rows are locked by bucket and slot, the order the
+-- usage inserts take them in.
+WITH locked AS (
+    SELECT s.usage_bucket_id, s.resource_slot_type_id
+    FROM domain_usage_bucket_slots s
+    JOIN domain_usage_buckets b ON b.id = s.usage_bucket_id
+    WHERE b.resource_group_id = @resource_group_id AND s.resource_slot_type_id = ANY(@slot_type_ids::uuid[])
+        AND (@every::boolean OR b.id = ANY(@bucket_ids::uuid[]))
+    ORDER BY s.usage_bucket_id, s.resource_slot_type_id
+    FOR UPDATE OF s
+)
 UPDATE domain_usage_bucket_slots s
 SET capacity = c.capacity
-FROM (SELECT unnest(@slot_type_ids::uuid[]) AS slot_type_id, unnest(@capacities::float8[]) AS capacity) AS c, domain_usage_buckets b
-WHERE s.resource_slot_type_id = c.slot_type_id AND b.id = s.usage_bucket_id AND b.resource_group_id = @resource_group_id
-    AND s.capacity IS DISTINCT FROM c.capacity::numeric(24,6);
+FROM locked l, (SELECT unnest(@slot_type_ids::uuid[]) AS slot_type_id, unnest(@capacities::float8[]) AS capacity) AS c
+WHERE s.usage_bucket_id = l.usage_bucket_id AND s.resource_slot_type_id = l.resource_slot_type_id
+    AND c.slot_type_id = s.resource_slot_type_id AND s.capacity IS DISTINCT FROM c.capacity::numeric(24,6);
 
 -- name: SetProjectBucketCapacities :exec
+-- Sets the capacity of the slot rows of the buckets of the resource group: every bucket when
+-- @every, else the buckets in @bucket_ids. The rows are locked by bucket and slot, the order the
+-- usage inserts take them in.
+WITH locked AS (
+    SELECT s.usage_bucket_id, s.resource_slot_type_id
+    FROM project_usage_bucket_slots s
+    JOIN project_usage_buckets b ON b.id = s.usage_bucket_id
+    WHERE b.resource_group_id = @resource_group_id AND s.resource_slot_type_id = ANY(@slot_type_ids::uuid[])
+        AND (@every::boolean OR b.id = ANY(@bucket_ids::uuid[]))
+    ORDER BY s.usage_bucket_id, s.resource_slot_type_id
+    FOR UPDATE OF s
+)
 UPDATE project_usage_bucket_slots s
 SET capacity = c.capacity
-FROM (SELECT unnest(@slot_type_ids::uuid[]) AS slot_type_id, unnest(@capacities::float8[]) AS capacity) AS c, project_usage_buckets b
-WHERE s.resource_slot_type_id = c.slot_type_id AND b.id = s.usage_bucket_id AND b.resource_group_id = @resource_group_id
-    AND s.capacity IS DISTINCT FROM c.capacity::numeric(24,6);
+FROM locked l, (SELECT unnest(@slot_type_ids::uuid[]) AS slot_type_id, unnest(@capacities::float8[]) AS capacity) AS c
+WHERE s.usage_bucket_id = l.usage_bucket_id AND s.resource_slot_type_id = l.resource_slot_type_id
+    AND c.slot_type_id = s.resource_slot_type_id AND s.capacity IS DISTINCT FROM c.capacity::numeric(24,6);
 
 -- name: SetUserBucketCapacities :exec
+-- Sets the capacity of the slot rows of the buckets of the resource group: every bucket when
+-- @every, else the buckets in @bucket_ids. The rows are locked by bucket and slot, the order the
+-- usage inserts take them in.
+WITH locked AS (
+    SELECT s.usage_bucket_id, s.resource_slot_type_id
+    FROM user_usage_bucket_slots s
+    JOIN user_usage_buckets b ON b.id = s.usage_bucket_id
+    WHERE b.resource_group_id = @resource_group_id AND s.resource_slot_type_id = ANY(@slot_type_ids::uuid[])
+        AND (@every::boolean OR b.id = ANY(@bucket_ids::uuid[]))
+    ORDER BY s.usage_bucket_id, s.resource_slot_type_id
+    FOR UPDATE OF s
+)
 UPDATE user_usage_bucket_slots s
 SET capacity = c.capacity
-FROM (SELECT unnest(@slot_type_ids::uuid[]) AS slot_type_id, unnest(@capacities::float8[]) AS capacity) AS c, user_usage_buckets b
-WHERE s.resource_slot_type_id = c.slot_type_id AND b.id = s.usage_bucket_id AND b.resource_group_id = @resource_group_id
-    AND s.capacity IS DISTINCT FROM c.capacity::numeric(24,6);
+FROM locked l, (SELECT unnest(@slot_type_ids::uuid[]) AS slot_type_id, unnest(@capacities::float8[]) AS capacity) AS c
+WHERE s.usage_bucket_id = l.usage_bucket_id AND s.resource_slot_type_id = l.resource_slot_type_id
+    AND c.slot_type_id = s.resource_slot_type_id AND s.capacity IS DISTINCT FROM c.capacity::numeric(24,6);
 
 -- name: DomainWeights :many
 SELECT f.domain_id, (f.weight IS NULL)::boolean AS uses_default, COALESCE(f.weight, 0)::float8 AS weight

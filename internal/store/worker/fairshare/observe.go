@@ -78,7 +78,8 @@ func (s *Store) observe(ctx context.Context, tx pgx.Tx, now time.Time, limit int
 	if err := s.writeRecords(ctx, tx, records); err != nil {
 		return fairshare.Observation{}, err
 	}
-	if err := s.addUsage(ctx, tx, fairshare.AggregateBuckets(records)); err != nil {
+	written, err := s.addUsage(ctx, tx, fairshare.AggregateBuckets(records))
+	if err != nil {
 		return fairshare.Observation{}, err
 	}
 	if err := s.q.MarkObserved(ctx, tx, sqlgen.MarkObservedParams{Ids: observed, ObservedAts: timestamps(until)}); err != nil {
@@ -93,7 +94,7 @@ func (s *Store) observe(ctx context.Context, tx pgx.Tx, now time.Time, limit int
 		return slices.Compare(x[:], y[:])
 	})
 	for _, id := range out.ResourceGroups {
-		if _, err := s.setCapacities(ctx, tx, id); err != nil {
+		if _, err := s.setCapacities(ctx, tx, id, &written); err != nil {
 			return fairshare.Observation{}, err
 		}
 	}
@@ -107,7 +108,12 @@ func (s *Store) candidates(ctx context.Context, tx pgx.Tx, now time.Time, limit 
 	if err != nil {
 		return nil, fmt.Errorf("find the running kernels to observe: %w", err)
 	}
-	ended, err := s.q.ObserveTerminated(ctx, tx, sqlgen.ObserveTerminatedParams{Now: timestamp(now), Lim: lim(limit)})
+	days, err := s.q.MaxLookbackDays(ctx, tx)
+	if err != nil {
+		return nil, fmt.Errorf("read the longest lookback: %w", err)
+	}
+	since := now.AddDate(0, 0, -int(days))
+	ended, err := s.q.ObserveTerminated(ctx, tx, sqlgen.ObserveTerminatedParams{Now: timestamp(now), Since: timestamp(since), Lim: lim(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("find the ended kernels to observe: %w", err)
 	}
@@ -129,6 +135,7 @@ func appendKernel(out []fairshare.ObservedKernel, r sqlgen.ObserveRunningRow) []
 	k := fairshare.ObservedKernel{
 		Kernel: r.KernelID, Session: r.SessionID.UUID(), User: r.UserID.UUID(), Project: r.ProjectID.UUID(),
 		Domain: r.DomainID.UUID(), ResourceGroup: r.ResourceGroupID.UUID(), StartedAt: r.StartedAt.Time,
+		LookbackDays: int(r.LookbackDays),
 	}
 	if r.LastObservedAt.Valid {
 		k.LastObservedAt = &r.LastObservedAt.Time
@@ -153,7 +160,7 @@ func (s *Store) writeRecords(ctx context.Context, tx pgx.Tx, records []fairshare
 		p.UserIds, p.ProjectIds, p.DomainIds = append(p.UserIds, r.User), append(p.ProjectIds, r.Project), append(p.DomainIds, r.Domain)
 		p.ResourceGroupIds = append(p.ResourceGroupIds, r.ResourceGroup)
 		starts, ends = append(starts, r.PeriodStart), append(ends, r.PeriodEnd)
-		for _, name := range sortedNames(r.Usage) {
+		for _, name := range fairshare.SortedNames(r.Usage) {
 			slots.RecordIds, slots.SlotNames, slots.Usages = append(slots.RecordIds, id), append(slots.SlotNames, name), append(slots.Usages, r.Usage[name])
 		}
 	}
@@ -167,51 +174,53 @@ func (s *Store) writeRecords(ctx context.Context, tx pgx.Tx, records []fairshare
 	return nil
 }
 
-// addUsage adds the deltas to the buckets, which it creates.
-func (s *Store) addUsage(ctx context.Context, tx pgx.Tx, b fairshare.Buckets) error {
+// addUsage adds the deltas to the buckets, which it creates, and returns the buckets it wrote.
+func (s *Store) addUsage(ctx context.Context, tx pgx.Tx, b fairshare.Buckets) (touched, error) {
+	var out touched
+	var err error
 	if len(b.Domains) > 0 {
 		var p sqlgen.AddDomainUsageParams
 		var days []time.Time
 		for _, d := range b.Domains {
-			for _, name := range sortedNames(d.Usage) {
+			for _, name := range fairshare.SortedNames(d.Usage) {
 				p.ResourceGroupIds, p.DomainIds = append(p.ResourceGroupIds, d.ResourceGroup), append(p.DomainIds, d.Domain)
 				days, p.SlotNames, p.Usages = append(days, d.Day), append(p.SlotNames, name), append(p.Usages, d.Usage[name])
 			}
 		}
 		p.Days = timestamps(days)
-		if err := s.q.AddDomainUsage(ctx, tx, p); err != nil {
-			return fmt.Errorf("add the usage to the domain buckets: %w", err)
+		if out.domains, err = s.q.AddDomainUsage(ctx, tx, p); err != nil {
+			return touched{}, fmt.Errorf("add the usage to the domain buckets: %w", err)
 		}
 	}
 	if len(b.Projects) > 0 {
 		var p sqlgen.AddProjectUsageParams
 		var days []time.Time
 		for _, d := range b.Projects {
-			for _, name := range sortedNames(d.Usage) {
+			for _, name := range fairshare.SortedNames(d.Usage) {
 				p.ResourceGroupIds, p.DomainIds = append(p.ResourceGroupIds, d.ResourceGroup), append(p.DomainIds, d.Domain)
 				p.ProjectIds = append(p.ProjectIds, d.Project)
 				days, p.SlotNames, p.Usages = append(days, d.Day), append(p.SlotNames, name), append(p.Usages, d.Usage[name])
 			}
 		}
 		p.Days = timestamps(days)
-		if err := s.q.AddProjectUsage(ctx, tx, p); err != nil {
-			return fmt.Errorf("add the usage to the project buckets: %w", err)
+		if out.projects, err = s.q.AddProjectUsage(ctx, tx, p); err != nil {
+			return touched{}, fmt.Errorf("add the usage to the project buckets: %w", err)
 		}
 	}
 	if len(b.Users) > 0 {
 		var p sqlgen.AddUserUsageParams
 		var days []time.Time
 		for _, d := range b.Users {
-			for _, name := range sortedNames(d.Usage) {
+			for _, name := range fairshare.SortedNames(d.Usage) {
 				p.ResourceGroupIds, p.DomainIds = append(p.ResourceGroupIds, d.ResourceGroup), append(p.DomainIds, d.Domain)
 				p.ProjectIds, p.UserIds = append(p.ProjectIds, d.Project), append(p.UserIds, d.User)
 				days, p.SlotNames, p.Usages = append(days, d.Day), append(p.SlotNames, name), append(p.Usages, d.Usage[name])
 			}
 		}
 		p.Days = timestamps(days)
-		if err := s.q.AddUserUsage(ctx, tx, p); err != nil {
-			return fmt.Errorf("add the usage to the user buckets: %w", err)
+		if out.users, err = s.q.AddUserUsage(ctx, tx, p); err != nil {
+			return touched{}, fmt.Errorf("add the usage to the user buckets: %w", err)
 		}
 	}
-	return nil
+	return out, nil
 }
