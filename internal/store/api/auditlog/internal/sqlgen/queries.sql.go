@@ -73,23 +73,22 @@ func (q *Queries) ListAuditLogMaskingPolicies(ctx context.Context, db DBTX) ([]L
 }
 
 const listAuditLogOwnerCandidates = `-- name: ListAuditLogOwnerCandidates :many
-SELECT entity_type::varchar AS owner_type, entity_id::uuid AS owner_id
+SELECT entity_type AS owner_type, entity_id AS owner_id
 FROM audit_logs
 WHERE id = $1::uuid AND entity_type IS NOT NULL AND entity_id IS NOT NULL
 UNION ALL
-SELECT scope_type::varchar, scope_id::uuid
+SELECT scope_type, scope_id
 FROM audit_log_scopes
 WHERE audit_log_id = $1::uuid
 UNION ALL
-SELECT 'user'::varchar, triggered_by::uuid
+SELECT 'user'::varchar, triggered_by
 FROM audit_logs
-WHERE id = $1::uuid
-  AND triggered_by ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+WHERE id = $1::uuid AND triggered_by IS NOT NULL
 `
 
 type ListAuditLogOwnerCandidatesRow struct {
-	OwnerType string
-	OwnerID   uuid.UUID
+	OwnerType pgtype.Text
+	OwnerID   uuid.NullUUID
 }
 
 // The entity the record is about, each scope it recorded and the user who triggered it.

@@ -2,6 +2,7 @@ package auditlogstore
 
 import (
 	"context"
+	"math"
 
 	"github.com/jackc/pgx/v5"
 
@@ -49,9 +50,11 @@ func (r scopeRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtime
 	if err != nil {
 		return nil, db.TranslateSearchError(err, auditlog.Type())
 	}
-	out := make([]entity.RuntimeID, len(rows))
-	for i, row := range rows {
-		out[i] = entity.RuntimeID{Type: entity.Type(row.OwnerType), UUID: row.OwnerID}
+	out := make([]entity.RuntimeID, 0, len(rows))
+	for _, row := range rows {
+		if row.OwnerType.Valid && row.OwnerID.Valid {
+			out = append(out, entity.RuntimeID{Type: entity.Type(row.OwnerType.String), UUID: row.OwnerID.UUID})
+		}
 	}
 	return out, nil
 }
@@ -67,7 +70,7 @@ func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (que
 	}
 	limit, offset := r.page.EffectiveLimit(), r.page.EffectiveOffset()
 	rows, err := r.s.q.PageAuditLogScopes(ctx, tx, sqlgen.PageAuditLogScopesParams{
-		AuditLogID: r.id.UUID(), RowLimit: int32(limit), RowOffset: int32(offset),
+		AuditLogID: r.id.UUID(), RowLimit: int32(min(limit, math.MaxInt32)), RowOffset: int32(min(offset, math.MaxInt32)),
 	})
 	if err != nil {
 		return zero, db.TranslateSearchError(err, auditlog.Type())

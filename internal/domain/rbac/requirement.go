@@ -74,9 +74,8 @@ type FieldOwnerRequirement struct {
 // candidate, or else when it passes Global, the read of the field rows as a whole. The
 // candidates are not part of the request: the Writer or Reader implements
 // pipeline.FieldOwnerResolver, and the pipeline reads them in the transaction before the gate.
-// A row with no candidate passes through Global only. A row that does not exist and a refusal
-// are the same InvalidInput for a caller that is not a superadmin; a caller that passes Global
-// gets the miss as it is.
+// A row with no candidate passes through Global only. A caller that passes neither gets
+// InvalidInput; one that passes Global gets the NotFound of a row that does not exist.
 type FieldOwnerCandidatesRequirement struct {
 	Op     SingleOp
 	Global GlobalOp

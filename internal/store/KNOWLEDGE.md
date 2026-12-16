@@ -155,7 +155,7 @@ type Writer[T any] interface {
 | `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
 | `FieldOwnerRequirement` | The bit on the owner of a field row named by id alone. `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput` |
-| `FieldOwnerCandidatesRequirement` | The bit on any one candidate owner of a field row that has several, or else the global READ of the field rows. `FieldOwnerResolver` reads the candidates before the gate. A missing row and a refusal are the same `InvalidInput`; a caller that passes the global READ gets the `NotFound` of a missing row as it is |
+| `FieldOwnerCandidatesRequirement` | The bit on any one candidate owner of a field row that has several, or else the global READ of the field rows. `FieldOwnerResolver` reads the candidates before the gate. A caller that passes neither gets `InvalidInput`; one that passes the global READ gets the `NotFound` of a missing row |
 | `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry; the references are decided after the main requirement, and the flag that says so is reset on any exit |
 | `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
