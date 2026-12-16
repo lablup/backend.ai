@@ -54,6 +54,16 @@ func (a *auditLog) actions() []string {
 	return out
 }
 
+func (a *auditLog) descriptions() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]string, len(a.entries))
+	for i, e := range a.entries {
+		out[i] = e.Description
+	}
+	return out
+}
+
 type dropWake struct{}
 
 func (dropWake) Notify(entity.Type) {}

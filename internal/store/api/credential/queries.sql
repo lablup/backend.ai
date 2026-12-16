@@ -50,11 +50,6 @@ JOIN virtual_entities scope ON scope.entity_type = t.entity_type AND scope.entit
 JOIN entity_memberships em ON em.virtual_entity_id = scope.id AND NOT em.capped
 JOIN virtual_entities member ON member.id = em.member_entity_id AND member.entity_type = 'credential';
 
--- name: ListCredentialIDsOfNamespaces :many
-SELECT DISTINCT credential_id
-FROM container_registry_credential_namespaces
-WHERE namespace_id = ANY(@namespace_ids::uuid[]);
-
 -- name: ShareContainerRegistryOfLink :one
 SELECT state, desired_state, type
 FROM container_registries

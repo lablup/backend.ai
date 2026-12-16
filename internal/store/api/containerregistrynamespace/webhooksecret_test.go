@@ -1,6 +1,7 @@
 package namespacestore_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -58,17 +59,24 @@ func TestQuotaTargetNamesTheRegistryNamespace(t *testing.T) {
 func TestChangeQuotaIsAuditedAndRefusesAPurgedNamespace(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "a.example.com")
-	if _, err := e.store.ChangeQuota(e.user, ns); err == nil {
+	if _, err := e.store.ChangeQuota(e.user, ns, registrynamespace.QuotaChange{LimitBytes: 1}); err == nil {
 		t.Error("a user with no UPDATE changed a quota")
 	}
-	target, err := e.store.ChangeQuota(e.admin, ns)
+	target, err := e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{LimitBytes: 1024})
 	if err != nil || target.Namespace != "library" {
 		t.Fatalf("ChangeQuota() = %+v, %v", target, err)
 	}
 	if got := e.audits.actions(); len(got) != 1 {
 		t.Fatalf("audit entries = %v, want one", got)
 	}
+	if _, err := e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{Delete: true}); err != nil {
+		t.Fatalf("ChangeQuota(delete) = %v", err)
+	}
+	details := e.audits.descriptions()
+	if len(details) != 2 || !strings.Contains(details[0], "set the quota to 1024 bytes") || !strings.Contains(details[1], "delete the quota") {
+		t.Fatalf("audit descriptions = %q", details)
+	}
 	e.requestNamespacePurge(t, ns)
-	_, err = e.store.ChangeQuota(e.admin, ns)
+	_, err = e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{LimitBytes: 1})
 	wantKind(t, "a namespace whose purge is requested", err, errcode.Conflict)
 }

@@ -74,12 +74,17 @@ func CheckKindAccepted(kind, registryType string, types []string) error {
 
 // ServesAnother is the conflict of a link of a credential that serves another server.
 func ServesAnother() error {
-	return errcode.NewEntity(Type(), errcode.Create, errcode.Conflict).WithMsg("the credential serves a container registry already")
+	return errcode.NewEntity(Type(), errcode.Create, errcode.Conflict).WithMsg("the credential serves another container registry already")
 }
 
-// NotLinked is the miss of a pair that is not related.
-func NotLinked() error {
-	return errcode.NewEntity(Type(), errcode.Purge, errcode.NotFound).WithMsg("the credential does not serve the container registry")
+// AlreadyLinked is the conflict of a link of a pair that is related already.
+func AlreadyLinked() error {
+	return errcode.NewEntity(Type(), errcode.Create, errcode.Conflict).WithMsg("the credential serves the container registry already")
+}
+
+// NotLinked is the miss of a pair that is not related, in the operation code.
+func NotLinked(code errcode.Operation) error {
+	return errcode.NewEntity(Type(), code, errcode.NotFound).WithMsg("the credential does not serve the container registry")
 }
 
 // CredentialNotFound is the miss of a credential that does not exist.

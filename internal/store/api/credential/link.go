@@ -56,7 +56,7 @@ func (w linkWrite) Requirement() rbac.Requirement {
 
 func (w linkWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (credential.Link, error) {
 	code := w.op().CodeOperation
-	cred, err := w.s.checkLinkEnds(ctx, tx, code, w.item)
+	ends, err := w.s.checkLinkEnds(ctx, tx, code, w.item)
 	if err != nil {
 		return w.item, err
 	}
@@ -66,11 +66,11 @@ func (w linkWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (cr
 			return w.item, err
 		}
 		if !deleted {
-			return w.item, credential.NotLinked()
+			return w.item, credential.NotLinked(code)
 		}
 		return w.item, nil
 	}
-	if err := w.s.checkKindAccepted(ctx, tx, cred.Type, w.item); err != nil {
+	if err := checkKindAccepted(ends); err != nil {
 		return w.item, err
 	}
 	inserted, err := row.CreateRelation(ctx, w.s.graph, tx, linkCreate{s: w.s, code: code, item: w.item})
@@ -78,49 +78,67 @@ func (w linkWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (cr
 		return w.item, err
 	}
 	if !inserted {
-		return w.item, credential.ServesAnother()
+		return w.item, w.s.linkConflict(ctx, tx, w.item)
 	}
 	return w.item, nil
+}
+
+// linkConflict is the conflict of a link that inserted no row: the credential serves the
+// server already, or it serves another one.
+func (s *Store) linkConflict(ctx context.Context, tx pgx.Tx, item credential.Link) error {
+	serving, found, err := db.Optional(s.q.GetCredentialLink(ctx, tx, item.CredentialID))
+	if err != nil {
+		return db.TranslateError(err, credential.Type(), errcode.Create)
+	}
+	if found && serving == item.RegistryID {
+		return credential.AlreadyLinked()
+	}
+	return credential.ServesAnother()
+}
+
+// linkEnds are the rows of the two ends of a link.
+type linkEnds struct {
+	cred sqlgen.Credential
+	reg  sqlgen.ShareContainerRegistryOfLinkRow
 }
 
 // checkLinkEnds returns NotFound for a credential or a server that does not exist and a
 // conflict for one whose purge is requested or under way. It locks the credential and holds a
 // share lock on the server, so their purge waits for the link. A unlink accepts a purged end.
-func (s *Store) checkLinkEnds(ctx context.Context, tx pgx.Tx, code errcode.Operation, item credential.Link) (sqlgen.Credential, error) {
+func (s *Store) checkLinkEnds(ctx context.Context, tx pgx.Tx, code errcode.Operation, item credential.Link) (linkEnds, error) {
+	var ends linkEnds
 	cred, found, err := db.Optional(s.q.LockCredential(ctx, tx, item.CredentialID))
 	if err != nil {
-		return cred, db.TranslateError(err, credential.Type(), code)
+		return ends, db.TranslateError(err, credential.Type(), code)
 	}
 	if !found {
-		return cred, credential.CredentialNotFound(code, item.CredentialID)
+		return ends, credential.CredentialNotFound(code, item.CredentialID)
 	}
 	reg, found, err := db.Optional(s.q.ShareContainerRegistryOfLink(ctx, tx, item.RegistryID))
 	if err != nil {
-		return cred, db.TranslateError(err, credential.Type(), code)
+		return ends, db.TranslateError(err, credential.Type(), code)
 	}
 	if !found {
-		return cred, credential.RegistryNotFound(code, item.RegistryID)
+		return ends, credential.RegistryNotFound(code, item.RegistryID)
 	}
+	ends = linkEnds{cred: cred, reg: reg}
 	if code == errcode.Purge {
-		return cred, nil
+		return ends, nil
 	}
 	if err := credential.CheckCredentialLinkable(code, lifecycle.State(cred.State), lifecycle.DesiredState(cred.DesiredState.String)); err != nil {
-		return cred, err
+		return ends, err
 	}
-	return cred, credential.CheckRegistryLinkable(code, lifecycle.State(reg.State), lifecycle.DesiredState(reg.DesiredState.String))
+	return ends, credential.CheckRegistryLinkable(code, lifecycle.State(reg.State), lifecycle.DesiredState(reg.DesiredState.String))
 }
 
-// checkKindAccepted returns invalid input when the type of the server does not take the kind.
-func (s *Store) checkKindAccepted(ctx context.Context, tx pgx.Tx, kind string, item credential.Link) error {
-	reg, err := s.q.ShareContainerRegistryOfLink(ctx, tx, item.RegistryID)
-	if err != nil {
-		return db.TranslateError(err, credential.Type(), errcode.Create)
-	}
-	types, _, err := containerregistry.CredentialTypesOf(reg.Type)
+// checkKindAccepted returns invalid input when the type of the server does not take the kind of
+// the credential.
+func checkKindAccepted(ends linkEnds) error {
+	types, _, err := containerregistry.CredentialTypesOf(ends.reg.Type)
 	if err != nil {
 		return err
 	}
-	return credential.CheckKindAccepted(kind, reg.Type, types)
+	return credential.CheckKindAccepted(ends.cred.Type, ends.reg.Type, types)
 }
 
 // linkCreate is the row.RelationCreator of one row of container_registry_credentials. The
@@ -202,7 +220,7 @@ func (b bulkGetLinks) Read(ctx context.Context, tx pgx.Tx, item credential.Link)
 		return item, db.TranslateError(err, credential.Type(), code)
 	}
 	if !found || registry != item.RegistryID {
-		return item, credential.NotLinked()
+		return item, credential.NotLinked(code)
 	}
 	return item, nil
 }
@@ -253,7 +271,7 @@ func (r registryListRead) Targets(ctx context.Context, tx pgx.Tx, parents []enti
 }
 
 func (r registryListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ContainerRegistryID, readable pipeline.Readable) ([]credential.RegistryList, error) {
-	q, err := r.s.searchQuery(r.in.SearchInput)
+	q, err := r.s.searchQuery(ctx, tx, r.in.SearchInput)
 	if err != nil {
 		return nil, err
 	}

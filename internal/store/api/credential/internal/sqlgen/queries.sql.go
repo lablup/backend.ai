@@ -132,32 +132,6 @@ func (q *Queries) InsertCredentialLink(ctx context.Context, db DBTX, arg InsertC
 	return result.RowsAffected(), nil
 }
 
-const listCredentialIDsOfNamespaces = `-- name: ListCredentialIDsOfNamespaces :many
-SELECT DISTINCT credential_id
-FROM container_registry_credential_namespaces
-WHERE namespace_id = ANY($1::uuid[])
-`
-
-func (q *Queries) ListCredentialIDsOfNamespaces(ctx context.Context, db DBTX, namespaceIds []uuid.UUID) ([]entity.CredentialID, error) {
-	rows, err := db.Query(ctx, listCredentialIDsOfNamespaces, namespaceIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.CredentialID{}
-	for rows.Next() {
-		var credential_id entity.CredentialID
-		if err := rows.Scan(&credential_id); err != nil {
-			return nil, err
-		}
-		items = append(items, credential_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listCredentialIDsOfRegistries = `-- name: ListCredentialIDsOfRegistries :many
 SELECT credential_id
 FROM container_registry_credentials

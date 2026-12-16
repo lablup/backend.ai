@@ -17,9 +17,10 @@ const MinQuotaBytes = 1
 type Store interface {
 	// QuotaTarget decides the read of the quota and returns the registry namespace to call.
 	QuotaTarget(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Target, error)
-	// ChangeQuota decides the change of the quota, records it in the audit log and returns the
+	// ChangeQuota decides the change of the quota, records it in the audit log with the change
+	// as its detail and returns the
 	// registry namespace to call.
-	ChangeQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Target, error)
+	ChangeQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID, change registrynamespace.QuotaChange) (registryclient.Target, error)
 }
 
 // Deps are the objects the service calls.
@@ -67,7 +68,7 @@ func (s *Service) SetQuota(ctx context.Context, id entity.ContainerRegistryNames
 	if limitBytes < MinQuotaBytes {
 		return registryclient.Quota{}, errcode.NewEntity(registrynamespace.Type(), code, errcode.InvalidInput).WithMsg("limit_bytes must be at least 1")
 	}
-	target, err := s.store.ChangeQuota(ctx, id)
+	target, err := s.store.ChangeQuota(ctx, id, registrynamespace.QuotaChange{LimitBytes: limitBytes})
 	if err != nil {
 		return registryclient.Quota{}, err
 	}
@@ -80,7 +81,7 @@ func (s *Service) SetQuota(ctx context.Context, id entity.ContainerRegistryNames
 // DeleteQuota removes the storage quota of the namespace in the registry and returns a quota
 // with no limit.
 func (s *Service) DeleteQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error) {
-	target, err := s.store.ChangeQuota(ctx, id)
+	target, err := s.store.ChangeQuota(ctx, id, registrynamespace.QuotaChange{Delete: true})
 	if err != nil {
 		return registryclient.Quota{}, err
 	}

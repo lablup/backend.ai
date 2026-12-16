@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
+	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 	namespaceservice "github.com/lablup/backend.ai/internal/service/containerregistrynamespace"
 )
 
@@ -29,7 +30,7 @@ func (f *fakeStore) QuotaTarget(context.Context, entity.ContainerRegistryNamespa
 	return target(), f.err
 }
 
-func (f *fakeStore) ChangeQuota(context.Context, entity.ContainerRegistryNamespaceID) (registryclient.Target, error) {
+func (f *fakeStore) ChangeQuota(context.Context, entity.ContainerRegistryNamespaceID, registrynamespace.QuotaChange) (registryclient.Target, error) {
 	f.changes++
 	return target(), f.err
 }
