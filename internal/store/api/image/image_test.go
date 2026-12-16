@@ -415,7 +415,7 @@ func runningSession(t *testing.T, e *imagestoretest.Env, id entity.ImageID, proj
 		}{
 			{`SET LOCAL session_replication_role = replica`, nil},
 			{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-			  VALUES ($1, 's-'||$1::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), project}},
+			  VALUES ($1, 's-'||$1::uuid::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), project}},
 			{`INSERT INTO kernel_groups (id, session_id, image_id, role, replica_count) VALUES ($1, $2, $3, 'main', 1)`, []any{group, sid, id.UUID()}},
 		} {
 			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
