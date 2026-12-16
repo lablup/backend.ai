@@ -44,6 +44,9 @@ func (r heldRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]pe
 	scopesOf := map[string][]entity.RuntimeID{}
 	var types []string
 	for _, q := range r.queries {
+		if !permission.Known(q.EntityType) {
+			continue
+		}
 		if _, ok := scopesOf[q.EntityType]; !ok {
 			types = append(types, q.EntityType)
 		}

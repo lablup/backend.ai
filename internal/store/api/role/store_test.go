@@ -34,10 +34,11 @@ type wake struct{}
 func (wake) Notify(entity.Type) {}
 
 type env struct {
-	pool  *pgxpool.Pool
-	roles *rolestore.Store
-	gate  *rbacstore.Gate
-	admin context.Context
+	pool   *pgxpool.Pool
+	roles  *rolestore.Store
+	gate   *rbacstore.Gate
+	global entity.RuntimeID
+	admin  context.Context
 }
 
 func suffix() string {
@@ -76,7 +77,7 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{pool: pool, roles: roles, gate: gate, admin: adminCtx()}
+	return env{pool: pool, roles: roles, gate: gate, global: singletons.Global, admin: adminCtx()}
 }
 
 func provisionPolicies(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID) {
@@ -369,5 +370,93 @@ func TestListByRoleFailsTheRolesTheCallerMayNotRead(t *testing.T) {
 	}
 	if len(got.Failed) != 1 || got.Failed[0].ID != other.ID || !errors.Is(got.Failed[0].Err, errcode.Forbidden) {
 		t.Errorf("failed = %+v, want the other role forbidden", got.Failed)
+	}
+}
+
+// presetWithRoles makes a role preset and a role of it in each domain.
+func (e env) presetWithRoles(t *testing.T, domains ...entity.DomainID) (entity.RolePresetID, []entity.RoleID) {
+	t.Helper()
+	var presetID uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO role_presets (name, scope_type, auto_assign, auto_assign_to_owner) VALUES ($1, 'domain', false, false) RETURNING id`, "preset-"+suffix()).Scan(&presetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preset := entity.NewID[entity.RolePresetKind](presetID)
+	e.provision(t, preset.Runtime(), e.global)
+	var roles []entity.RoleID
+	for _, d := range domains {
+		var id uuid.UUID
+		err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id, role_preset_id) VALUES ($1, 'system', 'ready', 'domain', $2, $3) RETURNING id`,
+			"derived-"+suffix(), d.UUID(), presetID).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := entity.NewID[entity.RoleKind](id)
+		e.provision(t, r.Runtime(), d.Runtime())
+		roles = append(roles, r)
+	}
+	return preset, roles
+}
+
+// userHolding is a user that holds READ of the entity types by a role of the global scope.
+func (e env) userHolding(t *testing.T, types ...string) entity.UserID {
+	t.Helper()
+	u := e.user(t, e.domain(t))
+	var roleID uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"holder-"+suffix(), string(e.global.Type), e.global.UUID).Scan(&roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.provision(t, entity.NewID[entity.RoleKind](roleID).Runtime(), e.global)
+	for _, typ := range types {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, $2, $3)`, roleID, typ, int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (role_id, user_id) VALUES ($1, $2)`, roleID, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// ListByPreset gives each preset its own page and total, leaves out the roles the caller may not
+// read, and puts a preset the caller may not read in Failed with Forbidden.
+func TestListByPresetPagesEachPresetAndLeavesOutTheUnreadable(t *testing.T) {
+	e := newEnv(t)
+	d1, d2 := e.domain(t), e.domain(t)
+	one, _ := e.presetWithRoles(t, d1)
+	two, _ := e.presetWithRoles(t, d1, d2)
+	in := role.PresetRolesInput{Presets: []entity.RolePresetID{one, two}}
+	preset, roleType := string(entity.RolePresetKind{}.Type()), string(role.Type())
+
+	got, err := e.roles.ListByPreset(userCtx(e.userHolding(t, preset, roleType)), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizes := map[entity.RolePresetID][2]int{}
+	for _, l := range got.Successes {
+		sizes[l.PresetID] = [2]int{len(l.Page.Items), l.Page.Total}
+	}
+	if len(got.Failed) != 0 || sizes[one] != [2]int{1, 1} || sizes[two] != [2]int{2, 2} {
+		t.Errorf("(items, total) per preset = %v, failed = %+v, want one (1, 1) and two (2, 2)", sizes, got.Failed)
+	}
+
+	noRoles, err := e.roles.ListByPreset(userCtx(e.userHolding(t, preset)), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range noRoles.Successes {
+		if len(l.Page.Items) != 0 || l.Page.Total != 0 {
+			t.Errorf("a caller without READ of the roles got %+v for %v, want an empty page", l.Page, l.PresetID)
+		}
+	}
+
+	stranger, err := e.roles.ListByPreset(userCtx(e.user(t, e.domain(t))), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stranger.Successes) != 0 || len(stranger.Failed) != 2 || !errors.Is(stranger.Failed[0].Err, errcode.Forbidden) {
+		t.Errorf("stranger = %+v, want both presets forbidden", stranger)
 	}
 }

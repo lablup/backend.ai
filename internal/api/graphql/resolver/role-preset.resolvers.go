@@ -175,7 +175,7 @@ func (r *rolePresetResolver) PermissionPresets(ctx context.Context, obj *gen.Rol
 		return nil, err
 	}
 	in := rolepreset.PermissionListInput{Filter: permissionPresetFilter(filter), Page: page, Skip: skip}
-	return r.loadersOf(ctx).presetPermissions.load(ctx, obj.EntityID, name, in)
+	return r.loadersOf(ctx).presetPerms.load(ctx, obj.EntityID, name, in)
 }
 
 // Roles is the resolver for the roles field.

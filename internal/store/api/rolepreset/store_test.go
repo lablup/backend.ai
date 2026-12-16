@@ -37,6 +37,7 @@ type env struct {
 	pool    *pgxpool.Pool
 	presets *rolepresetstore.Store
 	gate    *rbacstore.Gate
+	global  entity.RuntimeID
 	admin   context.Context
 }
 
@@ -64,7 +65,7 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{pool: pool, presets: presets, gate: gate, admin: adminCtx()}
+	return env{pool: pool, presets: presets, gate: gate, global: singletons.Global, admin: adminCtx()}
 }
 
 func provisionPolicies(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID) {
@@ -250,7 +251,7 @@ func suffix() string {
 }
 
 // A bulk remove of several permission presets of one preset takes every permission off the roles
-// made from it.
+// made from it. It covers the case where every item succeeds: an item that fails is not tried.
 func TestBulkRemoveOfSeveralPermissionPresetsReachesTheDerivedRoles(t *testing.T) {
 	e := newEnv(t)
 	preset, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "viewer-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
@@ -299,5 +300,85 @@ func TestBulkRemoveOfSeveralPermissionPresetsReachesTheDerivedRoles(t *testing.T
 	}
 	if n := count(); n != 0 {
 		t.Fatalf("permissions of the derived role after the remove = %d, want 0", n)
+	}
+}
+
+// readerOfPresets is a user of a domain that holds READ of the role presets by a role of the global
+// scope.
+func (e env) readerOfPresets(t *testing.T) entity.UserID {
+	t.Helper()
+	u := e.user(t, e.domain(t))
+	var roleID uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"preset-reader-"+suffix(), string(e.global.Type), e.global.UUID).Scan(&roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.RoleKind](roleID).Runtime(), []entity.RuntimeID{e.global}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'role_preset', $2)`, roleID, int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (role_id, user_id) VALUES ($1, $2)`, roleID, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// ListPermissions gives each preset its own page and total, and puts a preset the caller may not
+// read in Failed with Forbidden.
+func TestListPermissionsPagesEachPresetAndFailsTheUnreadable(t *testing.T) {
+	e := newEnv(t)
+	few, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "few-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	many, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "many-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := string(entity.ProjectKind{}.Type())
+	if _, err := e.presets.AddPermissions(e.admin, few.ID, []rolepreset.PermissionItem{{EntityType: project, Bit: rbac.PermissionRead}}); err != nil {
+		t.Fatal(err)
+	}
+	items := []rolepreset.PermissionItem{
+		{EntityType: project, Bit: rbac.PermissionRead},
+		{EntityType: project, Bit: rbac.PermissionUpdate},
+		{EntityType: string(entity.UserKind{}.Type()), Bit: rbac.PermissionRead},
+	}
+	if _, err := e.presets.AddPermissions(e.admin, many.ID, items); err != nil {
+		t.Fatal(err)
+	}
+	limit := 2
+	in := rolepreset.PermissionListInput{Presets: []entity.RolePresetID{few.ID, many.ID}, Page: query.Page{Limit: &limit}}
+	got, err := e.presets.ListPermissions(userCtx(e.readerOfPresets(t)), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Failed) != 0 || len(got.Successes) != 2 {
+		t.Fatalf("lists = %+v, want both presets", got)
+	}
+	sizes := map[entity.RolePresetID][2]int{}
+	for _, l := range got.Successes {
+		sizes[l.PresetID] = [2]int{len(l.Page.Items), l.Page.Total}
+	}
+	if sizes[few.ID] != [2]int{1, 1} || sizes[many.ID] != [2]int{2, 3} {
+		t.Errorf("(items, total) per preset = %v, want few (1, 1) and many (2, 3)", sizes)
+	}
+	stranger, err := e.presets.ListPermissions(userCtx(e.user(t, e.domain(t))), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stranger.Successes) != 0 || len(stranger.Failed) != 2 || !errors.Is(stranger.Failed[0].Err, errcode.Forbidden) {
+		t.Errorf("stranger = %+v, want both presets forbidden", stranger)
 	}
 }

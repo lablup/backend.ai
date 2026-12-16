@@ -64,7 +64,7 @@ type requestLoaders struct {
 	labels            *entityLabelListLoader
 	rolePermissions   *rolePermissionListLoader
 	roleUsers         *roleUserListLoader
-	presetPermissions *presetPermissionListLoader
+	presetPerms       *presetPermissionListLoader
 	presetRoles       *presetRoleListLoader
 	presets           *metricPresetListLoader
 	sessions          *sessionLoaders
@@ -102,7 +102,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		labels:             newEntityLabelListLoader(r, opts...),
 		rolePermissions:    newListLoader(r.rolePermissionLists, opts...),
 		roleUsers:          newListLoader(r.roleUserLists, opts...),
-		presetPermissions:  newListLoader(r.presetPermissionLists, opts...),
+		presetPerms:        newListLoader(r.presetPermissionLists, opts...),
 		presetRoles:        newListLoader(r.presetRoleLists, opts...),
 		presets:            newMetricPresetListLoader(r, opts...),
 		sessions:           newSessionLoaders(r, opts...),
