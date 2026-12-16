@@ -585,7 +585,7 @@ sql:
   # image
   # - {<<: *store, queries: internal/store/api/image/queries.sql, gen: {go: {<<: *go, out: internal/store/api/image/internal/sqlgen}}}
   # kernelgroup
-  # - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
   # kernel
   # - {<<: *store, queries: internal/store/api/kernel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernel/internal/sqlgen}}}
   # loginclienttype
