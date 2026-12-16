@@ -163,10 +163,8 @@ FROM deployment_revision_preset_values v
 WHERE v.deployment_revision_preset_id = @preset_id
 ORDER BY v.runtime_variant_preset_id;
 
--- name: GetRuntimeVariantForRevision :one
-SELECT v.default_model_definition, v.reads_vfolder_config_files
-FROM runtime_variants v
-WHERE v.id = @id;
+-- name: RuntimeVariantExists :one
+SELECT EXISTS (SELECT 1 FROM runtime_variants v WHERE v.id = @id) AS found;
 
 -- name: ListRuntimeVariantPresetsOf :many
 -- The runtime variant presets of ids, with the variant they belong to, for the check of the values of a revision.
@@ -350,7 +348,7 @@ WHERE id = @id
 RETURNING id, deployment_id, min_threshold, max_threshold, step_size, cooldown_seconds, min_replicas, max_replicas,
     metric_preset_id, created_at, updated_at, last_triggered_at;
 
--- name: ClearDesiredReplicaCountWithoutRules :exec
+-- name: ClearDesiredReplicaCountWithoutRules :execrows
 -- Deleting the last rule of a deployment returns the replica count to the one the user set.
 UPDATE deployments d
 SET desired_replica_count = NULL, updated_at = now()
@@ -402,21 +400,17 @@ WHERE g.id = ANY(@ids::uuid[]);
 
 -- name: LockReplicaGroupForWeight :one
 -- The target group of the deployment with its strategy: only the target group of a deployment under way is promoted by hand.
-SELECT g.id, g.state, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state
+SELECT g.id, g.state, g.traffic_weight, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.id = @id
 FOR UPDATE OF g, d;
 
--- name: SetReplicaGroupWeight :execrows
+-- name: SetGroupWeight :execrows
+-- A group that has the weight already is not written.
 UPDATE replica_groups
 SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
-WHERE id = @id;
-
--- name: SetPrimaryGroupWeight :execrows
-UPDATE replica_groups
-SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
-WHERE id = @id;
+WHERE id = @id AND traffic_weight <> @weight::int;
 
 -- name: GetReplica :one
 SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
@@ -437,15 +431,18 @@ WHERE s.replica_id = ANY(@replica_ids::uuid[]);
 -- name: ReplicaHealthStates :many
 SELECT o.target_id, o.observed_state
 FROM runtime_objects o
-WHERE o.external_kind = 'replica_health' AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
+WHERE o.external_kind = 'health_check' AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
 
--- name: ReplicaIDsOfDeployment :many
-SELECT r.id
-FROM replicas r
+-- name: SessionIDsOfDeployment :many
+-- The sessions of the replicas of a deployment.
+SELECT s.id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
 WHERE r.deployment_id = @deployment_id
-ORDER BY r.id;
+ORDER BY s.id;
 
--- name: GetDeploymentProject :one
-SELECT d.project_id
-FROM deployments d
-WHERE d.id = @id;
+-- name: LinkedAgentPairs :many
+-- The links of the deployments and the agents: a superset of the pairs asked, which the caller narrows.
+SELECT l.deployment_id, l.agent_id
+FROM agent_deployment_relations l
+WHERE l.deployment_id = ANY(@deployment_ids::uuid[]) AND l.agent_id = ANY(@agent_ids::uuid[]);

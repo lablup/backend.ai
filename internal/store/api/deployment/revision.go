@@ -107,6 +107,15 @@ func revisionCond(f deployment.RevisionFilter) search.Cond {
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.DeploymentRevisionsCreatedAt, *f.CreatedAt))
 	}
+	if f.And != nil {
+		cs = append(cs, search.And(mapConds(f.And, revisionCond)...))
+	}
+	if f.Or != nil {
+		cs = append(cs, search.Or(mapConds(f.Or, revisionCond)...))
+	}
+	if f.Not != nil {
+		cs = append(cs, search.Not(search.Or(mapConds(f.Not, revisionCond)...)))
+	}
 	return search.And(cs...)
 }
 

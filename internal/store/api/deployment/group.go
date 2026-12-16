@@ -120,11 +120,16 @@ func groupCond(f deployment.GroupFilter) search.Cond {
 
 // replicaCond turns a replica filter into a condition. A filter on the session or the health
 // state names a column of another table: it is rejected, not dropped.
-func replicaCond(f deployment.ReplicaFilter) (search.Cond, error) {
-	if f.SessionID != nil || f.HealthState != nil {
-		return search.Cond{}, invalidChild(errcode.Search, "the replica search does not filter on the session or the health state")
-	}
+func replicaCond(f deployment.ReplicaFilter) search.Cond {
 	var cs []search.Cond
+	if f.SessionID != nil {
+		cs = append(cs, search.Exists(schema.SessionsReplicaID, uuidFilterCond(schema.SessionsID, *f.SessionID, entity.NewID[entity.SessionKind], false)))
+	}
+	if f.HealthState != nil {
+		cs = append(cs, search.Exists(schema.RuntimeObjectsTargetID, search.And(
+			search.Eq(schema.RuntimeObjectsExternalKind, "health_check"), search.Eq(schema.RuntimeObjectsTargetType, "replica"),
+			search.Match(schema.RuntimeObjectsObservedState, *f.HealthState))))
+	}
 	if f.ID != nil {
 		cs = append(cs, uuidFilterCond(schema.ReplicasID, *f.ID, plainUUID, false))
 	}
@@ -149,7 +154,16 @@ func replicaCond(f deployment.ReplicaFilter) (search.Cond, error) {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.ReplicasUpdatedAt, *f.UpdatedAt))
 	}
-	return search.And(cs...), nil
+	if f.And != nil {
+		cs = append(cs, search.And(mapConds(f.And, replicaCond)...))
+	}
+	if f.Or != nil {
+		cs = append(cs, search.Or(mapConds(f.Or, replicaCond)...))
+	}
+	if f.Not != nil {
+		cs = append(cs, search.Not(search.Or(mapConds(f.Not, replicaCond)...)))
+	}
+	return search.And(cs...)
 }
 
 // SearchGroups searches the replica groups of one deployment, with the READ of it.
@@ -167,11 +181,7 @@ func (s *Store) replicaQuery(in deployment.Search[deployment.ReplicaFilter, depl
 	if err != nil {
 		return search.Query{}, err
 	}
-	where, err := replicaCond(in.Filter)
-	if err != nil {
-		return search.Query{}, err
-	}
-	return search.Query{Where: where, Order: order, Page: in.Page, Skip: in.Skip, Columns: replicaColumns()}, nil
+	return search.Query{Where: replicaCond(in.Filter), Order: order, Page: in.Page, Skip: in.Skip, Columns: replicaColumns()}, nil
 }
 
 // SearchReplicas searches the replicas of one deployment, with the READ of it. A filter on
@@ -324,16 +334,19 @@ func (r replicaRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (d
 
 // UpdateGroupWeight changes the traffic weight of the target replica group of a deployment
 // under way, with the UPDATE of the deployment. The primary group takes the rest of the
-// weight. The worker is woken after the commit.
+// weight. A weight the group has already is not written and does not wake the worker.
 func (s *Store) UpdateGroupWeight(ctx context.Context, id deployment.ReplicaGroupID, weight int32) (deployment.Group, error) {
 	if err := deployment.ValidateWeight(weight); err != nil {
 		return deployment.Group{}, err
 	}
-	g, err := pipeline.Write(ctx, s.std.Pipeline, weightWrite{s: s, id: id, weight: weight})
+	var changed bool
+	g, err := pipeline.Write(ctx, s.std.Pipeline, weightWrite{s: s, id: id, weight: weight, changed: &changed})
 	if err != nil {
 		return deployment.Group{}, err
 	}
-	s.std.Wakeup.Notify(deployment.Type())
+	if changed {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
 	return g, nil
 }
 
@@ -341,6 +354,8 @@ type weightWrite struct {
 	s      *Store
 	id     deployment.ReplicaGroupID
 	weight int32
+	// changed is set when a weight differed and was written.
+	changed *bool
 }
 
 func (weightWrite) Requirement() rbac.Requirement {
@@ -378,13 +393,20 @@ func (w weightWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := check.Check(); err != nil {
 		return deployment.Group{}, err
 	}
-	if _, err := s.q.SetReplicaGroupWeight(ctx, tx, sqlgen.SetReplicaGroupWeightParams{ID: w.id.UUID(), Weight: w.weight}); err != nil {
-		return deployment.Group{}, db.TranslateError(err, typ, op)
+	set := func(id uuid.UUID, weight int32) error {
+		n, err := s.q.SetGroupWeight(ctx, tx, sqlgen.SetGroupWeightParams{ID: id, Weight: weight})
+		if err != nil {
+			return db.TranslateError(err, typ, op)
+		}
+		*w.changed = *w.changed || n > 0
+		return nil
+	}
+	if err := set(w.id.UUID(), w.weight); err != nil {
+		return deployment.Group{}, err
 	}
 	if cur.PrimaryReplicaGroupID.Valid && cur.PrimaryReplicaGroupID.UUID != w.id.UUID() {
-		rest := deployment.MaxTrafficWeight - w.weight
-		if _, err := s.q.SetPrimaryGroupWeight(ctx, tx, sqlgen.SetPrimaryGroupWeightParams{ID: cur.PrimaryReplicaGroupID.UUID, Weight: rest}); err != nil {
-			return deployment.Group{}, db.TranslateError(err, typ, op)
+		if err := set(cur.PrimaryReplicaGroupID.UUID, deployment.MaxTrafficWeight-w.weight); err != nil {
+			return deployment.Group{}, err
 		}
 	}
 	return s.readGroup(ctx, tx, w.id, op)

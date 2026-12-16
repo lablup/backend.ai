@@ -162,9 +162,9 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if in.TerminationGracePeriod != nil {
 		v.termination = *in.TerminationGracePeriod
 	}
-	if _, found, err := db.Optional(s.q.GetRuntimeVariantForRevision(ctx, tx, v.variant)); err != nil {
+	if ok, err := s.q.RuntimeVariantExists(ctx, tx, v.variant); err != nil {
 		return v, db.TranslateError(err, typ, op)
-	} else if !found {
+	} else if !ok {
 		return v, invalid("the runtime variant does not exist")
 	}
 	if ok, err := s.q.ImageExists(ctx, tx, v.image); err != nil {

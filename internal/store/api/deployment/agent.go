@@ -68,22 +68,28 @@ func (s *Store) SearchAgents(ctx context.Context, id entity.DeploymentID, in dep
 // whose termination is requested is a conflict. A pair that is linked already stays. After the
 // commit it wakes the worker.
 func (s *Store) LinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error) {
-	got, err := pipeline.Write(ctx, s.std.Pipeline, agentWrite{s: s, pair: p, link: true})
+	var changed bool
+	got, err := pipeline.Write(ctx, s.std.Pipeline, agentWrite{s: s, pair: p, link: true, changed: &changed})
 	if err != nil {
 		return got, err
 	}
-	s.std.Wakeup.Notify(deployment.Type())
+	if changed {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
 	return got, nil
 }
 
 // UnlinkAgent removes the link of an agent and a deployment. A pair that is not linked is not
 // found.
 func (s *Store) UnlinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error) {
-	got, err := pipeline.Write(ctx, s.std.Pipeline, agentWrite{s: s, pair: p})
+	var changed bool
+	got, err := pipeline.Write(ctx, s.std.Pipeline, agentWrite{s: s, pair: p, changed: &changed})
 	if err != nil {
 		return got, err
 	}
-	s.std.Wakeup.Notify(deployment.Type())
+	if changed {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
 	return got, nil
 }
 
@@ -119,6 +125,8 @@ type agentWrite struct {
 	s    *Store
 	pair deployment.AgentPair
 	link bool
+	// changed is set when the write added or removed a link.
+	changed *bool
 }
 
 func (w agentWrite) op() rbac.SingleOp {
@@ -160,6 +168,7 @@ func (w agentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (d
 		if n == 0 {
 			return w.pair, deployment.NotFound(op)
 		}
+		*w.changed = true
 		return w.pair, nil
 	}
 	group, found, err := db.Optional(q.AgentExists(ctx, tx, w.pair.AgentID))
@@ -171,8 +180,10 @@ func (w agentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (d
 	case group != dep.ResourceGroupID:
 		return w.pair, invalidChild(op, "the agent is not in the resource group of the deployment")
 	}
-	if _, err := q.InsertDeploymentAgent(ctx, tx, sqlgen.InsertDeploymentAgentParams{DeploymentID: w.pair.DeploymentID, AgentID: w.pair.AgentID}); err != nil {
+	n, err := q.InsertDeploymentAgent(ctx, tx, sqlgen.InsertDeploymentAgentParams{DeploymentID: w.pair.DeploymentID, AgentID: w.pair.AgentID})
+	if err != nil {
 		return w.pair, db.TranslateError(err, typ, op)
 	}
+	*w.changed = n > 0
 	return w.pair, nil
 }

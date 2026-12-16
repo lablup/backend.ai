@@ -135,8 +135,8 @@ func TestGetUpdateAndSearch(t *testing.T) {
 		t.Fatalf("search input = %+v", ops.search[0])
 	}
 	status, _ = do(t, http.MethodPost, base+"/search", map[string]any{"filter": map[string]any{"replica_count": map[string]any{"equals": 1}}})
-	if status != http.StatusBadRequest {
-		t.Fatalf("an unsupported filter is 400, got %d", status)
+	if status != http.StatusOK || ops.search[len(ops.search)-1].Filter.ReplicaCount == nil {
+		t.Fatalf("a replica count filter is applied, got %d %+v", status, ops.search[len(ops.search)-1].Filter)
 	}
 }
 

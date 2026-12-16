@@ -90,7 +90,7 @@ func (r *deploymentResolver) Sessions(ctx context.Context, obj *gen.Deployment, 
 	if err != nil {
 		return nil, err
 	}
-	ids, err := r.Deployments.ReplicaIDs(ctx, deploymentID(obj.EntityID))
+	readable, err := r.Deployments.ReadableSessionIDs(ctx, deploymentID(obj.EntityID))
 	if err != nil {
 		return nil, err
 	}
@@ -110,11 +110,16 @@ func (r *deploymentResolver) Sessions(ctx context.Context, obj *gen.Deployment, 
 			return nil, err
 		}
 	}
-	// A deployment with no replica has no session: the empty In is not a filter.
-	if len(ids) == 0 {
+	// The sessions the acting user may read: a session of the deployment that is not among them
+	// is not shown, whatever the project scope lets through.
+	if len(readable) == 0 {
 		return &gen.SessionPage{Items: []*gen.Session{}}, nil
 	}
-	in.Filter = session.Filter{And: []session.Filter{in.Filter, {ReplicaID: &query.UUIDFilter{In: ids}}}}
+	ids := make([]uuid.UUID, len(readable))
+	for i, id := range readable {
+		ids[i] = id.UUID()
+	}
+	in.Filter = session.Filter{And: []session.Filter{in.Filter, {EntityID: &query.UUIDFilter{In: ids}}}}
 	res, err := ops.ScopedSearch(ctx, []session.Scope{session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
 	if err != nil {
 		return nil, err

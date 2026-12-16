@@ -5,8 +5,6 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/google/uuid"
-
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -51,6 +49,7 @@ type Agents interface {
 	UnlinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error)
 	PartialBulkLinkAgent(ctx context.Context, pairs []deployment.AgentPair) (deployment.AgentPairs, error)
 	PartialBulkUnlinkAgent(ctx context.Context, pairs []deployment.AgentPair) (deployment.AgentPairs, error)
+	BulkGetAgent(ctx context.Context, pairs []deployment.AgentPair) (query.Partial[deployment.AgentPair, deployment.AgentPair], error)
 	SearchAgents(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.AgentFilter, deployment.AgentOrder]) (query.Result[deployment.Agent], error)
 }
 
@@ -93,18 +92,13 @@ type Groups interface {
 	AdminSearchReplicas(ctx context.Context, in deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]) (query.Result[deployment.Replica], error)
 	BulkGetGroup(ctx context.Context, ids []deployment.ReplicaGroupID) (query.Partial[deployment.ReplicaGroupID, deployment.Group], error)
 	BulkGetReplica(ctx context.Context, ids []deployment.ReplicaID) (query.Partial[deployment.ReplicaID, deployment.Replica], error)
-	ReplicaIDs(ctx context.Context, id entity.DeploymentID) ([]uuid.UUID, error)
+	ReadableSessionIDs(ctx context.Context, id entity.DeploymentID) ([]entity.SessionID, error)
 }
 
 // Terminator is the termination request of deployments.
 type Terminator interface {
 	Terminate(ctx context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error)
 	PartialBulkTerminate(ctx context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error)
-}
-
-// UnsupportedFilter is the message of a filter field the search does not support yet.
-func UnsupportedFilter(field string) string {
-	return "the filter field " + field + " is not supported"
 }
 
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.

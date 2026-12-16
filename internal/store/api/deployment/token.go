@@ -88,8 +88,9 @@ func (s *Store) SearchTokens(ctx context.Context, id entity.DeploymentID, in dep
 	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.AccessToken]{req: rbac.SingleRequirement{Op: deployment.SearchTokensOperation(), ID: id.Runtime()}, run: run})
 }
 
-// CreateToken makes an access token of a deployment, with the UPDATE of it. Only the SHA-256
-// of the token is stored: the token text is in this answer and nowhere else.
+// CreateToken makes an access token of a deployment, with the UPDATE of it. The token is
+// "<row id>.<secret>"; only the SHA-256 of the secret is stored, and the token is in this answer
+// and nowhere else.
 func (s *Store) CreateToken(ctx context.Context, id entity.DeploymentID, in deployment.AccessTokenInput) (deployment.CreatedAccessToken, error) {
 	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
 		return deployment.CreatedAccessToken{}, invalidChild(errcode.Create, "expiresAt is in the future")
@@ -132,7 +133,7 @@ func (w tokenCreate) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return deployment.CreatedAccessToken{}, errcode.NewEntity(typ, op, errcode.Internal).WithMsg("no token id")
 	}
-	hash := sha256.Sum256([]byte(w.text))
+	hash := sha256.Sum256([]byte(w.text)) // the secret; the token is the row id and the secret
 	var exp pgtype.Timestamptz
 	if w.in.ExpiresAt != nil {
 		exp = pgtype.Timestamptz{Time: *w.in.ExpiresAt, Valid: true}
@@ -141,7 +142,7 @@ func (w tokenCreate) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return deployment.CreatedAccessToken{}, db.TranslateError(err, typ, op)
 	}
-	return deployment.CreatedAccessToken{AccessToken: toToken(row.ID, row.DeploymentID, row.ExpiresAt, row.CreatedAt), Token: w.text}, nil
+	return deployment.CreatedAccessToken{AccessToken: toToken(row.ID, row.DeploymentID, row.ExpiresAt, row.CreatedAt), Token: id.String() + "." + w.text}, nil
 }
 
 func toToken(id uuid.UUID, dep entity.DeploymentID, exp, created pgtype.Timestamptz) deployment.AccessToken {

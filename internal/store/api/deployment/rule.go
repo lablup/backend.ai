@@ -152,7 +152,8 @@ func (s *Store) checkPreset(ctx context.Context, tx pgx.Tx, op errcode.Operation
 }
 
 // CreateRule makes an auto scaling rule of a deployment, with the UPDATE of it. The metric
-// preset is a session metric. The rule is only stored: the scaling is not run here.
+// preset is a session metric. The rule is only stored: the scaling is not run here. The READ of
+// the metric preset is not checked: a metric preset is public to every signed-in user.
 func (s *Store) CreateRule(ctx context.Context, id entity.DeploymentID, in deployment.RuleInput) (deployment.AutoScalingRule, error) {
 	if err := in.Validate(errcode.Create); err != nil {
 		return deployment.AutoScalingRule{}, err
@@ -291,15 +292,18 @@ func (s *Store) updateRule(ctx context.Context, tx pgx.Tx, id deployment.AutoSca
 
 // purgeRule removes a rule. Removing the last rule of a deployment returns its replica count to
 // the one the user set.
-func (s *Store) purgeRule(ctx context.Context, tx pgx.Tx, id deployment.AutoScalingRuleID) (deployment.AutoScalingRule, error) {
+func (s *Store) purgeRule(ctx context.Context, tx pgx.Tx, id deployment.AutoScalingRuleID, woke *bool) (deployment.AutoScalingRule, error) {
 	typ, op := deployment.Type(), errcode.Purge
 	row, err := s.q.DeleteAutoScalingRule(ctx, tx, id.UUID())
 	if err != nil {
 		return deployment.AutoScalingRule{}, db.TranslateError(err, typ, op)
 	}
-	if err := s.q.ClearDesiredReplicaCountWithoutRules(ctx, tx, row.DeploymentID); err != nil {
+	cleared, err := s.q.ClearDesiredReplicaCountWithoutRules(ctx, tx, row.DeploymentID)
+	if err != nil {
 		return deployment.AutoScalingRule{}, db.TranslateError(err, typ, op)
 	}
+	// The worker reads the desired count: it is woken when the purge cleared it.
+	*woke = *woke || cleared > 0
 	return toRule(sqlgen.GetAutoScalingRuleRow(row)), nil
 }
 
@@ -310,7 +314,12 @@ func (s *Store) UpdateRule(ctx context.Context, id deployment.AutoScalingRuleID,
 
 // PurgeRule removes an auto scaling rule, with the HARD_DELETE of its deployment.
 func (s *Store) PurgeRule(ctx context.Context, id deployment.AutoScalingRuleID) (deployment.AutoScalingRule, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, ruleWrite{s: s, id: id})
+	var woke bool
+	r, err := pipeline.Write(ctx, s.std.Pipeline, ruleWrite{s: s, id: id, woke: &woke})
+	if err == nil && woke {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
+	return r, err
 }
 
 // ruleWrite is the write of UpdateRule (update set) and PurgeRule.
@@ -318,6 +327,7 @@ type ruleWrite struct {
 	s      *Store
 	id     deployment.AutoScalingRuleID
 	update *deployment.RuleUpdate
+	woke   *bool
 }
 
 func (w ruleWrite) op() errcode.Operation {
@@ -353,7 +363,7 @@ func (w ruleWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (de
 	if w.update != nil {
 		return w.s.updateRule(ctx, tx, w.id, *w.update)
 	}
-	return w.s.purgeRule(ctx, tx, w.id)
+	return w.s.purgeRule(ctx, tx, w.id, w.woke)
 }
 
 // PartialBulkUpdateRule changes the rules, each answered for on its own.
@@ -374,7 +384,12 @@ func (s *Store) PartialBulkPurgeRule(ctx context.Context, ids []deployment.AutoS
 	if len(ids) > deployment.MaxBulkItems {
 		return query.Partial[deployment.AutoScalingRuleID, deployment.AutoScalingRule]{}, invalidChild(errcode.Purge, "a bulk operation takes at most 100 items")
 	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, ruleBulk{s: s, ids: ids})
+	var woke bool
+	res, err := pipeline.WriteBulk(ctx, s.std.Pipeline, ruleBulk{s: s, ids: ids, woke: &woke})
+	if err == nil && woke {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
+	return res, err
 }
 
 // ruleBulk is the bulk write of the update (updates set) and the purge of rules.
@@ -382,6 +397,7 @@ type ruleBulk struct {
 	s       *Store
 	ids     []deployment.AutoScalingRuleID
 	updates map[deployment.AutoScalingRuleID]deployment.RuleUpdate
+	woke    *bool
 }
 
 func (w ruleBulk) Requirement() rbac.BulkRequirement {
@@ -407,5 +423,5 @@ func (w ruleBulk) Write(ctx context.Context, tx pgx.Tx, id deployment.AutoScalin
 	if w.updates != nil {
 		return w.s.updateRule(ctx, tx, id, w.updates[id])
 	}
-	return w.s.purgeRule(ctx, tx, id)
+	return w.s.purgeRule(ctx, tx, id, w.woke)
 }

@@ -200,20 +200,32 @@ func (r *Resolver) ruleNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, [
 		func(v deployment.AutoScalingRule) gen.Node { return ruleNode(v) })
 }
 
-// deploymentAgentNodes reads the link of each pair of keys: the deployment in First and the agent in
-// Second. A pair that is not linked or not readable is a nil node.
+// deploymentAgentNodes reads the link of each pair of keys, the deployment in First and the
+// agent in Second, in one bulk get. A pair that is not linked or not readable is a nil node.
 func (r *Resolver) deploymentAgentNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
+	pairs := make([]deployment.AgentPair, 0, len(keys))
+	for _, k := range keys {
+		if !k.isRow() {
+			pairs = append(pairs, deployment.AgentPair{DeploymentID: deploymentID(k.First), AgentID: entity.NewID[entity.AgentKind](k.Second)})
+		}
+	}
+	if len(pairs) == 0 {
+		return out, nil
+	}
+	res, err := r.Deployments.BulkGetAgent(ctx, pairs)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[deployment.AgentPair]bool, len(res.Successes))
+	for _, p := range res.Successes {
+		found[p] = true
+	}
 	for i, k := range keys {
-		if k.isRow() {
-			continue
+		p := deployment.AgentPair{DeploymentID: deploymentID(k.First), AgentID: entity.NewID[entity.AgentKind](k.Second)}
+		if !k.isRow() && found[p] {
+			out[i] = deploymentAgentNode(p)
 		}
-		in := deployment.Search[deployment.AgentFilter, deployment.AgentOrder]{Filter: deployment.AgentFilter{AgentID: &query.UUIDFilter{Equals: &k.Second}}}
-		res, err := r.Deployments.SearchAgents(ctx, deploymentID(k.First), in)
-		if err != nil || len(res.Items) == 0 {
-			continue
-		}
-		out[i] = deploymentAgentNode(res.Items[0])
 	}
 	return out, nil
 }
@@ -264,14 +276,8 @@ func revisionSearch(ctx context.Context, f *gen.AdminDeploymentRevisionFilter, o
 	}
 	in.Page, in.Skip = p, pageSkip(ctx)
 	if f != nil {
-		if f.And != nil || f.Or != nil || f.Not != nil {
-			return in, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter("AND, OR and NOT of the revision filter"))
-		}
-		in.Filter = deployment.RevisionFilter{
-			ID: uuidFilter(f.FieldID), DeploymentID: uuidFilter(f.DeploymentID), RevisionNumber: intFilter(f.RevisionNumber), ImageID: uuidFilter(f.ImageID),
-			ModelVFolderID: uuidFilter(f.ModelVfolderID), ResourceGroupID: uuidFilter(f.ResourceGroupID), RuntimeVariantID: uuidFilter(f.RuntimeVariantID),
-			RevisionPresetID: uuidFilter(f.RevisionPresetID), ClusterMode: clusterModeFilter(f.ClusterMode), ClusterSize: intFilter(f.ClusterSize),
-			CreatedAt: timeFilter(f.CreatedAt),
+		if in.Filter, err = deploymentRevisionFilter(*f); err != nil {
+			return in, err
 		}
 	}
 	for _, k := range orderBy {
@@ -303,18 +309,8 @@ func replicaSearch(ctx context.Context, f *gen.AdminReplicaFilter, orderBy []*ge
 	}
 	in.Page, in.Skip = p, pageSkip(ctx)
 	if f != nil {
-		if f.And != nil || f.Or != nil || f.Not != nil {
-			return in, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter("AND, OR and NOT of the replica filter"))
-		}
-		in.Filter = deployment.ReplicaFilter{
-			ID: uuidFilter(f.FieldID), DeploymentID: uuidFilter(f.DeploymentID), ReplicaGroupID: uuidFilter(f.ReplicaGroupID), RevisionID: uuidFilter(f.RevisionID),
-			SessionID: uuidFilter(f.SessionID), HealthState: stringFilter(f.HealthState), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
-		}
-		if s := f.State; s != nil {
-			in.Filter.State = enumFilter[gen.ReplicaState, deployment.ReplicaState](s.Equals, s.NotEquals, s.In, s.NotIn)
-		}
-		if s := f.Traffic; s != nil {
-			in.Filter.Traffic = enumFilter[gen.ReplicaTraffic, deployment.Traffic](s.Equals, s.NotEquals, s.In, s.NotIn)
+		if in.Filter, err = deploymentReplicaFilter(*f); err != nil {
+			return in, err
 		}
 	}
 	for _, k := range orderBy {
@@ -469,4 +465,81 @@ func ruleIDs(ids []uuid.UUID) []deployment.AutoScalingRuleID {
 		out[i] = ruleID(id)
 	}
 	return out
+}
+
+// deploymentRevisionFilter converts a filter of the revisions with its AND, OR and NOT.
+func deploymentRevisionFilter(f gen.AdminDeploymentRevisionFilter) (deployment.RevisionFilter, error) {
+	out := deployment.RevisionFilter{
+		ID: uuidFilter(f.FieldID), DeploymentID: uuidFilter(f.DeploymentID), RevisionNumber: intFilter(f.RevisionNumber), ImageID: uuidFilter(f.ImageID),
+		ModelVFolderID: uuidFilter(f.ModelVfolderID), ResourceGroupID: uuidFilter(f.ResourceGroupID), RuntimeVariantID: uuidFilter(f.RuntimeVariantID),
+		RevisionPresetID: uuidFilter(f.RevisionPresetID), ClusterMode: clusterModeFilter(f.ClusterMode), ClusterSize: intFilter(f.ClusterSize),
+		CreatedAt: timeFilter(f.CreatedAt),
+	}
+	var err error
+	if out.And, err = deploymentNested(f.And, deploymentRevisionFilter); err != nil {
+		return out, err
+	}
+	if out.Or, err = deploymentNested(f.Or, deploymentRevisionFilter); err != nil {
+		return out, err
+	}
+	out.Not, err = deploymentNested(f.Not, deploymentRevisionFilter)
+	return out, err
+}
+
+// deploymentReplicaFilter converts a filter of the replicas with its AND, OR and NOT.
+func deploymentReplicaFilter(f gen.AdminReplicaFilter) (deployment.ReplicaFilter, error) {
+	out := deployment.ReplicaFilter{
+		ID: uuidFilter(f.FieldID), DeploymentID: uuidFilter(f.DeploymentID), ReplicaGroupID: uuidFilter(f.ReplicaGroupID), RevisionID: uuidFilter(f.RevisionID),
+		SessionID: uuidFilter(f.SessionID), HealthState: stringFilter(f.HealthState), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.ReplicaState, deployment.ReplicaState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.Traffic; s != nil {
+		out.Traffic = enumFilter[gen.ReplicaTraffic, deployment.Traffic](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	var err error
+	if out.And, err = deploymentNested(f.And, deploymentReplicaFilter); err != nil {
+		return out, err
+	}
+	if out.Or, err = deploymentNested(f.Or, deploymentReplicaFilter); err != nil {
+		return out, err
+	}
+	out.Not, err = deploymentNested(f.Not, deploymentReplicaFilter)
+	return out, err
+}
+
+// deploymentNested converts the AND, OR or NOT list of a filter.
+func deploymentNested[I, O any](list []*I, conv func(I) (O, error)) ([]O, error) {
+	if list == nil {
+		return nil, nil
+	}
+	out := make([]O, len(list))
+	for i, f := range list {
+		c, err := conv(*f)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = c
+	}
+	return out, nil
+}
+
+// deploymentRelation converts a relation filter: conv converts the filter of one mode.
+func deploymentRelation[I, O any](some, every, none *I, exists *bool, conv func(I) (O, error)) (*deployment.Relation[O], error) {
+	out := &deployment.Relation[O]{Exists: exists}
+	for _, e := range []struct {
+		in  *I
+		out **O
+	}{{some, &out.Some}, {every, &out.Every}, {none, &out.None}} {
+		if e.in == nil {
+			continue
+		}
+		c, err := conv(*e.in)
+		if err != nil {
+			return nil, err
+		}
+		*e.out = &c
+	}
+	return out, nil
 }

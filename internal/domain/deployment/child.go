@@ -356,6 +356,10 @@ type RevisionFilter struct {
 	ClusterMode      *query.EnumFilter[ClusterMode]
 	ClusterSize      *query.IntFilter
 	CreatedAt        *query.TimeFilter
+
+	And []RevisionFilter
+	Or  []RevisionFilter
+	Not []RevisionFilter
 }
 
 // RevisionOrder is a field the revision search sorts by.
@@ -398,10 +402,14 @@ type ReplicaFilter struct {
 	Traffic        *query.EnumFilter[Traffic]
 	CreatedAt      *query.TimeFilter
 	UpdatedAt      *query.TimeFilter
-	// SessionID and HealthState are set by a request that filters on them: the store answers
-	// invalid input.
+	// SessionID is the session whose replica_id names the replica, HealthState the observed state
+	// of its health check.
 	SessionID   *query.UUIDFilter
 	HealthState *query.StringFilter
+
+	And []ReplicaFilter
+	Or  []ReplicaFilter
+	Not []ReplicaFilter
 }
 
 // ReplicaOrder is a field the replica search sorts by.

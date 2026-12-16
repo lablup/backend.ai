@@ -73,6 +73,10 @@ func (o searchOf[T]) filled(ctx context.Context, tx pgx.Tx, res query.Result[T],
 func uuidFilterCond[T comparable](col schema.Col[T], f query.UUIDFilter, wrap func(uuid.UUID) T, nullable bool) search.Cond {
 	one := func(id uuid.UUID) search.Cond { return search.Eq(col, wrap(id)) }
 	many := func(ids []uuid.UUID) search.Cond {
+		if len(ids) == 0 {
+			// An empty list matches no row: the nil id is on no row.
+			return one(uuid.Nil)
+		}
 		cs := make([]search.Cond, len(ids))
 		for i, id := range ids {
 			cs[i] = one(id)

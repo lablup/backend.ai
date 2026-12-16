@@ -148,7 +148,7 @@ func (q *Queries) AutoScalingRuleOwners(ctx context.Context, db DBTX, ids []uuid
 	return items, nil
 }
 
-const clearDesiredReplicaCountWithoutRules = `-- name: ClearDesiredReplicaCountWithoutRules :exec
+const clearDesiredReplicaCountWithoutRules = `-- name: ClearDesiredReplicaCountWithoutRules :execrows
 UPDATE deployments d
 SET desired_replica_count = NULL, updated_at = now()
 WHERE d.id = $1 AND d.desired_replica_count IS NOT NULL
@@ -156,9 +156,12 @@ WHERE d.id = $1 AND d.desired_replica_count IS NOT NULL
 `
 
 // Deleting the last rule of a deployment returns the replica count to the one the user set.
-func (q *Queries) ClearDesiredReplicaCountWithoutRules(ctx context.Context, db DBTX, id entity.DeploymentID) error {
-	_, err := db.Exec(ctx, clearDesiredReplicaCountWithoutRules, id)
-	return err
+func (q *Queries) ClearDesiredReplicaCountWithoutRules(ctx context.Context, db DBTX, id entity.DeploymentID) (int64, error) {
+	result, err := db.Exec(ctx, clearDesiredReplicaCountWithoutRules, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const countAgents = `-- name: CountAgents :one
@@ -564,19 +567,6 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 	return i, err
 }
 
-const getDeploymentProject = `-- name: GetDeploymentProject :one
-SELECT d.project_id
-FROM deployments d
-WHERE d.id = $1
-`
-
-func (q *Queries) GetDeploymentProject(ctx context.Context, db DBTX, id entity.DeploymentID) (entity.ProjectID, error) {
-	row := db.QueryRow(ctx, getDeploymentProject, id)
-	var project_id entity.ProjectID
-	err := row.Scan(&project_id)
-	return project_id, err
-}
-
 const getReplica = `-- name: GetReplica :one
 SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
 FROM replicas r
@@ -758,24 +748,6 @@ func (q *Queries) GetRevisionPreset(ctx context.Context, db DBTX, id entity.Depl
 		&i.Strategy,
 		&i.StrategySettings,
 	)
-	return i, err
-}
-
-const getRuntimeVariantForRevision = `-- name: GetRuntimeVariantForRevision :one
-SELECT v.default_model_definition, v.reads_vfolder_config_files
-FROM runtime_variants v
-WHERE v.id = $1
-`
-
-type GetRuntimeVariantForRevisionRow struct {
-	DefaultModelDefinition  []byte
-	ReadsVfolderConfigFiles bool
-}
-
-func (q *Queries) GetRuntimeVariantForRevision(ctx context.Context, db DBTX, id entity.RuntimeVariantID) (GetRuntimeVariantForRevisionRow, error) {
-	row := db.QueryRow(ctx, getRuntimeVariantForRevision, id)
-	var i GetRuntimeVariantForRevisionRow
-	err := row.Scan(&i.DefaultModelDefinition, &i.ReadsVfolderConfigFiles)
 	return i, err
 }
 
@@ -983,6 +955,38 @@ func (q *Queries) InsertSessionGroup(ctx context.Context, db DBTX, arg InsertSes
 	var id entity.SessionGroupID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const linkedAgentPairs = `-- name: LinkedAgentPairs :many
+SELECT l.deployment_id, l.agent_id
+FROM agent_deployment_relations l
+WHERE l.deployment_id = ANY($1::uuid[]) AND l.agent_id = ANY($2::uuid[])
+`
+
+type LinkedAgentPairsParams struct {
+	DeploymentIds []uuid.UUID
+	AgentIds      []uuid.UUID
+}
+
+// The links of the deployments and the agents: a superset of the pairs asked, which the caller narrows.
+func (q *Queries) LinkedAgentPairs(ctx context.Context, db DBTX, arg LinkedAgentPairsParams) ([]AgentDeploymentRelation, error) {
+	rows, err := db.Query(ctx, linkedAgentPairs, arg.DeploymentIds, arg.AgentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentDeploymentRelation{}
+	for rows.Next() {
+		var i AgentDeploymentRelation
+		if err := rows.Scan(&i.DeploymentID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCurrentRevisions = `-- name: ListCurrentRevisions :many
@@ -1491,7 +1495,7 @@ func (q *Queries) LockProjectForDeployment(ctx context.Context, db DBTX, id enti
 }
 
 const lockReplicaGroupForWeight = `-- name: LockReplicaGroupForWeight :one
-SELECT g.id, g.state, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state
+SELECT g.id, g.state, g.traffic_weight, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.id = $1
@@ -1501,6 +1505,7 @@ FOR UPDATE OF g, d
 type LockReplicaGroupForWeightRow struct {
 	ID                    uuid.UUID
 	State                 string
+	TrafficWeight         int32
 	Strategy              string
 	StrategySettings      []byte
 	TargetReplicaGroupID  uuid.NullUUID
@@ -1515,6 +1520,7 @@ func (q *Queries) LockReplicaGroupForWeight(ctx context.Context, db DBTX, id uui
 	err := row.Scan(
 		&i.ID,
 		&i.State,
+		&i.TrafficWeight,
 		&i.Strategy,
 		&i.StrategySettings,
 		&i.TargetReplicaGroupID,
@@ -1610,7 +1616,7 @@ func (q *Queries) ReplicaGroupOwners(ctx context.Context, db DBTX, ids []uuid.UU
 const replicaHealthStates = `-- name: ReplicaHealthStates :many
 SELECT o.target_id, o.observed_state
 FROM runtime_objects o
-WHERE o.external_kind = 'replica_health' AND o.target_type = 'replica' AND o.target_id = ANY($1::uuid[])
+WHERE o.external_kind = 'health_check' AND o.target_type = 'replica' AND o.target_id = ANY($1::uuid[])
 `
 
 type ReplicaHealthStatesRow struct {
@@ -1631,33 +1637,6 @@ func (q *Queries) ReplicaHealthStates(ctx context.Context, db DBTX, replicaIds [
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const replicaIDsOfDeployment = `-- name: ReplicaIDsOfDeployment :many
-SELECT r.id
-FROM replicas r
-WHERE r.deployment_id = $1
-ORDER BY r.id
-`
-
-func (q *Queries) ReplicaIDsOfDeployment(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, replicaIDsOfDeployment, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1788,6 +1767,46 @@ func (q *Queries) RevisionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) 
 	return items, nil
 }
 
+const runtimeVariantExists = `-- name: RuntimeVariantExists :one
+SELECT EXISTS (SELECT 1 FROM runtime_variants v WHERE v.id = $1) AS found
+`
+
+func (q *Queries) RuntimeVariantExists(ctx context.Context, db DBTX, id entity.RuntimeVariantID) (bool, error) {
+	row := db.QueryRow(ctx, runtimeVariantExists, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const sessionIDsOfDeployment = `-- name: SessionIDsOfDeployment :many
+SELECT s.id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE r.deployment_id = $1
+ORDER BY s.id
+`
+
+// The sessions of the replicas of a deployment.
+func (q *Queries) SessionIDsOfDeployment(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, sessionIDsOfDeployment, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setDeploymentGroupAndRevision = `-- name: SetDeploymentGroupAndRevision :exec
 UPDATE deployments
 SET primary_replica_group_id = $1,
@@ -1807,38 +1826,20 @@ func (q *Queries) SetDeploymentGroupAndRevision(ctx context.Context, db DBTX, ar
 	return err
 }
 
-const setPrimaryGroupWeight = `-- name: SetPrimaryGroupWeight :execrows
+const setGroupWeight = `-- name: SetGroupWeight :execrows
 UPDATE replica_groups
 SET traffic_weight = $1::int, traffic_weight_changed_at = now(), updated_at = now()
-WHERE id = $2
+WHERE id = $2 AND traffic_weight <> $1::int
 `
 
-type SetPrimaryGroupWeightParams struct {
+type SetGroupWeightParams struct {
 	Weight int32
 	ID     uuid.UUID
 }
 
-func (q *Queries) SetPrimaryGroupWeight(ctx context.Context, db DBTX, arg SetPrimaryGroupWeightParams) (int64, error) {
-	result, err := db.Exec(ctx, setPrimaryGroupWeight, arg.Weight, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const setReplicaGroupWeight = `-- name: SetReplicaGroupWeight :execrows
-UPDATE replica_groups
-SET traffic_weight = $1::int, traffic_weight_changed_at = now(), updated_at = now()
-WHERE id = $2
-`
-
-type SetReplicaGroupWeightParams struct {
-	Weight int32
-	ID     uuid.UUID
-}
-
-func (q *Queries) SetReplicaGroupWeight(ctx context.Context, db DBTX, arg SetReplicaGroupWeightParams) (int64, error) {
-	result, err := db.Exec(ctx, setReplicaGroupWeight, arg.Weight, arg.ID)
+// A group that has the weight already is not written.
+func (q *Queries) SetGroupWeight(ctx context.Context, db DBTX, arg SetGroupWeightParams) (int64, error) {
+	result, err := db.Exec(ctx, setGroupWeight, arg.Weight, arg.ID)
 	if err != nil {
 		return 0, err
 	}

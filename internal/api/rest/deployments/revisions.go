@@ -98,16 +98,7 @@ func revisionSearch(f *gen.AdminDeploymentRevisionFilter, o *[]gen.DeploymentRev
 	}
 	in.Page = p
 	if f != nil {
-		if f.AND != nil || f.OR != nil || f.NOT != nil {
-			return in, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter("AND, OR and NOT of the revision filter"))
-		}
-		in.Filter = deployment.RevisionFilter{
-			ID: uuidIn(f.Id), DeploymentID: uuidIn(f.DeploymentId), RevisionNumber: restfilter.Int((*restfilter.IntInput)(f.RevisionNumber)),
-			ImageID: uuidIn(f.ImageId), ModelVFolderID: uuidIn(f.ModelVfolderId), ResourceGroupID: uuidIn(f.ResourceGroupId),
-			RuntimeVariantID: uuidIn(f.RuntimeVariantId), RevisionPresetID: uuidIn(f.RevisionPresetId),
-			ClusterSize: restfilter.Int((*restfilter.IntInput)(f.ClusterSize)), CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
-		}
-		if in.Filter.ClusterMode, err = clusterModeFilter(f.ClusterMode); err != nil {
+		if in.Filter, err = revisionFilter(*f); err != nil {
 			return in, err
 		}
 	}
@@ -244,4 +235,64 @@ func idPtr[K entity.Kind](id *entity.ID[K]) *openapi_types.UUID {
 	}
 	u := id.UUID()
 	return &u
+}
+
+// revisionFilter converts a filter of the revisions with its AND, OR and NOT.
+func revisionFilter(f gen.AdminDeploymentRevisionFilter) (deployment.RevisionFilter, error) {
+	out := deployment.RevisionFilter{
+		ID: uuidIn(f.Id), DeploymentID: uuidIn(f.DeploymentId), RevisionNumber: restfilter.Int((*restfilter.IntInput)(f.RevisionNumber)),
+		ImageID: uuidIn(f.ImageId), ModelVFolderID: uuidIn(f.ModelVfolderId), ResourceGroupID: uuidIn(f.ResourceGroupId),
+		RuntimeVariantID: uuidIn(f.RuntimeVariantId), RevisionPresetID: uuidIn(f.RevisionPresetId),
+		ClusterSize: restfilter.Int((*restfilter.IntInput)(f.ClusterSize)), CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+	}
+	var err error
+	if out.ClusterMode, err = clusterModeFilter(f.ClusterMode); err != nil {
+		return out, err
+	}
+	if out.And, err = nestedList(f.AND, revisionFilter); err != nil {
+		return out, err
+	}
+	if out.Or, err = nestedList(f.OR, revisionFilter); err != nil {
+		return out, err
+	}
+	out.Not, err = nestedList(f.NOT, revisionFilter)
+	return out, err
+}
+
+// nestedList converts the AND, OR or NOT list of a filter.
+func nestedList[I, O any](list *[]I, conv func(I) (O, error)) ([]O, error) {
+	if list == nil {
+		return nil, nil
+	}
+	out := make([]O, len(*list))
+	for i, f := range *list {
+		c, err := conv(f)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = c
+	}
+	return out, nil
+}
+
+// revisionRelation converts a filter on the revisions of a deployment.
+func revisionRelation(f *gen.DeploymentRevisionRelationFilter) (*deployment.Relation[deployment.RevisionFilter], error) {
+	if f == nil {
+		return nil, nil
+	}
+	out := &deployment.Relation[deployment.RevisionFilter]{Exists: f.Exists}
+	for _, e := range []struct {
+		in  *gen.DeploymentRevisionFilter
+		out **deployment.RevisionFilter
+	}{{f.Some, &out.Some}, {f.Every, &out.Every}, {f.None, &out.None}} {
+		if e.in == nil {
+			continue
+		}
+		c, err := revisionFilter(*adminRevisionFilterOf(e.in))
+		if err != nil {
+			return nil, err
+		}
+		*e.out = &c
+	}
+	return out, nil
 }

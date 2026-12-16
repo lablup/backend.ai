@@ -1,6 +1,7 @@
 package deploymentstore
 
 import (
+	"reflect"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,6 +60,27 @@ func filterCond(f deployment.Filter) search.Cond {
 	}
 	if f.TerminatedAt != nil {
 		cs = append(cs, nullableTime(schema.DeploymentsTerminatedAt, *f.TerminatedAt))
+	}
+	if f.Tags != nil {
+		cs = append(cs, search.ArrayAny(schema.DeploymentsTags, *f.Tags))
+	}
+	if f.ReplicaCount != nil {
+		cs = append(cs, search.Int(schema.DeploymentsReplicaCount, *f.ReplicaCount))
+	}
+	if f.DesiredReplicaCount != nil {
+		cs = append(cs, search.Int(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(deployment.Type(), *f.Labels))
+	}
+	if f.Revisions != nil {
+		cs = append(cs, relationCond(schema.DeploymentRevisionsDeploymentID, *f.Revisions, revisionCond))
+	}
+	if f.Replicas != nil {
+		cs = append(cs, relationCond(schema.ReplicasDeploymentID, *f.Replicas, replicaCond))
+	}
+	if f.Agents != nil {
+		cs = append(cs, relationCond(schema.AgentDeploymentRelationsDeploymentID, *f.Agents, agentCond))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
@@ -167,4 +189,58 @@ func nullableTime(col schema.Col[time.Time], f query.TimeFilter) search.Cond {
 		return notEquals
 	}
 	return search.And(search.Time(col, rest), notEquals)
+}
+
+// relationCond turns a filter on a to-many relation into a condition: some is an Exists, none
+// its negation, every the negation of an Exists of the rows that do not match, and exists tells
+// whether there is a row. A mode with no condition is invalid.
+func relationCond[C comparable, F any](join schema.Col[C], r deployment.Relation[F], cond func(F) search.Cond) search.Cond {
+	one := func(f *F) search.Cond {
+		c := cond(*f)
+		if reflect.ValueOf(c).IsZero() {
+			return search.Invalid("some, every and none of a relation filter need at least one condition")
+		}
+		return c
+	}
+	var cs []search.Cond
+	if r.Some != nil {
+		cs = append(cs, search.Exists(join, one(r.Some)))
+	}
+	if r.None != nil {
+		cs = append(cs, search.Not(search.Exists(join, one(r.None))))
+	}
+	if r.Every != nil {
+		cs = append(cs, search.Not(search.Exists(join, search.Not(one(r.Every)))))
+	}
+	if r.Exists != nil {
+		has := search.Exists(join, search.Cond{})
+		if !*r.Exists {
+			has = search.Not(has)
+		}
+		cs = append(cs, has)
+	}
+	if len(cs) == 0 {
+		return search.Invalid("a relation filter needs one of some, every, none and exists")
+	}
+	return search.And(cs...)
+}
+
+// agentCond is the condition of a filter on the link of an agent.
+func agentCond(f deployment.AgentFilter) search.Cond {
+	var cs []search.Cond
+	if f.AgentID != nil {
+		cs = append(cs, uuidFilterCond(schema.AgentDeploymentRelationsAgentID, *f.AgentID, entity.NewID[entity.AgentKind], false))
+	}
+	if f.DeploymentID != nil {
+		cs = append(cs, uuidFilterCond(schema.AgentDeploymentRelationsDeploymentID, *f.DeploymentID, entity.NewID[entity.DeploymentKind], false))
+	}
+	return search.And(cs...)
+}
+
+func mapConds[F any](fs []F, cond func(F) search.Cond) []search.Cond {
+	out := make([]search.Cond, len(fs))
+	for i, f := range fs {
+		out[i] = cond(f)
+	}
+	return out
 }

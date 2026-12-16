@@ -11,7 +11,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // UpdateReplicaGroup is the resolver for the updateReplicaGroup field.
@@ -55,17 +57,14 @@ func (r *replicaGroupResolver) TargetRevision(ctx context.Context, obj *gen.Repl
 // Replicas is the resolver for the replicas field.
 func (r *replicaGroupResolver) Replicas(ctx context.Context, obj *gen.ReplicaGroup, filter *gen.ReplicaFilter, orderBy []*gen.ReplicaOrderBy, limit *int, offset *int) (*gen.ReplicaPage, error) {
 	f := replicaFilterOf(filter)
-	if f == nil {
-		f = &gen.AdminReplicaFilter{}
-	}
-	group := gen.UUIDFilter{Equals: &obj.FieldID}
-	if f.ReplicaGroupID != nil {
-		return nil, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter("replicaGroupId under a replica group"))
-	}
-	f.ReplicaGroupID = &group
 	in, err := replicaSearch(ctx, f, orderBy, limit, offset)
 	if err != nil {
 		return nil, err
+	}
+	// A replicaGroupId of the request applies with the group of the parent.
+	in.Filter = deployment.ReplicaFilter{
+		ReplicaGroupID: &query.UUIDFilter{Equals: &obj.FieldID},
+		And:            []deployment.ReplicaFilter{in.Filter},
 	}
 	res, err := r.Deployments.SearchReplicas(ctx, deploymentID(obj.DeploymentID), in)
 	if err != nil {

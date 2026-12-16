@@ -211,7 +211,7 @@ func (c createSpec) Record(ctx context.Context, tx pgx.Tx, d deployment.Deployme
 func (createSpec) Target(d deployment.Deployment) entity.RuntimeID { return d.ID.Runtime() }
 
 func (c createSpec) CreatedIn(deployment.Deployment) []entity.RuntimeID {
-	return []entity.RuntimeID{c.in.ProjectID.Runtime()}
+	return []entity.RuntimeID{c.in.ProjectID.Runtime(), c.user.Runtime()}
 }
 
 func (createSpec) Preconditions() []row.Precondition { return nil }

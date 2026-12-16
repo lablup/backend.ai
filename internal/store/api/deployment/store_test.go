@@ -45,19 +45,70 @@ type env struct {
 	pool  *pgxpool.Pool
 	wake  *counter
 	admin context.Context
+
+	// The rows the deployments of the tests belong to.
+	domain       uuid.UUID
+	user         uuid.UUID
+	project      uuid.UUID
+	group        uuid.UUID
+	variant      uuid.UUID
+	sessionGroup uuid.UUID
+}
+
+func suffix() string {
+	s := uuid.Must(uuid.NewV7()).String()
+	return s[len(s)-8:]
+}
+
+func (e *env) scan(t *testing.T, sql string, args ...any) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), sql, args...).Scan(&id); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return id
+}
+
+func (e *env) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// newUser inserts a user of the domain.
+func (e *env) newUser(t *testing.T) uuid.UUID {
+	t.Helper()
+	name := "u" + suffix()
+	e.exec(t, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name)
+	return e.scan(t, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state, deleted_at)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready', NULL, NULL FROM rp, sp
+		RETURNING id`, name, e.domain)
+}
+
+// provision gives an entity its node in the permission graph.
+func (e *env) provision(t *testing.T, id entity.RuntimeID) {
+	t.Helper()
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	ctx := t.Context()
-	// The rows of the tests name a domain, a project, a resource group and a user that do not
-	// exist, so the triggers of the foreign keys are off.
-	for _, table := range []string{"deployments", "replica_groups"} {
-		if _, err := pool.Exec(ctx, `ALTER TABLE `+table+` DISABLE TRIGGER ALL`); err != nil {
-			t.Fatal(err)
-		}
-	}
 	singletons, err := rbacstore.LoadSingletons(ctx, pool)
 	if err != nil {
 		t.Fatal(err)
@@ -75,11 +126,24 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e := &env{store: store, pool: pool, wake: wake}
+	e.domain = e.scan(t, `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix())
+	e.user = e.newUser(t)
+	policy := "pp" + suffix()
+	e.exec(t, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy)
+	e.project = e.scan(t, `INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
+		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, "p"+suffix(), policy, e.domain)
+	profile := e.scan(t, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+suffix())
+	e.group = e.scan(t, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
+	e.variant = e.scan(t, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ($1, '{}') RETURNING id`, "rv"+suffix())
+	e.sessionGroup = e.scan(t, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, e.project, e.user)
+	e.provision(t, entity.NewID[entity.ProjectKind](e.project).Runtime())
+	e.provision(t, entity.NewID[entity.UserKind](e.user).Runtime())
 	r := requestctx.WithRequestID(context.Background(), "request-1")
 	r = requestctx.WithClientIP(r, netip.MustParseAddr("192.0.2.1"))
-	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	u := requestctx.ActorUser{ID: user, Role: rbac.Superadmin}
-	return &env{store: store, pool: pool, wake: wake, admin: requestctx.WithActor(r, requestctx.UserActor(u, u))}
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](e.user), Role: rbac.Superadmin}
+	e.admin = requestctx.WithActor(r, requestctx.UserActor(u, u))
+	return e
 }
 
 // fixture is the columns of a deployment a test sets; the rest take the defaults.
@@ -103,29 +167,27 @@ func (e *env) insert(t *testing.T, f fixture) entity.DeploymentID {
 	if f.terminatedAt != nil {
 		state = "terminated"
 	}
-	_, err := e.pool.Exec(t.Context(), `INSERT INTO deployments
+	e.exec(t, `INSERT INTO deployments
 		(id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, desired_state, state, state_changed_at,
 		 replica_count, desired_replica_count, url, terminated_at, open_to_public, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $13, now(), $9, $10, $11, $12, false, now())`,
-		id, f.name, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), f.creator,
-		uuid.Must(uuid.NewV7()), f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt, state)
-	if err != nil {
-		t.Fatal(err)
-	}
+		id, f.name, e.domain, e.project, e.group, f.creator, e.user, f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt, state)
 	return entity.NewID[entity.DeploymentKind](id)
+}
+
+// revision adds a revision of a deployment.
+func (e *env) revision(t *testing.T, deploymentID entity.DeploymentID, number int) uuid.UUID {
+	t.Helper()
+	return e.scan(t, `INSERT INTO deployment_revisions (deployment_id, revision_number, runtime_variant_id, termination_grace_period)
+		VALUES ($1, $2, $3, 0) RETURNING id`, deploymentID.UUID(), number, e.variant)
 }
 
 // replicaGroup adds a replica group of a deployment with a current revision.
 func (e *env) replicaGroup(t *testing.T, deploymentID entity.DeploymentID, current uuid.UUID) uuid.UUID {
 	t.Helper()
-	id := uuid.Must(uuid.NewV7())
-	_, err := e.pool.Exec(t.Context(), `INSERT INTO replica_groups
-		(id, deployment_id, current_revision_id, session_group_id, state, state_changed_at)
-		VALUES ($1, $2, $3, $4, 'ready', now())`, id, deploymentID.UUID(), current, uuid.Must(uuid.NewV7()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
+	return e.scan(t, `INSERT INTO replica_groups
+		(deployment_id, current_revision_id, session_group_id, state, state_changed_at)
+		VALUES ($1, $2, $3, 'ready', now()) RETURNING id`, deploymentID.UUID(), current, e.sessionGroup)
 }
 
 func wantKind(t *testing.T, err error, kind errcode.Kind) {
@@ -139,7 +201,7 @@ func wantKind(t *testing.T, err error, kind errcode.Kind) {
 func TestGetReadsTheCurrentRevisionOfThePrimaryReplicaGroup(t *testing.T) {
 	e := newEnv(t)
 	id := e.insert(t, fixture{name: "web"})
-	revision := uuid.Must(uuid.NewV7())
+	revision := e.revision(t, id, 1)
 	group := e.replicaGroup(t, id, revision)
 	if _, err := e.pool.Exec(t.Context(), `UPDATE deployments SET primary_replica_group_id = $2 WHERE id = $1`, id.UUID(), group); err != nil {
 		t.Fatal(err)
@@ -202,7 +264,7 @@ func TestUpdateOfReplicaCountClearsTheDesiredCount(t *testing.T) {
 
 func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 	e := newEnv(t)
-	creator := uuid.Must(uuid.NewV7())
+	creator := e.newUser(t)
 	url, ended := "https://a.example", time.Now().Add(-time.Hour)
 	e.insert(t, fixture{name: "none"})
 	e.insert(t, fixture{name: "set", creator: &creator, url: &url, terminatedAt: &ended})

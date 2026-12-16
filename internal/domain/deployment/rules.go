@@ -50,12 +50,13 @@ func (in UpdateInput) IsEmpty() bool {
 		in.AgentSelectionPolicy.IsOmitted()
 }
 
-// WakesWorker reports whether the input sets a field the worker reads: the replica count, the
-// strategy and its settings, the public flag, the deploying timeout and the agent selection
-// policy. A name, tags or history limit change needs no worker.
-func (in UpdateInput) WakesWorker() bool {
-	return !in.ReplicaCount.IsOmitted() || !in.Strategy.IsOmitted() || !in.StrategySettings.IsOmitted() ||
-		!in.OpenToPublic.IsOmitted() || !in.DeployingTimeoutSecs.IsOmitted() || !in.AgentSelectionPolicy.IsOmitted()
+// WorkerFieldsDiffer reports whether two states of a deployment differ in a field the worker
+// reads: the replica count, the strategy and its settings, the public flag, the deploying
+// timeout and the agent selection policy. A name, tags or history limit change needs no worker.
+func WorkerFieldsDiffer(before, after Deployment) bool {
+	return before.ReplicaCount != after.ReplicaCount || before.Strategy != after.Strategy ||
+		!bytes.Equal(before.StrategySettings, after.StrategySettings) || before.OpenToPublic != after.OpenToPublic ||
+		before.DeployingTimeoutSecs != after.DeployingTimeoutSecs || before.AgentSelectionPolicy != after.AgentSelectionPolicy
 }
 
 // Validate checks the input. A field of the update is not null.

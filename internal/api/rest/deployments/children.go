@@ -419,18 +419,7 @@ func replicaSearch(f *gen.AdminReplicaFilter, o *[]gen.ReplicaOrderBy, limit, of
 	}
 	in.Page = p
 	if f != nil {
-		if f.AND != nil || f.OR != nil || f.NOT != nil {
-			return in, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter("AND, OR and NOT of the replica filter"))
-		}
-		in.Filter = deployment.ReplicaFilter{
-			ID: uuidIn(f.Id), DeploymentID: uuidIn(f.DeploymentId), ReplicaGroupID: uuidIn(f.ReplicaGroupId), RevisionID: uuidIn(f.RevisionId),
-			CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt)),
-			SessionID: uuidIn(f.SessionId), HealthState: restfilter.String((*restfilter.StringInput)(f.HealthState)),
-		}
-		if in.Filter.State, err = restfilter.EnumFilter[gen.ReplicaState, deployment.ReplicaState](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.ReplicaState])(f.State)); err != nil {
-			return in, err
-		}
-		if in.Filter.Traffic, err = restfilter.EnumFilter[gen.ReplicaTraffic, deployment.Traffic](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.ReplicaTraffic])(f.Traffic)); err != nil {
+		if in.Filter, err = replicaFilter(*f); err != nil {
 			return in, err
 		}
 	}
@@ -452,4 +441,77 @@ func replicaSearch(f *gen.AdminReplicaFilter, o *[]gen.ReplicaOrderBy, limit, of
 		}
 	}
 	return in, nil
+}
+
+// replicaFilter converts a filter of the replicas with its AND, OR and NOT.
+func replicaFilter(f gen.AdminReplicaFilter) (deployment.ReplicaFilter, error) {
+	out := deployment.ReplicaFilter{
+		ID: uuidIn(f.Id), DeploymentID: uuidIn(f.DeploymentId), ReplicaGroupID: uuidIn(f.ReplicaGroupId), RevisionID: uuidIn(f.RevisionId),
+		CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt)),
+		SessionID: uuidIn(f.SessionId), HealthState: restfilter.String((*restfilter.StringInput)(f.HealthState)),
+	}
+	var err error
+	if out.State, err = restfilter.EnumFilter[gen.ReplicaState, deployment.ReplicaState](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.ReplicaState])(f.State)); err != nil {
+		return out, err
+	}
+	if out.Traffic, err = restfilter.EnumFilter[gen.ReplicaTraffic, deployment.Traffic](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.ReplicaTraffic])(f.Traffic)); err != nil {
+		return out, err
+	}
+	if out.And, err = nestedList(f.AND, replicaFilter); err != nil {
+		return out, err
+	}
+	if out.Or, err = nestedList(f.OR, replicaFilter); err != nil {
+		return out, err
+	}
+	out.Not, err = nestedList(f.NOT, replicaFilter)
+	return out, err
+}
+
+// replicaRelation converts a filter on the replicas of a deployment.
+func replicaRelation(f *gen.ReplicaRelationFilter) (*deployment.Relation[deployment.ReplicaFilter], error) {
+	if f == nil {
+		return nil, nil
+	}
+	out := &deployment.Relation[deployment.ReplicaFilter]{Exists: f.Exists}
+	for _, e := range []struct {
+		in  *gen.ReplicaFilter
+		out **deployment.ReplicaFilter
+	}{{f.Some, &out.Some}, {f.Every, &out.Every}, {f.None, &out.None}} {
+		if e.in == nil {
+			continue
+		}
+		c, err := replicaFilter(*adminReplicaFilterOf(e.in))
+		if err != nil {
+			return nil, err
+		}
+		*e.out = &c
+	}
+	return out, nil
+}
+
+// agentRelation converts a filter on the agents linked to a deployment.
+func agentRelation(f *gen.DeploymentAgentRelationFilter) *deployment.Relation[deployment.AgentFilter] {
+	if f == nil {
+		return nil
+	}
+	one := func(a *gen.DeploymentAgentFilter) *deployment.AgentFilter {
+		if a == nil {
+			return nil
+		}
+		return &deployment.AgentFilter{AgentID: uuidIn(a.AgentId), DeploymentID: uuidIn(a.DeploymentId)}
+	}
+	return &deployment.Relation[deployment.AgentFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
+}
+
+func labelRelationInput(f gen.EntityLabelRelationFilter) *restfilter.LabelRelationInput {
+	label := func(l *gen.EntityLabelFilter) *restfilter.LabelInput {
+		if l == nil {
+			return nil
+		}
+		return &restfilter.LabelInput{
+			CreatedAt: (*restfilter.DateTimeInput)(l.CreatedAt), EntityID: (*restfilter.UUIDInput)(l.EntityId), EntityType: (*restfilter.StringInput)(l.EntityType),
+			ID: (*restfilter.UUIDInput)(l.Id), Key: (*restfilter.StringInput)(l.Key), UpdatedAt: (*restfilter.DateTimeInput)(l.UpdatedAt), Value: (*restfilter.StringInput)(l.Value),
+		}
+	}
+	return &restfilter.LabelRelationInput{Every: label(f.Every), Exists: f.Exists, None: label(f.None), Some: label(f.Some)}
 }

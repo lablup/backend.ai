@@ -2,6 +2,7 @@ package deploymentstore_test
 
 import (
 	"crypto/sha256"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +14,9 @@ import (
 )
 
 // The child orders without an index are left out: the created_at of the tokens and the rules,
-// the updated_at of the rules.
+// the updated_at of the rules. They need an index on (created_at, id) of
+// deployment_access_tokens and of deployment_auto_scaling_rules, and on (updated_at, id) of
+// deployment_auto_scaling_rules.
 func TestChildOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	t.Run("revisions", func(t *testing.T) {
@@ -55,9 +58,13 @@ func TestCreateTokenReturnsThePlaintextOnceAndStoresTheHash(t *testing.T) {
 	if err := e.pool.QueryRow(t.Context(), `SELECT token_hash FROM deployment_access_tokens WHERE id = $1`, created.AccessToken.ID.UUID()).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	want := sha256.Sum256([]byte(created.Token))
+	prefix := created.AccessToken.ID.UUID().String() + "."
+	if !strings.HasPrefix(created.Token, prefix) {
+		t.Fatalf("token = %q, want the row id and a dot first", created.Token)
+	}
+	want := sha256.Sum256([]byte(strings.TrimPrefix(created.Token, prefix)))
 	if string(stored) != string(want[:]) {
-		t.Fatal("the stored value is the SHA-256 of the plaintext")
+		t.Fatal("the stored value is the SHA-256 of the secret")
 	}
 	res, err := e.store.SearchTokens(e.admin, id, deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]{})
 	if err != nil || len(res.Items) != 1 {
@@ -75,7 +82,7 @@ func TestCreateTokenWithAPastExpiryIsInvalid(t *testing.T) {
 func TestUpdateGroupWeightOfANonTargetGroupIsAConflict(t *testing.T) {
 	e := newEnv(t)
 	id := e.insert(t, fixture{name: "web"})
-	group := e.replicaGroup(t, id, id.UUID())
+	group := e.replicaGroup(t, id, e.revision(t, id, 1))
 	_, err := e.store.UpdateGroupWeight(e.admin, entity.NewID[deployment.ReplicaGroupKind](group), 50)
 	wantKind(t, err, errcode.Conflict)
 	if e.wake.n.Load() != 0 {

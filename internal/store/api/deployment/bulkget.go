@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -205,26 +206,95 @@ func (s *Store) BulkGetRule(ctx context.Context, ids []deployment.AutoScalingRul
 	})
 }
 
-// ReplicaIDs returns the ids of the replicas of a deployment, with the READ of it.
-func (s *Store) ReplicaIDs(ctx context.Context, id entity.DeploymentID) ([]uuid.UUID, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, replicaIDsRead{s: s, id: id})
+// ReadableSessionIDs returns the ids of the sessions of the replicas of a deployment that the
+// acting user may read. It is a pipeline.ReadNested: the parent gate is the READ of the
+// deployment and the end gate the READ of each session, and a session the user may not read is
+// left out as if it did not exist.
+func (s *Store) ReadableSessionIDs(ctx context.Context, id entity.DeploymentID) ([]entity.SessionID, error) {
+	res, err := pipeline.ReadNested(ctx, s.std.Pipeline, sessionIDsRead{s: s, id: id})
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	if len(res.Successes) == 0 {
+		return nil, nil
+	}
+	return res.Successes[0], nil
 }
 
-type replicaIDsRead struct {
+type sessionIDsRead struct {
 	s  *Store
 	id entity.DeploymentID
 }
 
-func (r replicaIDsRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: deployment.SearchReplicasOperation(), ID: r.id.Runtime()}
+func (sessionIDsRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: deployment.ListSessionsOperation()}
 }
 
-func (replicaIDsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (sessionIDsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r replicaIDsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]uuid.UUID, error) {
-	ids, err := r.s.q.ReplicaIDsOfDeployment(ctx, tx, r.id)
+func (r sessionIDsRead) Parents() []entity.DeploymentID { return []entity.DeploymentID{r.id} }
+
+// Targets are the sessions of the replicas of the deployment; the gate decides the READ of each.
+func (r sessionIDsRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID) ([]entity.RuntimeID, error) {
+	ids, err := r.s.q.SessionIDsOfDeployment(ctx, tx, r.id)
 	if err != nil {
 		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
 	}
-	return ids, nil
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Runtime()
+	}
+	return out, nil
+}
+
+func (r sessionIDsRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID, readable pipeline.Readable) ([][]entity.SessionID, error) {
+	ids, err := r.s.q.SessionIDsOfDeployment(ctx, tx, r.id)
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
+	}
+	allowed := make(map[entity.RuntimeID]bool, len(readable.IDs))
+	for _, id := range readable.IDs {
+		allowed[id] = true
+	}
+	out := make([]entity.SessionID, 0, len(ids))
+	for _, id := range ids {
+		if readable.All || allowed[id.Runtime()] {
+			out = append(out, id)
+		}
+	}
+	return [][]entity.SessionID{out}, nil
+}
+
+// BulkGetAgent reads each link of a pair with the READ of its deployment. A pair that is not
+// linked or whose deployment the caller may not read is in Failed.
+func (s *Store) BulkGetAgent(ctx context.Context, pairs []deployment.AgentPair) (query.Partial[deployment.AgentPair, deployment.AgentPair], error) {
+	return pipeline.ReadBulk(ctx, s.std.Pipeline, &bulkGet[deployment.AgentPair, deployment.AgentPair]{
+		op: deployment.BulkGetAgentOperation(), ids: pairs,
+		owners: func(_ context.Context, _ pgx.Tx, items []deployment.AgentPair) ([]entity.RuntimeID, error) {
+			out := make([]entity.RuntimeID, len(items))
+			for i, p := range items {
+				out[i] = p.DeploymentID.Runtime()
+			}
+			return out, nil
+		},
+		load: func(ctx context.Context, tx pgx.Tx, pairs []deployment.AgentPair) (map[deployment.AgentPair]deployment.AgentPair, error) {
+			deployments, agents := make([]uuid.UUID, len(pairs)), make([]uuid.UUID, len(pairs))
+			for i, p := range pairs {
+				deployments[i], agents[i] = p.DeploymentID.UUID(), p.AgentID.UUID()
+			}
+			rows, err := s.q.LinkedAgentPairs(ctx, tx, sqlgen.LinkedAgentPairsParams{DeploymentIds: deployments, AgentIds: agents})
+			if err != nil {
+				return nil, db.TranslateError(err, deployment.Type(), errcode.Read)
+			}
+			out := make(map[deployment.AgentPair]deployment.AgentPair, len(rows))
+			for _, r := range rows {
+				p := deployment.AgentPair{DeploymentID: r.DeploymentID, AgentID: r.AgentID}
+				out[p] = p
+			}
+			return out, nil
+		},
+	})
 }

@@ -178,6 +178,17 @@ func BulkGetRevisionOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_deployment_revisions", errcode.Read)}
 }
 
+// ListSessionsOperation is the list of the sessions under a deployment: a READ of the
+// deployment and of each session.
+func ListSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_deployment_sessions", errcode.Search)}
+}
+
+// BulkGetAgentOperation is the partial bulk get of the links of agents.
+func BulkGetAgentOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_deployment_agents", errcode.Read)}
+}
+
 // BulkGetGroupOperation is the partial bulk get of replica groups.
 func BulkGetGroupOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_replica_groups", errcode.Read)}

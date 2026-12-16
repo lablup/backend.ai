@@ -16,6 +16,15 @@
 //   - Update is a row.Update spec with a guard that names a deployment whose termination is
 //     requested a conflict. Sending replicaCount alone sets desired_replica_count to NULL, and a change
 //     of the strategy or its settings is checked against the row in the same transaction.
+//   - A request wakes the reconciler only when it changed a value the worker reads: Update and
+//     PartialBulkUpdate compare the fields before and after, a link, a revision target, a
+//     replica group weight and the desired replica count cleared by a rule purge count rows
+//     written.
+//   - A replica health state is the observed_state of the runtime_objects row whose
+//     external_kind is health_check and target_type replica.
+//   - ReadableSessionIDs is a pipeline.ReadNested: the READ of the deployment, then the READ of
+//     each session of its replicas.
+//   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package deploymentstore
