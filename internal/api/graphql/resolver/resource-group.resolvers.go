@@ -327,38 +327,32 @@ func (r *resourceGroupResolver) IdleCheckers(ctx context.Context, obj *gen.Resou
 
 // DomainFairShares is the resolver for the domainFairShares field.
 func (r *resourceGroupResolver) DomainFairShares(ctx context.Context, obj *gen.ResourceGroup, filter *gen.DomainFairShareFilter, orderBy []*gen.DomainFairShareOrderBy, limit *int, offset *int) (*gen.DomainFairSharePage, error) {
-	var zero *gen.DomainFairSharePage
-	return zero, notImplemented("ResourceGroup", "domainFairShares", "DomainFairSharePage")
+	return r.DomainFairSharesOfResourceGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ProjectFairShares is the resolver for the projectFairShares field.
 func (r *resourceGroupResolver) ProjectFairShares(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ProjectFairShareFilter, orderBy []*gen.ProjectFairShareOrderBy, limit *int, offset *int) (*gen.ProjectFairSharePage, error) {
-	var zero *gen.ProjectFairSharePage
-	return zero, notImplemented("ResourceGroup", "projectFairShares", "ProjectFairSharePage")
+	return r.ProjectFairSharesOfResourceGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // UserFairShares is the resolver for the userFairShares field.
 func (r *resourceGroupResolver) UserFairShares(ctx context.Context, obj *gen.ResourceGroup, filter *gen.UserFairShareFilter, orderBy []*gen.UserFairShareOrderBy, limit *int, offset *int) (*gen.UserFairSharePage, error) {
-	var zero *gen.UserFairSharePage
-	return zero, notImplemented("ResourceGroup", "userFairShares", "UserFairSharePage")
+	return r.UserFairSharesOfResourceGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // DomainUsageBuckets is the resolver for the domainUsageBuckets field.
 func (r *resourceGroupResolver) DomainUsageBuckets(ctx context.Context, obj *gen.ResourceGroup, filter *gen.DomainUsageBucketFilter, orderBy []*gen.DomainUsageBucketOrderBy, limit *int, offset *int) (*gen.DomainUsageBucketPage, error) {
-	var zero *gen.DomainUsageBucketPage
-	return zero, notImplemented("ResourceGroup", "domainUsageBuckets", "DomainUsageBucketPage")
+	return r.resourceGroupDomainUsageBuckets(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ProjectUsageBuckets is the resolver for the projectUsageBuckets field.
 func (r *resourceGroupResolver) ProjectUsageBuckets(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ProjectUsageBucketFilter, orderBy []*gen.ProjectUsageBucketOrderBy, limit *int, offset *int) (*gen.ProjectUsageBucketPage, error) {
-	var zero *gen.ProjectUsageBucketPage
-	return zero, notImplemented("ResourceGroup", "projectUsageBuckets", "ProjectUsageBucketPage")
+	return r.resourceGroupProjectUsageBuckets(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // UserUsageBuckets is the resolver for the userUsageBuckets field.
 func (r *resourceGroupResolver) UserUsageBuckets(ctx context.Context, obj *gen.ResourceGroup, filter *gen.UserUsageBucketFilter, orderBy []*gen.UserUsageBucketOrderBy, limit *int, offset *int) (*gen.UserUsageBucketPage, error) {
-	var zero *gen.UserUsageBucketPage
-	return zero, notImplemented("ResourceGroup", "userUsageBuckets", "UserUsageBucketPage")
+	return r.resourceGroupUserUsageBuckets(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
