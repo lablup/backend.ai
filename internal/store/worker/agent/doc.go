@@ -10,4 +10,7 @@
 //     restarting and whose last report is older than a time to `lost`, and adds the change to
 //     the observation history. It does not move `observed_at`, so a later report of the agent is
 //     still newer than the stored one and records `alive` again.
+//   - PendingImagePurges reads the pending rows of `agent_image_purges`, and FinishImagePurge
+//     ends one with the status `succeeded` or `failed` and the error of each image, once
+//     (`routines/agentimagepurge` calls them).
 package workeragent

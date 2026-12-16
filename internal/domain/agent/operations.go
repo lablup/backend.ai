@@ -76,6 +76,12 @@ func InstalledImagesOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "list_agent_installed_images", errcode.Search)}
 }
 
+// PurgeImagesOperation is the request to delete images from the disk of an agent. It is decided
+// on the agent entity type as a whole, so a superadmin passes it.
+func PurgeImagesOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "purge_agent_images", errcode.Update)}
+}
+
 // SearchSessionsOperation is the search of the sessions that have kernels on an agent: the READ
 // of the sessions in the scope of the agent.
 func SearchSessionsOperation() rbac.ScopeOp {

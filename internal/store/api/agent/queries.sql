@@ -72,6 +72,19 @@ SELECT DISTINCT resource_group_id FROM user_resource_group_relations WHERE user_
 -- name: ExistingResourceGroups :many
 SELECT id FROM resource_groups WHERE id = ANY(@ids::uuid[]);
 
+-- name: ImageNames :many
+SELECT id, name FROM images WHERE id = ANY(@ids::uuid[]);
+
+-- name: InsertAgentImagePurge :one
+INSERT INTO agent_image_purges (agent_id, force, no_prune)
+VALUES (@agent_id, @force, @no_prune)
+RETURNING id;
+
+-- name: InsertAgentImagePurgeImages :exec
+INSERT INTO agent_image_purge_images (purge_id, ordinal, image_id, name)
+SELECT @purge_id::uuid, t.ordinal, t.image_id, t.name
+FROM jsonb_to_recordset(@images::jsonb) AS t(ordinal int, image_id uuid, name text);
+
 -- name: CountKernelsOfAgent :one
 SELECT count(*) FROM kernels WHERE agent_id = @agent_id;
 
