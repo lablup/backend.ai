@@ -2,6 +2,7 @@ package notificationrulestore_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/netip"
 	"strings"
 	"testing"
@@ -22,12 +23,10 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	notificationrulestore "github.com/lablup/backend.ai/internal/store/api/notificationrule"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
-	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 )
@@ -496,16 +495,12 @@ func TestRoleOfTheGlobalScope(t *testing.T) {
 	}
 }
 
-// The statement of the deliveries of a rule, newest first, is served by ix_notification_deliveries_rule_created_at.
+// The statement of the deliveries of a rule, newest first, reads through
+// ix_notification_deliveries_rule_created_at: the scan under the Limit node names it.
 func TestDeliveriesOrderIsServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	rule := e.rule(t, e.channel(t), "r")
-	spec := notificationrulestore.DeliverySpecOf(e.store)
-	stmt, err := spec.Statement(search.Query{
-		Where:   search.Eq(schema.NotificationDeliveriesRuleID, rule.ID),
-		Order:   []search.OrderBy{{Ref: search.Col(schema.NotificationDeliveriesCreatedAt), Direction: query.Desc}},
-		Columns: []schema.AnyCol{spec.IDColumn()},
-	})
+	stmt, err := notificationrulestore.DeliveriesStatementOf(e.store, rule.ID, notificationrule.DeliveryInput{Skip: query.Skip{Total: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,22 +512,56 @@ func TestDeliveriesOrderIsServedByAnIndex(t *testing.T) {
 	if _, err := tx.Exec(t.Context(), `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(t.Context(), "EXPLAIN "+stmt.SQL, stmt.Args...)
-	if err != nil {
-		t.Fatal(err)
+	var raw []byte
+	if err := tx.QueryRow(t.Context(), "EXPLAIN (FORMAT JSON) "+stmt.SQL, stmt.Args...).Scan(&raw); err != nil {
+		t.Fatalf("explain: %v\n%s", err, stmt.SQL)
 	}
-	defer rows.Close()
-	var plan strings.Builder
-	for rows.Next() {
-		var line string
-		if err := rows.Scan(&line); err != nil {
-			t.Fatal(err)
+	var plans []struct {
+		Plan planNode `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("plan = %s, %v", raw, err)
+	}
+	limit, ok := plans[0].Plan.find("Limit")
+	if !ok {
+		t.Fatalf("the plan has no Limit node:\n%s", raw)
+	}
+	if name, ok := limit.indexName(); !ok || name != "ix_notification_deliveries_rule_created_at" {
+		t.Errorf("the scan under Limit uses the index %q, want ix_notification_deliveries_rule_created_at:\n%s", name, raw)
+	}
+}
+
+// planNode is a node of the JSON plan of EXPLAIN.
+type planNode struct {
+	NodeType  string     `json:"Node Type"`
+	IndexName string     `json:"Index Name"`
+	Plans     []planNode `json:"Plans"`
+}
+
+// find returns the first node of the type, the root first.
+func (n planNode) find(nodeType string) (planNode, bool) {
+	if n.NodeType == nodeType {
+		return n, true
+	}
+	for _, c := range n.Plans {
+		if f, ok := c.find(nodeType); ok {
+			return f, true
 		}
-		plan.WriteString(line + "\n")
 	}
-	if !strings.Contains(plan.String(), "ix_notification_deliveries_rule_created_at") {
-		t.Errorf("the plan does not use the index:\n%s", plan.String())
+	return planNode{}, false
+}
+
+// indexName returns the index of the first scan of the node that names one.
+func (n planNode) indexName() (string, bool) {
+	if n.IndexName != "" {
+		return n.IndexName, true
 	}
+	for _, c := range n.Plans {
+		if name, ok := c.indexName(); ok {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 func (e env) pendingDelivery(t *testing.T, rule entity.NotificationRuleID) {

@@ -3,6 +3,7 @@ package notificationrulestore
 import (
 	"maps"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/notificationrule"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 )
@@ -17,5 +18,8 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[notificationrule.OrderField
 	return s.spec, m
 }
 
-// DeliverySpecOf exposes the search Spec of the deliveries, to check the plan of its statement.
-func DeliverySpecOf(s *Store) *search.Spec { return s.deliverySpec }
+// DeliveriesStatementOf returns the statement of the search that Deliveries runs for the rule and
+// the input, to check its plan.
+func DeliveriesStatementOf(s *Store, rule entity.NotificationRuleID, in notificationrule.DeliveryInput) (search.Statement, error) {
+	return s.deliverySpec.Statement(deliveriesRead{s: s, rule: rule, in: in}.query())
+}

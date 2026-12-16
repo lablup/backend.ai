@@ -512,34 +512,64 @@ func TestRoleOfTheGlobalScope(t *testing.T) {
 	}
 }
 
-// A channel turned on again gives up the pending deliveries of its rules; one that stays on does not.
-func TestReenableGivesUpThePendingDeliveriesOfItsRules(t *testing.T) {
-	e := newEnv(t)
-	on, off := true, false
-	created, err := e.store.Create(e.admin, webhookInput("hook"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rule := addRule(t, e, created.ID)
+func addDelivery(t *testing.T, e env, rule uuid.UUID) {
+	t.Helper()
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO notification_deliveries (rule_id, history_id, history_created_at, target_type, target_id, next_attempt_at)
 		VALUES ($1, gen_random_uuid(), now(), 'session', gen_random_uuid(), now())`, rule); err != nil {
 		t.Fatal(err)
 	}
-	state := func() (status string) {
-		if err := e.pool.QueryRow(t.Context(), `SELECT status FROM notification_deliveries WHERE rule_id = $1`, rule).Scan(&status); err != nil {
-			t.Fatal(err)
-		}
-		return status
+}
+
+func deliveryOf(t *testing.T, e env, rule uuid.UUID) (status, reason string) {
+	t.Helper()
+	var msg *string
+	if err := e.pool.QueryRow(t.Context(), `SELECT status, error_message FROM notification_deliveries WHERE rule_id = $1`, rule).Scan(&status, &msg); err != nil {
+		t.Fatal(err)
 	}
-	for _, step := range []struct {
-		enabled *bool
-		want    string
-	}{{&on, "pending"}, {&off, "pending"}, {&on, "failed"}} {
-		if _, err := e.store.Update(e.admin, created.ID, notificationchannel.UpdateInput{Enabled: step.enabled}); err != nil {
+	if msg != nil {
+		reason = *msg
+	}
+	return status, reason
+}
+
+// A channel turned on again, by Update or by PartialBulkUpdate, gives up the pending deliveries of
+// its rules; one that stays on does not.
+func TestReenableGivesUpThePendingDeliveriesOfItsRules(t *testing.T) {
+	e := newEnv(t)
+	on, off := true, false
+	update := map[string]func(entity.NotificationChannelID, *bool) error{
+		"Update": func(id entity.NotificationChannelID, enabled *bool) error {
+			_, err := e.store.Update(e.admin, id, notificationchannel.UpdateInput{Enabled: enabled})
+			return err
+		},
+		"PartialBulkUpdate": func(id entity.NotificationChannelID, enabled *bool) error {
+			res, err := e.store.PartialBulkUpdate(e.admin, []notificationchannel.UpdateItem{{ID: id, Input: notificationchannel.UpdateInput{Enabled: enabled}}})
+			if err == nil && len(res.Failed) != 0 {
+				err = res.Failed[0].Err
+			}
+			return err
+		},
+	}
+	for name, run := range update {
+		created, err := e.store.Create(e.admin, webhookInput("hook-"+name))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if got := state(); got != step.want {
-			t.Errorf("after enabled = %v: delivery = %s, want %s", *step.enabled, got, step.want)
+		rule := addRule(t, e, created.ID)
+		addDelivery(t, e, rule)
+		for _, step := range []struct {
+			enabled *bool
+			want    string
+		}{{&on, "pending"}, {&off, "pending"}, {&on, "failed"}} {
+			if err := run(created.ID, step.enabled); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if got, _ := deliveryOf(t, e, rule); got != step.want {
+				t.Errorf("%s after enabled = %v: delivery = %s, want %s", name, *step.enabled, got, step.want)
+			}
+		}
+		if _, reason := deliveryOf(t, e, rule); reason != "channel was turned off" {
+			t.Errorf("%s: error_message = %q, want \"channel was turned off\"", name, reason)
 		}
 	}
 }

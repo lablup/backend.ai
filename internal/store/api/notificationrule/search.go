@@ -125,11 +125,16 @@ func (r deliveriesRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	if _, err := r.s.q.GetNotificationRule(ctx, tx, r.rule); err != nil {
 		return query.Result[notificationrule.Delivery]{}, db.TranslateError(err, notificationrule.Type(), errcode.Read)
 	}
-	return r.s.deliverySearcher.Global(ctx, tx, search.Query{
+	return r.s.deliverySearcher.Global(ctx, tx, r.query())
+}
+
+// query is the search of the deliveries of the rule: the newest first.
+func (r deliveriesRead) query() search.Query {
+	return search.Query{
 		Where:   search.Eq(schema.NotificationDeliveriesRuleID, r.rule),
 		Order:   []search.OrderBy{{Ref: search.Col(schema.NotificationDeliveriesCreatedAt), Direction: query.Desc}},
 		Page:    r.in.Page,
 		Columns: deliveryColumns(),
 		Skip:    r.in.Skip,
-	})
+	}
 }

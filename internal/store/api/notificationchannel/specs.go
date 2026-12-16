@@ -73,7 +73,8 @@ func (createSpec) Preconditions() []row.Precondition { return nil }
 
 // updateSpec is the row.Updater of the fields a user edits. The row lock serializes the
 // updates of one channel, so the type the settings and the secret are checked against is the
-// type the statement writes.
+// type the statement writes. An update that turns the channel on again gives up the pending
+// deliveries of its rules in the same transaction.
 type updateSpec struct {
 	s  *Store
 	id entity.NotificationChannelID

@@ -14,7 +14,8 @@
 //   - An Update that turns a channel on again gives up the pending deliveries of its rules
 //     (failed, "channel was turned off") in the same transaction. Turning a channel type off
 //     and on (EnableType, DisableType) does not: its pending deliveries wait and are sent when
-//     the type is on again.
+//     the type is on again. A message being sent while the channel is turned off and on can
+//     reach its target and still be recorded as failed.
 //   - A read gives the names of the secret fields that have a value and never the secret.
 //   - Types, EnableType and DisableType list and switch the entity extensions.
 //
