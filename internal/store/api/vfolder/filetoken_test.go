@@ -37,9 +37,9 @@ func (w world) readyFileVFolder(t *testing.T, s *vfolderstore.Store) (vfolder.VF
 }
 
 // allowFiles sets the permissions of the storage policy of the user.
-func (w world) allowFiles(t *testing.T, user entity.UserID, perms string) {
+func (w world) allowFiles(t *testing.T, user entity.UserID, perms ...string) {
 	t.Helper()
-	w.exec(t, `UPDATE storage_policies SET permissions = '`+perms+`' WHERE id = (SELECT storage_policy_id FROM users WHERE id = $1)`, user.UUID())
+	w.exec(t, `UPDATE storage_policies SET permissions = $2::varchar[] WHERE id = (SELECT storage_policy_id FROM users WHERE id = $1)`, user.UUID(), perms)
 }
 
 func TestFileTargetGatesTheReadAndTheWriteOfTheVFolder(t *testing.T) {
@@ -49,7 +49,7 @@ func TestFileTargetGatesTheReadAndTheWriteOfTheVFolder(t *testing.T) {
 	v, _ := w.readyFileVFolder(t, s)
 	reader, writer, writeOnly := w.addUser(t), w.addUser(t), w.addUser(t)
 	for _, u := range []entity.UserID{reader, writer, writeOnly} {
-		w.allowFiles(t, u, "{upload-file,download-file,modify-vfolder}")
+		w.allowFiles(t, u, "upload-file", "download-file", "modify-vfolder")
 	}
 	w.grantIn(t, reader, w.project.Runtime(), rbac.PermissionRead)
 	w.grantIn(t, writer, w.project.Runtime(), rbac.PermissionRead|rbac.PermissionUpdate)
@@ -93,14 +93,14 @@ func TestFileTargetNeedsTheStoragePolicyOfTheOperation(t *testing.T) {
 			t.Errorf("%s with no storage policy permission: %v, want forbidden", op, err)
 		}
 	}
-	w.allowFiles(t, user, "{download-file}")
+	w.allowFiles(t, user, "download-file")
 	if _, err := s.FileTarget(ctx, v.ID, grantOf(t, "download")); err != nil {
 		t.Errorf("download with download-file: %v", err)
 	}
 	if _, err := s.FileTarget(ctx, v.ID, grantOf(t, "download", "upload")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("upload without upload-file: %v, want forbidden", err)
 	}
-	w.allowFiles(t, user, "{modify-vfolder}")
+	w.allowFiles(t, user, "modify-vfolder")
 	for _, op := range []string{"mkdir", "rename", "delete"} {
 		if _, err := s.FileTarget(ctx, v.ID, grantOf(t, op)); err != nil {
 			t.Errorf("%s with modify-vfolder: %v", op, err)
@@ -114,7 +114,7 @@ func TestFileTargetAnswersAnUnknownVFolderAsGetDoes(t *testing.T) {
 	s := newStore(t, pool)
 	v, _ := w.readyFileVFolder(t, s)
 	user := w.addUser(t)
-	w.allowFiles(t, user, "{download-file}")
+	w.allowFiles(t, user, "download-file")
 	missing := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
 
 	for name, c := range map[string]struct {
@@ -200,10 +200,9 @@ func (w world) joinProject(t *testing.T, user entity.UserID, project entity.Proj
 }
 
 // allowFilesInProject sets the permissions of the storage policy of the project.
-func (w world) allowFilesInProject(t *testing.T, project entity.ProjectID, perms string) {
+func (w world) allowFilesInProject(t *testing.T, project entity.ProjectID, perms ...string) {
 	t.Helper()
-	w.exec(t, `WITH sp AS (INSERT INTO storage_policies (name, permissions) VALUES ('project-'||$2::text, '`+perms+`') RETURNING id)
-		UPDATE projects SET storage_policy_id = (SELECT id FROM sp) WHERE id = $1`, project.UUID(), suffix())
+	w.exec(t, `UPDATE projects SET storage_policy_id = $2 WHERE id = $1`, project.UUID(), w.policyOf(t, perms...))
 }
 
 func TestFileTargetReadsThePolicyOfTheRequestingUserNotTheOwner(t *testing.T) {
@@ -219,13 +218,13 @@ func TestFileTargetReadsThePolicyOfTheRequestingUserNotTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.exec(t, `UPDATE vfolders SET state = 'ready' WHERE id = $1`, v.ID.UUID())
-	w.allowFiles(t, owner, "{download-file}")
+	w.allowFiles(t, owner, "download-file")
 	w.grantIn(t, other, personal.Runtime(), rbac.PermissionRead)
 
 	if _, err := s.FileTarget(userCtx(other), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("the owner alone holds download-file: %v, want forbidden", err)
 	}
-	w.allowFiles(t, other, "{download-file}")
+	w.allowFiles(t, other, "download-file")
 	if _, err := s.FileTarget(userCtx(other), v.ID, grantOf(t, "download")); err != nil {
 		t.Errorf("the requesting user holds download-file: %v", err)
 	}
@@ -239,7 +238,7 @@ func TestFileTargetReadsThePoliciesOfTheProjectsOfTheUser(t *testing.T) {
 	user := w.addUser(t)
 	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionRead)
 	elsewhere := w.addProject(t, "general", nil)
-	w.allowFilesInProject(t, elsewhere, "{download-file}")
+	w.allowFilesInProject(t, elsewhere, "download-file")
 
 	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("a project the user is not a member of: %v, want forbidden", err)
@@ -250,5 +249,111 @@ func TestFileTargetReadsThePoliciesOfTheProjectsOfTheUser(t *testing.T) {
 	}
 	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "upload")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("a permission no policy holds: %v, want forbidden", err)
+	}
+}
+
+// policyOf makes a storage policy that holds the permissions.
+func (w world) policyOf(t *testing.T, perms ...string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := w.pool.QueryRow(t.Context(), `INSERT INTO storage_policies (name, permissions) VALUES ('p-'||$1::text, $2::varchar[]) RETURNING id`, suffix(), perms).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func (w world) groupOfVolume(t *testing.T, volume uuid.UUID) uuid.UUID {
+	t.Helper()
+	var g uuid.UUID
+	if err := w.pool.QueryRow(t.Context(), `SELECT storage_group_id FROM storage_volumes WHERE id = $1`, volume).Scan(&g); err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func TestFileTargetIgnoresAProjectOrADomainThatIsNotReady(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	v, _ := w.readyFileVFolder(t, s)
+	user := w.addUser(t)
+	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionRead)
+	elsewhere := w.addProject(t, "general", nil)
+	w.allowFilesInProject(t, elsewhere, "download-file")
+	w.joinProject(t, user, elsewhere)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); err != nil {
+		t.Fatalf("a project that is ready: %v", err)
+	}
+	w.exec(t, `UPDATE projects SET state = 'deleted' WHERE id = $1`, elsewhere.UUID())
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a project that is deleted: %v, want forbidden", err)
+	}
+
+	w.exec(t, `UPDATE storage_policies SET permissions = '{upload-file}' WHERE id = $1`, w.policy)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "upload")); err != nil {
+		t.Fatalf("a domain that is ready: %v", err)
+	}
+	w.exec(t, `UPDATE domains SET state = 'deleted' WHERE id = $1`, w.domain)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "upload")); err == nil {
+		t.Error("a domain that is deleted: the policy of the domain still allowed the upload")
+	}
+}
+
+func TestFileTargetReadsTheAssignmentsOnTheStorageGroupOfTheVolume(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	v, vol := w.readyFileVFolder(t, s)
+	group := w.groupOfVolume(t, vol)
+	otherGroup, _ := w.addGroup(t)
+	user := w.addUser(t)
+	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionRead)
+	member := w.addProject(t, "general", nil)
+	w.joinProject(t, user, member)
+	ctx := userCtx(user)
+	download := func() error {
+		_, err := s.FileTarget(ctx, v.ID, grantOf(t, "download"))
+		return err
+	}
+
+	policy := w.policyOf(t, "download-file")
+	w.exec(t, `INSERT INTO user_storage_group_assignments (user_id, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)`, user.UUID(), otherGroup, policy)
+	if err := download(); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a user assignment on another storage group: %v, want forbidden", err)
+	}
+	w.exec(t, `UPDATE user_storage_group_assignments SET storage_group_id = $2 WHERE user_id = $1`, user.UUID(), group)
+	if err := download(); err != nil {
+		t.Errorf("a user assignment on the storage group of the volume: %v", err)
+	}
+	w.exec(t, `DELETE FROM user_storage_group_assignments WHERE user_id = $1`, user.UUID())
+
+	w.exec(t, `INSERT INTO project_storage_group_assignments (project_id, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)`, member.UUID(), group, policy)
+	if err := download(); err != nil {
+		t.Errorf("an assignment of a project the user is a member of: %v", err)
+	}
+	w.exec(t, `DELETE FROM project_storage_group_assignments WHERE project_id = $1`, member.UUID())
+	if err := download(); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("no assignment left: %v, want forbidden", err)
+	}
+
+	w.exec(t, `INSERT INTO domain_storage_group_assignments (domain_id, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)`, w.domain, group, policy)
+	if err := download(); err != nil {
+		t.Errorf("an assignment of the domain: %v", err)
+	}
+}
+
+func TestFileTargetIgnoresAProjectOfAnotherDomain(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	v, _ := w.readyFileVFolder(t, s)
+	user := w.addUser(t)
+	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionRead)
+	other := newWorld(t, pool)
+	foreign := other.addProject(t, "general", nil)
+	w.allowFilesInProject(t, foreign, "download-file")
+	w.joinProject(t, user, foreign)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a project of another domain: %v, want forbidden", err)
 	}
 }

@@ -286,20 +286,25 @@ func (q *Queries) DomainHasCountLimit(ctx context.Context, db DBTX, id entity.Do
 }
 
 const fileVolumeAllows = `-- name: FileVolumeAllows :one
-WITH member_project AS (
+WITH actor AS (
+    SELECT u.id, u.storage_policy_id FROM users u WHERE u.id = $2
+), dom AS (
+    SELECT d.id, d.storage_policy_id FROM domains d WHERE d.id = $3 AND d.state = 'ready'
+), member_project AS (
     SELECT p.id, p.storage_policy_id
-    FROM virtual_entities uv
+    FROM actor
+    JOIN virtual_entities uv ON uv.entity_type = 'user' AND uv.entity_id = actor.id
     JOIN entity_memberships m ON m.member_entity_id = uv.id
-    JOIN virtual_entities pv ON pv.id = m.virtual_entity_id
-    JOIN projects p ON p.id = pv.entity_id
-    WHERE uv.entity_type = 'user' AND uv.entity_id = $2 AND pv.entity_type = 'project' AND p.domain_id = $3
+    JOIN virtual_entities pv ON pv.id = m.virtual_entity_id AND pv.entity_type = 'project'
+    JOIN projects p ON p.id = pv.entity_id AND p.state = 'ready'
+    WHERE p.domain_id = $3
 ), policy AS (
-    SELECT u.storage_policy_id AS id FROM users u WHERE u.id = $2
-    UNION SELECT d.storage_policy_id FROM domains d WHERE d.id = $3
+    SELECT actor.storage_policy_id AS id FROM actor
+    UNION SELECT dom.storage_policy_id FROM dom
     UNION SELECT mp.storage_policy_id FROM member_project mp
-    UNION SELECT a.storage_policy_id FROM user_storage_group_assignments a WHERE a.storage_group_id = $4::uuid AND a.user_id = $2
+    UNION SELECT a.storage_policy_id FROM user_storage_group_assignments a JOIN actor ON actor.id = a.user_id WHERE a.storage_group_id = $4::uuid
     UNION SELECT a.storage_policy_id FROM project_storage_group_assignments a JOIN member_project mp ON mp.id = a.project_id WHERE a.storage_group_id = $4::uuid
-    UNION SELECT a.storage_policy_id FROM domain_storage_group_assignments a WHERE a.storage_group_id = $4::uuid AND a.domain_id = $3
+    UNION SELECT a.storage_policy_id FROM domain_storage_group_assignments a JOIN dom ON dom.id = a.domain_id WHERE a.storage_group_id = $4::uuid
 )
 SELECT COALESCE(bool_or($1::text = ANY(sp.permissions)), false)::bool AS allowed
 FROM policy
@@ -308,12 +313,12 @@ JOIN storage_policies sp ON sp.id = policy.id
 
 type FileVolumeAllowsParams struct {
 	Permission string
-	ActorID    uuid.UUID
+	ActorID    entity.UserID
 	DomainID   entity.DomainID
 	GroupID    uuid.NullUUID
 }
 
-// Whether a storage policy holds the permission for a file operation of the user: the policy of the user, of the domain of the vfolder and of every project of that domain the user is a member of, and the policy of each of them on the storage group of the volume. The policy of the owner of the vfolder is not read.
+// Whether a storage policy holds the permission for a file operation of the user, as the host permission of main decides it: the policy of the user, of the domain of the vfolder and of every project of that domain the user is a member of, and the policy of each of them on the storage group of the volume. A project or a domain that is not ready counts for nothing. The policy of the owner of the vfolder is not read.
 func (q *Queries) FileVolumeAllows(ctx context.Context, db DBTX, arg FileVolumeAllowsParams) (bool, error) {
 	row := db.QueryRow(ctx, fileVolumeAllows,
 		arg.Permission,
