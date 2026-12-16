@@ -286,14 +286,12 @@ func (r *resourceGroupResolver) Users(ctx context.Context, obj *gen.ResourceGrou
 
 // Agents is the resolver for the agents field.
 func (r *resourceGroupResolver) Agents(ctx context.Context, obj *gen.ResourceGroup, filter *gen.AgentFilter, orderBy []*gen.AgentOrderBy, limit *int, offset *int) (*gen.AgentPage, error) {
-	var zero *gen.AgentPage
-	return zero, notImplemented("ResourceGroup", "agents", "AgentPage")
+	return r.agentPageOf(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ResourcePresets is the resolver for the resourcePresets field.
 func (r *resourceGroupResolver) ResourcePresets(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ResourcePresetFilter, orderBy []*gen.ResourcePresetOrderBy, limit *int, offset *int) (*gen.ResourcePresetPage, error) {
-	var zero *gen.ResourcePresetPage
-	return zero, notImplemented("ResourceGroup", "resourcePresets", "ResourcePresetPage")
+	return r.resourcePresetPageOf(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StorageVolumes is the resolver for the storageVolumes field.

@@ -7,27 +7,35 @@ package resolver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 )
 
 // Resources is the resolver for the resources field.
 func (r *agentResolver) Resources(ctx context.Context, obj *gen.Agent) ([]*gen.AgentResource, error) {
-	var zero []*gen.AgentResource
-	return zero, notImplemented("Agent", "resources", "AgentResource")
+	return obj.Resources, nil
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *agentResolver) ResourceGroup(ctx context.Context, obj *gen.Agent) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Agent", "resourceGroup", "ResourceGroup")
+	loader, ok := r.loadersOf(ctx).nodes[resourceGroupTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: obj.ResourceGroupID})
+	if err != nil {
+		return nil, err
+	}
+	group, _ := n.(*gen.ResourceGroup)
+	return group, nil
 }
 
 // InstalledImages is the resolver for the installedImages field.
 func (r *agentResolver) InstalledImages(ctx context.Context, obj *gen.Agent, filter *gen.ImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
-	var zero *gen.ImagePage
-	return zero, notImplemented("Agent", "installedImages", "ImagePage")
+	return r.agentInstalledImages(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Sessions is the resolver for the sessions field.
@@ -44,62 +52,134 @@ func (r *agentResolver) Kernels(ctx context.Context, obj *gen.Agent, filter *gen
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *agentResolver) EntityLabels(ctx context.Context, obj *gen.Agent, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Agent", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, agent.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // UpdateAgent is the resolver for the updateAgent field.
 func (r *mutationResolver) UpdateAgent(ctx context.Context, id uuid.UUID, input gen.UpdateAgentInput) (*gen.Agent, error) {
-	var zero *gen.Agent
-	return zero, notImplemented("Mutation", "updateAgent", "Agent")
+	v, err := r.Agents.Update(ctx, agentID(id), agentUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return agentNode(v), nil
 }
 
 // UpdateAgentResourceGroup is the resolver for the updateAgentResourceGroup field.
 func (r *mutationResolver) UpdateAgentResourceGroup(ctx context.Context, id uuid.UUID, input gen.UpdateAgentResourceGroupInput) (*gen.UpdateAgentResourceGroupPayload, error) {
-	var zero *gen.UpdateAgentResourceGroupPayload
-	return zero, notImplemented("Mutation", "updateAgentResourceGroup", "UpdateAgentResourceGroupPayload")
+	in := agent.MoveInput{ID: agentID(id), ResourceGroupID: resourceGroupID(input.ResourceGroupID), Policy: agent.PolicyTerminate}
+	if input.Policy != nil {
+		in.Policy = agent.MovePolicy(strings.ToLower(string(*input.Policy)))
+	}
+	if input.Force != nil {
+		in.Force = *input.Force
+	}
+	res, err := r.Agents.Move(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UpdateAgentResourceGroupPayload{Agent: agentNode(res.Agent), ConflictingSessionIds: res.ConflictingSessionIDs, TerminatingSessionIds: res.TerminatingSessionIDs}, nil
 }
 
 // PurgeAgent is the resolver for the purgeAgent field.
 func (r *mutationResolver) PurgeAgent(ctx context.Context, id uuid.UUID) (*gen.Agent, error) {
-	var zero *gen.Agent
-	return zero, notImplemented("Mutation", "purgeAgent", "Agent")
+	v, err := r.Agents.Purge(ctx, agentID(id))
+	if err != nil {
+		return nil, err
+	}
+	return agentNode(v), nil
 }
 
 // PartialBulkPurgeAgent is the resolver for the partialBulkPurgeAgent field.
 func (r *mutationResolver) PartialBulkPurgeAgent(ctx context.Context, input gen.PartialBulkPurgeAgentInput) (*gen.PartialBulkAgentPayload, error) {
-	var zero *gen.PartialBulkAgentPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeAgent", "PartialBulkAgentPayload")
+	res, err := r.Agents.PartialBulkPurge(ctx, agentIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return agentPayload(res), nil
 }
 
 // PartialBulkUpdateAgent is the resolver for the partialBulkUpdateAgent field.
 func (r *mutationResolver) PartialBulkUpdateAgent(ctx context.Context, input gen.PartialBulkUpdateAgentInput) (*gen.PartialBulkAgentPayload, error) {
-	var zero *gen.PartialBulkAgentPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateAgent", "PartialBulkAgentPayload")
+	items := make([]agent.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = agent.UpdateItem{ID: agentID(it.ID), Input: agentUpdateInput(*it.Input)}
+	}
+	res, err := r.Agents.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return agentPayload(res), nil
 }
 
 // Agent is the resolver for the agent field.
 func (r *queryResolver) Agent(ctx context.Context, id uuid.UUID) (*gen.Agent, error) {
-	var zero *gen.Agent
-	return zero, notImplemented("Query", "agent", "Agent")
+	v, err := r.Agents.Get(ctx, agentID(id))
+	if err != nil {
+		return nil, err
+	}
+	return agentNode(v), nil
 }
 
 // AdminAgents is the resolver for the adminAgents field.
 func (r *queryResolver) AdminAgents(ctx context.Context, filter *gen.AdminAgentFilter, orderBy []*gen.AgentOrderBy, limit *int, offset *int) (*gen.AgentPage, error) {
-	var zero *gen.AgentPage
-	return zero, notImplemented("Query", "adminAgents", "AgentPage")
+	in, err := agentSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = agentAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.Agents.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return agentPage(res), nil
 }
 
 // ScopedAgents is the resolver for the scopedAgents field.
 func (r *queryResolver) ScopedAgents(ctx context.Context, scope gen.AgentScope, filter *gen.ScopedAgentFilter, orderBy []*gen.AgentOrderBy, limit *int, offset *int) (*gen.AgentPage, error) {
-	var zero *gen.AgentPage
-	return zero, notImplemented("Query", "scopedAgents", "AgentPage")
+	in, err := agentSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = agentScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	sc := agent.Scope{
+		ResourceGroups: resourceGroupIDs(scope.ResourceGroupIds), Domains: domainIDs(scope.DomainIds),
+		Projects: projectIDs(scope.ProjectIds), Users: userIDs(scope.UserIds),
+	}
+	res, err := r.Agents.ScopedSearch(ctx, sc, in)
+	if err != nil {
+		return nil, err
+	}
+	return agentPage(res), nil
 }
 
 // AdminAgentAggregate is the resolver for the adminAgentAggregate field.
 func (r *queryResolver) AdminAgentAggregate(ctx context.Context, filter *gen.AdminAgentFilter, groupBy *gen.AgentGroupBy, orderBy []*gen.AgentAggregateOrderBy, limit *int) (*gen.AgentAggregate, error) {
-	var zero *gen.AgentAggregate
-	return zero, notImplemented("Query", "adminAgentAggregate", "AgentAggregate")
+	in := agent.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		if in.Filter, err = agentAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, in.WithoutNull, err = agentGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = agentAggregateOrders(orderBy)
+	}
+	res, err := r.Agents.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return agentAggregate(in.GroupBy, res), nil
 }
 
 // Agent returns gen.AgentResolver implementation.

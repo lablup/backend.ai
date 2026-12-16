@@ -511,7 +511,7 @@ sql:
   # agentresource
   # - {<<: *store, queries: internal/store/api/agentresource/queries.sql, gen: {go: {<<: *go, out: internal/store/api/agentresource/internal/sqlgen}}}
   # agent
-  # - {<<: *store, queries: internal/store/api/agent/queries.sql, gen: {go: {<<: *go, out: internal/store/api/agent/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/agent/queries.sql, gen: {go: {<<: *go, out: internal/store/api/agent/internal/sqlgen}}}
   # appconfigallowlistitem
   # - {<<: *store, queries: internal/store/api/appconfigallowlistitem/queries.sql, gen: {go: {<<: *go, out: internal/store/api/appconfigallowlistitem/internal/sqlgen}}}
   # appconfigdefinition
@@ -595,7 +595,7 @@ sql:
   # resourcepolicy
   - {<<: *store, queries: internal/store/api/resourcepolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcepolicy/internal/sqlgen}}}
   # resourcepreset
-  # - {<<: *store, queries: internal/store/api/resourcepreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcepreset/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/resourcepreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcepreset/internal/sqlgen}}}
   # resourceslottype
   - {<<: *store, queries: internal/store/api/resourceslottype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceslottype/internal/sqlgen}}}
   # retentionpolicy
@@ -643,6 +643,8 @@ sql:
   # vfolder
   # - {<<: *store, queries: internal/store/api/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolder/internal/sqlgen}}}
   # Worker stores:
+  # worker agent
+  - {<<: *store, queries: internal/store/worker/agent/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/agent/internal/sqlgen}}}
   # worker artifactregistryscan
   # - {<<: *store, queries: internal/store/worker/artifactregistryscan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/artifactregistryscan/internal/sqlgen}}}
   # worker artifactrevision

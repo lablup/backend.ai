@@ -19,9 +19,11 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
+	"github.com/lablup/backend.ai/internal/worker/routines/agentlost"
 )
 
 const (
@@ -34,6 +36,10 @@ const (
 	defaultBackoffMax      = 5 * time.Minute
 	defaultPollInterval    = time.Minute
 	defaultScanGap         = 100 * time.Millisecond
+
+	defaultAgentHeartbeatTimeout = time.Minute
+	defaultAgentCheckInterval    = 10 * time.Second
+	defaultAgentLostBatch        = 100
 )
 
 // Options is the input of the worker. Complete fills the defaults and checks it.
@@ -50,6 +56,10 @@ type Options struct {
 	// Machine tunes the Machine of every entity type. A zero field takes its default:
 	// Workers 4, Batch 64, Backoff 1s up to 5m, PollInterval 1m, ScanGap 100ms.
 	Machine reconcile.Options
+	// AgentHeartbeatTimeout is how long an agent may stay silent before it is LOST. Zero means 1m.
+	AgentHeartbeatTimeout time.Duration
+	// AgentCheckInterval is the time between two checks of the agent heartbeats. Zero means 10s.
+	AgentCheckInterval time.Duration
 	// Listen tunes the wake-up listener; a zero field takes the default of listenstore.
 	Listen listenstore.Options
 	// SecretEncryption configures the encryption of the secret columns, in the format of the
@@ -65,6 +75,7 @@ type Completed struct {
 	machine         reconcile.Options
 	listen          listenstore.Options
 	secrets         *secret.Pool
+	agentLost       agentlost.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -116,6 +127,11 @@ func (o Options) Complete() (Completed, error) {
 			ScanGap:      cmp.Or(o.Machine.ScanGap, defaultScanGap),
 		},
 		listen: o.Listen,
+		agentLost: agentlost.Options{
+			HeartbeatTimeout: cmp.Or(o.AgentHeartbeatTimeout, defaultAgentHeartbeatTimeout),
+			CheckInterval:    cmp.Or(o.AgentCheckInterval, defaultAgentCheckInterval),
+			Batch:            defaultAgentLostBatch,
+		},
 	}
 	if err := c.machine.Validate(); err != nil {
 		return Completed{}, fmt.Errorf("machine options: %w", err)
@@ -175,6 +191,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		return nil, err
 	}
 	if err := registerMachines(rec, machineDeps{pool: pool, wake: wake, opts: c.machine, secrets: c.secrets}); err != nil {
+		return nil, err
+	}
+	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
 		return nil, err
 	}
 	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
@@ -252,3 +271,16 @@ type wakeupSender struct{ notifier *wakeup.Notifier }
 func (wakeupSender) Name() string { return "wakeup" }
 
 func (w wakeupSender) Run(ctx context.Context) error { return w.notifier.Run(ctx) }
+
+// registerAgentLost registers the routine that marks the agents whose heartbeat stopped.
+func registerAgentLost(w *reconcile.Worker, pool *pgxpool.Pool, o agentlost.Options) error {
+	st, err := workeragent.New(pool)
+	if err != nil {
+		return err
+	}
+	r, err := agentlost.New(st, reconcile.SystemClock{}, o)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(agentlost.Name, r)
+}
