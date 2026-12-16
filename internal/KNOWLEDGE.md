@@ -64,6 +64,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A change of the name, the template or `autoAssign` of a role preset (`propagateFields`) and of its permissions (`propagatePermissions`) reaches the roles made from it in the same transaction, in batches of `rolepreset.PropagationBatch` (200) by id order | `internal/store/api/rolepreset/propagate.go` |
 | A permission change of a role whose source is system is a 409 | `internal/store/api/permission/write.go`, `internal/domain/role/rules.go` |
 | `role_user_relations` is written by the role store with `granted_by` and creates no graph row. A project role is granted only to a member of the project, and unlinking the last role keeps the membership | `internal/store/api/role/users.go` |
+| The READ of an entity is decided only by the permission of the roles of the scope that holds the entity, and does not rise to a scope above it. A role of the global scope does not read a role made in a domain, and a role made from a preset is read by a role of that domain scope | `internal/store/api/rbac/queries.sql` (`SelectGrantedBits`) |
 
 ## Labels and lists under a parent
 

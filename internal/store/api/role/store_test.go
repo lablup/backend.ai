@@ -398,17 +398,18 @@ func (e env) presetWithRoles(t *testing.T, domains ...entity.DomainID) (entity.R
 	return preset, roles
 }
 
-// userHolding is a user that holds READ of the entity types by a role of the global scope.
-func (e env) userHolding(t *testing.T, types ...string) entity.UserID {
+// grant gives the user READ of the entity types by a role of the scope. A role holds the bits on
+// the entities created in its own scope: a role of the global scope reads the role presets, and a
+// role of a domain reads the roles of that domain.
+func (e env) grant(t *testing.T, u entity.UserID, scope entity.RuntimeID, types ...string) {
 	t.Helper()
-	u := e.user(t, e.domain(t))
 	var roleID uuid.UUID
 	err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
-		"holder-"+suffix(), string(e.global.Type), e.global.UUID).Scan(&roleID)
+		"holder-"+suffix(), string(scope.Type), scope.UUID).Scan(&roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.provision(t, entity.NewID[entity.RoleKind](roleID).Runtime(), e.global)
+	e.provision(t, entity.NewID[entity.RoleKind](roleID).Runtime(), scope)
 	for _, typ := range types {
 		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, $2, $3)`, roleID, typ, int16(rbac.PermissionRead)); err != nil {
 			t.Fatal(err)
@@ -417,7 +418,6 @@ func (e env) userHolding(t *testing.T, types ...string) entity.UserID {
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (role_id, user_id) VALUES ($1, $2)`, roleID, u.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	return u
 }
 
 // ListByPreset gives each preset its own page and total, leaves out the roles the caller may not
@@ -430,26 +430,37 @@ func TestListByPresetPagesEachPresetAndLeavesOutTheUnreadable(t *testing.T) {
 	in := role.PresetRolesInput{Presets: []entity.RolePresetID{one, two}}
 	preset, roleType := string(entity.RolePresetKind{}.Type()), string(role.Type())
 
-	got, err := e.roles.ListByPreset(userCtx(e.userHolding(t, preset, roleType)), in)
+	all := e.user(t, e.domain(t))
+	e.grant(t, all, e.global, preset)
+	e.grant(t, all, d1.Runtime(), roleType)
+	e.grant(t, all, d2.Runtime(), roleType)
+	got, err := e.roles.ListByPreset(userCtx(all), in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sizes := map[entity.RolePresetID][2]int{}
-	for _, l := range got.Successes {
-		sizes[l.PresetID] = [2]int{len(l.Page.Items), l.Page.Total}
-	}
-	if len(got.Failed) != 0 || sizes[one] != [2]int{1, 1} || sizes[two] != [2]int{2, 2} {
+	if sizes := sizesOf(got); len(got.Failed) != 0 || sizes[one] != [2]int{1, 1} || sizes[two] != [2]int{2, 2} {
 		t.Errorf("(items, total) per preset = %v, failed = %+v, want one (1, 1) and two (2, 2)", sizes, got.Failed)
 	}
 
-	noRoles, err := e.roles.ListByPreset(userCtx(e.userHolding(t, preset)), in)
+	onlyD1 := e.user(t, e.domain(t))
+	e.grant(t, onlyD1, e.global, preset)
+	e.grant(t, onlyD1, d1.Runtime(), roleType)
+	left, err := e.roles.ListByPreset(userCtx(onlyD1), in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, l := range noRoles.Successes {
-		if len(l.Page.Items) != 0 || l.Page.Total != 0 {
-			t.Errorf("a caller without READ of the roles got %+v for %v, want an empty page", l.Page, l.PresetID)
-		}
+	if sizes := sizesOf(left); len(left.Failed) != 0 || sizes[one] != [2]int{1, 1} || sizes[two] != [2]int{1, 1} {
+		t.Errorf("(items, total) per preset = %v, failed = %+v, want the role of the domain without READ left out: one (1, 1) and two (1, 1)", sizes, left.Failed)
+	}
+
+	noRoles := e.user(t, e.domain(t))
+	e.grant(t, noRoles, e.global, preset)
+	none, err := e.roles.ListByPreset(userCtx(noRoles), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sizes := sizesOf(none); sizes[one] != [2]int{0, 0} || sizes[two] != [2]int{0, 0} {
+		t.Errorf("a caller without READ of the roles got %v, want empty pages", sizes)
 	}
 
 	stranger, err := e.roles.ListByPreset(userCtx(e.user(t, e.domain(t))), in)
@@ -459,4 +470,13 @@ func TestListByPresetPagesEachPresetAndLeavesOutTheUnreadable(t *testing.T) {
 	if len(stranger.Successes) != 0 || len(stranger.Failed) != 2 || !errors.Is(stranger.Failed[0].Err, errcode.Forbidden) {
 		t.Errorf("stranger = %+v, want both presets forbidden", stranger)
 	}
+}
+
+// sizesOf is the (items, total) of the page of each preset.
+func sizesOf(l role.PresetRolesLists) map[entity.RolePresetID][2]int {
+	out := map[entity.RolePresetID][2]int{}
+	for _, p := range l.Successes {
+		out[p.PresetID] = [2]int{len(p.Page.Items), p.Page.Total}
+	}
+	return out
 }
