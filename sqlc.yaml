@@ -615,13 +615,13 @@ sql:
   # storagebackend
   # - {<<: *store, queries: internal/store/api/storagebackend/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagebackend/internal/sqlgen}}}
   # storagegroup
-  # - {<<: *store, queries: internal/store/api/storagegroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagegroup/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/storagegroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagegroup/internal/sqlgen}}}
   # storagenamespace
   # - {<<: *store, queries: internal/store/api/storagenamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagenamespace/internal/sqlgen}}}
   # storagepolicy
-  # - {<<: *store, queries: internal/store/api/storagepolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagepolicy/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/storagepolicy/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagepolicy/internal/sqlgen}}}
   # storageprofile
-  # - {<<: *store, queries: internal/store/api/storageprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storageprofile/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/storageprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storageprofile/internal/sqlgen}}}
   # storagevolume
   # - {<<: *store, queries: internal/store/api/storagevolume/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagevolume/internal/sqlgen}}}
   # systemsessionenviron
