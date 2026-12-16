@@ -224,3 +224,53 @@ func TestSelectKernelGroupsRoleListOperators(t *testing.T) {
 		}
 	}
 }
+
+func interactive(state session.State, desired session.DesiredState) session.Session {
+	return session.Session{Kind: session.KindInteractive, State: state, DesiredState: desired}
+}
+
+func TestCheckStop(t *testing.T) {
+	cases := []struct {
+		name    string
+		cur     session.Session
+		changes bool
+		fails   bool
+	}{
+		{"running", interactive(session.StateRunning, session.DesiredRunning), true, false},
+		{"pending", interactive(session.StatePending, session.DesiredRunning), true, false},
+		{"stop requested", interactive(session.StateRunning, session.DesiredStopped), false, false},
+		{"stopped", interactive(session.StateStopped, session.DesiredStopped), false, false},
+		{"terminating", interactive(session.StateTerminating, session.DesiredTerminated), false, true},
+		{"terminated", interactive(session.StateTerminated, session.DesiredTerminated), false, true},
+		{"termination requested", interactive(session.StateRunning, session.DesiredTerminated), false, true},
+		{"batch", session.Session{Kind: session.KindBatch, State: session.StateRunning, DesiredState: session.DesiredRunning}, false, true},
+	}
+	for _, c := range cases {
+		changes, err := session.CheckStop(c.cur)
+		if (err != nil) != c.fails || changes != c.changes {
+			t.Errorf("%s: changes %v, err %v; want %v, fails %v", c.name, changes, err, c.changes, c.fails)
+		}
+	}
+}
+
+func TestCheckStart(t *testing.T) {
+	cases := []struct {
+		name    string
+		cur     session.Session
+		changes bool
+		fails   bool
+	}{
+		{"stopped", interactive(session.StateStopped, session.DesiredStopped), true, false},
+		{"stopping", interactive(session.StateStopping, session.DesiredStopped), true, false},
+		{"running", interactive(session.StateRunning, session.DesiredRunning), false, false},
+		{"running with a stop requested", interactive(session.StateRunning, session.DesiredStopped), false, true},
+		{"terminated", interactive(session.StateTerminated, session.DesiredTerminated), false, true},
+		{"batch", session.Session{Kind: session.KindBatch, State: session.StateStopped, DesiredState: session.DesiredStopped}, false, true},
+	}
+	for _, c := range cases {
+		changes, err := session.CheckStart(c.cur)
+		if (err != nil) != c.fails || changes != c.changes {
+			t.Errorf("%s: changes %v, err %v; want %v, fails %v", c.name, changes, err, c.changes, c.fails)
+		}
+	}
+}

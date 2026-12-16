@@ -1,7 +1,10 @@
 package sessionstore
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,8 +22,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// ScopedSearch searches the sessions of the projects and users in scopes. The caller needs the
-// READ of the sessions in every scope. A read records no audit entry.
+// ScopedSearch searches the sessions of the domains, projects and users in scopes. The caller
+// needs the READ of the sessions in every scope, and the sessions of a domain are those of its
+// projects. A read records no audit entry.
 func (s *Store) ScopedSearch(ctx context.Context, scopes []session.Scope, in session.SearchInput) (query.Result[session.Session], error) {
 	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
 }
@@ -60,7 +64,45 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
-	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
+	scopes, err := r.s.rowScopes(ctx, tx, g.Scopes)
+	if err != nil {
+		return query.Result[session.Session]{}, err
+	}
+	if len(scopes) == 0 {
+		return query.Result[session.Session]{Items: []session.Session{}}, nil
+	}
+	return r.s.searcher.Scoped(ctx, tx, scopes, q)
+}
+
+// rowScopes turns the scopes of a request into the scopes the sessions table has a column for:
+// the projects and the users, and the projects of each domain.
+func (s *Store) rowScopes(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) ([]entity.RuntimeID, error) {
+	var out []entity.RuntimeID
+	var domains []uuid.UUID
+	for _, sc := range scopes {
+		if sc.Type == (entity.DomainKind{}).Type() {
+			domains = append(domains, sc.UUID)
+			continue
+		}
+		out = append(out, sc)
+	}
+	if len(domains) > 0 {
+		ids, err := s.q.ProjectsOfDomains(ctx, tx, domains)
+		if err != nil {
+			return nil, db.TranslateError(err, session.Type(), errcode.Search)
+		}
+		for _, id := range ids {
+			out = append(out, id.Runtime())
+		}
+	}
+	return slices.Compact(sortedRuntimeIDs(out)), nil
+}
+
+func sortedRuntimeIDs(ids []entity.RuntimeID) []entity.RuntimeID {
+	slices.SortFunc(ids, func(a, b entity.RuntimeID) int {
+		return cmp.Or(cmp.Compare(a.Type, b.Type), bytes.Compare(a.UUID[:], b.UUID[:]))
+	})
+	return ids
 }
 
 func (s *Store) searchQuery(in session.SearchInput) (search.Query, error) {

@@ -194,14 +194,41 @@ type SlotTotal struct {
 }
 
 // Detail is what a session response shows besides the row: the domain of its project, the id of
-// its main kernel group, the requested and used slots of its current kernels and the sessions it
-// depends on.
+// its main kernel group, the requested and used slots of its current kernels, the sessions it
+// depends on and the agents it names.
 type Detail struct {
 	SessionID         entity.SessionID
 	DomainID          entity.DomainID
 	MainKernelGroupID entity.KernelGroupID
 	Allocation        []SlotTotal
 	Dependencies      []entity.SessionID
+	DesignatedAgents  []entity.AgentID
+}
+
+// Allocation is the quantity one current kernel of a session requested, reserved and used of
+// one resource slot.
+type Allocation struct {
+	ID              entity.ResourceAllocationID
+	KernelID        entity.KernelID
+	SessionID       entity.SessionID
+	ResourceGroupID entity.ResourceGroupID
+	SlotName        string
+	Requested       string
+	Prereserved     string
+	Reserved        string
+	// Used is nil before the kernel starts.
+	Used          *string
+	PrereservedAt *time.Time
+	ReservedAt    *time.Time
+	UsedAt        *time.Time
+	FreedAt       *time.Time
+	CreatedAt     time.Time
+}
+
+// AllocationList is the allocations of the current kernels of one session.
+type AllocationList struct {
+	SessionID   entity.SessionID
+	Allocations []Allocation
 }
 
 // KernelGroupList is the kernel groups of one session, the main group first.

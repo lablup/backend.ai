@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -9,6 +10,11 @@ import (
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/capability"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -22,6 +28,9 @@ type sessionSlot struct {
 	emptySlot
 	store *sessionstore.Store
 	ops   sessionapi.Ops
+
+	agents       capability.Getter[entity.AgentID, agent.Agent]
+	idleCheckers sessionapi.SessionCheckLister
 }
 
 func (s *sessionSlot) build(d storeDeps) error {
@@ -41,13 +50,46 @@ func (s *sessionSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	checkers, err := slotOf[*idleCheckerSlot](d)
+	if err != nil {
+		return err
+	}
+	s.agents, s.idleCheckers = lazyAgents{deps: d}, checkers.store
 	s.store = store
 	s.ops = sessiontemplateapi.WithTemplates(store, templates.store)
 	return nil
 }
 
+// lazyAgents reads the agent store when a request needs it, so the build of the session slot
+// does not depend on the agent slot: the agent slot may depend on the session slot.
+type lazyAgents struct{ deps storeDeps }
+
+func (l lazyAgents) store() (*agentstore.Store, error) {
+	a, err := slotOf[*agentSlot](l.deps)
+	if err != nil {
+		return nil, err
+	}
+	return a.store, nil
+}
+
+func (l lazyAgents) Get(ctx context.Context, id entity.AgentID) (agent.Agent, error) {
+	st, err := l.store()
+	if err != nil {
+		return agent.Agent{}, err
+	}
+	return st.Get(ctx, id)
+}
+
+func (l lazyAgents) BulkGet(ctx context.Context, ids []entity.AgentID) (query.Partial[entity.AgentID, agent.Agent], error) {
+	st, err := l.store()
+	if err != nil {
+		return query.Partial[entity.AgentID, agent.Agent]{}, err
+	}
+	return st.BulkGet(ctx, ids)
+}
+
 func (s *sessionSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	sessionsrest.Mount(mux, baseURL, s.ops, v)
+	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, Agents: s.agents, IdleCheckers: s.idleCheckers}, v)
 }
 
 func (s *sessionSlot) connect(r *resolver.Resolver) error {

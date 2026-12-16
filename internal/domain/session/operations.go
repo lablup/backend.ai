@@ -14,6 +14,12 @@ func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_session", errcode.Create)}
 }
 
+// ComputeScheduleOperation is the schedule computation of a session that would be created in a
+// project: it needs the create permission there and writes nothing.
+func ComputeScheduleOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "compute_session_schedule", errcode.Read)}
+}
+
 // GetOperation is the get of one session.
 func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_session", errcode.Read)}
@@ -54,6 +60,16 @@ func UpdateOperation() rbac.SingleOp {
 // PartialBulkUpdateOperation is the partial bulk update.
 func PartialBulkUpdateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_sessions", errcode.Update)}
+}
+
+// StopOperation is the stop request of one session.
+func StopOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "stop_session", errcode.Update)}
+}
+
+// StartOperation is the start request of one stopped session.
+func StartOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "start_session", errcode.Update)}
 }
 
 // TerminateOperation is the terminate request of one session. It needs the permission of the

@@ -9,7 +9,10 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -32,8 +35,27 @@ func (r *mutationResolver) CreateSession(ctx context.Context, input gen.CreateSe
 
 // PartialBulkCreateSession is the resolver for the partialBulkCreateSession field.
 func (r *mutationResolver) PartialBulkCreateSession(ctx context.Context, input gen.PartialBulkCreateSessionInput) (*gen.PartialBulkCreateSessionPayload, error) {
-	var zero *gen.PartialBulkCreateSessionPayload
-	return zero, notImplemented("Mutation", "partialBulkCreateSession", "PartialBulkCreateSessionPayload")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	items := make([]sessionapi.CreateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i].Input, items[i].Err = sessionCreateInput(*it)
+	}
+	res, err := sessionapi.PartialBulkCreate(ctx, ops, items)
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := r.sessionNodes(ctx, ops, res.Successes)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkCreateSessionPayload{Successes: nodes, Failed: make([]*gen.PartialBulkCreateFailure, 0, len(res.Failed))}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkCreateFailure{Index: f.ID, Message: domainapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // UpdateSession is the resolver for the updateSession field.
@@ -51,14 +73,28 @@ func (r *mutationResolver) UpdateSession(ctx context.Context, id uuid.UUID, inpu
 
 // StopSession is the resolver for the stopSession field.
 func (r *mutationResolver) StopSession(ctx context.Context, id uuid.UUID) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Mutation", "stopSession", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Stop(ctx, sessionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // StartSession is the resolver for the startSession field.
 func (r *mutationResolver) StartSession(ctx context.Context, id uuid.UUID) (*gen.Session, error) {
-	var zero *gen.Session
-	return zero, notImplemented("Mutation", "startSession", "Session")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Start(ctx, sessionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionNodeOf(ctx, ops, s)
 }
 
 // TerminateSession is the resolver for the terminateSession field.
@@ -176,89 +212,207 @@ func (r *queryResolver) MySessions(ctx context.Context, filter *gen.ScopedSessio
 
 // AdminSessionAggregate is the resolver for the adminSessionAggregate field.
 func (r *queryResolver) AdminSessionAggregate(ctx context.Context, filter *gen.AdminSessionFilter, groupBy *gen.SessionGroupBy, orderBy []*gen.SessionAggregateOrderBy, limit *int) (*gen.SessionAggregate, error) {
-	var zero *gen.SessionAggregate
-	return zero, notImplemented("Query", "adminSessionAggregate", "SessionAggregate")
-}
-
-// ScopedSessionAggregates is the resolver for the scopedSessionAggregates field.
-func (r *queryResolver) ScopedSessionAggregates(ctx context.Context, scope []*gen.SessionAggregateScope, filter *gen.ScopedSessionFilter, groupBy *gen.SessionGroupBy, orderBy []*gen.SessionAggregateOrderBy, limit *int) ([]*gen.ScopedSessionAggregate, error) {
-	var zero []*gen.ScopedSessionAggregate
-	return zero, notImplemented("Query", "scopedSessionAggregates", "ScopedSessionAggregate")
-}
-
-// ComputeSchedule is the resolver for the computeSchedule field.
-func (r *queryResolver) ComputeSchedule(ctx context.Context, input gen.ComputeScheduleInput) (*gen.ComputeSchedulePayload, error) {
-	var zero *gen.ComputeSchedulePayload
-	return zero, notImplemented("Query", "computeSchedule", "ComputeSchedulePayload")
-}
-
-// Network is the resolver for the network field.
-func (r *sessionResolver) Network(ctx context.Context, obj *gen.Session) (*gen.Network, error) {
-	var zero *gen.Network
-	return zero, notImplemented("Session", "network", "Network")
-}
-
-// Domain is the resolver for the domain field.
-func (r *sessionResolver) Domain(ctx context.Context, obj *gen.Session) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("Session", "domain", "Domain")
-}
-
-// Project is the resolver for the project field.
-func (r *sessionResolver) Project(ctx context.Context, obj *gen.Session) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("Session", "project", "Project")
-}
-
-// User is the resolver for the user field.
-func (r *sessionResolver) User(ctx context.Context, obj *gen.Session) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Session", "user", "User")
-}
-
-// ResourceGroup is the resolver for the resourceGroup field.
-func (r *sessionResolver) ResourceGroup(ctx context.Context, obj *gen.Session) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("Session", "resourceGroup", "ResourceGroup")
-}
-
-// SessionGroup is the resolver for the sessionGroup field.
-func (r *sessionResolver) SessionGroup(ctx context.Context, obj *gen.Session) (*gen.SessionGroup, error) {
 	ops, err := r.sessions()
 	if err != nil {
 		return nil, err
 	}
-	s, err := ops.Get(ctx, sessionID(obj.EntityID))
+	in := session.AggregateInput{Limit: limit}
+	if filter != nil {
+		if in.Filter, err = sessionFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = sessionGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = sessionAggregateOrders(orderBy)
+	}
+	res, err := ops.GlobalAggregate(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	if s.SessionGroupID == nil {
-		return nil, nil
-	}
-	n, err := r.loadNode(ctx, sessionGroupTypeName, s.SessionGroupID.UUID())
+	return sessionAggregate(in.GroupBy, res), nil
+}
+
+// ScopedSessionAggregates is the resolver for the scopedSessionAggregates field.
+func (r *queryResolver) ScopedSessionAggregates(ctx context.Context, scope []*gen.SessionAggregateScope, filter *gen.ScopedSessionFilter, groupBy *gen.SessionGroupBy, orderBy []*gen.SessionAggregateOrderBy, limit *int) ([]*gen.ScopedSessionAggregate, error) {
+	ops, err := r.sessions()
 	if err != nil {
 		return nil, err
 	}
-	v, _ := n.(*gen.SessionGroup)
-	return v, nil
+	in := session.ScopedAggregateInput{Scopes: make([]session.Scope, len(scope))}
+	for i, sc := range scope {
+		if in.Scopes[i], err = sessionAggregateScope(sc); err != nil {
+			return nil, err
+		}
+	}
+	in.Limit = limit
+	if filter != nil {
+		if in.Filter, err = scopedSessionFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = sessionGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = sessionAggregateOrders(orderBy)
+	}
+	res, err := ops.ScopedAggregates(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.ScopedSessionAggregate, len(res))
+	for i, a := range res {
+		entry := &gen.ScopedSessionAggregate{Scope: sessionScopeRef(a.Scope), Groups: []*gen.SessionAggregateGroup{}}
+		if a.Err != nil {
+			msg := domainapi.FailureMessage(a.Err)
+			entry.Error = &msg
+		} else {
+			entry.Total = &gen.SessionAggregateValues{Count: a.Result.Total.Count}
+			entry.Groups = sessionAggregateGroups(in.GroupBy, a.Result)
+		}
+		out[i] = entry
+	}
+	return out, nil
+}
+
+// ComputeSchedule is the resolver for the computeSchedule field.
+func (r *queryResolver) ComputeSchedule(ctx context.Context, input gen.ComputeScheduleInput) (*gen.ComputeSchedulePayload, error) {
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	mode := session.SingleNode
+	if input.ClusterMode == gen.ClusterModeMultiNode {
+		mode = session.MultiNode
+	}
+	in := session.ComputeInput{
+		ProjectID: entity.NewID[entity.ProjectKind](input.ProjectID), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](input.ResourceGroupID),
+		ClusterMode: mode, Kernels: make([]session.ComputeKernel, len(input.Kernels)),
+	}
+	for _, id := range input.DesignatedAgentIds {
+		in.DesignatedAgents = append(in.DesignatedAgents, entity.NewID[entity.AgentKind](id))
+	}
+	if input.AgentSelectionPolicy != nil {
+		p := session.AgentSelectionPolicy(lower(string(*input.AgentSelectionPolicy)))
+		in.AgentSelectionPolicy = &p
+	}
+	for i, k := range input.Kernels {
+		if k.ImageID != nil {
+			id := entity.NewID[entity.ImageKind](*k.ImageID)
+			in.Kernels[i].ImageID = &id
+		}
+		for _, rs := range k.Resources {
+			in.Kernels[i].Resources = append(in.Kernels[i].Resources, session.SlotInput{SlotName: rs.SlotName, Quantity: string(rs.Quantity)})
+		}
+	}
+	fits, err := ops.ComputeSchedule(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ComputeSchedulePayload{Results: make([]*gen.ComputeScheduleKernelResult, len(fits))}
+	for i, f := range fits {
+		res := &gen.ComputeScheduleKernelResult{RequestedSlots: slotQuantityNodes(f.Resources), RequestedArchitecture: f.Architecture, Success: f.Success}
+		if !f.Success {
+			res.ReasonHint = &gen.UnschedulableReasonHint{}
+			if len(f.RequiredReduction) > 0 {
+				res.ReasonHint.RequiredReduction = slotQuantityNodes(f.RequiredReduction)
+			}
+		}
+		out.Results[i] = res
+	}
+	return out, nil
+}
+
+// Network is the resolver for the network field.
+func (r *sessionResolver) Network(ctx context.Context, obj *gen.Session) (*gen.Network, error) {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil || row.NetworkID == nil {
+		return nil, err
+	}
+	return linkNode[*gen.Network](r.Resolver, ctx, networkTypeName, row.NetworkID.UUID())
+}
+
+// Domain is the resolver for the domain field.
+func (r *sessionResolver) Domain(ctx context.Context, obj *gen.Session) (*gen.Domain, error) {
+	d, err := r.sessionLoadersOf(ctx).details.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	return linkNode[*gen.Domain](r.Resolver, ctx, domainTypeName, d.DomainID.UUID())
+}
+
+// Project is the resolver for the project field.
+func (r *sessionResolver) Project(ctx context.Context, obj *gen.Session) (*gen.Project, error) {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	return linkNode[*gen.Project](r.Resolver, ctx, projectTypeName, row.ProjectID.UUID())
+}
+
+// User is the resolver for the user field.
+func (r *sessionResolver) User(ctx context.Context, obj *gen.Session) (*gen.User, error) {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil || row.UserID == nil {
+		return nil, err
+	}
+	return linkNode[*gen.User](r.Resolver, ctx, userTypeName, row.UserID.UUID())
+}
+
+// ResourceGroup is the resolver for the resourceGroup field.
+func (r *sessionResolver) ResourceGroup(ctx context.Context, obj *gen.Session) (*gen.ResourceGroup, error) {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	return linkNode[*gen.ResourceGroup](r.Resolver, ctx, resourceGroupTypeName, row.ResourceGroupID.UUID())
+}
+
+// SessionGroup is the resolver for the sessionGroup field.
+func (r *sessionResolver) SessionGroup(ctx context.Context, obj *gen.Session) (*gen.SessionGroup, error) {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil || row.SessionGroupID == nil {
+		return nil, err
+	}
+	return linkNode[*gen.SessionGroup](r.Resolver, ctx, sessionGroupTypeName, row.SessionGroupID.UUID())
 }
 
 // Replica is the resolver for the replica field.
 func (r *sessionResolver) Replica(ctx context.Context, obj *gen.Session) (*gen.Replica, error) {
-	var zero *gen.Replica
-	return zero, notImplemented("Session", "replica", "Replica")
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil || row.ReplicaID == nil {
+		return nil, err
+	}
+	return linkNode[*gen.Replica](r.Resolver, ctx, "Replica", *row.ReplicaID)
 }
 
 // DesignatedAgents is the resolver for the designatedAgents field.
 func (r *sessionResolver) DesignatedAgents(ctx context.Context, obj *gen.Session) ([]*gen.Agent, error) {
-	var zero []*gen.Agent
-	return zero, notImplemented("Session", "designatedAgents", "Agent")
+	d, err := r.sessionLoadersOf(ctx).details.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(d.DesignatedAgents))
+	for i, a := range d.DesignatedAgents {
+		ids[i] = a.UUID()
+	}
+	return linkNodes[*gen.Agent](r.Resolver, ctx, agentTypeName, ids)
 }
 
 // Dependencies is the resolver for the dependencies field.
 func (r *sessionResolver) Dependencies(ctx context.Context, obj *gen.Session) ([]*gen.Session, error) {
-	var zero []*gen.Session
-	return zero, notImplemented("Session", "dependencies", "Session")
+	d, err := r.sessionLoadersOf(ctx).details.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(d.Dependencies))
+	for i, id := range d.Dependencies {
+		ids[i] = id.UUID()
+	}
+	return linkNodes[*gen.Session](r.Resolver, ctx, sessionTypeName, ids)
 }
 
 // MainKernelGroup is the resolver for the mainKernelGroup field.
@@ -307,14 +461,24 @@ func (r *sessionResolver) IdleChecks(ctx context.Context, obj *gen.Session, limi
 
 // ResourceAllocations is the resolver for the resourceAllocations field.
 func (r *sessionResolver) ResourceAllocations(ctx context.Context, obj *gen.Session, filter *gen.ResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
-	var zero *gen.ResourceAllocationPage
-	return zero, notImplemented("Session", "resourceAllocations", "ResourceAllocationPage")
+	q, err := allocationQuery(filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	items, err := r.sessionLoadersOf(ctx).allocations.Load(ctx, obj.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := session.SelectAllocations(items, q)
+	if err != nil {
+		return nil, err
+	}
+	return allocationPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *sessionResolver) EntityLabels(ctx context.Context, obj *gen.Session, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("Session", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, session.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Session returns gen.SessionResolver implementation.

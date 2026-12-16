@@ -10,8 +10,10 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -47,10 +49,20 @@ func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Se
 	if err != nil {
 		return nil, err
 	}
+	agents, err := h.designatedAgents(ctx, details)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]gen.Session, len(ss))
 	for i, s := range ss {
 		d := details[s.ID]
 		out[i] = sessionResponse(s, d)
+		out[i].DesignatedAgents = make([]gen.Agent, 0, len(d.DesignatedAgents))
+		for _, id := range d.DesignatedAgents {
+			if a, ok := agents[id]; ok {
+				out[i].DesignatedAgents = append(out[i].DesignatedAgents, a)
+			}
+		}
 		out[i].Dependencies = make([]gen.Session, 0, len(d.Dependencies))
 		for _, id := range d.Dependencies {
 			if r, ok := deps[id]; ok {
@@ -59,6 +71,67 @@ func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Se
 		}
 	}
 	return out, nil
+}
+
+// designatedAgents reads the agents the details name in one read. An agent the caller may not
+// read is left out.
+func (h *Handler) designatedAgents(ctx context.Context, details map[entity.SessionID]session.Detail) (map[entity.AgentID]gen.Agent, error) {
+	var ids []entity.AgentID
+	seen := map[entity.AgentID]bool{}
+	for _, d := range details {
+		for _, id := range d.DesignatedAgents {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	out := make(map[entity.AgentID]gen.Agent, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	got, err := h.agents.BulkGet(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range got.Successes {
+		out[a.ID] = agentResponse(a)
+	}
+	return out, nil
+}
+
+// agentResponse converts an agent a session is designated to.
+func agentResponse(v agent.Agent) gen.Agent {
+	out := gen.Agent{
+		Id: v.ID.UUID(), Name: v.Name, ResourceGroupId: v.ResourceGroupID.UUID(), Schedulable: v.Schedulable,
+		Status: gen.AgentStatus(v.Status), FirstContactAt: v.FirstContactAt, Region: v.Region, Addr: v.Addr, PublicHost: v.PublicHost,
+		Architecture: v.Architecture, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		ComputePlugins: make([]gen.AgentComputePlugin, len(v.ComputePlugins)),
+		Resources:      make([]gen.AgentResource, len(v.Resources)),
+	}
+	for i, p := range v.ComputePlugins {
+		out.ComputePlugins[i] = gen.AgentComputePlugin{PluginName: p.Name, Value: p.Value}
+	}
+	for i, r := range v.Resources {
+		out.Resources[i] = gen.AgentResource{
+			Id: r.ID.UUID(), AgentId: r.AgentID.UUID(), SlotName: r.SlotName, Capacity: r.Capacity, Prereserved: r.Prereserved,
+			Reserved: r.Reserved, Used: r.Used, Free: r.Free, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		}
+	}
+	return out
+}
+
+// idleCheckResponse converts an idle check result of a session.
+func idleCheckResponse(c idlechecker.SessionCheck) gen.SessionIdleCheck {
+	out := gen.SessionIdleCheck{
+		IdleCheckerId: c.IdleCheckerID.UUID(), LastStatus: gen.IdleCheckPhase(c.LastStatus), LastMessage: c.LastMessage,
+		ExpireAt: c.ExpireAt, IsManual: c.IsManual, UpdatedAt: c.UpdatedAt,
+	}
+	if c.ManuallyTriggeredBy != nil {
+		id := c.ManuallyTriggeredBy.UUID()
+		out.ManuallyTriggeredBy = &id
+	}
+	return out
 }
 
 // dependencies converts the sessions the details name. A dependency shows no dependencies of its own.
@@ -434,10 +507,12 @@ func orders(keys []gen.SessionOrderBy) ([]query.Order[session.OrderField], error
 }
 
 func scopes(s gen.SessionScope) ([]session.Scope, error) {
-	if s.DomainIds != nil && len(*s.DomainIds) > 0 {
-		return nil, session.NotSupported(errcode.Search, "the domain scope")
-	}
 	var out []session.Scope
+	if s.DomainIds != nil {
+		for _, id := range *s.DomainIds {
+			out = append(out, session.DomainScope(entity.NewID[entity.DomainKind](id)))
+		}
+	}
 	if s.ProjectIds != nil {
 		for _, id := range *s.ProjectIds {
 			out = append(out, session.ProjectScope(entity.NewID[entity.ProjectKind](id)))

@@ -2,7 +2,6 @@ package session
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -77,6 +76,7 @@ type ScopeKind int
 const (
 	ScopeProject ScopeKind = iota
 	ScopeUser
+	ScopeDomain
 )
 
 // Scope is a project or a user the search is limited to.
@@ -94,10 +94,8 @@ func ProjectScope(id entity.ProjectID) Scope { return Scope{Kind: ScopeProject, 
 // UserScope returns the scope of a user.
 func UserScope(id entity.UserID) Scope { return Scope{Kind: ScopeUser, ID: id.Runtime()} }
 
-// NotSupported is the error of a request the API does not answer yet.
-func NotSupported(op errcode.Operation, what string) error {
-	return errcode.NewEntity(Type(), op, errcode.NotImplemented).WithMsg(what + " is not supported yet")
-}
+// DomainScope returns the scope of a domain: the projects of the domain.
+func DomainScope(id entity.DomainID) Scope { return Scope{Kind: ScopeDomain, ID: id.Runtime()} }
 
 // GroupField is a field the session aggregate groups by.
 type GroupField int
@@ -129,3 +127,20 @@ type AggregateInput struct {
 	Order   []query.Order[AggregatePart]
 	Limit   *int
 }
+
+// ScopedAggregateInput is the input of the aggregate within scopes: one answer for each scope.
+type ScopedAggregateInput struct {
+	Scopes []Scope
+	AggregateInput
+}
+
+// ScopedAggregate is the answer for one scope. Err is the reason the scope could not be
+// answered; Result is empty then.
+type ScopedAggregate struct {
+	Scope  Scope
+	Err    error
+	Result query.AggregateResult
+}
+
+// MaxAggregateScopes is the number of scopes a scoped aggregate takes at most.
+const MaxAggregateScopes = 100

@@ -25,7 +25,8 @@ func TestAnUnimplementedFieldAnswersNotImplemented(t *testing.T) {
 }
 
 // The list arguments carry the rule of their `@goTag`: the scopes of an aggregate are 1 to 100, a
-// list of order keys at least 1. The list answers `search`, as the page of the same field does.
+// list of order keys at least 1. 100 scopes pass the check and reach the resolver, which answers
+// not implemented because `newAPI` wires no session Ops.
 func TestListArgumentsKeepTheirBounds(t *testing.T) {
 	a := newAPI(t)
 	const query = `query($s: [SessionAggregateScope!]!) { scopedSessionAggregates(scope: $s) { error } }`
@@ -40,7 +41,7 @@ func TestListArgumentsKeepTheirBounds(t *testing.T) {
 		wantCode(t, a.admin(t, query, scopes(0)), "request_validate_bad-request")
 	})
 	t.Run("100 scopes", func(t *testing.T) {
-		wantCode(t, a.admin(t, query, scopes(100)), "graphql_search_not-implemented")
+		wantCode(t, a.admin(t, query, scopes(100)), "session_read_not-implemented")
 	})
 	t.Run("101 scopes", func(t *testing.T) {
 		wantCode(t, a.admin(t, query, scopes(101)), "request_validate_bad-request")

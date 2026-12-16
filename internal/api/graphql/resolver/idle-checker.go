@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/idlecheckerapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -367,20 +368,15 @@ func (r *Resolver) sessionChecksOf(ctx context.Context, sessionID uuid.UUID, lim
 	if err != nil {
 		return nil, err
 	}
-	sid := entity.NewID[entity.SessionKind](sessionID)
-	res, err := r.IdleCheckers.ListSessionChecks(ctx, idlechecker.SessionCheckListInput{Sessions: []entity.SessionID{sid}, Page: page, Skip: pageSkip(ctx)})
+	res, err := sessionapi.IdleChecksOf(ctx, r.IdleCheckers, idlechecker.SessionCheckListInput{
+		Sessions: []entity.SessionID{entity.NewID[entity.SessionKind](sessionID)}, Page: page, Skip: pageSkip(ctx),
+	})
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range res.Failed {
-		return nil, f.Err
-	}
-	out := &gen.SessionIdleCheckPage{Items: []*gen.SessionIdleCheck{}}
-	for _, l := range res.Successes {
-		out.TotalCount = l.Page.Total
-		for _, c := range l.Page.Items {
-			out.Items = append(out.Items, sessionCheckNode(c))
-		}
+	out := &gen.SessionIdleCheckPage{Items: make([]*gen.SessionIdleCheck, 0, len(res.Items)), TotalCount: res.Total}
+	for _, c := range res.Items {
+		out.Items = append(out.Items, sessionCheckNode(c))
 	}
 	return out, nil
 }

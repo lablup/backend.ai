@@ -41,11 +41,27 @@ type created struct {
 	networkType   session.NetworkType
 	slotTypes     map[string]entity.ResourceSlotTypeID
 	images        map[entity.ImageID]sqlgen.GetCreateImageRow
+	// assigns and own are the resource group assignments and the own resource policies of the
+	// three owners, which the policy check reads.
+	assigns groupAssignments
+	own     ownPolicies
 }
 
 // settle reads what the request refers to and settles the plan: the project, the user, the
 // resource group, the profiles and policies, the images, the slots and the other references.
 func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, user entity.UserID) (created, error) {
+	c, err := s.resolve(ctx, tx, resolveSpec{in: in, user: user, checkName: true})
+	if err != nil {
+		return c, err
+	}
+	return c, s.settleRefs(ctx, tx, in, &c)
+}
+
+// resolve settles the plan of the request and what the plan refers to: the project, the user, the
+// resource group, the profiles, the images and the slots. A compute schedule resolves a request
+// the way a create does, and leaves the name unchecked (checkName false) and the policies unread.
+func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (created, error) {
+	in, user, checkName := spec.in, spec.user, spec.checkName
 	op := errcode.Create
 	bad := func(msg string) error {
 		return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg(msg)
@@ -106,13 +122,7 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err != nil {
 		return c, err
 	}
-	defaults := session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentPreferred}
-	if rg.DefaultTier.Valid {
-		defaults = session.Defaults{
-			Tier: rg.DefaultTier.Int32, Priority: rg.DefaultPriority.Int32, IsPreemptible: rg.DefaultIsPreemptible.Bool,
-			AgentSelectionPolicy: session.AgentSelectionPolicy(rg.DefaultAgentSelectionPolicy.String),
-		}
-	}
+	defaults := groupDefaults(rg)
 	c.hostNetwork = rg.UseHostNetwork
 	c.handler = rg.HandlerOptions
 	if len(c.handler) == 0 {
@@ -126,10 +136,12 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err != nil {
 		return c, err
 	}
-	if _, found, err := db.Optional(s.q.LookupUnfinishedSessionName(ctx, tx, sqlgen.LookupUnfinishedSessionNameParams{UserID: &user, Name: c.plan.Name})); err != nil {
-		return c, db.TranslateError(err, session.Type(), op)
-	} else if found {
-		return c, session.NameConflict(op)
+	if checkName {
+		if _, found, err := db.Optional(s.q.LookupUnfinishedSessionName(ctx, tx, sqlgen.LookupUnfinishedSessionNameParams{UserID: &user, Name: c.plan.Name})); err != nil {
+			return c, db.TranslateError(err, session.Type(), op)
+		} else if found {
+			return c, session.NameConflict(op)
+		}
 	}
 	if err := s.settleSlots(ctx, tx, &c); err != nil {
 		return c, err
@@ -137,20 +149,45 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, in session.CreateInput, u
 	if err := s.settleImages(ctx, tx, &c); err != nil {
 		return c, err
 	}
-	own := struct {
-		user            entity.ResourcePolicyID
-		project, domain *entity.ResourcePolicyID
-	}{owner.ResourcePolicyID, project.ResourcePolicyID, domain.ResourcePolicyID}
-	if err := s.checkPolicies(ctx, tx, c, c.refs(own, assigns)); err != nil {
-		return c, err
-	}
-	if err := s.settleReferences(ctx, tx, in, &c); err != nil {
-		return c, err
-	}
-	if err := s.checkProfileReferences(ctx, tx, in, c); err != nil {
-		return c, err
-	}
+	c.assigns = assigns
+	c.own = ownPolicies{user: owner.ResourcePolicyID, project: project.ResourcePolicyID, domain: domain.ResourcePolicyID}
 	return c, nil
+}
+
+// resolveSpec is what resolve settles: the request, the user the session belongs to, and whether
+// a name already used by an unfinished session of the user is a conflict.
+type resolveSpec struct {
+	in        session.CreateInput
+	user      entity.UserID
+	checkName bool
+}
+
+type ownPolicies struct {
+	user            entity.ResourcePolicyID
+	project, domain *entity.ResourcePolicyID
+}
+
+// settleRefs reads the policies and the references of the settled plan.
+func (s *Store) settleRefs(ctx context.Context, tx pgx.Tx, in session.CreateInput, c *created) error {
+	if err := s.checkPolicies(ctx, tx, *c, c.refs(c.own, c.assigns)); err != nil {
+		return err
+	}
+	if err := s.settleReferences(ctx, tx, in, c); err != nil {
+		return err
+	}
+	return s.checkProfileReferences(ctx, tx, in, *c)
+}
+
+// groupDefaults are the defaults of a session in the resource group: those of its scheduling
+// profile, or the built-in ones.
+func groupDefaults(rg sqlgen.GetCreateResourceGroupRow) session.Defaults {
+	if !rg.DefaultTier.Valid {
+		return session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentPreferred}
+	}
+	return session.Defaults{
+		Tier: rg.DefaultTier.Int32, Priority: rg.DefaultPriority.Int32, IsPreemptible: rg.DefaultIsPreemptible.Bool,
+		AgentSelectionPolicy: session.AgentSelectionPolicy(rg.DefaultAgentSelectionPolicy.String),
+	}
 }
 
 // resourceGroup is the resource group of the session: the one the request names, which the
@@ -204,10 +241,7 @@ type policyRef struct {
 
 // refs lists the places of the policies of the three owners: the own policy of each and the
 // policy of its assignment of the resource group.
-func (c created) refs(own struct {
-	user            entity.ResourcePolicyID
-	project, domain *entity.ResourcePolicyID
-}, as groupAssignments) []policyRef {
+func (c created) refs(own ownPolicies, as groupAssignments) []policyRef {
 	var out []policyRef
 	g := c.resourceGroup
 	add := func(id *entity.ResourcePolicyID, r policyRef) {

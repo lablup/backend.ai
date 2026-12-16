@@ -1,0 +1,341 @@
+package workersession_test
+
+import (
+	"context"
+	"errors"
+	"math/big"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
+)
+
+// room is the quantities of one slot of an agent.
+type room struct{ capacity, prereserved, reserved, used string }
+
+func full(capacity string) room {
+	return room{capacity: capacity, prereserved: "0", reserved: "0", used: "0"}
+}
+
+type parityAgent struct {
+	id    uuid.UUID
+	arch  string
+	rooms map[uuid.UUID]room
+}
+
+// parity is the fixture of one case: the agents of GroupA, the slots and the session.
+type parity struct {
+	e       *sessiontest.Env
+	cpu     uuid.UUID
+	mem     uuid.UUID
+	session uuid.UUID
+	kernels []uuid.UUID
+}
+
+func agentID(n byte) uuid.UUID { return uuid.UUID{0: 0, 6: 0x70, 8: 0x80, 15: n} }
+
+func newParity(t *testing.T) *parity {
+	t.Helper()
+	e := sessiontest.New(t, dbtest.New(t))
+	p := &parity{e: e, cpu: e.Slot, mem: uuid.Must(uuid.NewV7())}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, 'mem', 'bytes')`, pgx.NamedArgs{"p1": p.mem})
+	})
+	p.session, _ = e.AddSession(e.GroupA, "parity")
+	p.kernels = []uuid.UUID{p.kernelOf()}
+	return p
+}
+
+func (p *parity) kernelOf() uuid.UUID {
+	var id uuid.UUID
+	if err := p.e.Pool.QueryRow(p.e.T.Context(), `SELECT id FROM kernels WHERE session_id = $1`, p.session).Scan(&id); err != nil {
+		p.e.T.Fatal(err)
+	}
+	return id
+}
+
+func (p *parity) agent(a parityAgent) {
+	p.e.T.Helper()
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `INSERT INTO agents (id, name, resource_group_id, version, architecture) VALUES (@p1, @p2, @p3, '1', @p4)`,
+			pgx.NamedArgs{"p1": a.id, "p2": "agent-" + a.id.String(), "p3": p.e.GroupA, "p4": a.arch})
+		p.e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('node', @p1, 'agent', @p2, 'alive', now(), '{}')`, pgx.NamedArgs{"p1": "agent-" + a.id.String(), "p2": a.id})
+		for slot, r := range a.rooms {
+			p.e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, prereserved, reserved, used) VALUES (@p1, @p2, @p3, @p4, @p5, @p6)`,
+				pgx.NamedArgs{"p1": a.id, "p2": slot, "p3": r.capacity, "p4": r.prereserved, "p5": r.reserved, "p6": r.used})
+		}
+	})
+}
+
+// ask sets what a kernel asks of a slot.
+func (p *parity) ask(kernel, slot uuid.UUID, quantity string) {
+	p.e.T.Helper()
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `DELETE FROM resource_allocations WHERE kernel_id = @p1 AND resource_slot_type_id = @p2`, pgx.NamedArgs{"p1": kernel, "p2": slot})
+		p.e.Exec(tx, `INSERT INTO resource_allocations (kernel_id, requested, resource_slot_type_id) VALUES (@p1, @p3, @p2)`, pgx.NamedArgs{"p1": kernel, "p2": slot, "p3": quantity})
+	})
+}
+
+func (p *parity) designate(agent uuid.UUID) {
+	p.e.T.Helper()
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `INSERT INTO session_agent_relations (session_id, agent_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": p.session, "p2": agent})
+	})
+}
+
+func (p *parity) secondKernel() uuid.UUID {
+	p.e.T.Helper()
+	var group uuid.UUID
+	if err := p.e.Pool.QueryRow(p.e.T.Context(), `SELECT id FROM kernel_groups WHERE session_id = $1`, p.session).Scan(&group); err != nil {
+		p.e.T.Fatal(err)
+	}
+	return p.kernelIn(group)
+}
+
+// otherGroupKernel adds a kernel in a new kernel group of the architecture.
+func (p *parity) otherGroupKernel(arch string) uuid.UUID {
+	p.e.T.Helper()
+	group := uuid.Must(uuid.NewV7())
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) VALUES (@p1, @p2, 'sub', 1, 'img', @p3)`,
+			pgx.NamedArgs{"p1": group, "p2": p.session, "p3": arch})
+	})
+	return p.kernelIn(group)
+}
+
+func (p *parity) kernelIn(group uuid.UUID) uuid.UUID {
+	p.e.T.Helper()
+	id := uuid.Must(uuid.NewV7())
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+			VALUES (@p1, @p2, @p3, 2, 1, 'sub1', 'pending', now(), now())`, pgx.NamedArgs{"p1": id, "p2": p.session, "p3": group})
+	})
+	return id
+}
+
+// nodes reads the alive, schedulable agents of the group with their free quantity.
+func (p *parity) nodes(ctx context.Context, tx pgx.Tx) (nodes []session.PlacementNode, err error) {
+	rows, err := tx.Query(ctx, `SELECT a.id, a.architecture,
+			EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $2 AND d.agent_id = a.id)
+		FROM agents a
+		WHERE a.resource_group_id = $1 AND a.schedulable
+			AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')`,
+		p.e.GroupA, p.session)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		n := session.PlacementNode{Free: session.Quantities{}}
+		if err := rows.Scan(&n.ID, &n.Architecture, &n.Designated); err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, n)
+	}
+	return nodes, rows.Err()
+}
+
+// free reads the free quantity of each slot of an agent.
+func (p *parity) free(ctx context.Context, tx pgx.Tx, agent uuid.UUID) (session.Quantities, error) {
+	rows, err := tx.Query(ctx, `SELECT resource_slot_type_id::text, (capacity - prereserved - reserved - used)::text FROM agent_resources WHERE agent_id = $1`, agent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return quantities(rows)
+}
+
+// demand reads what the kernels ask of each slot.
+func (p *parity) demand(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID) (session.Quantities, error) {
+	rows, err := tx.Query(ctx, `SELECT resource_slot_type_id::text, sum(requested)::text FROM resource_allocations WHERE kernel_id = ANY($1) AND freed_at IS NULL GROUP BY resource_slot_type_id`, kernels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return quantities(rows)
+}
+
+func quantities(rows pgx.Rows) (session.Quantities, error) {
+	out := session.Quantities{}
+	for rows.Next() {
+		var slot, q string
+		if err := rows.Scan(&slot, &q); err != nil {
+			return nil, err
+		}
+		out[slot], _ = new(big.Rat).SetString(q)
+	}
+	return out, rows.Err()
+}
+
+// architectures reads the architectures of the kernel groups of the kernels.
+func (p *parity) architectures(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID) (out []string, err error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT g.architecture::text FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id WHERE k.id = ANY($1) AND g.architecture IS NOT NULL`, kernels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// placement reads the rows the way the API reads them and returns the agent Placement picks.
+func (p *parity) placement(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID, strict bool) (uuid.UUID, bool, error) {
+	nodes, err := p.nodes(ctx, tx)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	for i := range nodes {
+		if nodes[i].Free, err = p.free(ctx, tx, nodes[i].ID); err != nil {
+			return uuid.Nil, false, err
+		}
+	}
+	req := session.PlacementRequest{}
+	if req.Demand, err = p.demand(ctx, tx, kernels); err != nil {
+		return uuid.Nil, false, err
+	}
+	if req.Architectures, err = p.architectures(ctx, tx, kernels); err != nil {
+		return uuid.Nil, false, err
+	}
+	var names bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM session_agent_relations WHERE session_id = $1)`, p.session).Scan(&names); err != nil {
+		return uuid.Nil, false, err
+	}
+	req.OnlyDesignated = strict && names
+	n, ok := session.Placement{Nodes: nodes}.Pick(req)
+	return n.ID, ok, nil
+}
+
+// same asserts that FindAgent of the worker and Placement pick the same agent, or none.
+func (p *parity) same(kernels []uuid.UUID, strict bool, want uuid.UUID) {
+	p.e.T.Helper()
+	p.e.Tx(func(tx pgx.Tx) {
+		ctx := p.e.T.Context()
+		found, err := sqlgen.New().FindAgent(ctx, tx, sqlgen.FindAgentParams{
+			ResourceGroupID: entity.NewID[entity.ResourceGroupKind](p.e.GroupA), SessionID: entity.NewID[entity.SessionKind](p.session),
+			Strict: strict, KernelIds: kernels,
+		})
+		sqlOK := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			p.e.T.Fatal(err)
+		}
+		got, goOK, err := p.placement(ctx, tx, kernels, strict)
+		if err != nil {
+			p.e.T.Fatal(err)
+		}
+		if sqlOK != goOK || (sqlOK && found.UUID() != got) {
+			p.e.T.Fatalf("FindAgent = %v, %v; Placement = %v, %v", found.UUID(), sqlOK, got, goOK)
+		}
+		if want == uuid.Nil && sqlOK || want != uuid.Nil && (!sqlOK || found.UUID() != want) {
+			p.e.T.Fatalf("picked %v, %v; want %v", found.UUID(), sqlOK, want)
+		}
+	})
+}
+
+// FindAgent of the worker and session.Placement, which the compute schedule of the API uses,
+// pick the same agent for the same rows.
+func TestFindAgentAndPlacementPickTheSameAgent(t *testing.T) {
+	a, b, c := agentID(1), agentID(2), agentID(3)
+	t.Run("the lowest id that fits", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(p.kernels, false, a)
+	})
+	t.Run("a designated agent first, and only it when strict", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.designate(b)
+		p.same(p.kernels, false, b)
+		p.same(p.kernels, true, b)
+	})
+	t.Run("a strict request whose designated agent has no room", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("1")}})
+		p.designate(b)
+		p.same(p.kernels, true, uuid.Nil)
+		p.same(p.kernels, false, a)
+	})
+	t.Run("another architecture", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{a, "aarch64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(p.kernels, false, b)
+	})
+	t.Run("a slot the agent lacks", func(t *testing.T) {
+		p := newParity(t)
+		p.ask(p.kernels[0], p.mem, "1")
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8"), p.mem: full("4")}})
+		p.same(p.kernels, false, b)
+	})
+	t.Run("one of several slots is short", func(t *testing.T) {
+		p := newParity(t)
+		p.ask(p.kernels[0], p.mem, "4")
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8"), p.mem: full("3")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8"), p.mem: full("4")}})
+		p.same(p.kernels, false, b)
+	})
+	t.Run("prereserved, reserved and used are taken off", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: {capacity: "8", prereserved: "3", reserved: "2", used: "2"}}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: {capacity: "8", prereserved: "3", reserved: "2", used: "1"}}})
+		p.agent(parityAgent{c, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(p.kernels, false, b)
+	})
+	t.Run("the fraction of a decimal", func(t *testing.T) {
+		p := newParity(t)
+		p.ask(p.kernels[0], p.cpu, "1.500001")
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("1.500000")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("1.500001")}})
+		p.same(p.kernels, false, b)
+	})
+	t.Run("strict with no designated agent", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(p.kernels, true, a)
+	})
+	t.Run("kernel groups of different architectures", func(t *testing.T) {
+		p := newParity(t)
+		other := p.otherGroupKernel("aarch64")
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{b, "aarch64", map[uuid.UUID]room{p.cpu: full("8")}})
+		p.same(append(p.kernels, other), false, uuid.Nil)
+		p.same(p.kernels, false, a)
+	})
+	t.Run("no agent", func(t *testing.T) {
+		p := newParity(t)
+		p.same(p.kernels, false, uuid.Nil)
+	})
+	t.Run("the kernel placed before is counted", func(t *testing.T) {
+		p := newParity(t)
+		p.ask(p.kernels[0], p.cpu, "3")
+		second := p.secondKernel()
+		p.ask(second, p.cpu, "3")
+		p.agent(parityAgent{a, "x86_64", map[uuid.UUID]room{p.cpu: full("4")}})
+		p.agent(parityAgent{b, "x86_64", map[uuid.UUID]room{p.cpu: full("4")}})
+		p.same(p.kernels, false, a)
+		p.e.Tx(func(tx pgx.Tx) {
+			got, err := sqlgen.New().ReserveAllocations(t.Context(), tx, sqlgen.ReserveAllocationsParams{KernelIds: p.kernels, AgentIds: []uuid.UUID{a}})
+			if err != nil || got.Reserved != got.Expected {
+				t.Fatalf("reserve = %+v, %v", got, err)
+			}
+		})
+		p.same([]uuid.UUID{second}, false, b)
+	})
+}

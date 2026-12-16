@@ -12,6 +12,16 @@
 //   - Terminate and PartialBulkTerminate write desired_state terminated (and force_requested_at
 //     for a force) on a session that is not finished and record the desired state change. The
 //     worker moves the state.
-//   - ScopedSearch and MySearch read the sessions of projects and users the gate passed.
+//   - Stop and Start write desired_state stopped and running on an interactive session, record
+//     the change and wake the worker; a request for the desired state it has already changes
+//     nothing.
+//   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
+//     passed; the sessions of a domain are those of its projects.
+//   - GlobalAggregate and ScopedAggregates count the sessions in total and for each group.
+//   - ComputeSchedule reads the agents of a resource group and decides with session.Placement,
+//     the rule of FindAgent of the worker (placement_parity_test), whether each kernel of a session that would be created
+//     fits. It checks no resource policy.
+//   - AllocationsOf reads the resource allocations of the current kernels of each session of a
+//     list in one read.
 //   - KernelGroups and Kernels read the fields of one session under its READ.
 package sessionstore

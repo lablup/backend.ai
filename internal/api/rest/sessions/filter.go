@@ -54,11 +54,11 @@ func labelsFilter(f *gen.EntityLabelRelationFilter) *query.EntityLabelRelationFi
 	})
 }
 
-// filter converts the filter of a search. A filter of a kernel group relation is rejected
-// rather than ignored.
+// filter converts the filter of a search. A filter of a kernel group relation, which the search
+// does not read, is a 400 and not ignored.
 func filter(f gen.AdminSessionFilter) (session.Filter, error) {
 	if f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
-		return session.Filter{}, session.NotSupported(errcode.Search, "a kernel group filter")
+		return session.Filter{}, sessionapi.InvalidFilter("a filter on the environ or the resource slots of the kernel groups is not supported")
 	}
 	out := session.Filter{
 		EntityID: uuidFilter(f.Id), IsPreemptible: f.IsPreemptible, NetworkID: uuidFilter(f.NetworkId),
