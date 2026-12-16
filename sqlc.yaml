@@ -551,7 +551,7 @@ sql:
   # domainusagebucket
   # - {<<: *store, queries: internal/store/api/domainusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainusagebucket/internal/sqlgen}}}
   # entityshare
-  # - {<<: *store, queries: internal/store/api/entityshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/entityshare/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/entityshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/entityshare/internal/sqlgen}}}
   # errorlog
   # - {<<: *store, queries: internal/store/api/errorlog/queries.sql, gen: {go: {<<: *go, out: internal/store/api/errorlog/internal/sqlgen}}}
   # idlechecker
@@ -565,9 +565,9 @@ sql:
   # loginclienttype
   # - {<<: *store, queries: internal/store/api/loginclienttype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginclienttype/internal/sqlgen}}}
   # loginhistory
-  # - {<<: *store, queries: internal/store/api/loginhistory/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginhistory/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/loginhistory/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginhistory/internal/sqlgen}}}
   # loginsession
-  # - {<<: *store, queries: internal/store/api/loginsession/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginsession/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/loginsession/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginsession/internal/sqlgen}}}
   # metricpreset
   # - {<<: *store, queries: internal/store/api/metricpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metricpreset/internal/sqlgen}}}
   # modelcard
@@ -617,7 +617,7 @@ sql:
   # sessiontemplate
   # - {<<: *store, queries: internal/store/api/sessiontemplate/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiontemplate/internal/sqlgen}}}
   # sshkey
-  # - {<<: *store, queries: internal/store/api/sshkey/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sshkey/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/sshkey/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sshkey/internal/sqlgen}}}
   # storagebackend
   - {<<: *store, queries: internal/store/api/storagebackend/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagebackend/internal/sqlgen}}}
   # storagegroup

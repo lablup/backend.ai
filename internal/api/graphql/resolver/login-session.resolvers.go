@@ -10,36 +10,77 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/loginsessionapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/loginsession"
 )
 
 // User is the resolver for the user field.
 func (r *loginSessionResolver) User(ctx context.Context, obj *gen.LoginSession) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("LoginSession", "user", "User")
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: obj.UserID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // LoginClientType is the resolver for the loginClientType field.
 func (r *loginSessionResolver) LoginClientType(ctx context.Context, obj *gen.LoginSession) (*gen.LoginClientType, error) {
-	var zero *gen.LoginClientType
-	return zero, notImplemented("LoginSession", "loginClientType", "LoginClientType")
+	if obj.LoginClientTypeID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[loginClientTypeTypeName].Load(ctx, nodeKey{First: *obj.LoginClientTypeID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.LoginClientType)
+	return v, nil
 }
 
 // RevokeLoginSession is the resolver for the revokeLoginSession field.
 func (r *mutationResolver) RevokeLoginSession(ctx context.Context, id uuid.UUID) (*gen.LoginSession, error) {
-	var zero *gen.LoginSession
-	return zero, notImplemented("Mutation", "revokeLoginSession", "LoginSession")
+	s, err := r.LoginSessions.Revoke(ctx, loginSessionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return loginSessionNode(s), nil
 }
 
 // PartialBulkRevokeLoginSession is the resolver for the partialBulkRevokeLoginSession field.
 func (r *mutationResolver) PartialBulkRevokeLoginSession(ctx context.Context, input gen.PartialBulkRevokeLoginSessionInput) (*gen.PartialBulkLoginSessionPayload, error) {
-	var zero *gen.PartialBulkLoginSessionPayload
-	return zero, notImplemented("Mutation", "partialBulkRevokeLoginSession", "PartialBulkLoginSessionPayload")
+	ids := make([]entity.LoginSessionID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = loginSessionID(id)
+	}
+	res, err := r.LoginSessions.PartialBulkRevoke(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkLoginSessionPayload{
+		Successes: make([]*gen.LoginSession, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, s := range res.Successes {
+		out.Successes = append(out.Successes, loginSessionNode(s))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: loginsessionapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // RevokeUserLoginSessions is the resolver for the revokeUserLoginSessions field.
 func (r *mutationResolver) RevokeUserLoginSessions(ctx context.Context, id uuid.UUID) (*gen.RevokedLoginSessionsPayload, error) {
-	var zero *gen.RevokedLoginSessionsPayload
-	return zero, notImplemented("Mutation", "revokeUserLoginSessions", "RevokedLoginSessionsPayload")
+	res, err := r.LoginSessions.RevokeUser(ctx, userID(id))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.RevokedLoginSessionsPayload{RevokedSessions: make([]*gen.LoginSession, 0, len(res))}
+	for _, s := range res {
+		out.RevokedSessions = append(out.RevokedSessions, loginSessionNode(s))
+	}
+	return out, nil
 }
 
 // UnblockUserLogin is the resolver for the unblockUserLogin field.
@@ -50,20 +91,53 @@ func (r *mutationResolver) UnblockUserLogin(ctx context.Context, id uuid.UUID) (
 
 // AdminLoginSessions is the resolver for the adminLoginSessions field.
 func (r *queryResolver) AdminLoginSessions(ctx context.Context, filter *gen.AdminLoginSessionFilter, orderBy []*gen.LoginSessionOrderBy, limit *int, offset *int) (*gen.LoginSessionPage, error) {
-	var zero *gen.LoginSessionPage
-	return zero, notImplemented("Query", "adminLoginSessions", "LoginSessionPage")
+	var f loginsession.Filter
+	if filter != nil {
+		f = loginSessionAdminFilter(*filter)
+	}
+	in, err := loginSessionSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.LoginSessions.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginSessionPage(res), nil
 }
 
 // ScopedLoginSessions is the resolver for the scopedLoginSessions field.
 func (r *queryResolver) ScopedLoginSessions(ctx context.Context, scope gen.LoginSessionScope, filter *gen.ScopedLoginSessionFilter, orderBy []*gen.LoginSessionOrderBy, limit *int, offset *int) (*gen.LoginSessionPage, error) {
-	var zero *gen.LoginSessionPage
-	return zero, notImplemented("Query", "scopedLoginSessions", "LoginSessionPage")
+	var f loginsession.Filter
+	if filter != nil {
+		f = loginSessionScopedFilter(*filter)
+	}
+	in, err := loginSessionSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.LoginSessions.ScopedSearch(ctx, loginsession.ScopedSearchInput{UserIDs: userIDs(scope.UserIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return loginSessionPage(res), nil
 }
 
 // MyLoginSessions is the resolver for the myLoginSessions field.
 func (r *queryResolver) MyLoginSessions(ctx context.Context, filter *gen.ScopedLoginSessionFilter, orderBy []*gen.LoginSessionOrderBy, limit *int, offset *int) (*gen.LoginSessionPage, error) {
-	var zero *gen.LoginSessionPage
-	return zero, notImplemented("Query", "myLoginSessions", "LoginSessionPage")
+	var f loginsession.Filter
+	if filter != nil {
+		f = loginSessionScopedFilter(*filter)
+	}
+	in, err := loginSessionSearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.LoginSessions.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginSessionPage(res), nil
 }
 
 // LoginSession returns gen.LoginSessionResolver implementation.

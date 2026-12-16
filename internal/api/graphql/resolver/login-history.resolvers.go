@@ -9,48 +9,115 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/loginhistory"
 )
 
 // User is the resolver for the user field.
 func (r *loginHistoryResolver) User(ctx context.Context, obj *gen.LoginHistory) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("LoginHistory", "user", "User")
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: obj.UserID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // Domain is the resolver for the domain field.
 func (r *loginHistoryResolver) Domain(ctx context.Context, obj *gen.LoginHistory) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("LoginHistory", "domain", "Domain")
+	if obj.DomainID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[domainTypeName].Load(ctx, nodeKey{First: *obj.DomainID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Domain)
+	return v, nil
 }
 
 // AdminLoginHistories is the resolver for the adminLoginHistories field.
 func (r *queryResolver) AdminLoginHistories(ctx context.Context, filter *gen.AdminLoginHistoryFilter, orderBy []*gen.LoginHistoryOrderBy, limit *int, offset *int) (*gen.LoginHistoryPage, error) {
-	var zero *gen.LoginHistoryPage
-	return zero, notImplemented("Query", "adminLoginHistories", "LoginHistoryPage")
+	var f loginhistory.Filter
+	if filter != nil {
+		f = loginHistoryAdminFilter(*filter)
+	}
+	in, err := loginHistorySearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.LoginHistories.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginHistoryPage(res), nil
 }
 
 // AdminLoginHistoriesConnection is the resolver for the adminLoginHistoriesConnection field.
 func (r *queryResolver) AdminLoginHistoriesConnection(ctx context.Context, filter *gen.AdminLoginHistoryFilter, first *int, after *string) (*gen.LoginHistoryConnection, error) {
-	var zero *gen.LoginHistoryConnection
-	return zero, notImplemented("Query", "adminLoginHistoriesConnection", "LoginHistoryConnection")
+	in := loginhistory.CursorSearchInput{After: after, Limit: first, Skip: connectionSkip(ctx)}
+	if filter != nil {
+		in.Filter = loginHistoryAdminFilter(*filter)
+	}
+	page, err := r.LoginHistories.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginHistoryConnection(page, in.Skip), nil
 }
 
 // ScopedLoginHistories is the resolver for the scopedLoginHistories field.
 func (r *queryResolver) ScopedLoginHistories(ctx context.Context, scope gen.LoginHistoryScope, filter *gen.ScopedLoginHistoryFilter, orderBy []*gen.LoginHistoryOrderBy, limit *int, offset *int) (*gen.LoginHistoryPage, error) {
-	var zero *gen.LoginHistoryPage
-	return zero, notImplemented("Query", "scopedLoginHistories", "LoginHistoryPage")
+	var f loginhistory.Filter
+	if filter != nil {
+		f = loginHistoryScopedFilter(*filter)
+	}
+	in, err := loginHistorySearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.LoginHistories.ScopedSearch(ctx, loginhistory.ScopedSearchInput{UserIDs: userIDs(scope.UserIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return loginHistoryPage(res), nil
 }
 
 // MyLoginHistories is the resolver for the myLoginHistories field.
 func (r *queryResolver) MyLoginHistories(ctx context.Context, filter *gen.ScopedLoginHistoryFilter, orderBy []*gen.LoginHistoryOrderBy, limit *int, offset *int) (*gen.LoginHistoryPage, error) {
-	var zero *gen.LoginHistoryPage
-	return zero, notImplemented("Query", "myLoginHistories", "LoginHistoryPage")
+	var f loginhistory.Filter
+	if filter != nil {
+		f = loginHistoryScopedFilter(*filter)
+	}
+	in, err := loginHistorySearchInput(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.LoginHistories.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginHistoryPage(res), nil
 }
 
 // AdminLoginHistoryAggregate is the resolver for the adminLoginHistoryAggregate field.
 func (r *queryResolver) AdminLoginHistoryAggregate(ctx context.Context, filter *gen.AdminLoginHistoryFilter, groupBy *gen.LoginHistoryGroupBy, orderBy []*gen.LoginHistoryAggregateOrderBy, limit *int) (*gen.LoginHistoryAggregate, error) {
-	var zero *gen.LoginHistoryAggregate
-	return zero, notImplemented("Query", "adminLoginHistoryAggregate", "LoginHistoryAggregate")
+	in := loginhistory.AggregateInput{Limit: limit}
+	if filter != nil {
+		in.Filter = loginHistoryAdminFilter(*filter)
+	}
+	groups, err := loginHistoryGroups(groupBy)
+	if err != nil {
+		return nil, err
+	}
+	in.GroupBy = groups
+	if orderBy != nil {
+		in.Order = loginHistoryAggregateOrders(orderBy)
+	}
+	res, err := r.LoginHistories.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return loginHistoryAggregate(in.GroupBy, res), nil
 }
 
 // LoginHistory returns gen.LoginHistoryResolver implementation.

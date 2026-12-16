@@ -248,8 +248,7 @@ func (r *userResolver) Roles(ctx context.Context, obj *gen.User, filter *gen.Rol
 
 // SSHKeys is the resolver for the sshKeys field.
 func (r *userResolver) SSHKeys(ctx context.Context, obj *gen.User, filter *gen.SSHKeyFilter, orderBy []*gen.SSHKeyOrderBy, limit *int, offset *int) (*gen.SSHKeyPage, error) {
-	var zero *gen.SSHKeyPage
-	return zero, notImplemented("User", "sshKeys", "SSHKeyPage")
+	return r.sshKeysOf(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ResourceGroups is the resolver for the resourceGroups field.
