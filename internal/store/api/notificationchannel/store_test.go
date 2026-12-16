@@ -102,15 +102,16 @@ func grantGlobal(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID, user
 	}
 }
 
-// provision makes the graph node of a row inserted by hand, in the global scope.
-func provision(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID) {
+// provision makes the graph node of a row inserted by hand, owned and governed by the global
+// scope as a created row is.
+func provision(t *testing.T, pool *pgxpool.Pool, global, id entity.RuntimeID) {
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+	if err := graph.New().ProvisionIn(t.Context(), tx, id, []entity.RuntimeID{global}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {
@@ -125,6 +126,7 @@ type env struct {
 	admin, user context.Context
 	role, mon   context.Context
 	adminUser   entity.UserID
+	global      entity.RuntimeID
 }
 
 func newEnv(t *testing.T) env {
@@ -160,7 +162,7 @@ func newEnv(t *testing.T) env {
 	admin, holder := addUser(t, pool), addUser(t, pool)
 	grantGlobal(t, pool, gate.GlobalID(), holder)
 	return env{
-		store: store, pool: pool, switcher: sw, adminUser: admin,
+		store: store, pool: pool, switcher: sw, adminUser: admin, global: gate.GlobalID(),
 		admin: ctxOf(admin, rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User),
 		role: ctxOf(holder, rbac.User), mon: ctxOf(addUser(t, pool), rbac.Monitor),
 	}
@@ -370,7 +372,7 @@ func addRule(t *testing.T, e env, channel entity.NotificationChannelID) uuid.UUI
 		VALUES ($1, 'r', 'session.started', $2, '', true)`, id, channel.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	provision(t, e.pool, entity.NewID[entity.NotificationRuleKind](id).Runtime())
+	provision(t, e.pool, e.global, entity.NewID[entity.NotificationRuleKind](id).Runtime())
 	return id
 }
 
