@@ -13,24 +13,57 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const agentIDsMatching = `-- name: AgentIDsMatching :many
+const agentIDsByStatus = `-- name: AgentIDsByStatus :many
+SELECT a.id
+FROM runtime_objects ro
+JOIN agents a ON a.id = ro.target_id
+WHERE ro.target_type = 'agent' AND ro.observed_state = ANY($1::text[])
+    AND ($2::boolean IS NULL OR a.schedulable = $2::boolean)
+`
+
+type AgentIDsByStatusParams struct {
+	Statuses    []string
+	Schedulable pgtype.Bool
+}
+
+func (q *Queries) AgentIDsByStatus(ctx context.Context, db DBTX, arg AgentIDsByStatusParams) ([]entity.AgentID, error) {
+	rows, err := db.Query(ctx, agentIDsByStatus, arg.Statuses, arg.Schedulable)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AgentID{}
+	for rows.Next() {
+		var id entity.AgentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentIDsInGroups = `-- name: AgentIDsInGroups :many
 SELECT a.id
 FROM agents a
-WHERE (cardinality($1::uuid[]) = 0 OR a.resource_group_id = ANY($1::uuid[]))
+WHERE a.resource_group_id = ANY($1::uuid[])
     AND ($2::boolean IS NULL OR a.schedulable = $2::boolean)
     AND (cardinality($3::text[]) = 0 OR EXISTS (
         SELECT 1 FROM runtime_objects ro
         WHERE ro.target_type = 'agent' AND ro.target_id = a.id AND ro.observed_state = ANY($3::text[])))
 `
 
-type AgentIDsMatchingParams struct {
+type AgentIDsInGroupsParams struct {
 	GroupIds    []uuid.UUID
 	Schedulable pgtype.Bool
 	Statuses    []string
 }
 
-func (q *Queries) AgentIDsMatching(ctx context.Context, db DBTX, arg AgentIDsMatchingParams) ([]entity.AgentID, error) {
-	rows, err := db.Query(ctx, agentIDsMatching, arg.GroupIds, arg.Schedulable, arg.Statuses)
+func (q *Queries) AgentIDsInGroups(ctx context.Context, db DBTX, arg AgentIDsInGroupsParams) ([]entity.AgentID, error) {
+	rows, err := db.Query(ctx, agentIDsInGroups, arg.GroupIds, arg.Schedulable, arg.Statuses)
 	if err != nil {
 		return nil, err
 	}
@@ -445,6 +478,15 @@ func (q *Queries) LockAgent(ctx context.Context, db DBTX, id entity.AgentID) (Lo
 	return i, err
 }
 
+const lockAgentRuntimeObject = `-- name: LockAgentRuntimeObject :exec
+SELECT target_id FROM runtime_objects WHERE target_type = 'agent' AND target_id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockAgentRuntimeObject(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, lockAgentRuntimeObject, id)
+	return err
+}
+
 const moveAgent = `-- name: MoveAgent :one
 UPDATE agents
 SET resource_group_id = $1, updated_at = now()
@@ -609,10 +651,13 @@ const sessionsHoldingAgent = `-- name: SessionsHoldingAgent :many
 SELECT s.id
 FROM sessions s
 WHERE s.state NOT IN ('terminated', 'cancelled')
-    AND (EXISTS (SELECT 1 FROM kernels k WHERE k.agent_id = $1 AND k.is_current AND k.state NOT IN ('terminated', 'cancelled') AND k.session_id = s.id)
-        OR (s.resource_group_id <> $2
-            AND EXISTS (SELECT 1 FROM session_agent_relations r WHERE r.agent_id = $1 AND r.session_id = s.id)))
-ORDER BY s.id
+    AND s.id IN (SELECT k.session_id FROM kernels k WHERE k.agent_id = $1 AND k.is_current AND k.state NOT IN ('terminated', 'cancelled'))
+UNION
+SELECT s.id
+FROM session_agent_relations r
+JOIN sessions s ON s.id = r.session_id
+WHERE r.agent_id = $1 AND s.resource_group_id <> $2 AND s.state NOT IN ('terminated', 'cancelled')
+ORDER BY id
 `
 
 type SessionsHoldingAgentParams struct {

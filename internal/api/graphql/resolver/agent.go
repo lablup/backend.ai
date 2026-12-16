@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -345,35 +346,22 @@ func (r *Resolver) agentInstalledImages(ctx context.Context, id uuid.UUID, filte
 	if err != nil {
 		return nil, err
 	}
-	ids, err := r.Agents.InstalledImages(ctx, agentID(id))
+	res, err := agentapi.InstalledImageReader{Agents: r.Agents, Images: r.Images}.Page(ctx, agentID(id), page)
 	if err != nil {
 		return nil, err
-	}
-	res := query.Result[image.Image]{Items: []image.Image{}}
-	if len(ids) > 0 {
-		got, err := r.Images.BulkGet(ctx, ids)
-		if err != nil {
-			return nil, err
-		}
-		byID := make(map[entity.ImageID]image.Image, len(got.Successes))
-		for _, v := range got.Successes {
-			byID[v.ID] = v
-		}
-		var all []image.Image
-		for _, imgID := range ids {
-			if v, ok := byID[imgID]; ok {
-				all = append(all, v)
-			}
-		}
-		res.Total = len(all)
-		res.Items = pageSlice(all, page)
 	}
 	return imagePage(res), nil
 }
 
-// pageSlice returns the items of the page of all.
-func pageSlice[T any](all []T, p query.Page) []T {
-	from := min(p.EffectiveOffset(), len(all))
-	to := min(from+p.EffectiveLimit(), len(all))
-	return all[from:to]
+// imageInstalledAgents returns the page of the agents an image is installed on. Reading them
+// needs the global agent search, and a user without it gets an empty page.
+func (r *Resolver) imageInstalledAgents(ctx context.Context, id entity.ImageID, page query.Page) (*gen.AgentPage, error) {
+	res, err := r.Agents.InstalledAgents(ctx, id, page)
+	if errors.Is(err, errcode.Forbidden) {
+		return agentPage(query.Result[agent.Agent]{}), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return agentPage(res), nil
 }

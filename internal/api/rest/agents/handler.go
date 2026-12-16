@@ -27,20 +27,14 @@ import (
 // entities that own them.
 type Handler struct {
 	ops    agentapi.Ops
-	images ImageReader
-}
-
-// ImageReader reads the images by id: the image Ops. The images of an agent are read through
-// it, so the gate of the image search applies.
-type ImageReader interface {
-	BulkGet(ctx context.Context, ids []entity.ImageID) (query.Partial[entity.ImageID, image.Image], error)
+	images agentapi.ImageReader
 }
 
 // Stores are the stores the handlers of the tag call.
 type Stores struct {
 	Agents agentapi.Ops
 	// Images reads the images of an agent: the image Ops.
-	Images ImageReader
+	Images agentapi.ImageReader
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
@@ -208,31 +202,13 @@ func (h *Handler) SearchImagesOfAgent(ctx context.Context, req gen.SearchImagesO
 			return nil, err
 		}
 	}
-	ids, err := h.ops.InstalledImages(ctx, agentID(req.AgentId))
+	res, err := agentapi.InstalledImageReader{Agents: h.ops, Images: h.images}.Page(ctx, agentID(req.AgentId), page)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ImagePage{Items: []gen.Image{}}
-	if len(ids) > 0 {
-		got, err := h.images.BulkGet(ctx, ids)
-		if err != nil {
-			return nil, err
-		}
-		byID := make(map[entity.ImageID]image.Image, len(got.Successes))
-		for _, v := range got.Successes {
-			byID[v.ID] = v
-		}
-		var all []image.Image
-		for _, id := range ids {
-			if v, ok := byID[id]; ok {
-				all = append(all, v)
-			}
-		}
-		out.TotalCount = len(all)
-		from := min(page.EffectiveOffset(), len(all))
-		for _, v := range all[from:min(from+page.EffectiveLimit(), len(all))] {
-			out.Items = append(out.Items, imageResponse(v))
-		}
+	out := gen.ImagePage{Items: make([]gen.Image, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, imageResponse(v))
 	}
 	return gen.SearchImagesOfAgent200JSONResponse(out), nil
 }

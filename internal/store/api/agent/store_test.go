@@ -2,16 +2,19 @@ package agentstore_test
 
 import (
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
 
@@ -184,4 +187,143 @@ func TestOrderIndexes(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := agentstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// resourceOrdersWithIndex drops the orders no index serves. The slot name is a column of the
+// joined resource_slot_types, so the sort cannot use an index of agent_resources.
+func resourceOrdersWithIndex(orders search.OrderMap[agent.ResourceOrderField]) search.OrderMap[agent.ResourceOrderField] {
+	out := maps.Clone(orders)
+	delete(out, agent.ResourceOrderSlotName)
+	return out
+}
+
+func TestResourceOrderIndexes(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := agentstore.ResourceSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, resourceOrdersWithIndex(orders))
+}
+
+// holdBy inserts an unfinished session of the default resource group that holds the agent: by a
+// running kernel when kernel is set, else by a designation.
+func (e *env) holdBy(t *testing.T, id entity.AgentID, kernel bool) uuid.UUID {
+	t.Helper()
+	session, group, k := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		stmts := []struct {
+			sql  string
+			args []any
+		}{
+			{`SET LOCAL session_replication_role = replica`, nil},
+			{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+			  VALUES ($1, 'held', 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{session, e.group.UUID(), uuid.Must(uuid.NewV7())}},
+		}
+		if kernel {
+			stmts = append(stmts,
+				struct {
+					sql  string
+					args []any
+				}{`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, []any{group, session}},
+				struct {
+					sql  string
+					args []any
+				}{`INSERT INTO kernels (id, session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, state_changed_at, updated_at)
+				   VALUES ($1, $2, $3, $4, 1, 0, 'main1', 'running', true, now(), now())`, []any{k, session, group, id.UUID()}})
+		} else {
+			stmts = append(stmts, struct {
+				sql  string
+				args []any
+			}{`INSERT INTO session_agent_relations (session_id, agent_id) VALUES ($1, $2)`, []any{session, id.UUID()}})
+		}
+		for _, st := range stmts {
+			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
+func TestMoveRefusesAgentHeldBySessions(t *testing.T) {
+	for name, kernel := range map[string]bool{"kernel": true, "designation": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			other := e.resourceGroup(t, "other", false)
+			if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+				t.Fatal(err)
+			}
+			a := e.agentByName(t, "agent-1")
+			session := e.holdBy(t, a.ID, kernel)
+			if _, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: other, Policy: agent.PolicyTerminate}); !errors.Is(err, errcode.Conflict) {
+				t.Fatalf("Move of a held agent = %v, want Conflict", err)
+			}
+			res, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: other, Policy: agent.PolicyTerminate, Force: true})
+			if err != nil || len(res.TerminatingSessionIDs) != 1 || res.TerminatingSessionIDs[0] != session {
+				t.Fatalf("forced Move = %+v, %v, want session %v terminating", res, err, session)
+			}
+		})
+	}
+}
+
+func TestPurgeRefusesRestartingAndKernelHeldAgents(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+		t.Fatal(err)
+	}
+	a := e.agentByName(t, "agent-1")
+	set := func(state string) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), `UPDATE runtime_objects SET observed_state = $2 WHERE target_id = $1`, a.ID.UUID(), state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("restarting")
+	if _, err := e.store.Purge(e.admin, a.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("Purge of a RESTARTING agent = %v, want Conflict", err)
+	}
+	set("lost")
+	e.holdBy(t, a.ID, true)
+	if _, err := e.store.Purge(e.admin, a.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("Purge of an agent kernels refer to = %v, want Conflict", err)
+	}
+}
+
+func TestReportAfterMarkLostMakesTheAgentAlive(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+		t.Fatal(err)
+	}
+	n, err := e.reporter.MarkLost(t.Context(), epoch().Add(time.Hour), 10)
+	if err != nil || n != 1 {
+		t.Fatalf("MarkLost = %d, %v, want 1", n, err)
+	}
+	if got := e.agentByName(t, "agent-1"); got.Status != agent.StatusLost {
+		t.Fatalf("status = %s, want lost", got.Status)
+	}
+	res, err := e.reporter.Report(t.Context(), report("agent-1", epoch().Add(time.Minute)))
+	if err != nil || !res.Applied || !res.StatusChanged {
+		t.Fatalf("report after MarkLost = %+v, %v", res, err)
+	}
+	if got := e.agentByName(t, "agent-1"); got.Status != agent.StatusAlive {
+		t.Fatalf("status = %s, want alive", got.Status)
+	}
+}
+
+func TestReportNamesNoGroupGoesToTheDefaultGroup(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.agentByName(t, "agent-1"); got.ResourceGroupID != e.group {
+		t.Fatalf("group = %v, want the default %v", got.ResourceGroupID, e.group)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET is_default = false`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.reporter.Report(t.Context(), report("agent-2", epoch())); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("report with no default group = %v, want NotFound", err)
+	}
 }

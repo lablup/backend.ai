@@ -53,10 +53,9 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report) (agent.Re
 	if found {
 		id = cur.ID
 	} else {
-		if id, err = s.register(ctx, tx, r); err != nil {
+		if id, res.Registered, err = s.register(ctx, tx, r); err != nil {
 			return res, err
 		}
-		res.Registered = true
 	}
 	rec, err := s.runtime.Record(ctx, tx, runtimeobject.Report{
 		Key: runtimeobject.ObjectKey{Kind: nodeKind, ID: r.Name}, State: string(r.Status), At: r.ObservedAt,
@@ -88,31 +87,40 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report) (agent.Re
 }
 
 // register inserts a new agent in the group of the report, or in the default group when the
-// report names none, and registers its runtime object and its graph node.
-func (s *Store) register(ctx context.Context, tx pgx.Tx, r agent.Report) (entity.AgentID, error) {
+// report names none, and registers its runtime object and its graph node. A report of the same
+// name that registered the agent first wins: the insert waits for it and does nothing, and
+// the agent is read again (registered is false).
+func (s *Store) register(ctx context.Context, tx pgx.Tx, r agent.Report) (id entity.AgentID, registered bool, err error) {
 	group, err := s.reportGroup(ctx, tx, r.ResourceGroup)
 	if err != nil {
-		return entity.AgentID{}, err
+		return entity.AgentID{}, false, err
 	}
 	plugins, err := encodePlugins(r.ComputePlugins)
 	if err != nil {
-		return entity.AgentID{}, err
+		return entity.AgentID{}, false, err
 	}
-	id, err := s.q.InsertAgent(ctx, tx, sqlgen.InsertAgentParams{
+	id, inserted, err := db.Optional(s.q.InsertAgent(ctx, tx, sqlgen.InsertAgentParams{
 		Name: r.Name, ResourceGroupID: group, FirstContactAt: pgtype.Timestamptz{Time: r.ObservedAt, Valid: true},
 		Region: text(r.Region), Addr: text(r.Addr), PublicHost: text(r.PublicHost),
 		Architecture: r.Architecture, Version: r.Version, ComputePlugins: plugins,
-	})
+	}))
 	if err != nil {
-		return entity.AgentID{}, db.TranslateError(err, agent.Type(), errcode.Create)
+		return entity.AgentID{}, false, db.TranslateError(err, agent.Type(), errcode.Create)
+	}
+	if !inserted {
+		cur, err := s.q.GetAgentByName(ctx, tx, r.Name)
+		if err != nil {
+			return entity.AgentID{}, false, db.TranslateError(err, agent.Type(), errcode.Create)
+		}
+		return cur.ID, false, nil
 	}
 	if err := s.graph.ProvisionIn(ctx, tx, id.Runtime(), []entity.RuntimeID{group.Runtime()}); err != nil {
-		return entity.AgentID{}, err
+		return entity.AgentID{}, false, err
 	}
 	if _, err := s.runtime.Register(ctx, tx, runtimeobject.ObjectKey{Kind: nodeKind, ID: r.Name}, id.Runtime()); err != nil {
-		return entity.AgentID{}, err
+		return entity.AgentID{}, false, err
 	}
-	return id, nil
+	return id, true, nil
 }
 
 // reportGroup is the group named by name, else the default group.

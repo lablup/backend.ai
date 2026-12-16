@@ -158,6 +158,7 @@ func (q *Queries) GetAgentByName(ctx context.Context, db DBTX, name string) (Get
 const insertAgent = `-- name: InsertAgent :one
 INSERT INTO agents (name, resource_group_id, first_contact_at, region, addr, public_host, architecture, version, compute_plugins)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (name) DO NOTHING
 RETURNING id
 `
 

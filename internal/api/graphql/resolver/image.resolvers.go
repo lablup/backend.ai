@@ -32,11 +32,7 @@ func (r *imageResolver) InstalledAgents(ctx context.Context, obj *gen.Image, lim
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.Agents.InstalledAgents(ctx, imageID(obj.EntityID), page)
-	if err != nil {
-		return nil, err
-	}
-	return agentPage(res), nil
+	return r.imageInstalledAgents(ctx, imageID(obj.EntityID), page)
 }
 
 // Sessions is the resolver for the sessions field.

@@ -53,9 +53,15 @@ func (r agentRows) Read(ctx context.Context, tx pgx.Tx, id entity.AgentID, op er
 	return r.s.complete(ctx, tx, got, op)
 }
 
-// Lock reads the row and holds its lock until the end of the transaction. A purge is refused
-// here when the agent still runs or when kernels still refer to it.
+// Lock reads the row and holds its lock until the end of the transaction. A purge locks the
+// runtime object before the row, the order a report takes, and is refused here when the
+// agent still runs or when kernels still refer to it.
 func (r agentRows) Lock(ctx context.Context, tx pgx.Tx, id entity.AgentID, op errcode.Operation) (agent.Agent, error) {
+	if op == errcode.Purge {
+		if err := r.s.q.LockAgentRuntimeObject(ctx, tx, id.UUID()); err != nil {
+			return agent.Agent{}, db.TranslateError(err, agent.Type(), op)
+		}
+	}
 	got, err := r.s.q.LockAgent(ctx, tx, id)
 	if err != nil {
 		return agent.Agent{}, db.TranslateError(err, agent.Type(), op)

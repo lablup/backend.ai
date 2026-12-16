@@ -11,6 +11,9 @@ FROM agents
 WHERE id = @id
 FOR UPDATE;
 
+-- name: LockAgentRuntimeObject :exec
+SELECT target_id FROM runtime_objects WHERE target_type = 'agent' AND target_id = @id FOR UPDATE;
+
 -- name: UpdateAgentSchedulable :one
 UPDATE agents
 SET schedulable = COALESCE(sqlc.narg(schedulable)::boolean, schedulable), updated_at = now()
@@ -76,10 +79,13 @@ SELECT count(*) FROM kernels WHERE agent_id = @agent_id;
 SELECT s.id
 FROM sessions s
 WHERE s.state NOT IN ('terminated', 'cancelled')
-    AND (EXISTS (SELECT 1 FROM kernels k WHERE k.agent_id = @agent_id AND k.is_current AND k.state NOT IN ('terminated', 'cancelled') AND k.session_id = s.id)
-        OR (s.resource_group_id <> @resource_group_id
-            AND EXISTS (SELECT 1 FROM session_agent_relations r WHERE r.agent_id = @agent_id AND r.session_id = s.id)))
-ORDER BY s.id;
+    AND s.id IN (SELECT k.session_id FROM kernels k WHERE k.agent_id = @agent_id AND k.is_current AND k.state NOT IN ('terminated', 'cancelled'))
+UNION
+SELECT s.id
+FROM session_agent_relations r
+JOIN sessions s ON s.id = r.session_id
+WHERE r.agent_id = @agent_id AND s.resource_group_id <> @resource_group_id AND s.state NOT IN ('terminated', 'cancelled')
+ORDER BY id;
 
 -- name: DeploymentsDesignatingAgent :many
 SELECT d.id
@@ -106,14 +112,21 @@ DELETE FROM session_agent_relations WHERE agent_id = @agent_id AND session_id = 
 -- name: DeleteDeploymentDesignations :exec
 DELETE FROM agent_deployment_relations WHERE agent_id = @agent_id AND deployment_id = ANY(@deployment_ids::uuid[]);
 
--- name: AgentIDsMatching :many
+-- name: AgentIDsInGroups :many
 SELECT a.id
 FROM agents a
-WHERE (cardinality(@group_ids::uuid[]) = 0 OR a.resource_group_id = ANY(@group_ids::uuid[]))
+WHERE a.resource_group_id = ANY(@group_ids::uuid[])
     AND (sqlc.narg(schedulable)::boolean IS NULL OR a.schedulable = sqlc.narg(schedulable)::boolean)
     AND (cardinality(@statuses::text[]) = 0 OR EXISTS (
         SELECT 1 FROM runtime_objects ro
         WHERE ro.target_type = 'agent' AND ro.target_id = a.id AND ro.observed_state = ANY(@statuses::text[])));
+
+-- name: AgentIDsByStatus :many
+SELECT a.id
+FROM runtime_objects ro
+JOIN agents a ON a.id = ro.target_id
+WHERE ro.target_type = 'agent' AND ro.observed_state = ANY(@statuses::text[])
+    AND (sqlc.narg(schedulable)::boolean IS NULL OR a.schedulable = sqlc.narg(schedulable)::boolean);
 
 -- name: SlotTypeIDsByName :many
 SELECT id FROM resource_slot_types WHERE slot_name = ANY(@names::text[]);

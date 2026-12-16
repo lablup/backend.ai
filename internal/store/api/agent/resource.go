@@ -261,13 +261,14 @@ func (s *Store) parentCond(ctx context.Context, tx pgx.Tx, f agent.ResourceFilte
 	if f.ResourceGroupID == nil && f.Status == nil && f.Schedulable == nil {
 		return search.Cond{}, nil
 	}
-	p := sqlgen.AgentIDsMatchingParams{GroupIds: []uuid.UUID{}, Statuses: []string{}}
+	var groups []uuid.UUID
+	statuses := []string{}
 	if f.ResourceGroupID != nil {
 		ids, ok := uuidEqualsOrIn(*f.ResourceGroupID)
 		if !ok {
 			return search.Cond{}, invalidResource("the resource group filter takes equals or in")
 		}
-		p.GroupIds = ids
+		groups = ids
 		if len(ids) == 0 {
 			return search.In(schema.AgentResourcesAgentID, []entity.AgentID{}), nil
 		}
@@ -277,19 +278,34 @@ func (s *Store) parentCond(ctx context.Context, tx pgx.Tx, f agent.ResourceFilte
 		if !ok {
 			return search.Cond{}, invalidResource("the status filter takes equals or in")
 		}
-		p.Statuses = st
+		statuses = st
 		if len(st) == 0 {
 			return search.In(schema.AgentResourcesAgentID, []entity.AgentID{}), nil
 		}
 	}
+	var schedulable pgtype.Bool
 	if f.Schedulable != nil {
-		p.Schedulable = pgtype.Bool{Bool: *f.Schedulable, Valid: true}
+		schedulable = pgtype.Bool{Bool: *f.Schedulable, Valid: true}
 	}
-	ids, err := s.q.AgentIDsMatching(ctx, tx, p)
+	var ids []entity.AgentID
+	var err error
+	if f.ResourceGroupID != nil {
+		ids, err = s.q.AgentIDsInGroups(ctx, tx, sqlgen.AgentIDsInGroupsParams{GroupIds: groups, Statuses: statuses, Schedulable: schedulable})
+	} else {
+		if len(statuses) == 0 {
+			statuses = allStatuses()
+		}
+		ids, err = s.q.AgentIDsByStatus(ctx, tx, sqlgen.AgentIDsByStatusParams{Statuses: statuses, Schedulable: schedulable})
+	}
 	if err != nil {
 		return search.Cond{}, db.TranslateError(err, agent.Type(), errcode.Search)
 	}
 	return search.In(schema.AgentResourcesAgentID, ids), nil
+}
+
+// allStatuses lists every status a runtime object of an agent can have.
+func allStatuses() []string {
+	return []string{string(agent.StatusAlive), string(agent.StatusLost), string(agent.StatusRestarting), string(agent.StatusTerminated)}
 }
 
 func uuidEqualsOrIn(f query.UUIDFilter) ([]uuid.UUID, bool) {
@@ -390,7 +406,7 @@ func (s *Store) scopedAggregateRead(sc agent.ResourceScope, in agent.ResourceAgg
 	group := *sc.ResourceGroup
 	r.req = rbac.ScopeRequirement{Op: agent.ResourceScopedGroupOperation(), Scopes: []entity.RuntimeID{group.Runtime()}}
 	r.extra = func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
-		ids, err := s.q.AgentIDsMatching(ctx, tx, sqlgen.AgentIDsMatchingParams{GroupIds: []uuid.UUID{group.UUID()}, Statuses: []string{}})
+		ids, err := s.q.AgentIDsInGroups(ctx, tx, sqlgen.AgentIDsInGroupsParams{GroupIds: []uuid.UUID{group.UUID()}, Statuses: []string{}})
 		if err != nil {
 			return search.Cond{}, db.TranslateError(err, agent.Type(), errcode.Search)
 		}

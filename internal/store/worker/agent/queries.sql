@@ -32,6 +32,7 @@ SELECT id FROM resource_groups WHERE is_default LIMIT 1;
 -- name: InsertAgent :one
 INSERT INTO agents (name, resource_group_id, first_contact_at, region, addr, public_host, architecture, version, compute_plugins)
 VALUES (@name, @resource_group_id, @first_contact_at, @region, @addr, @public_host, @architecture, @version, @compute_plugins)
+ON CONFLICT (name) DO NOTHING
 RETURNING id;
 
 -- name: UpdateAgentFromReport :exec
