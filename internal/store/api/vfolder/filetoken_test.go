@@ -288,6 +288,9 @@ func TestFileTargetIgnoresAProjectOrADomainThatIsNotReady(t *testing.T) {
 	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("a project that is deleted: %v, want forbidden", err)
 	}
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "list")); err != nil {
+		t.Errorf("a list needs no storage policy, so the deleted project alone does not refuse it: %v", err)
+	}
 
 	w.exec(t, `UPDATE storage_policies SET permissions = '{download-file}' WHERE id = $1`, w.policy)
 	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); err != nil {
