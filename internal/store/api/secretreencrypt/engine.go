@@ -44,8 +44,9 @@ func (c chunk) done() bool { return c.scanned < chunkSize }
 
 // reencryptChunk encrypts again the values of the chunk of t that follows `after`. A row that
 // changed after the read is left as it is. A value that does not decrypt stops the chunk with
-// an error that names the column and the row, never the value; the rows written before it stay
-// valid.
+// an error that names the column and the row, never the value. In the API server the chunk is
+// one savepoint, so the rows it wrote before the error are rolled back; the Runner writes each
+// row on its own, so they stay. Either way every stored value is valid and a new pass continues.
 func (e *engine) reencryptChunk(ctx context.Context, db sqlgen.DBTX, t target, after uuid.UUID) (chunk, error) {
 	rows, err := t.list(ctx, db, after, chunkSize)
 	if err != nil {
@@ -112,7 +113,7 @@ type keyRef struct {
 }
 
 // classify returns the key a stored value names: a value with no marker is plaintext and has no
-// key id. The error holds no part of the value.
+// key id. The error holds no plaintext of an encrypted value.
 func classify(stored string) (keyRef, error) {
 	v, err := secret.ParseValue(stored)
 	if err != nil {

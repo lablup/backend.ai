@@ -51,7 +51,10 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, e: e}, nil
+	st := &Store{env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, e: e}
+	// The compile-time check that the store is what the API calls.
+	var _ secretreencrypt.Secrets = st
+	return st, nil
 }
 
 // Status counts the stored secrets of every column per provider and key id. A superadmin and a

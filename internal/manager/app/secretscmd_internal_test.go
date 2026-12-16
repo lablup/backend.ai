@@ -65,7 +65,7 @@ func TestSecretsCommandReencryptsAndReportsStatus(t *testing.T) {
 	if code := runSecrets(t.Context(), append([]string{"reencrypt"}, flags...), secretsProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("reencrypt = %d: %s", code, errOut.String())
 	}
-	for _, want := range []string{"scanned: 1\n", "reencrypted: 1\n", "write provider: config\n", "credentials.secret\tconfig\tv1\t1\n"} {
+	for _, want := range []string{"writing through: config\nscanned: 1\n", "reencrypted: 1\n", "write provider: config\n", "credentials.secret\tconfig\tv1\t1\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("reencrypt output = %q, want %q", out.String(), want)
 		}

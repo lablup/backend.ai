@@ -79,6 +79,7 @@ func runSecrets(ctx context.Context, args []string, p secretsProcess) int {
 		printSecretStatus(stdout, st)
 		return 0
 	}
+	_, _ = fmt.Fprintf(stdout, "writing through: %s\n", c.secrets.WriteProvider())
 	res, err := runner.Reencrypt(ctx)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "secrets: reencrypt: %v\n", err)

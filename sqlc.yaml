@@ -439,6 +439,12 @@ sql:
         <<: *go
         out: internal/store/api/session/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/secretreencrypt/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/secretreencrypt/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/project/queries.sql
     gen:
       go:
@@ -498,12 +504,6 @@ sql:
       go:
         <<: *go
         out: internal/store/common/runtimeobject/internal/sqlgen
-  - <<: *store
-    queries: internal/store/api/secretreencrypt/queries.sql
-    gen:
-      go:
-        <<: *go
-        out: internal/store/api/secretreencrypt/internal/sqlgen
 
   # Stores of the entities that have not moved. A moved entity uncomments its own line(s) and
   # adds its queries.sql; a line is the only change in this file, so entities do not conflict.

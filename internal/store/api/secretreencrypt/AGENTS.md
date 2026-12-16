@@ -12,4 +12,6 @@ BEP-1065. The status and the re-encryption of the stored secrets. The domain typ
 | `Runner` | The same pass with no acting user and no gate, on the pool, for `manager secrets` (`internal/manager/app/secretscmd.go`). It records no audit entry |
 
 - The chunk size is a constant, not an argument of the API.
-- `users.totp_key` is not listed: its `varchar(32)` cannot hold an encrypted value.
+- `users.totp_key` is not listed: its `varchar(32)` cannot hold an encrypted value, so it needs a migration to `text` first.
+- `keypairs.secret_key` is not listed: v2 does not use the table (RP-875 removes it).
+- `keypairs.ssh_private_key` is not listed: v2 does not use the table; `ssh_keypairs.private_key` is the column.
