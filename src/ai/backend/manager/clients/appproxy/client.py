@@ -20,6 +20,7 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.request import (
     BulkUnregisterRoutesRequest,
     BulkUpdateRoutesRequest,
     MintEndpointTokenRequest,
+    RevokeEndpointTokensRequest,
 )
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
     BulkCreateEndpointResponse,
@@ -263,6 +264,18 @@ class AppProxyClient:
             resp.raise_for_status()
             payload = await resp.json()
             return MintEndpointTokenResponse.model_validate(payload)
+
+    @appproxy_client_resilience.apply()
+    async def revoke_endpoint_tokens(self, body: RevokeEndpointTokensRequest) -> None:
+        """Ask the coordinator to make the worker reject the tokens until they expire."""
+        async with self._client_session.post(
+            "/v2/endpoints/bulk/tokens/revoke",
+            json=body.model_dump(mode="json"),
+            headers=self._headers({
+                "X-BackendAI-Token": self._token,
+            }),
+        ) as resp:
+            resp.raise_for_status()
 
     @appproxy_client_resilience.apply()
     async def delete_endpoints_bulk(

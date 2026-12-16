@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from functools import cached_property
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 import sqlalchemy as sa
@@ -378,6 +378,8 @@ class Circuit(Base, BaseMixin):
         payload["app_url"] = str(await self.get_endpoint_url(session=db_sess))
         payload["user"] = str(created_user)
         payload["exp"] = exp
+        # Names this token alone so that it can be revoked.
+        payload["jti"] = str(uuid4())
         # mask unrelated & sensitive information
         del payload["route_info"]
 
@@ -478,6 +480,10 @@ class Circuit(Base, BaseMixin):
                                 "id": str(self.id),
                                 "sessionids": [str(x) for x in self.session_ids],
                                 "lastusedmarkerpath": self.worker_row.traefik_last_used_marker_path,
+                                # etcd holds strings only. The worker answers whether the token is revoked.
+                                "checktokenrevocation": str(
+                                    self.app_mode == AppMode.INFERENCE and not self.open_to_public
+                                ).lower(),
                                 "contentencoding": {
                                     "rejectedencodings": local_config.proxy_coordinator.content_encoding.rejected_encodings,
                                 },

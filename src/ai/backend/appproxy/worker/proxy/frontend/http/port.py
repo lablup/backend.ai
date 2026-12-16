@@ -120,6 +120,6 @@ class PortFrontend(BaseHTTPFrontend):
         # TODO: Use the ingress id once ingresses are stored as their own entity.
         with with_log_context(circuit_id=backend.circuit_id):
             self.ensure_allowed_ip(request, ingress.access)
-            self.ensure_credential(request, ingress, backend)
+            await self.ensure_credential(request, ingress, backend)
             request["backend"] = backend
             return await handler(request)
