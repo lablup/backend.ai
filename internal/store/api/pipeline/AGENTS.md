@@ -12,6 +12,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | A bulk request names field rows by id alone | `rbac.BulkFieldOwners` with `BulkFieldOwnerResolver[K]` on the `BulkWriter` or `BulkReader` |
 | A read of rows before the login | `ReadPublicSearch` with `PublicSearch[T]` |
 | A read before the login that is not a search of rows | `ReadPublic` with `PublicReader[T]` |
+| A write of a caller with no acting user that proves itself in the body (the secret of a webhook) | `WriteAsWorker` with `WorkerWriter[T]` |
 | The work of the operation is a call to an outside service (the send of a test message) | `Read` with the write permission as its requirement; the call runs after `Read` returns |
 
 - An entity store does not call `Gate` for a reference. It lists the requirement in `References()`, so the rejection is audited and the transaction is the one of the gate.
@@ -24,4 +25,5 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - `AuditDetailer` and `ItemAuditDetailer[K]` (`AuditItemDetail(item)`) work on `WriteBulk`: the description of the entry of each item ends with ` (<run detail>, <item detail>)`, for a success, a rejection and a failure.
 - `PublicSearch{Searcher, Op, Target, Query}` is the form of a public read of rows: the statement is `Searcher.Scoped` with `Public.Scope` as the only scope, so the caller sets `Query.Where`, order and page and cannot reach another scope. An entity store implements `PublicReader` itself only for a read that is not a search of rows.
 - `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions. A `PublicReader` of its own gets `Public.Scope`, the public singleton, and returns the rows of that scope only: no condition comes from the request. List its route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication. Only a route with a method and no path variable (`{`) can be open. The method and the whole path match: `HEAD`, a trailing slash and a percent-encoded path are authenticated.
+- `WriteAsWorker` needs no actor and runs the body in a read-write transaction with the worker as the actor of the context. It makes no gate decision and records no audit entry, so the body verifies the proof before its first write and the rows it writes carry the history. Route it as an open path in the `openPaths()` of the slot, like `ReadPublic`.
 - `Read` with a write permission records no audit entry and a rejection is not recorded. An operation that has to leave a trace of the call records it in its own write.

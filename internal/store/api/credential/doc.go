@@ -15,6 +15,9 @@
 //     and returns the ready credentials when the filter names no `state`.
 //   - ListByRegistry and ListByNamespace read the credentials of servers and the namespaces of
 //     credentials; Link and Unlink change the relation to a server.
+//   - CheckTarget decides the check of a credential and returns its server with its login, and
+//     ReplaceAccess replaces the namespaces the credential reaches with the namespaces of its
+//     server the registry named; internal/service/credential calls the registry between them.
 //   - Types lists the credential kinds with the shape of their values.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

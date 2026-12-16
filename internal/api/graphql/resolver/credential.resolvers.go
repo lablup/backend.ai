@@ -101,8 +101,11 @@ func (r *mutationResolver) PartialBulkPurgeCredential(ctx context.Context, input
 
 // CheckCredential is the resolver for the checkCredential field.
 func (r *mutationResolver) CheckCredential(ctx context.Context, id uuid.UUID) (*gen.Credential, error) {
-	var zero *gen.Credential
-	return zero, notImplemented("Mutation", "checkCredential", "Credential")
+	v, err := r.CredentialCheck.Check(ctx, credentialID(id))
+	if err != nil {
+		return nil, err
+	}
+	return credentialNode(v), nil
 }
 
 // LinkCredentialContainerRegistry is the resolver for the linkCredentialContainerRegistry field.

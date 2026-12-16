@@ -334,7 +334,7 @@ func (h *Handler) IssueContainerRegistryNamespaceWebhookSecret(ctx context.Conte
 // ReceiveContainerRegistryNamespaceHarborWebhook handles a Harbor webhook. The Authorization
 // header is the webhook secret.
 func (h *Handler) ReceiveContainerRegistryNamespaceHarborWebhook(ctx context.Context, req gen.ReceiveContainerRegistryNamespaceHarborWebhookRequestObject) (gen.ReceiveContainerRegistryNamespaceHarborWebhookResponseObject, error) {
-	in := registrynamespace.WebhookInput{NamespaceID: namespaceID(req.ContainerRegistryNamespaceId)}
+	var in registrynamespace.WebhookInput
 	if req.Params.Authorization != nil {
 		in.Secret = *req.Params.Authorization
 	}

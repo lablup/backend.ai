@@ -17,7 +17,6 @@ import (
 
 // containerRegistryNamespaceSlot is the slot of the ContainerRegistryNamespace (REST tag containerregistrynamespaces).
 type containerRegistryNamespaceSlot struct {
-	emptySlot
 	store *namespacestore.Store
 	quota *namespaceservice.Service
 	scans *scanstore.Store
@@ -53,6 +52,12 @@ func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
 
 func (s *containerRegistryNamespaceSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 	namespacesrest.Mount(mux, baseURL, namespacesrest.Ops{Namespaces: s.store, Quota: s.quota, Scans: s.scans}, v)
+}
+
+// openPaths is the webhook of Harbor: the Authorization header is its secret, so it takes no
+// user.
+func (*containerRegistryNamespaceSlot) openPaths() []string {
+	return []string{"POST " + apiPrefix + "/v2/container-registry-namespaces/webhooks/harbor"}
 }
 
 func (s *containerRegistryNamespaceSlot) connect(r *resolver.Resolver) error {

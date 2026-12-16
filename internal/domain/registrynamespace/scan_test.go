@@ -131,7 +131,7 @@ func TestScanErrorKinds(t *testing.T) {
 		{"no quota", registrynamespace.NoQuota(errcode.Read, "docker"), errcode.Conflict},
 		{"quota failed", registrynamespace.QuotaFailed(errcode.Update, "boom"), errcode.Internal},
 		{"unauthorized", registrynamespace.WebhookUnauthorized(), errcode.Unauthorized},
-		{"mismatch", registrynamespace.WebhookNamespaceMismatch(), errcode.InvalidInput},
+		{"too many tags", registrynamespace.WebhookTooMany(), errcode.InvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

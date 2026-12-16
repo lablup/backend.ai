@@ -3,6 +3,8 @@ package scanstore_test
 import (
 	"context"
 	"net/netip"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -225,12 +227,20 @@ func countScans(t *testing.T, e env, ns entity.ContainerRegistryNamespaceID) int
 	return n
 }
 
+// secretOf stores the hash of secret for the namespace.
+func (e env) secretOf(t *testing.T, ns entity.ContainerRegistryNamespaceID, secret string) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET webhook_secret_hash = $2 WHERE id = $1`, ns.UUID(), registrynamespace.HashSecret(secret)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWebhookWithAWrongSecretIsRejectedAndMakesNoScan(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "harbor2")
 	secret := e.issue(t, ns)
 	for name, header := range map[string]string{"wrong": "nope", "empty": "", "a longer secret": secret + "x"} {
-		err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: ns, Secret: header, Event: push("library", "3.12")})
+		err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: header, Event: push("library", "3.12")})
 		wantKind(t, name, err, errcode.Unauthorized)
 	}
 	if n := countScans(t, e, ns); n != 0 {
@@ -238,32 +248,88 @@ func TestWebhookWithAWrongSecretIsRejectedAndMakesNoScan(t *testing.T) {
 	}
 }
 
-func TestWebhookOfANamespaceWithNoSecretOrNoRowOrNoWebhookTypeIsUnauthorized(t *testing.T) {
+func TestWebhookOfAProjectWithNoSecretOrNoNamespaceOrNoWebhookTypeIsUnauthorized(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "harbor2")
-	err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: ns, Secret: "x", Event: push("library", "1")})
+	err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: "x", Event: push("library", "1")})
 	wantKind(t, "no hash", err, errcode.Unauthorized)
-	missing := entity.NewID[entity.ContainerRegistryNamespaceKind](uuid.Must(uuid.NewV7()))
-	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: missing, Secret: "x", Event: push("library", "1")})
-	wantKind(t, "no row", err, errcode.Unauthorized)
+	secret := e.issue(t, ns)
+	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: push("other", "1")})
+	wantKind(t, "a project no namespace has", err, errcode.Unauthorized)
+	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: push("", "1")})
+	wantKind(t, "an event with no project", err, errcode.Unauthorized)
 	docker := e.newNamespace(t, "docker")
-	secret := e.issue(t, docker)
-	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: docker, Secret: secret, Event: push("library", "1")})
+	e.secretOf(t, docker, "docker-secret")
+	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: "docker-secret", Event: push("library", "1")})
 	wantKind(t, "a type with no webhook", err, errcode.Unauthorized)
+	if countScans(t, e, ns)+countScans(t, e, docker) != 0 {
+		t.Fatal("a rejected webhook made a scan")
+	}
 }
 
-func TestWebhookOtherEventsAreIgnoredAndAForeignNamespaceIsInvalid(t *testing.T) {
+func TestWebhookPushMakesAScanForEachTagAsTheWorkerAndWakesTheMachine(t *testing.T) {
+	e := newEnv(t)
+	ns := e.newNamespace(t, "harbor2")
+	secret := e.issue(t, ns)
+	otherServer := e.newNamespace(t, "harbor2")
+	e.secretOf(t, otherServer, "another-secret")
+	event := push("library", "3.12", "latest", "3.12", "")
+	if err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: event}); err != nil {
+		t.Fatal(err)
+	}
+	if n := countScans(t, e, ns); n != 2 || countScans(t, e, otherServer) != 0 {
+		t.Fatalf("scans = %d, of the other server %d, want 2 and 0", n, countScans(t, e, otherServer))
+	}
+	rows, err := e.pool.Query(t.Context(), `SELECT s.reference, h.actor_type FROM container_registry_namespace_scans s
+		JOIN transition_history h ON h.target_id = s.id WHERE s.namespace_id = $1 ORDER BY s.reference`, ns.UUID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var ref, actor string
+		if err := rows.Scan(&ref, &actor); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, ref+"/"+actor)
+	}
+	if want := []string{"python:3.12/worker", "python:latest/worker"}; !slices.Equal(got, want) {
+		t.Fatalf("scans = %v, want %v", got, want)
+	}
+	if e.wake.n != 1 {
+		t.Errorf("wake-ups = %d, want 1", e.wake.n)
+	}
+}
+
+func TestWebhookOtherEventsAreIgnored(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "harbor2")
 	secret := e.issue(t, ns)
 	other := registrynamespace.WebhookEvent{Type: "DELETE_ARTIFACT", Namespace: "library", Repository: "python", Tags: []string{"1"}}
-	if err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: ns, Secret: secret, Event: other}); err != nil {
+	if err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: other}); err != nil {
 		t.Fatal(err)
 	}
-	err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: ns, Secret: secret, Event: push("other", "1")})
-	wantKind(t, "a foreign namespace", err, errcode.InvalidInput)
-	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{NamespaceID: ns, Secret: secret, Event: push("library", "1")})
-	wantKind(t, "a verified push", err, errcode.NotImplemented)
+	if n := countScans(t, e, ns); n != 0 || e.wake.n != 0 {
+		t.Fatalf("scans = %d, wake-ups = %d, want 0 and 0", n, e.wake.n)
+	}
+}
+
+func TestWebhookWithTooManyTagsOrAnUnreadyNamespaceMakesNoScan(t *testing.T) {
+	e := newEnv(t)
+	ns := e.newNamespace(t, "harbor2")
+	secret := e.issue(t, ns)
+	tags := make([]string, registrynamespace.MaxWebhookReferences+1)
+	for i := range tags {
+		tags[i] = "t" + strconv.Itoa(i)
+	}
+	err := e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: push("library", tags...)})
+	wantKind(t, "too many tags", err, errcode.InvalidInput)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET desired_state = 'purged' WHERE id = $1`, ns.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	err = e.scans.Receive(context.Background(), registrynamespace.WebhookInput{Secret: secret, Event: push("library", "1")})
+	wantKind(t, "a namespace under purge", err, errcode.Conflict)
 	if n := countScans(t, e, ns); n != 0 {
 		t.Fatalf("scans = %d, want 0", n)
 	}

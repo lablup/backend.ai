@@ -23,13 +23,20 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops registryapi.CredentialOps
+	ops   registryapi.CredentialOps
+	check registryapi.CredentialCheckOps
+}
+
+// Ops are the operations the routes of the tag call: the credential and its check.
+type Ops struct {
+	Credentials registryapi.CredentialOps
+	Check       registryapi.CredentialCheckOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops registryapi.CredentialOps, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops.Credentials, check: ops.Check}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -176,9 +183,14 @@ func (h *Handler) ListCredentialTypes(ctx context.Context, _ gen.ListCredentialT
 	return gen.ListCredentialTypes200JSONResponse(out), nil
 }
 
-// CheckCredential is not implemented: it calls the registry, which no client does yet.
-func (h *Handler) CheckCredential(context.Context, gen.CheckCredentialRequestObject) (gen.CheckCredentialResponseObject, error) {
-	return nil, errcode.NewEntity(credential.Type(), errcode.Update, errcode.NotImplemented).WithMsg("checking a credential against the registry is not implemented")
+// CheckCredential asks the registry which namespaces the login of the credential reaches and
+// replaces its access relation with the answer.
+func (h *Handler) CheckCredential(ctx context.Context, req gen.CheckCredentialRequestObject) (gen.CheckCredentialResponseObject, error) {
+	v, err := h.check.Check(ctx, credentialID(req.CredentialId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.CheckCredential200JSONResponse(response(v)), nil
 }
 
 // LinkCredentialContainerRegistry lets a credential serve a server.

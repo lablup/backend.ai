@@ -37,9 +37,11 @@ VALUES (@namespace_id, sqlc.narg(reference)::varchar, 'succeeded', 'pending')
 ON CONFLICT DO NOTHING
 RETURNING id, namespace_id, reference, scanned_count, skipped_count, failed_count, COALESCE(desired_state, '')::text AS desired_state, state, created_at, updated_at;
 
--- name: GetWebhookTarget :one
--- A read of the check of a webhook, with no lock: it runs in a read-only transaction.
-SELECT n.namespace, n.webhook_secret_hash, r.type
+-- name: ListWebhookTargets :many
+-- The namespaces of the harbor2 servers that carry the project of an event and have a webhook
+-- secret. The secret decides which of them the event is for.
+SELECT n.id, n.webhook_secret_hash
 FROM container_registry_namespaces n
 JOIN container_registries r ON r.id = n.registry_id
-WHERE n.id = @id;
+WHERE n.namespace = @namespace AND r.type = 'harbor2' AND n.webhook_secret_hash IS NOT NULL
+ORDER BY n.created_at, n.id;

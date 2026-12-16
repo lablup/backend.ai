@@ -48,6 +48,16 @@ func (q *Queries) CreateCredential(ctx context.Context, db DBTX, arg CreateCrede
 	return i, err
 }
 
+const deleteCredentialAccess = `-- name: DeleteCredentialAccess :exec
+DELETE FROM container_registry_credential_namespaces
+WHERE credential_id = $1
+`
+
+func (q *Queries) DeleteCredentialAccess(ctx context.Context, db DBTX, credentialID entity.CredentialID) error {
+	_, err := db.Exec(ctx, deleteCredentialAccess, credentialID)
+	return err
+}
+
 const deleteCredentialLink = `-- name: DeleteCredentialLink :execrows
 DELETE FROM container_registry_credentials
 WHERE credential_id = $1 AND registry_id = $2
@@ -111,6 +121,62 @@ func (q *Queries) GetCredentialLink(ctx context.Context, db DBTX, credentialID e
 	var registry_id entity.ContainerRegistryID
 	err := row.Scan(&registry_id)
 	return registry_id, err
+}
+
+const getCredentialServer = `-- name: GetCredentialServer :one
+SELECT r.id, r.type, r.url, r.ssl_verify, r.settings, r.state, r.desired_state
+FROM container_registry_credentials rc
+JOIN container_registries r ON r.id = rc.registry_id
+WHERE rc.credential_id = $1
+`
+
+type GetCredentialServerRow struct {
+	ID           entity.ContainerRegistryID
+	Type         string
+	Url          string
+	SslVerify    bool
+	Settings     []byte
+	State        string
+	DesiredState pgtype.Text
+}
+
+// The server a credential serves.
+func (q *Queries) GetCredentialServer(ctx context.Context, db DBTX, credentialID entity.CredentialID) (GetCredentialServerRow, error) {
+	row := db.QueryRow(ctx, getCredentialServer, credentialID)
+	var i GetCredentialServerRow
+	err := row.Scan(
+		&i.ID,
+		&i.Type,
+		&i.Url,
+		&i.SslVerify,
+		&i.Settings,
+		&i.State,
+		&i.DesiredState,
+	)
+	return i, err
+}
+
+const insertCredentialAccess = `-- name: InsertCredentialAccess :execrows
+INSERT INTO container_registry_credential_namespaces (credential_id, namespace_id)
+SELECT $1, n.id
+FROM container_registry_namespaces n
+WHERE n.registry_id = $2 AND n.namespace = ANY($3::text[]) AND n.desired_state IS NULL
+ON CONFLICT DO NOTHING
+`
+
+type InsertCredentialAccessParams struct {
+	CredentialID entity.CredentialID
+	RegistryID   entity.ContainerRegistryID
+	Names        []string
+}
+
+// A namespace of the server whose purge is not requested and whose name the registry answered.
+func (q *Queries) InsertCredentialAccess(ctx context.Context, db DBTX, arg InsertCredentialAccessParams) (int64, error) {
+	result, err := db.Exec(ctx, insertCredentialAccess, arg.CredentialID, arg.RegistryID, arg.Names)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertCredentialLink = `-- name: InsertCredentialLink :execrows

@@ -3,6 +3,7 @@ package credentialsrest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/credential"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -137,9 +137,36 @@ func TestScopedSearchAppliesTheRelationConditions(t *testing.T) {
 	}
 }
 
-func TestCheckCredentialIsNotImplemented(t *testing.T) {
-	_, err := (&Handler{}).CheckCredential(t.Context(), gen.CheckCredentialRequestObject{})
-	if k, ok := errcode.KindOf(err); !ok || k != errcode.NotImplemented {
-		t.Fatalf("kind = %v (%v), want NotImplemented", k, err)
+// checkOps records the check of the handler.
+type checkOps struct {
+	got entity.CredentialID
+	v   credential.Credential
+	err error
+}
+
+func (c *checkOps) Check(_ context.Context, id entity.CredentialID) (credential.Credential, error) {
+	c.got = id
+	return c.v, c.err
+}
+
+func TestCheckCredentialReturnsTheCheckedCredential(t *testing.T) {
+	v := newCredential(t)
+	check := &checkOps{v: v}
+	h := &Handler{check: check}
+	res, err := h.CheckCredential(t.Context(), gen.CheckCredentialRequestObject{CredentialId: v.ID.UUID()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, isOK := res.(gen.CheckCredential200JSONResponse)
+	if !isOK || ok.Id != v.ID.UUID() || check.got != v.ID {
+		t.Fatalf("response = %+v, checked %v", res, check.got)
+	}
+}
+
+func TestCheckCredentialReturnsTheFailureOfTheCheck(t *testing.T) {
+	want := credential.CheckRefused()
+	h := &Handler{check: &checkOps{err: want}}
+	if _, err := h.CheckCredential(t.Context(), gen.CheckCredentialRequestObject{}); !errors.Is(err, want) {
+		t.Fatalf("err = %v, want %v", err, want)
 	}
 }

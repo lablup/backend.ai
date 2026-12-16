@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	credentialsrest "github.com/lablup/backend.ai/internal/api/rest/credentials"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	credentialservice "github.com/lablup/backend.ai/internal/service/credential"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	credentialstore "github.com/lablup/backend.ai/internal/store/api/credential"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -17,6 +18,7 @@ import (
 type credentialSlot struct {
 	emptySlot
 	store *credentialstore.Store
+	check *credentialservice.Service
 }
 
 func (s *credentialSlot) build(d storeDeps) error {
@@ -33,12 +35,17 @@ func (s *credentialSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	check, err := credentialservice.New(credentialservice.Deps{Store: store, Registry: d.registry})
+	if err != nil {
+		return err
+	}
 	s.store = store
+	s.check = check
 	return nil
 }
 
 func (s *credentialSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	credentialsrest.Mount(mux, baseURL, s.store, v)
+	credentialsrest.Mount(mux, baseURL, credentialsrest.Ops{Credentials: s.store, Check: s.check}, v)
 }
 
 func (s *credentialSlot) connect(r *resolver.Resolver) error {
@@ -46,5 +53,6 @@ func (s *credentialSlot) connect(r *resolver.Resolver) error {
 		return errors.New("the credential store is not built")
 	}
 	r.UseCredentials(s.store)
+	r.UseCredentialCheck(s.check)
 	return nil
 }

@@ -11,7 +11,9 @@
 //     failure has the code of a registryclient.Stop. The reason is in the history row.
 //   - ScanPageCandidates returns the running scans with pages left, leaving out a scan past its
 //     deadline, one with a stop, and one whose last scan_page failure is within the backoff.
-//   - Targets reads the server and the namespace of running scans, for the registry call.
+//   - Targets reads the server and the namespace of running scans with the login of each
+//     namespace, for the registry call. The login is the credential that reaches the namespace,
+//     else the oldest ready credential that serves its server; none is an anonymous call.
 //   - WritePage writes one page in one transaction with the scan locked and its namespace
 //     locked in share mode: a purging namespace gets no image. Each image is an upsert on the
 //     identity (registry, project, name, tag, architecture), skipped when another namespace

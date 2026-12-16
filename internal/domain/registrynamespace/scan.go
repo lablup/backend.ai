@@ -189,15 +189,13 @@ func WebhookUnauthorized() error {
 	return errcode.NewEntity(Type(), errcode.Create, errcode.Unauthorized).WithMsg("the webhook secret is missing or wrong")
 }
 
-// WebhookNamespaceMismatch is the invalid input of an event whose namespace is not the row's.
-func WebhookNamespaceMismatch() error {
-	return invalid(errcode.Create, "the namespace of the event differs from the namespace of the row")
-}
+// MaxWebhookReferences is the number of tags one event may name.
+const MaxWebhookReferences = 100
 
-// WebhookWriteMissing is the answer to a verified push event: the scan for it cannot be
-// written, as the API server has no write that takes no user.
-func WebhookWriteMissing() error {
-	return errcode.NewEntity(ScanType(), errcode.Create, errcode.NotImplemented).WithMsg("a webhook cannot write a scan yet")
+// WebhookTooMany is the invalid input of an event that names more than MaxWebhookReferences
+// tags.
+func WebhookTooMany() error {
+	return invalid(errcode.Create, fmt.Sprintf("an event may name at most %d tags", MaxWebhookReferences))
 }
 
 // WebhookSecret is a secret and the SHA-256 hash that is stored.
@@ -275,10 +273,9 @@ type IssuedSecret struct {
 	Namespace Namespace
 }
 
-// WebhookInput is a Harbor webhook as the store sees it: the namespace of the path, the
-// Authorization header and the event.
+// WebhookInput is a Harbor webhook as the store sees it: the Authorization header and the
+// event. The namespace is the one whose project the event names and whose secret the header is.
 type WebhookInput struct {
-	NamespaceID entity.ContainerRegistryNamespaceID
 	// Secret is the value of the Authorization header.
 	Secret string
 	Event  WebhookEvent
