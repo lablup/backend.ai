@@ -86,3 +86,16 @@ func TestReplaceRejectsAnInvalidBody(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceWithoutAssignmentsAnswersNotImplemented(t *testing.T) {
+	mux, _ := newAPI(t)
+	for _, kind := range []string{"domain", "project", "user"} {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v2/"+kind+"-resource-group-assignments/"+uuid.Must(uuid.NewV7()).String(), strings.NewReader(`{"items":[]}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotImplemented {
+			t.Errorf("%s: status = %d, want 501", kind, rec.Code)
+		}
+	}
+}
