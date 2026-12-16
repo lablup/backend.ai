@@ -605,7 +605,7 @@ sql:
   # role
   # - {<<: *store, queries: internal/store/api/role/queries.sql, gen: {go: {<<: *go, out: internal/store/api/role/internal/sqlgen}}}
   # runtimevariant
-  # - {<<: *store, queries: internal/store/api/runtimevariant/queries.sql, gen: {go: {<<: *go, out: internal/store/api/runtimevariant/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/runtimevariant/queries.sql, gen: {go: {<<: *go, out: internal/store/api/runtimevariant/internal/sqlgen}}}
   # schedulingprofile
   # - {<<: *store, queries: internal/store/api/schedulingprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/schedulingprofile/internal/sqlgen}}}
   # sessiongroup

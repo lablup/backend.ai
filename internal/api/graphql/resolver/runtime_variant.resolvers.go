@@ -10,108 +10,221 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
 )
 
 // AdminCreateRuntimeVariant is the resolver for the adminCreateRuntimeVariant field.
 func (r *mutationResolver) AdminCreateRuntimeVariant(ctx context.Context, input gen.CreateRuntimeVariantInput) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("Mutation", "adminCreateRuntimeVariant", "RuntimeVariant")
+	v, err := r.RuntimeVariants.Create(ctx, runtimevariant.VariantCreateInput{Name: input.Name, Description: input.Description})
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantNode(v), nil
 }
 
 // UpdateRuntimeVariant is the resolver for the updateRuntimeVariant field.
 func (r *mutationResolver) UpdateRuntimeVariant(ctx context.Context, id uuid.UUID, input gen.UpdateRuntimeVariantInput) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("Mutation", "updateRuntimeVariant", "RuntimeVariant")
+	v, err := r.RuntimeVariants.Update(ctx, runtimeVariantID(id), runtimeVariantUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantNode(v), nil
 }
 
 // PurgeRuntimeVariant is the resolver for the purgeRuntimeVariant field.
 func (r *mutationResolver) PurgeRuntimeVariant(ctx context.Context, id uuid.UUID) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("Mutation", "purgeRuntimeVariant", "RuntimeVariant")
+	v, err := r.RuntimeVariants.Purge(ctx, runtimeVariantID(id))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantNode(v), nil
 }
 
 // PartialBulkUpdateRuntimeVariant is the resolver for the partialBulkUpdateRuntimeVariant field.
 func (r *mutationResolver) PartialBulkUpdateRuntimeVariant(ctx context.Context, input gen.PartialBulkUpdateRuntimeVariantInput) (*gen.PartialBulkRuntimeVariantPayload, error) {
-	var zero *gen.PartialBulkRuntimeVariantPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateRuntimeVariant", "PartialBulkRuntimeVariantPayload")
+	items := make([]runtimevariant.VariantUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = runtimevariant.VariantUpdateItem{ID: runtimeVariantID(it.ID), Input: runtimeVariantUpdateInput(*it.Input)}
+	}
+	res, err := r.RuntimeVariants.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPayload(res), nil
 }
 
 // PartialBulkPurgeRuntimeVariant is the resolver for the partialBulkPurgeRuntimeVariant field.
 func (r *mutationResolver) PartialBulkPurgeRuntimeVariant(ctx context.Context, input gen.PartialBulkPurgeRuntimeVariantInput) (*gen.PartialBulkRuntimeVariantPayload, error) {
-	var zero *gen.PartialBulkRuntimeVariantPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeRuntimeVariant", "PartialBulkRuntimeVariantPayload")
+	res, err := r.RuntimeVariants.PartialBulkPurge(ctx, runtimeVariantIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPayload(res), nil
 }
 
 // AdminCreateRuntimeVariantPreset is the resolver for the adminCreateRuntimeVariantPreset field.
 func (r *mutationResolver) AdminCreateRuntimeVariantPreset(ctx context.Context, input gen.CreateRuntimeVariantPresetInput) (*gen.RuntimeVariantPreset, error) {
-	var zero *gen.RuntimeVariantPreset
-	return zero, notImplemented("Mutation", "adminCreateRuntimeVariantPreset", "RuntimeVariantPreset")
+	in, err := runtimeVariantPresetCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.RuntimeVariantPresets.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetNode(v), nil
 }
 
 // UpdateRuntimeVariantPreset is the resolver for the updateRuntimeVariantPreset field.
 func (r *mutationResolver) UpdateRuntimeVariantPreset(ctx context.Context, id uuid.UUID, input gen.UpdateRuntimeVariantPresetInput) (*gen.RuntimeVariantPreset, error) {
-	var zero *gen.RuntimeVariantPreset
-	return zero, notImplemented("Mutation", "updateRuntimeVariantPreset", "RuntimeVariantPreset")
+	in, err := runtimeVariantPresetUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.RuntimeVariantPresets.Update(ctx, runtimeVariantPresetID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetNode(v), nil
 }
 
 // PurgeRuntimeVariantPreset is the resolver for the purgeRuntimeVariantPreset field.
 func (r *mutationResolver) PurgeRuntimeVariantPreset(ctx context.Context, id uuid.UUID) (*gen.RuntimeVariantPreset, error) {
-	var zero *gen.RuntimeVariantPreset
-	return zero, notImplemented("Mutation", "purgeRuntimeVariantPreset", "RuntimeVariantPreset")
+	v, err := r.RuntimeVariantPresets.Purge(ctx, runtimeVariantPresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetNode(v), nil
 }
 
 // PartialBulkUpdateRuntimeVariantPreset is the resolver for the partialBulkUpdateRuntimeVariantPreset field.
 func (r *mutationResolver) PartialBulkUpdateRuntimeVariantPreset(ctx context.Context, input gen.PartialBulkUpdateRuntimeVariantPresetInput) (*gen.PartialBulkRuntimeVariantPresetPayload, error) {
-	var zero *gen.PartialBulkRuntimeVariantPresetPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateRuntimeVariantPreset", "PartialBulkRuntimeVariantPresetPayload")
+	items := make([]runtimevariant.PresetUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := runtimeVariantPresetUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = runtimevariant.PresetUpdateItem{ID: runtimeVariantPresetID(it.ID), Input: in}
+	}
+	res, err := r.RuntimeVariantPresets.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetPayload(res), nil
 }
 
 // PartialBulkPurgeRuntimeVariantPreset is the resolver for the partialBulkPurgeRuntimeVariantPreset field.
 func (r *mutationResolver) PartialBulkPurgeRuntimeVariantPreset(ctx context.Context, input gen.PartialBulkPurgeRuntimeVariantPresetInput) (*gen.PartialBulkRuntimeVariantPresetPayload, error) {
-	var zero *gen.PartialBulkRuntimeVariantPresetPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeRuntimeVariantPreset", "PartialBulkRuntimeVariantPresetPayload")
+	res, err := r.RuntimeVariantPresets.PartialBulkPurge(ctx, runtimeVariantPresetIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetPayload(res), nil
 }
 
 // RuntimeVariant is the resolver for the runtimeVariant field.
 func (r *queryResolver) RuntimeVariant(ctx context.Context, id uuid.UUID) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("Query", "runtimeVariant", "RuntimeVariant")
+	v, err := r.RuntimeVariants.Get(ctx, runtimeVariantID(id))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantNode(v), nil
 }
 
 // PublicRuntimeVariants is the resolver for the publicRuntimeVariants field.
 func (r *queryResolver) PublicRuntimeVariants(ctx context.Context, filter *gen.RuntimeVariantFilter, orderBy []*gen.RuntimeVariantOrderBy, limit *int, offset *int) (*gen.RuntimeVariantPage, error) {
-	var zero *gen.RuntimeVariantPage
-	return zero, notImplemented("Query", "publicRuntimeVariants", "RuntimeVariantPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := runtimevariant.VariantSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = runtimeVariantBaseFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = runtimeVariantOrders(orderBy)
+	}
+	res, err := r.RuntimeVariants.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPage(res), nil
 }
 
 // AdminRuntimeVariants is the resolver for the adminRuntimeVariants field.
 func (r *queryResolver) AdminRuntimeVariants(ctx context.Context, filter *gen.AdminRuntimeVariantFilter, orderBy []*gen.RuntimeVariantOrderBy, limit *int, offset *int) (*gen.RuntimeVariantPage, error) {
-	var zero *gen.RuntimeVariantPage
-	return zero, notImplemented("Query", "adminRuntimeVariants", "RuntimeVariantPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := runtimevariant.VariantSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = runtimeVariantAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = runtimeVariantOrders(orderBy)
+	}
+	res, err := r.RuntimeVariants.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPage(res), nil
 }
 
 // RuntimeVariantPreset is the resolver for the runtimeVariantPreset field.
 func (r *queryResolver) RuntimeVariantPreset(ctx context.Context, id uuid.UUID) (*gen.RuntimeVariantPreset, error) {
-	var zero *gen.RuntimeVariantPreset
-	return zero, notImplemented("Query", "runtimeVariantPreset", "RuntimeVariantPreset")
+	v, err := r.RuntimeVariantPresets.Get(ctx, runtimeVariantPresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetNode(v), nil
 }
 
 // PublicRuntimeVariantPresets is the resolver for the publicRuntimeVariantPresets field.
 func (r *queryResolver) PublicRuntimeVariantPresets(ctx context.Context, filter *gen.RuntimeVariantPresetFilter, orderBy []*gen.RuntimeVariantPresetOrderBy, limit *int, offset *int) (*gen.RuntimeVariantPresetPage, error) {
-	var zero *gen.RuntimeVariantPresetPage
-	return zero, notImplemented("Query", "publicRuntimeVariantPresets", "RuntimeVariantPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := runtimevariant.PresetSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = runtimeVariantPresetBaseFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = runtimeVariantPresetOrders(orderBy)
+	}
+	res, err := r.RuntimeVariantPresets.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetPage(res), nil
 }
 
 // AdminRuntimeVariantPresets is the resolver for the adminRuntimeVariantPresets field.
 func (r *queryResolver) AdminRuntimeVariantPresets(ctx context.Context, filter *gen.AdminRuntimeVariantPresetFilter, orderBy []*gen.RuntimeVariantPresetOrderBy, limit *int, offset *int) (*gen.RuntimeVariantPresetPage, error) {
-	var zero *gen.RuntimeVariantPresetPage
-	return zero, notImplemented("Query", "adminRuntimeVariantPresets", "RuntimeVariantPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := runtimevariant.PresetSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = runtimeVariantPresetAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = runtimeVariantPresetOrders(orderBy)
+	}
+	res, err := r.RuntimeVariantPresets.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeVariantPresetPage(res), nil
 }
 
 // Presets is the resolver for the presets field.
 func (r *runtimeVariantResolver) Presets(ctx context.Context, obj *gen.RuntimeVariant, filter *gen.RuntimeVariantPresetFilter, orderBy []*gen.RuntimeVariantPresetOrderBy, limit *int, offset *int) (*gen.RuntimeVariantPresetPage, error) {
-	var zero *gen.RuntimeVariantPresetPage
-	return zero, notImplemented("RuntimeVariant", "presets", "RuntimeVariantPresetPage")
+	return r.runtimeVariantPresetPageOf(ctx, obj.EntityID, filter, orderBy, limit, offset, pageSkip(ctx))
 }
 
 // DeploymentRevisionPresets is the resolver for the deploymentRevisionPresets field.
@@ -122,20 +235,26 @@ func (r *runtimeVariantResolver) DeploymentRevisionPresets(ctx context.Context, 
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *runtimeVariantResolver) EntityLabels(ctx context.Context, obj *gen.RuntimeVariant, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("RuntimeVariant", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, runtimevariant.VariantType(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // RuntimeVariant is the resolver for the runtimeVariant field.
 func (r *runtimeVariantPresetResolver) RuntimeVariant(ctx context.Context, obj *gen.RuntimeVariantPreset) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("RuntimeVariantPreset", "runtimeVariant", "RuntimeVariant")
+	loader, ok := r.loadersOf(ctx).nodes[runtimeVariantTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: obj.RuntimeVariantID})
+	if err != nil {
+		return nil, err
+	}
+	variant, _ := n.(*gen.RuntimeVariant)
+	return variant, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *runtimeVariantPresetResolver) EntityLabels(ctx context.Context, obj *gen.RuntimeVariantPreset, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("RuntimeVariantPreset", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, runtimevariant.PresetType(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // RuntimeVariant returns gen.RuntimeVariantResolver implementation.
