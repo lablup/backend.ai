@@ -11,9 +11,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 // CreateUser is the resolver for the createUser field.
@@ -265,8 +267,7 @@ func (r *userResolver) IdleCheckers(ctx context.Context, obj *gen.User, filter *
 
 // VfolderAutoMounts is the resolver for the vfolderAutoMounts field.
 func (r *userResolver) VfolderAutoMounts(ctx context.Context, obj *gen.User, filter *gen.VFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("User", "vfolderAutoMounts", "VFolderAutoMountPage")
+	return r.autoMountsOf(ctx, vfolderautomount.Scope{Users: []entity.UserID{userID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // Vfolders is the resolver for the vfolders field.

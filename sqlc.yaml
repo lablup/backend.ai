@@ -633,7 +633,7 @@ sql:
   # userusagebucket
   # - {<<: *store, queries: internal/store/api/userusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/userusagebucket/internal/sqlgen}}}
   # vfolderautomount
-  # - {<<: *store, queries: internal/store/api/vfolderautomount/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolderautomount/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/vfolderautomount/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolderautomount/internal/sqlgen}}}
   # vfolder
   # - {<<: *store, queries: internal/store/api/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/api/vfolder/internal/sqlgen}}}
   # Worker stores:

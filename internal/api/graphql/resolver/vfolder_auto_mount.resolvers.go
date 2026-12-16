@@ -10,96 +10,212 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/vfolderautomountapi"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 // CreateVFolderAutoMount is the resolver for the createVFolderAutoMount field.
 func (r *mutationResolver) CreateVFolderAutoMount(ctx context.Context, input gen.CreateVFolderAutoMountInput) (*gen.VFolderAutoMount, error) {
-	var zero *gen.VFolderAutoMount
-	return zero, notImplemented("Mutation", "createVFolderAutoMount", "VFolderAutoMount")
+	in, err := autoMountCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.VFolderAutoMounts.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return autoMountNode(m), nil
 }
 
 // UpdateVFolderAutoMount is the resolver for the updateVFolderAutoMount field.
 func (r *mutationResolver) UpdateVFolderAutoMount(ctx context.Context, id uuid.UUID, input gen.UpdateVFolderAutoMountInput) (*gen.VFolderAutoMount, error) {
-	var zero *gen.VFolderAutoMount
-	return zero, notImplemented("Mutation", "updateVFolderAutoMount", "VFolderAutoMount")
+	in, err := autoMountUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.VFolderAutoMounts.Update(ctx, autoMountID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return autoMountNode(m), nil
 }
 
 // DeleteVFolderAutoMount is the resolver for the deleteVFolderAutoMount field.
 func (r *mutationResolver) DeleteVFolderAutoMount(ctx context.Context, id uuid.UUID) (*gen.VFolderAutoMount, error) {
-	var zero *gen.VFolderAutoMount
-	return zero, notImplemented("Mutation", "deleteVFolderAutoMount", "VFolderAutoMount")
+	m, err := r.VFolderAutoMounts.SoftDelete(ctx, autoMountID(id))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountNode(m), nil
 }
 
 // RestoreVFolderAutoMount is the resolver for the restoreVFolderAutoMount field.
 func (r *mutationResolver) RestoreVFolderAutoMount(ctx context.Context, id uuid.UUID) (*gen.VFolderAutoMount, error) {
-	var zero *gen.VFolderAutoMount
-	return zero, notImplemented("Mutation", "restoreVFolderAutoMount", "VFolderAutoMount")
+	m, err := r.VFolderAutoMounts.Restore(ctx, autoMountID(id))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountNode(m), nil
 }
 
 // PurgeVFolderAutoMount is the resolver for the purgeVFolderAutoMount field.
 func (r *mutationResolver) PurgeVFolderAutoMount(ctx context.Context, id uuid.UUID) (*gen.VFolderAutoMount, error) {
-	var zero *gen.VFolderAutoMount
-	return zero, notImplemented("Mutation", "purgeVFolderAutoMount", "VFolderAutoMount")
+	m, err := r.VFolderAutoMounts.Purge(ctx, autoMountID(id))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountNode(m), nil
 }
 
 // PartialBulkCreateVFolderAutoMount is the resolver for the partialBulkCreateVFolderAutoMount field.
 func (r *mutationResolver) PartialBulkCreateVFolderAutoMount(ctx context.Context, input gen.PartialBulkCreateVFolderAutoMountInput) (*gen.PartialBulkCreateVFolderAutoMountPayload, error) {
-	var zero *gen.PartialBulkCreateVFolderAutoMountPayload
-	return zero, notImplemented("Mutation", "partialBulkCreateVFolderAutoMount", "PartialBulkCreateVFolderAutoMountPayload")
+	items := make([]vfolderautomount.CreateInput, len(input.Items))
+	for i, it := range input.Items {
+		in, err := autoMountCreateInput(*it)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = in
+	}
+	res, err := r.VFolderAutoMounts.PartialBulkCreate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkCreateVFolderAutoMountPayload{
+		Successes: make([]*gen.VFolderAutoMount, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkCreateFailure, 0, len(res.Failed)),
+	}
+	for _, m := range res.Successes {
+		out.Successes = append(out.Successes, autoMountNode(m))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkCreateFailure{Index: f.ID, Message: vfolderautomountapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // PartialBulkUpdateVFolderAutoMount is the resolver for the partialBulkUpdateVFolderAutoMount field.
 func (r *mutationResolver) PartialBulkUpdateVFolderAutoMount(ctx context.Context, input gen.PartialBulkUpdateVFolderAutoMountInput) (*gen.PartialBulkVFolderAutoMountPayload, error) {
-	var zero *gen.PartialBulkVFolderAutoMountPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateVFolderAutoMount", "PartialBulkVFolderAutoMountPayload")
+	items := make([]vfolderautomount.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := autoMountUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = vfolderautomount.UpdateItem{ID: autoMountID(it.ID), Input: in}
+	}
+	res, err := r.VFolderAutoMounts.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return autoMountPayload(res), nil
 }
 
 // PartialBulkDeleteVFolderAutoMount is the resolver for the partialBulkDeleteVFolderAutoMount field.
 func (r *mutationResolver) PartialBulkDeleteVFolderAutoMount(ctx context.Context, input gen.PartialBulkDeleteVFolderAutoMountInput) (*gen.PartialBulkVFolderAutoMountPayload, error) {
-	var zero *gen.PartialBulkVFolderAutoMountPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteVFolderAutoMount", "PartialBulkVFolderAutoMountPayload")
+	res, err := r.VFolderAutoMounts.PartialBulkSoftDelete(ctx, autoMountIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountPayload(res), nil
 }
 
 // PartialBulkRestoreVFolderAutoMount is the resolver for the partialBulkRestoreVFolderAutoMount field.
 func (r *mutationResolver) PartialBulkRestoreVFolderAutoMount(ctx context.Context, input gen.PartialBulkRestoreVFolderAutoMountInput) (*gen.PartialBulkVFolderAutoMountPayload, error) {
-	var zero *gen.PartialBulkVFolderAutoMountPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreVFolderAutoMount", "PartialBulkVFolderAutoMountPayload")
+	res, err := r.VFolderAutoMounts.PartialBulkRestore(ctx, autoMountIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountPayload(res), nil
 }
 
 // PartialBulkPurgeVFolderAutoMount is the resolver for the partialBulkPurgeVFolderAutoMount field.
 func (r *mutationResolver) PartialBulkPurgeVFolderAutoMount(ctx context.Context, input gen.PartialBulkPurgeVFolderAutoMountInput) (*gen.PartialBulkVFolderAutoMountPayload, error) {
-	var zero *gen.PartialBulkVFolderAutoMountPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeVFolderAutoMount", "PartialBulkVFolderAutoMountPayload")
+	res, err := r.VFolderAutoMounts.PartialBulkPurge(ctx, autoMountIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountPayload(res), nil
 }
 
 // VfolderAutoMount is the resolver for the vfolderAutoMount field.
 func (r *queryResolver) VfolderAutoMount(ctx context.Context, id uuid.UUID) (*gen.VFolderAutoMount, error) {
-	var zero *gen.VFolderAutoMount
-	return zero, notImplemented("Query", "vfolderAutoMount", "VFolderAutoMount")
+	m, err := r.VFolderAutoMounts.Get(ctx, autoMountID(id))
+	if err != nil {
+		return nil, err
+	}
+	return autoMountNode(m), nil
 }
 
 // AdminVFolderAutoMounts is the resolver for the adminVFolderAutoMounts field.
 func (r *queryResolver) AdminVFolderAutoMounts(ctx context.Context, filter *gen.AdminVFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("Query", "adminVFolderAutoMounts", "VFolderAutoMountPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := vfolderautomount.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = autoMountAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = autoMountOrders(orderBy)
+	}
+	res, err := r.VFolderAutoMounts.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return autoMountPage(res), nil
 }
 
 // ScopedVFolderAutoMounts is the resolver for the scopedVFolderAutoMounts field.
 func (r *queryResolver) ScopedVFolderAutoMounts(ctx context.Context, scope gen.VFolderAutoMountScope, filter *gen.ScopedVFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("Query", "scopedVFolderAutoMounts", "VFolderAutoMountPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := vfolderautomount.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = autoMountScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = autoMountOrders(orderBy)
+	}
+	res, err := r.VFolderAutoMounts.ScopedSearch(ctx, autoMountScopeOf(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return autoMountPage(res), nil
 }
 
 // Project is the resolver for the project field.
 func (r *vFolderAutoMountResolver) Project(ctx context.Context, obj *gen.VFolderAutoMount) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("VFolderAutoMount", "project", "Project")
+	if obj.ProjectID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[projectTypeName].Load(ctx, nodeKey{First: *obj.ProjectID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Project)
+	return v, nil
 }
 
 // User is the resolver for the user field.
 func (r *vFolderAutoMountResolver) User(ctx context.Context, obj *gen.VFolderAutoMount) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("VFolderAutoMount", "user", "User")
+	if obj.UserID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: *obj.UserID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // Vfolder is the resolver for the vfolder field.
@@ -110,8 +226,7 @@ func (r *vFolderAutoMountResolver) Vfolder(ctx context.Context, obj *gen.VFolder
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *vFolderAutoMountResolver) EntityLabels(ctx context.Context, obj *gen.VFolderAutoMount, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("VFolderAutoMount", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, vfolderautomount.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // VFolderAutoMount returns gen.VFolderAutoMountResolver implementation.
