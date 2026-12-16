@@ -300,7 +300,8 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, p createParams, _ requ
 }
 
 // lockDomainIfLimited holds the domain row when a storage policy limits the vfolders of the
-// domain, so the creates the limit counts run one after the other.
+// domain, so the creates the limit counts run one after the other. A policy that changes
+// while a create runs can let the domain pass its limit by the creates of that moment.
 func (s *Store) lockDomainIfLimited(ctx context.Context, tx pgx.Tx, domain entity.DomainID) error {
 	limited, err := s.q.DomainHasCountLimit(ctx, tx, domain)
 	if err != nil {

@@ -41,11 +41,6 @@ func ctxOf(u requestctx.ActorUser) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
-// adminCtx is the context of a request of a superadmin.
-func adminCtx() context.Context {
-	return ctxOf(requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
-}
-
 func newStore(t *testing.T, pool *pgxpool.Pool) *vfolderstore.Store {
 	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -72,6 +67,10 @@ type world struct {
 	pool    *pgxpool.Pool
 	domain  uuid.UUID
 	project entity.ProjectID
+	// policy is the storage policy of the domain, which holds create-vfolder.
+	policy uuid.UUID
+	// admin is the context of a request of a superadmin that has a row in users.
+	admin context.Context
 }
 
 func newWorld(t *testing.T, pool *pgxpool.Pool) world {
@@ -80,7 +79,14 @@ func newWorld(t *testing.T, pool *pgxpool.Pool) world {
 	if err := pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix()).Scan(&w.domain); err != nil {
 		t.Fatal(err)
 	}
+	if err := pool.QueryRow(t.Context(), `WITH sp AS (INSERT INTO storage_policies (name, permissions) VALUES ('domain-'||$2::text, '{create-vfolder}') RETURNING id),
+		d AS (UPDATE domains SET storage_policy_id = (SELECT id FROM sp) WHERE id = $1)
+		SELECT id FROM sp`, w.domain, suffix()).Scan(&w.policy); err != nil {
+		t.Fatal(err)
+	}
 	w.project = w.addProject(t, "general", nil)
+	admin := w.addUserOf(t, "superadmin")
+	w.admin = ctxOf(requestctx.ActorUser{ID: admin, Role: rbac.Superadmin})
 	return w
 }
 
@@ -117,7 +123,10 @@ func (w world) addProject(t *testing.T, kind string, creator *uuid.UUID) entity.
 }
 
 // addUser makes a user of the domain with the role user.
-func (w world) addUser(t *testing.T) entity.UserID {
+func (w world) addUser(t *testing.T) entity.UserID { return w.addUserOf(t, "user") }
+
+// addUserOf makes a user of the domain with the role name.
+func (w world) addUserOf(t *testing.T, role string) entity.UserID {
 	t.Helper()
 	policy := "up" + suffix()
 	if _, err := w.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
@@ -128,7 +137,7 @@ func (w world) addUser(t *testing.T) entity.UserID {
 	err := w.pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
 		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
-		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, w.domain, policy).Scan(&id)
+		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, $3, $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, w.domain, policy, role).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +174,7 @@ func TestCreateMakesACreatingVFolderWithItsFirstState(t *testing.T) {
 	s := newStore(t, pool)
 	_, vol := w.addGroup(t)
 
-	v, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "data-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)})
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "data-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,10 +185,10 @@ func TestCreateMakesACreatingVFolderWithItsFirstState(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT to_state FROM transition_history WHERE target_id = $1 AND category = 'state' ORDER BY created_at, id LIMIT 1`, v.ID.UUID()).Scan(&first); err != nil || first != "creating" {
 		t.Errorf("first state = %q, %v", first, err)
 	}
-	if _, err := s.Create(adminCtx(), vfolder.CreateInput{Name: v.Name, ProjectID: &w.project, StorageVolumeID: volumeID(vol)}); !errors.Is(err, errcode.Conflict) {
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: v.Name, ProjectID: &w.project, StorageVolumeID: volumeID(vol)}); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("the same name twice: %v", err)
 	}
-	if _, err := s.Create(adminCtx(), vfolder.CreateInput{Name: ".bashrc", ProjectID: &w.project, StorageVolumeID: volumeID(vol)}); err == nil {
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: ".bashrc", ProjectID: &w.project, StorageVolumeID: volumeID(vol)}); err == nil {
 		t.Error("a reserved name: want an error")
 	}
 }
@@ -194,13 +203,13 @@ func TestCreateStopsAtTheLimitOfTheStorageGroup(t *testing.T) {
 		INSERT INTO project_storage_group_assignments (project_id, storage_group_id, storage_policy_id)
 		SELECT $1, $2, sp.id FROM sp`, w.project, groupA, suffix())
 
-	if _, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "one", ProjectID: &w.project, StorageVolumeID: volumeID(volA)}); err != nil {
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: "one", ProjectID: &w.project, StorageVolumeID: volumeID(volA)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "two", ProjectID: &w.project, StorageVolumeID: volumeID(volA)}); !errors.Is(err, errcode.Conflict) {
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: "two", ProjectID: &w.project, StorageVolumeID: volumeID(volA)}); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("a second vfolder on the group at its limit: %v", err)
 	}
-	if _, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "two", ProjectID: &w.project, StorageVolumeID: volumeID(volB)}); err != nil {
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: "two", ProjectID: &w.project, StorageVolumeID: volumeID(volB)}); err != nil {
 		t.Errorf("a vfolder on a volume of another group: %v", err)
 	}
 }
@@ -213,7 +222,7 @@ func TestCreateTakesTheDefaultMountPermissionOfTheProfile(t *testing.T) {
 	w.exec(t, `WITH pr AS (INSERT INTO storage_profiles (name, default_mount_permission) VALUES ('profile-'||$2::text, 'ro') RETURNING id)
 		UPDATE projects SET storage_profile_id = pr.id FROM pr WHERE projects.id = $1`, w.project, suffix())
 
-	v, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "ro-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)})
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "ro-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +230,7 @@ func TestCreateTakesTheDefaultMountPermissionOfTheProfile(t *testing.T) {
 		t.Errorf("default mount permission = %q, want ro", v.DefaultMountPermission)
 	}
 	rw := vfolder.MountReadWrite
-	given, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "rw-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol), DefaultMountPermission: &rw})
+	given, err := s.Create(w.admin, vfolder.CreateInput{Name: "rw-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol), DefaultMountPermission: &rw})
 	if err != nil || given.DefaultMountPermission != vfolder.MountReadWrite {
 		t.Errorf("a given permission = %+v, %v", given, err)
 	}
@@ -247,6 +256,11 @@ func mountInRunningSession(t *testing.T, pool *pgxpool.Pool, id entity.VFolderID
 		t.Fatal(err)
 	}
 	defer conn.Release()
+	defer func() {
+		if _, err := conn.Exec(t.Context(), `SET session_replication_role = DEFAULT`); err != nil {
+			t.Error(err)
+		}
+	}()
 	if _, err := conn.Exec(t.Context(), `SET session_replication_role = replica`); err != nil {
 		t.Fatal(err)
 	}
@@ -261,9 +275,6 @@ func mountInRunningSession(t *testing.T, pool *pgxpool.Pool, id entity.VFolderID
 		VALUES ($1, $2, 0, 0, 'main', 'running', now(), now())`, session, group); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(t.Context(), `SET session_replication_role = DEFAULT`); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestSoftDeleteIsRefusedWhileASessionMountsTheVFolder(t *testing.T) {
@@ -275,7 +286,7 @@ func TestSoftDeleteIsRefusedWhileASessionMountsTheVFolder(t *testing.T) {
 
 	mountInRunningSession(t, pool, id)
 
-	if _, err := s.SoftDelete(adminCtx(), id); !errors.Is(err, errcode.Conflict) {
+	if _, err := s.SoftDelete(w.admin, id); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("delete of a mounted vfolder: %v", err)
 	}
 }
@@ -287,25 +298,25 @@ func TestSoftDeleteRestoreAndPurgeRequest(t *testing.T) {
 	_, vol := w.addGroup(t)
 	id := w.readyVFolder(t, w.project, vol)
 
-	if _, err := s.Purge(adminCtx(), id, vfolder.PurgeOptions{}); !errors.Is(err, errcode.Conflict) {
+	if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("purge of a ready vfolder: %v", err)
 	}
-	deleted, err := s.SoftDelete(adminCtx(), id)
+	deleted, err := s.SoftDelete(w.admin, id)
 	if err != nil || deleted.State != lifecycle.StateDeleted || deleted.DeletedAt == nil {
 		t.Fatalf("soft delete = %+v, %v", deleted, err)
 	}
-	restored, err := s.Restore(adminCtx(), id)
+	restored, err := s.Restore(w.admin, id)
 	if err != nil || restored.State != lifecycle.StateReady || restored.DeletedAt != nil {
 		t.Fatalf("restore = %+v, %v", restored, err)
 	}
-	if _, err := s.SoftDelete(adminCtx(), id); err != nil {
+	if _, err := s.SoftDelete(w.admin, id); err != nil {
 		t.Fatal(err)
 	}
-	requested, err := s.Purge(adminCtx(), id, vfolder.PurgeOptions{})
+	requested, err := s.Purge(w.admin, id, vfolder.PurgeOptions{})
 	if err != nil || requested.DesiredState != lifecycle.DesiredPurged {
 		t.Fatalf("purge = %+v, %v", requested, err)
 	}
-	if _, err := s.Restore(adminCtx(), id); !errors.Is(err, errcode.Conflict) {
+	if _, err := s.Restore(w.admin, id); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("restore after a purge request: %v", err)
 	}
 }
@@ -343,7 +354,7 @@ func TestAnotherUserCannotReadAPersonalVFolder(t *testing.T) {
 	personal := w.addProject(t, "personal", &ownerID)
 	w.grantIn(t, owner, personal.Runtime(), rbac.PermissionRead)
 
-	v, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "mine-" + suffix(), ProjectID: &personal, StorageVolumeID: volumeID(vol)})
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "mine-" + suffix(), ProjectID: &personal, StorageVolumeID: volumeID(vol)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,6 +373,7 @@ func TestCreateOnAVolumeNeedsAStoragePolicyPermission(t *testing.T) {
 	_, vol := w.addGroup(t)
 	user := w.addUser(t)
 	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionCreate)
+	w.exec(t, `UPDATE storage_policies SET permissions = '{}' WHERE id = $1`, w.policy)
 
 	in := vfolder.CreateInput{Name: "policy-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)}
 	if _, err := s.Create(userCtx(user), in); !errors.Is(err, errcode.Forbidden) {
@@ -384,7 +396,7 @@ func TestCloneReadsTheSourceAsAReference(t *testing.T) {
 	w.grantIn(t, user, personal.Runtime(), rbac.PermissionCreate)
 	w.allowCreate(t, user)
 	yes := true
-	made, err := s.Create(adminCtx(), vfolder.CreateInput{Name: "source-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol), Cloneable: &yes})
+	made, err := s.Create(w.admin, vfolder.CreateInput{Name: "source-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol), Cloneable: &yes})
 	if err != nil {
 		t.Fatal(err)
 	}

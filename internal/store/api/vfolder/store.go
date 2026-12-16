@@ -38,7 +38,6 @@ type Deps struct {
 type Store struct {
 	std      standard.Env
 	rows     vfolderRows
-	gate     *rbacstore.Gate
 	reader   *rbacstore.Reader
 	graph    *graph.Writer
 	history  *history.Writer
@@ -79,7 +78,6 @@ func New(d Deps) (*Store, error) {
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
-		gate:     d.Gate,
 		reader:   rbacstore.NewReader(),
 		graph:    d.Graph,
 		history:  d.History,

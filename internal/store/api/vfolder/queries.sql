@@ -77,22 +77,25 @@ WITH target AS (
             WHEN 'project' THEN (SELECT a.storage_policy_id FROM project_storage_group_assignments a WHERE a.project_id = t.tid AND a.storage_group_id = sqlc.narg(group_id)::uuid)
             WHEN 'user' THEN (SELECT a.storage_policy_id FROM user_storage_group_assignments a WHERE a.user_id = t.tid AND a.storage_group_id = sqlc.narg(group_id)::uuid)
             ELSE (SELECT a.storage_policy_id FROM domain_storage_group_assignments a WHERE a.domain_id = t.tid AND a.storage_group_id = sqlc.narg(group_id)::uuid)
-        END) AS group_max,
-        CASE t.kind
-            WHEN 'domain' THEN (SELECT count(*) FROM vfolders v JOIN projects pp ON pp.id = v.project_id WHERE pp.domain_id = t.tid AND v.state <> 'purging')
-            ELSE (SELECT count(*) FROM vfolders v WHERE v.project_id = @project_id AND v.state <> 'purging')
-        END AS total_count,
-        CASE t.kind
-            WHEN 'domain' THEN (SELECT count(*) FROM vfolders v JOIN projects pp ON pp.id = v.project_id JOIN storage_volumes sv ON sv.id = v.storage_volume_id WHERE pp.domain_id = t.tid AND v.state <> 'purging' AND sv.storage_group_id = sqlc.narg(group_id)::uuid)
-            ELSE (SELECT count(*) FROM vfolders v JOIN storage_volumes sv ON sv.id = v.storage_volume_id WHERE v.project_id = @project_id AND v.state <> 'purging' AND sv.storage_group_id = sqlc.narg(group_id)::uuid)
-        END AS group_count
+        END) AS group_max
     FROM target t
+), counted AS (
+    SELECT l.kind, l.total_max, l.group_max,
+        CASE WHEN l.total_max IS NOT NULL THEN CASE l.kind
+            WHEN 'domain' THEN (SELECT count(*) FROM vfolders v JOIN projects pp ON pp.id = v.project_id WHERE pp.domain_id = l.tid AND v.state <> 'purging')
+            ELSE (SELECT count(*) FROM vfolders v WHERE v.project_id = @project_id AND v.state <> 'purging')
+        END END AS total_count,
+        CASE WHEN l.group_max IS NOT NULL THEN CASE l.kind
+            WHEN 'domain' THEN (SELECT count(*) FROM vfolders v JOIN projects pp ON pp.id = v.project_id JOIN storage_volumes sv ON sv.id = v.storage_volume_id WHERE pp.domain_id = l.tid AND v.state <> 'purging' AND sv.storage_group_id = sqlc.narg(group_id)::uuid)
+            ELSE (SELECT count(*) FROM vfolders v JOIN storage_volumes sv ON sv.id = v.storage_volume_id WHERE v.project_id = @project_id AND v.state <> 'purging' AND sv.storage_group_id = sqlc.narg(group_id)::uuid)
+        END END AS group_count
+    FROM limits l
 )
 SELECT x.kind::text AS kind, x.over::text AS over
 FROM (
-    SELECT l.kind, 'total' AS over FROM limits l WHERE l.total_max IS NOT NULL AND l.total_count >= l.total_max
+    SELECT l.kind, 'total' AS over FROM counted l WHERE l.total_max IS NOT NULL AND l.total_count >= l.total_max
     UNION ALL
-    SELECT l.kind, 'group' FROM limits l WHERE l.group_max IS NOT NULL AND l.group_count >= l.group_max
+    SELECT l.kind, 'group' FROM counted l WHERE l.group_max IS NOT NULL AND l.group_count >= l.group_max
 ) x
 LIMIT 1;
 

@@ -260,7 +260,8 @@ func (s *Store) requestPurge(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder
 }
 
 // forcePurge adds force to a purge that is already requested. A request without force, and a
-// purge that is already forced, return the vfolder as it is.
+// purge that is already forced, return the vfolder as it is. The added force is in the audit
+// log only; the history keeps the desired state change of the first request.
 func (s *Store) forcePurge(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder, opts vfolder.PurgeOptions) (vfolder.VFolder, error) {
 	if !opts.Force || cur.ForceRequestedAt != nil {
 		return cur, nil
