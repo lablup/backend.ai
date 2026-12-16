@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"fmt"
 	"math/big"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -297,9 +299,15 @@ type AllocationQuery struct {
 }
 
 // SelectAllocations filters, sorts and pages the resource allocations of a session. A quantity
-// that is not set (used before the kernel starts) fails every positive operator.
-func SelectAllocations(items []Allocation, q AllocationQuery) query.Result[Allocation] {
+// that is not set (used before the kernel starts) fails every operator but notEquals. A value of
+// the filter that is not a decimal number is invalid input.
+func SelectAllocations(items []Allocation, q AllocationQuery) (query.Result[Allocation], error) {
 	f := q.Filter
+	for _, d := range []*query.DecimalFilter{f.Requested, f.Used} {
+		if err := checkDecimals(d); err != nil {
+			return query.Result[Allocation]{}, err
+		}
+	}
 	var kept []Allocation
 	for _, a := range items {
 		if matchUUID(f.ID, a.ID.UUID()) && matchUUID(f.KernelID, a.KernelID.UUID()) && matchUUID(f.ResourceGroupID, a.ResourceGroupID.UUID()) &&
@@ -328,7 +336,21 @@ func SelectAllocations(items []Allocation, q AllocationQuery) query.Result[Alloc
 			return direct(c, o.Direction)
 		})
 	}
-	return pageOf(kept, q.Page)
+	return pageOf(kept, q.Page), nil
+}
+
+// checkDecimals rejects an operand of a filter that is not a decimal number, so the comparison
+// below reads only numbers: the quantities of the rows are numeric values of the database.
+func checkDecimals(f *query.DecimalFilter) error {
+	if f == nil {
+		return nil
+	}
+	for _, d := range []*query.Decimal{f.Equals, f.NotEquals, f.GreaterThan, f.GreaterThanOrEqual, f.LessThan, f.LessThanOrEqual} {
+		if d != nil && !d.Valid() {
+			return invalid(errcode.Read, fmt.Sprintf("%q is not a decimal number", string(*d)))
+		}
+	}
+	return nil
 }
 
 // compareDecimal orders a quantity that is not set after one that is.
@@ -352,8 +374,8 @@ func parseDecimal(s string) *big.Rat {
 	return r
 }
 
-// matchDecimal matches a quantity that may be unset: an unset one fails every operator but not
-// equals.
+// matchDecimal matches a quantity that may be unset: an unset one fails every operator but
+// notEquals.
 func matchDecimal(f *query.DecimalFilter, v *string) bool {
 	if f == nil {
 		return true

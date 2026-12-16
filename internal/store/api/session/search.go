@@ -59,12 +59,12 @@ func (r scopedRead) Requirement() rbac.Requirement {
 
 func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[session.Session], error) {
+func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[session.Session], error) {
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
-	scopes, err := r.s.rowScopes(ctx, tx, r.scopes)
+	scopes, err := r.s.rowScopes(ctx, tx, g.Scopes)
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
@@ -76,15 +76,15 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 
 // rowScopes turns the scopes of a request into the scopes the sessions table has a column for:
 // the projects and the users, and the projects of each domain.
-func (s *Store) rowScopes(ctx context.Context, tx pgx.Tx, scopes []session.Scope) ([]entity.RuntimeID, error) {
+func (s *Store) rowScopes(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) ([]entity.RuntimeID, error) {
 	var out []entity.RuntimeID
 	var domains []uuid.UUID
 	for _, sc := range scopes {
-		if sc.Kind == session.ScopeDomain {
-			domains = append(domains, sc.ID.UUID)
+		if sc.Type == (entity.DomainKind{}).Type() {
+			domains = append(domains, sc.UUID)
 			continue
 		}
-		out = append(out, sc.Runtime())
+		out = append(out, sc)
 	}
 	if len(domains) > 0 {
 		ids, err := s.q.ProjectsOfDomains(ctx, tx, domains)

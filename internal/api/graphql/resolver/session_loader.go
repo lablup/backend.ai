@@ -22,7 +22,7 @@ import (
 // (the rows of a session are few), and the arguments of the field (filter, order, page) apply in
 // memory to the list of the parent (`session.SelectKernelGroups`, `session.SelectKernels`).
 //
-// The session row, its detail, its network, its replica and its resource allocations are read the
+// The session row, its detail and its resource allocations are read the
 // same way, by session id, so a field of a list of sessions (the project, the domain, the user,
 // the session group and the others) reads once for all the sessions of the request.
 type sessionLoaders struct {
@@ -30,8 +30,6 @@ type sessionLoaders struct {
 	kernels     *dataloadgen.Loader[uuid.UUID, []session.Kernel]
 	rows        *dataloadgen.Loader[uuid.UUID, session.Session]
 	details     *dataloadgen.Loader[uuid.UUID, session.Detail]
-	networks    *dataloadgen.Loader[uuid.UUID, *session.Network]
-	replicas    *dataloadgen.Loader[uuid.UUID, *session.Replica]
 	allocations *dataloadgen.Loader[uuid.UUID, []session.Allocation]
 }
 
@@ -58,16 +56,6 @@ func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders 
 			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
 				return ops.Details(ctx, ids)
 			}, func(d session.Detail) (entity.SessionID, session.Detail) { return d.SessionID, d })
-		}, opts...),
-		networks: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([]*session.Network, []error) {
-			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.NetworkOf], error) {
-				return ops.NetworksOf(ctx, ids)
-			}, func(l session.NetworkOf) (entity.SessionID, *session.Network) { return l.SessionID, l.Network })
-		}, opts...),
-		replicas: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([]*session.Replica, []error) {
-			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.ReplicaOf], error) {
-				return ops.ReplicasOf(ctx, ids)
-			}, func(l session.ReplicaOf) (entity.SessionID, *session.Replica) { return l.SessionID, l.Replica })
 		}, opts...),
 		allocations: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.Allocation, []error) {
 			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error) {

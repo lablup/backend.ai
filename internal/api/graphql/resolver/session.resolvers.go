@@ -328,11 +328,11 @@ func (r *queryResolver) ComputeSchedule(ctx context.Context, input gen.ComputeSc
 
 // Network is the resolver for the network field.
 func (r *sessionResolver) Network(ctx context.Context, obj *gen.Session) (*gen.Network, error) {
-	n, err := r.sessionLoadersOf(ctx).networks.Load(ctx, obj.EntityID)
-	if err != nil || n == nil {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil || row.NetworkID == nil {
 		return nil, err
 	}
-	return networkNode(*n), nil
+	return linkNode[*gen.Network](r.Resolver, ctx, "Network", row.NetworkID.UUID())
 }
 
 // Domain is the resolver for the domain field.
@@ -382,11 +382,11 @@ func (r *sessionResolver) SessionGroup(ctx context.Context, obj *gen.Session) (*
 
 // Replica is the resolver for the replica field.
 func (r *sessionResolver) Replica(ctx context.Context, obj *gen.Session) (*gen.Replica, error) {
-	v, err := r.sessionLoadersOf(ctx).replicas.Load(ctx, obj.EntityID)
-	if err != nil || v == nil {
+	row, err := r.sessionLoadersOf(ctx).rows.Load(ctx, obj.EntityID)
+	if err != nil || row.ReplicaID == nil {
 		return nil, err
 	}
-	return replicaNode(*v), nil
+	return linkNode[*gen.Replica](r.Resolver, ctx, "Replica", *row.ReplicaID)
 }
 
 // DesignatedAgents is the resolver for the designatedAgents field.
@@ -469,7 +469,11 @@ func (r *sessionResolver) ResourceAllocations(ctx context.Context, obj *gen.Sess
 	if err != nil {
 		return nil, err
 	}
-	return allocationPage(session.SelectAllocations(items, q)), nil
+	res, err := session.SelectAllocations(items, q)
+	if err != nil {
+		return nil, err
+	}
+	return allocationPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

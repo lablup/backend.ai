@@ -37,13 +37,8 @@ func (*sessionResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, 
 // sessionTypeName is the GraphQL type name of a session, the type name of its Relay id.
 const sessionTypeName = "Session"
 
-// The GraphQL type names of the network, the replica and the resource allocation a session
-// answers with.
-const (
-	networkTypeName            = "Network"
-	replicaTypeName            = "Replica"
-	resourceAllocationTypeName = "ResourceAllocation"
-)
+// sessionAllocationTypeName is the GraphQL type name of a resource allocation of a session.
+const sessionAllocationTypeName = "ResourceAllocation"
 
 func sessionID(id uuid.UUID) entity.SessionID { return entity.NewID[entity.SessionKind](id) }
 
@@ -378,34 +373,10 @@ func linkNodes[T gen.Node](r *Resolver, ctx context.Context, typeName string, id
 	return out, nil
 }
 
-// networkNode converts the network row of a session.
-func networkNode(n session.Network) *gen.Network {
-	out := &gen.Network{
-		ID: compat.EncodeID(networkTypeName, n.ID), EntityID: n.ID.UUID(), Name: n.Name, Driver: n.Driver,
-		ProjectID: n.ProjectID.UUID(), State: gen.NetworkState(strings.ToUpper(n.State)), CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
-	}
-	if n.DesiredState != nil {
-		d := gen.NetworkDesiredState(strings.ToUpper(*n.DesiredState))
-		out.DesiredState = &d
-	}
-	return out
-}
-
-// replicaNode converts the replica row of a session.
-func replicaNode(v session.Replica) *gen.Replica {
-	sid := v.SessionID.UUID()
-	return &gen.Replica{
-		ID: compat.EncodeRelayID(replicaTypeName, v.ID), FieldID: v.ID, DeploymentID: v.DeploymentID,
-		ReplicaGroupID: v.ReplicaGroupID, RevisionID: v.RevisionID, SessionID: &sid,
-		State: gen.ReplicaState(strings.ToUpper(v.State)), Traffic: gen.ReplicaTraffic(strings.ToUpper(v.Traffic)),
-		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
-	}
-}
-
-// resourceAllocationNode converts a resource allocation of a session.
-func resourceAllocationNode(a session.Allocation) *gen.ResourceAllocation {
+// sessionAllocationNode converts a resource allocation of a session.
+func sessionAllocationNode(a session.Allocation) *gen.ResourceAllocation {
 	out := &gen.ResourceAllocation{
-		ID: compat.EncodeRelayID(resourceAllocationTypeName, a.ID.UUID()), FieldID: a.ID.UUID(), KernelID: a.KernelID.UUID(),
+		ID: compat.EncodeRelayID(sessionAllocationTypeName, a.ID.UUID()), FieldID: a.ID.UUID(), KernelID: a.KernelID.UUID(),
 		SlotName: a.SlotName, Requested: scalar.Decimal(a.Requested), Prereserved: scalar.Decimal(a.Prereserved),
 		Reserved: scalar.Decimal(a.Reserved), PrereservedAt: a.PrereservedAt, ReservedAt: a.ReservedAt, UsedAt: a.UsedAt,
 		FreedAt: a.FreedAt, CreatedAt: a.CreatedAt,
@@ -449,7 +420,7 @@ func allocationQuery(filter *gen.ResourceAllocationFilter, orderBy []*gen.Resour
 func allocationPage(res query.Result[session.Allocation]) *gen.ResourceAllocationPage {
 	out := &gen.ResourceAllocationPage{Items: make([]*gen.ResourceAllocation, 0, len(res.Items)), TotalCount: res.Total}
 	for _, a := range res.Items {
-		out.Items = append(out.Items, resourceAllocationNode(a))
+		out.Items = append(out.Items, sessionAllocationNode(a))
 	}
 	return out
 }

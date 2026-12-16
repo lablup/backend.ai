@@ -350,18 +350,6 @@ FROM session_agent_relations
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, agent_id;
 
--- name: ListSessionNetworks :many
-SELECT s.id AS session_id, n.id, n.name, n.driver, n.project_id, n.desired_state, n.state, n.created_at, n.updated_at
-FROM sessions s
-JOIN networks n ON n.id = s.network_id
-WHERE s.id = ANY(@session_ids::uuid[]);
-
--- name: ListSessionReplicas :many
-SELECT s.id AS session_id, r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
-FROM sessions s
-JOIN replicas r ON r.id = s.replica_id
-WHERE s.id = ANY(@session_ids::uuid[]);
-
 -- name: ListSessionAllocations :many
 SELECT k.session_id, s.resource_group_id, ra.id, ra.kernel_id, t.slot_name,
     ra.requested::text AS requested, ra.prereserved::text AS prereserved, ra.reserved::text AS reserved,

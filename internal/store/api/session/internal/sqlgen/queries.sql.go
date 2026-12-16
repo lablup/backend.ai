@@ -1468,55 +1468,6 @@ func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []
 	return items, nil
 }
 
-const listSessionNetworks = `-- name: ListSessionNetworks :many
-SELECT s.id AS session_id, n.id, n.name, n.driver, n.project_id, n.desired_state, n.state, n.created_at, n.updated_at
-FROM sessions s
-JOIN networks n ON n.id = s.network_id
-WHERE s.id = ANY($1::uuid[])
-`
-
-type ListSessionNetworksRow struct {
-	SessionID    entity.SessionID
-	ID           entity.NetworkID
-	Name         string
-	Driver       string
-	ProjectID    entity.ProjectID
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-}
-
-func (q *Queries) ListSessionNetworks(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionNetworksRow, error) {
-	rows, err := db.Query(ctx, listSessionNetworks, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSessionNetworksRow{}
-	for rows.Next() {
-		var i ListSessionNetworksRow
-		if err := rows.Scan(
-			&i.SessionID,
-			&i.ID,
-			&i.Name,
-			&i.Driver,
-			&i.ProjectID,
-			&i.DesiredState,
-			&i.State,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSessionProfileMounts = `-- name: ListSessionProfileMounts :many
 SELECT vfolder_id, subpath, mount_destination, mount_permission
 FROM session_profile_mounts
@@ -1579,55 +1530,6 @@ func (q *Queries) ListSessionProfileSlots(ctx context.Context, db DBTX, sessionP
 	for rows.Next() {
 		var i ListSessionProfileSlotsRow
 		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionReplicas = `-- name: ListSessionReplicas :many
-SELECT s.id AS session_id, r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
-FROM sessions s
-JOIN replicas r ON r.id = s.replica_id
-WHERE s.id = ANY($1::uuid[])
-`
-
-type ListSessionReplicasRow struct {
-	SessionID      entity.SessionID
-	ID             uuid.UUID
-	DeploymentID   entity.DeploymentID
-	ReplicaGroupID uuid.UUID
-	RevisionID     uuid.NullUUID
-	State          string
-	Traffic        string
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-}
-
-func (q *Queries) ListSessionReplicas(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionReplicasRow, error) {
-	rows, err := db.Query(ctx, listSessionReplicas, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSessionReplicasRow{}
-	for rows.Next() {
-		var i ListSessionReplicasRow
-		if err := rows.Scan(
-			&i.SessionID,
-			&i.ID,
-			&i.DeploymentID,
-			&i.ReplicaGroupID,
-			&i.RevisionID,
-			&i.State,
-			&i.Traffic,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

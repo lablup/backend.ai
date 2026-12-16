@@ -110,6 +110,16 @@ func TestDetailsReadsDesignatedAgentsAndAllocations(t *testing.T) {
 	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		ctx := t.Context()
 		seedSession(t, tx, id)
+		var profile, group uuid.UUID
+		if err := tx.QueryRow(ctx, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp-'||gen_random_uuid()::text, 'fifo', '{}') RETURNING id`).Scan(&profile); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-'||gen_random_uuid()::text, $1) RETURNING id`, profile).Scan(&group); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO agents (id, name, resource_group_id, version, architecture) VALUES ($1, 'agent-'||$1::text, $2, '1', 'x86_64')`, agent, group); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO session_agent_relations (session_id, agent_id) VALUES ($1, $2)`, id, agent); err != nil {
 			t.Fatal(err)
 		}

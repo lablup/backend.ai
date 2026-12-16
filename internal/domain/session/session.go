@@ -205,32 +205,6 @@ type Detail struct {
 	DesignatedAgents  []entity.AgentID
 }
 
-// Network is the network row of a persistent session.
-type Network struct {
-	ID        entity.NetworkID
-	Name      string
-	Driver    string
-	ProjectID entity.ProjectID
-	// DesiredState is the purge request, nil while there is none.
-	DesiredState *string
-	State        string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-}
-
-// Replica is the replica row a session serves.
-type Replica struct {
-	ID             uuid.UUID
-	DeploymentID   uuid.UUID
-	ReplicaGroupID uuid.UUID
-	RevisionID     *uuid.UUID
-	SessionID      entity.SessionID
-	State          string
-	Traffic        string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-}
-
 // Allocation is the quantity one current kernel of a session requested, reserved and used of
 // one resource slot.
 type Allocation struct {
@@ -251,24 +225,11 @@ type Allocation struct {
 	CreatedAt     time.Time
 }
 
-// NetworkOf, ReplicaOf and AllocationList hold the rows read for one session.
-type (
-	// NetworkOf is the network of one session, nil when it has none.
-	NetworkOf struct {
-		SessionID entity.SessionID
-		Network   *Network
-	}
-	// ReplicaOf is the replica of one session, nil when it serves none.
-	ReplicaOf struct {
-		SessionID entity.SessionID
-		Replica   *Replica
-	}
-	// AllocationList is the allocations of the current kernels of one session.
-	AllocationList struct {
-		SessionID   entity.SessionID
-		Allocations []Allocation
-	}
-)
+// AllocationList is the allocations of the current kernels of one session.
+type AllocationList struct {
+	SessionID   entity.SessionID
+	Allocations []Allocation
+}
 
 // KernelGroupList is the kernel groups of one session, the main group first.
 type KernelGroupList struct {

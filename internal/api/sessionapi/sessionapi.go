@@ -49,10 +49,6 @@ type Ops interface {
 	BulkGetKernels(ctx context.Context, ids []entity.KernelID) (query.Partial[entity.KernelID, session.Kernel], error)
 	// BulkGetKernelGroups reads kernel groups by id under the READ of the session of each group.
 	BulkGetKernelGroups(ctx context.Context, ids []entity.KernelGroupID) (query.Partial[entity.KernelGroupID, session.KernelGroup], error)
-	// NetworksOf reads the network of each session of ids in one read.
-	NetworksOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.NetworkOf], error)
-	// ReplicasOf reads the replica of each session of ids in one read.
-	ReplicasOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.ReplicaOf], error)
 	// AllocationsOf reads the resource allocations of the current kernels of each session of ids
 	// in one read.
 	AllocationsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error)
@@ -69,7 +65,7 @@ func InvalidInput(op errcode.Operation, msg string) error {
 
 // UnsupportedIncludeEmpty is the message of a group with include_empty set, which is not
 // supported yet.
-const UnsupportedIncludeEmpty = "include_empty is not supported"
+const UnsupportedIncludeEmpty = "includeEmpty of a group is not supported"
 
 // InvalidFilter is the error of a filter or a scope the search does not support.
 func InvalidFilter(msg string) error {

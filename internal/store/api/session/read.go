@@ -258,102 +258,10 @@ func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 	return out, nil
 }
 
-// NetworksOf reads the network row of each session of ids in one read; a session with no
-// network has nil. A session the caller cannot read is in Failed. The caller needs the READ of each
-// session.
-func (s *Store) NetworksOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.NetworkOf], error) {
-	return pipeline.ReadNested(ctx, s.std.Pipeline, networksRead{s: s, ids: ids})
-}
-
-// ReplicasOf reads the replica row of each session of ids in one read, as NetworksOf.
-func (s *Store) ReplicasOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.ReplicaOf], error) {
-	return pipeline.ReadNested(ctx, s.std.Pipeline, replicasRead{s: s, ids: ids})
-}
-
 // AllocationsOf reads the resource allocations of the current kernels of each session of ids in
 // one read, as NetworksOf.
 func (s *Store) AllocationsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error) {
 	return pipeline.ReadNested(ctx, s.std.Pipeline, allocationsRead{s: s, ids: ids})
-}
-
-// networksRead is the nested read of NetworksOf.
-type networksRead struct {
-	s   *Store
-	ids []entity.SessionID
-}
-
-func (networksRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: session.BulkGetOperation()}
-}
-
-func (networksRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r networksRead) Parents() []entity.SessionID { return r.ids }
-
-func (networksRead) Targets(context.Context, pgx.Tx, []entity.SessionID) ([]entity.RuntimeID, error) {
-	return nil, nil
-}
-
-func (r networksRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.SessionID, _ pipeline.Readable) ([]session.NetworkOf, error) {
-	rows, err := r.s.q.ListSessionNetworks(ctx, tx, sessionUUIDs(parents))
-	if err != nil {
-		return nil, db.TranslateError(err, session.Type(), errcode.Read)
-	}
-	out, at := make([]session.NetworkOf, len(parents)), indexOf(parents)
-	for i, id := range parents {
-		out[i].SessionID = id
-	}
-	for _, n := range rows {
-		v := &session.Network{
-			ID: n.ID, Name: n.Name, Driver: n.Driver, ProjectID: n.ProjectID, State: n.State,
-			CreatedAt: n.CreatedAt.Time, UpdatedAt: n.UpdatedAt.Time,
-		}
-		if n.DesiredState.Valid {
-			v.DesiredState = &n.DesiredState.String
-		}
-		out[at[n.SessionID]].Network = v
-	}
-	return out, nil
-}
-
-// replicasRead is the nested read of ReplicasOf.
-type replicasRead struct {
-	s   *Store
-	ids []entity.SessionID
-}
-
-func (replicasRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: session.BulkGetOperation()}
-}
-
-func (replicasRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r replicasRead) Parents() []entity.SessionID { return r.ids }
-
-func (replicasRead) Targets(context.Context, pgx.Tx, []entity.SessionID) ([]entity.RuntimeID, error) {
-	return nil, nil
-}
-
-func (r replicasRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.SessionID, _ pipeline.Readable) ([]session.ReplicaOf, error) {
-	rows, err := r.s.q.ListSessionReplicas(ctx, tx, sessionUUIDs(parents))
-	if err != nil {
-		return nil, db.TranslateError(err, session.Type(), errcode.Read)
-	}
-	out, at := make([]session.ReplicaOf, len(parents)), indexOf(parents)
-	for i, id := range parents {
-		out[i].SessionID = id
-	}
-	for _, v := range rows {
-		rep := &session.Replica{
-			ID: v.ID, DeploymentID: v.DeploymentID.UUID(), ReplicaGroupID: v.ReplicaGroupID, SessionID: v.SessionID,
-			State: v.State, Traffic: v.Traffic, CreatedAt: v.CreatedAt.Time, UpdatedAt: v.UpdatedAt.Time,
-		}
-		if v.RevisionID.Valid {
-			rep.RevisionID = &v.RevisionID.UUID
-		}
-		out[at[v.SessionID]].Replica = rep
-	}
-	return out, nil
 }
 
 // allocationsRead is the nested read of AllocationsOf.
