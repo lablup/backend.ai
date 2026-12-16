@@ -17,7 +17,11 @@ import (
 // region    ************************** generated!.gotpl **************************
 
 type DomainResolver interface {
+	ResourcePolicy(ctx context.Context, obj *Domain) (*ResourcePolicy, error)
+	StorageGroupAssignments(ctx context.Context, obj *Domain) ([]*DomainStorageGroupAssignment, error)
 	ContainerRegistries(ctx context.Context, obj *Domain, filter *DomainContainerRegistryFilter, limit *int, offset *int) (*DomainContainerRegistryPage, error)
+	IdleCheckers(ctx context.Context, obj *Domain, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) (*IdleCheckerBindingPage, error)
+	EntityLabels(ctx context.Context, obj *Domain, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
 }
 type MutationResolver interface {
 	AdminCreateDomain(ctx context.Context, input CreateDomainInput) (*Domain, error)
@@ -348,6 +352,8 @@ type MutationResolver interface {
 	AdminCreateSchedulingProfile(ctx context.Context, input CreateSchedulingProfileInput) (*SchedulingProfile, error)
 	UpdateSchedulingProfile(ctx context.Context, id uuid.UUID, input UpdateSchedulingProfileInput) (*SchedulingProfile, error)
 	PurgeSchedulingProfile(ctx context.Context, id uuid.UUID) (*SchedulingProfile, error)
+	PartialBulkUpdateSchedulingProfile(ctx context.Context, input PartialBulkUpdateSchedulingProfileInput) (*PartialBulkSchedulingProfilePayload, error)
+	PartialBulkPurgeSchedulingProfile(ctx context.Context, input PartialBulkPurgeSchedulingProfileInput) (*PartialBulkSchedulingProfilePayload, error)
 	ReplaceSchedulingProfileFairShareWeights(ctx context.Context, id uuid.UUID, input ReplaceSchedulingProfileFairShareWeightsInput) (*SchedulingProfile, error)
 	CreateSessionGroup(ctx context.Context, input CreateSessionGroupInput) (*SessionGroup, error)
 	UpdateSessionGroup(ctx context.Context, id uuid.UUID, input UpdateSessionGroupInput) (*SessionGroup, error)
@@ -356,6 +362,8 @@ type MutationResolver interface {
 	AdminCreateSessionProfile(ctx context.Context, input CreateSessionProfileInput) (*SessionProfile, error)
 	UpdateSessionProfile(ctx context.Context, id uuid.UUID, input UpdateSessionProfileInput) (*SessionProfile, error)
 	PurgeSessionProfile(ctx context.Context, id uuid.UUID) (*SessionProfile, error)
+	PartialBulkUpdateSessionProfile(ctx context.Context, input PartialBulkUpdateSessionProfileInput) (*PartialBulkSessionProfilePayload, error)
+	PartialBulkPurgeSessionProfile(ctx context.Context, input PartialBulkPurgeSessionProfileInput) (*PartialBulkSessionProfilePayload, error)
 	CreateSessionTemplate(ctx context.Context, input CreateSessionTemplateInput) (*SessionTemplate, error)
 	UpdateSessionTemplate(ctx context.Context, id uuid.UUID, input UpdateSessionTemplateInput) (*SessionTemplate, error)
 	DeleteSessionTemplate(ctx context.Context, id uuid.UUID) (*SessionTemplate, error)
@@ -480,6 +488,82 @@ func (ec *executionContext) field_Domain_containerRegistries_args(ctx context.Co
 		return nil, err
 	}
 	args["offset"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Domain_entityLabels_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*EntityLabelFilter, error) {
+			return ec.unmarshalOEntityLabelFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*EntityLabelOrderBy, error) {
+			return ec.unmarshalOEntityLabelOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Domain_idleCheckers_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*IdleCheckerBindingFilter, error) {
+			return ec.unmarshalOIdleCheckerBindingFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIdleCheckerBindingFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*IdleCheckerBindingOrderBy, error) {
+			return ec.unmarshalOIdleCheckerBindingOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIdleCheckerBindingOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
 	return args, nil
 }
 
@@ -3285,12 +3369,40 @@ func (ec *executionContext) field_Mutation_partialBulkPurgeRuntimeVariant_args(c
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_partialBulkPurgeSchedulingProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PartialBulkPurgeSchedulingProfileInput, error) {
+			return ec.unmarshalNPartialBulkPurgeSchedulingProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeSchedulingProfileInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_partialBulkPurgeSessionGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (PartialBulkPurgeSessionGroupInput, error) {
 			return ec.unmarshalNPartialBulkPurgeSessionGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeSessionGroupInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_partialBulkPurgeSessionProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PartialBulkPurgeSessionProfileInput, error) {
+			return ec.unmarshalNPartialBulkPurgeSessionProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeSessionProfileInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -4215,6 +4327,34 @@ func (ec *executionContext) field_Mutation_partialBulkUpdateRuntimeVariant_args(
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (PartialBulkUpdateRuntimeVariantInput, error) {
 			return ec.unmarshalNPartialBulkUpdateRuntimeVariantInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateRuntimeVariantInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_partialBulkUpdateSchedulingProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PartialBulkUpdateSchedulingProfileInput, error) {
+			return ec.unmarshalNPartialBulkUpdateSchedulingProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSchedulingProfileInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_partialBulkUpdateSessionProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PartialBulkUpdateSessionProfileInput, error) {
+			return ec.unmarshalNPartialBulkUpdateSessionProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSessionProfileInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -7456,6 +7596,93 @@ func (ec *executionContext) fieldContext_Domain_updatedAt(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Domain", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _Domain_resourcePolicyId(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_resourcePolicyId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResourcePolicyID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_resourcePolicyId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Domain", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _Domain_resourcePolicy(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_resourcePolicy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Domain().ResourcePolicy(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ResourcePolicy) graphql.Marshaler {
+			return ec.marshalOResourcePolicy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourcePolicy(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_resourcePolicy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Domain",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ResourcePolicy(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Domain_storageGroupAssignments(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_storageGroupAssignments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Domain().StorageGroupAssignments(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DomainStorageGroupAssignment) graphql.Marshaler {
+			return ec.marshalNDomainStorageGroupAssignment2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainStorageGroupAssignmentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_storageGroupAssignments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Domain",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DomainStorageGroupAssignment(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Domain_containerRegistries(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7494,6 +7721,94 @@ func (ec *executionContext) fieldContext_Domain_containerRegistries(ctx context.
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Domain_containerRegistries_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Domain_idleCheckers(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_idleCheckers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Domain().IdleCheckers(ctx, obj, fc.Args["filter"].(*IdleCheckerBindingFilter), fc.Args["orderBy"].([]*IdleCheckerBindingOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IdleCheckerBindingPage) graphql.Marshaler {
+			return ec.marshalNIdleCheckerBindingPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIdleCheckerBindingPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_idleCheckers(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Domain",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IdleCheckerBindingPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Domain_idleCheckers_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Domain_entityLabels(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_entityLabels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Domain().EntityLabels(ctx, obj, fc.Args["filter"].(*EntityLabelFilter), fc.Args["orderBy"].([]*EntityLabelOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *EntityLabelPage) graphql.Marshaler {
+			return ec.marshalNEntityLabelPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_entityLabels(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Domain",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_EntityLabelPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Domain_entityLabels_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -22606,6 +22921,94 @@ func (ec *executionContext) fieldContext_Mutation_purgeSchedulingProfile(ctx con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_partialBulkUpdateSchedulingProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_partialBulkUpdateSchedulingProfile(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PartialBulkUpdateSchedulingProfile(ctx, fc.Args["input"].(PartialBulkUpdateSchedulingProfileInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PartialBulkSchedulingProfilePayload) graphql.Marshaler {
+			return ec.marshalNPartialBulkSchedulingProfilePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkSchedulingProfilePayload(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_partialBulkUpdateSchedulingProfile(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkSchedulingProfilePayload(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_partialBulkUpdateSchedulingProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_partialBulkPurgeSchedulingProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_partialBulkPurgeSchedulingProfile(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PartialBulkPurgeSchedulingProfile(ctx, fc.Args["input"].(PartialBulkPurgeSchedulingProfileInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PartialBulkSchedulingProfilePayload) graphql.Marshaler {
+			return ec.marshalNPartialBulkSchedulingProfilePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkSchedulingProfilePayload(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_partialBulkPurgeSchedulingProfile(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkSchedulingProfilePayload(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_partialBulkPurgeSchedulingProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_replaceSchedulingProfileFairShareWeights(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -22952,6 +23355,94 @@ func (ec *executionContext) fieldContext_Mutation_purgeSessionProfile(ctx contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_purgeSessionProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_partialBulkUpdateSessionProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_partialBulkUpdateSessionProfile(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PartialBulkUpdateSessionProfile(ctx, fc.Args["input"].(PartialBulkUpdateSessionProfileInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PartialBulkSessionProfilePayload) graphql.Marshaler {
+			return ec.marshalNPartialBulkSessionProfilePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkSessionProfilePayload(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_partialBulkUpdateSessionProfile(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkSessionProfilePayload(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_partialBulkUpdateSessionProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_partialBulkPurgeSessionProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_partialBulkPurgeSessionProfile(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PartialBulkPurgeSessionProfile(ctx, fc.Args["input"].(PartialBulkPurgeSessionProfileInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PartialBulkSessionProfilePayload) graphql.Marshaler {
+			return ec.marshalNPartialBulkSessionProfilePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkSessionProfilePayload(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_partialBulkPurgeSessionProfile(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkSessionProfilePayload(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_partialBulkPurgeSessionProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -27308,7 +27799,7 @@ func (ec *executionContext) unmarshalInputAdminDomainFilter(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description", "entityId", "desiredState", "state", "createdAt", "updatedAt", "containerRegistries", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"name", "description", "entityId", "desiredState", "state", "createdAt", "updatedAt", "containerRegistries", "labels", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -27371,6 +27862,13 @@ func (ec *executionContext) unmarshalInputAdminDomainFilter(ctx context.Context,
 				return it, err
 			}
 			it.ContainerRegistries = data
+		case "labels":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labels"))
+			data, err := ec.unmarshalOEntityLabelRelationFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelRelationFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Labels = data
 		case "AND":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("AND"))
 			data, err := ec.unmarshalOAdminDomainFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainFilterᚄ(ctx, v)
@@ -28474,11 +28972,40 @@ func (ec *executionContext) _Domain(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "resourcePolicyId":
+			out.Values[i] = ec._Domain_resourcePolicyId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "resourcePolicy":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Domain_resourcePolicy(ctx, field, obj)
+				})
+		case "storageGroupAssignments":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Domain_storageGroupAssignments(ctx, field, obj)
+				})
 		case "containerRegistries":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Domain_containerRegistries(ctx, field, obj)
+				})
+		case "idleCheckers":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Domain_idleCheckers(ctx, field, obj)
+				})
+		case "entityLabels":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Domain_entityLabels(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -31161,6 +31688,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "partialBulkUpdateSchedulingProfile":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_partialBulkUpdateSchedulingProfile(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "partialBulkPurgeSchedulingProfile":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_partialBulkPurgeSchedulingProfile(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "replaceSchedulingProfileFairShareWeights":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_replaceSchedulingProfileFairShareWeights(ctx, field)
@@ -31213,6 +31754,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "purgeSessionProfile":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_purgeSessionProfile(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "partialBulkUpdateSessionProfile":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_partialBulkUpdateSessionProfile(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "partialBulkPurgeSessionProfile":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_partialBulkPurgeSessionProfile(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

@@ -119,11 +119,11 @@ func sessionOrders(keys []gen.SessionOrderBy) ([]query.Order[session.OrderField]
 	return out, nil
 }
 
-// sessionResponses converts the sessions as the session handlers do (with the dependencies and
-// the designated agents), then reads the answer into the session type of this tag, which the
+// sessionResponses converts the sessions as the session handlers do (with the dependency and
+// designated agent ids), then reads the answer into the session type of this tag, which the
 // same schema generates.
 func (h *Handler) sessionResponses(ctx context.Context, ss []session.Session) ([]gen.Session, error) {
-	converted, err := sessionsrest.Responses(ctx, sessionsrest.Stores{Sessions: h.sessions, Agents: h.ops}, ss)
+	converted, err := sessionsrest.Responses(ctx, sessionsrest.Stores{Sessions: h.sessions}, ss)
 	if err != nil {
 		return nil, err
 	}

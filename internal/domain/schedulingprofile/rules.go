@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -75,6 +76,13 @@ type CreateInput struct {
 type UpdateInput struct {
 	Name *string
 	Changes
+}
+
+// UpdateItem is one profile of a partial bulk update. It has no ItemID and ItemInput: UpdateInput.Validate
+// takes the kinds and the profile, so the store wraps it for standard.
+type UpdateItem struct {
+	ID    entity.SchedulingProfileID
+	Input UpdateInput
 }
 
 // IsEmpty reports whether the input changes nothing.

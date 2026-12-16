@@ -533,7 +533,7 @@ type AdminDomainFairShareFilter struct {
 	Not []*AdminDomainFairShareFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, and `AND`, `OR`, `NOT`.
+// Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, `labels`, and `AND`, `OR`, `NOT`.
 type AdminDomainFilter struct {
 	Name         *StringFilter                 `json:"name,omitempty"`
 	Description  *StringFilter                 `json:"description,omitempty"`
@@ -545,6 +545,8 @@ type AdminDomainFilter struct {
 	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
 	// The relations to container registries. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
 	ContainerRegistries *DomainContainerRegistryRelationFilter `json:"containerRegistries,omitempty"`
+	// The labels of the domain.
+	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -5436,8 +5438,18 @@ type Domain struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the domain was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// UUID of the resource policy, the limit over all resource groups. `null` is no limit.
+	ResourcePolicyID *uuid.UUID `json:"resourcePolicyId,omitempty"`
+	// The resource policy of the domain. `null` when the domain has none or the caller may not read it.
+	ResourcePolicy *ResourcePolicy `json:"resourcePolicy,omitempty"`
+	// The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+	StorageGroupAssignments []*DomainStorageGroupAssignment `json:"storageGroupAssignments"`
 	// Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. `filter` selects relations; with no `limit` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
 	ContainerRegistries *DomainContainerRegistryPage `json:"containerRegistries"`
+	// Added in 27.01.0. The idle checkers bound to the domain. `filter` selects bindings; with no `limit` the page has 10 bindings.
+	IdleCheckers *IdleCheckerBindingPage `json:"idleCheckers"`
+	// Added in 27.01.0. The labels of the domain. `filter` selects labels; with no `limit` the page has 10 labels.
+	EntityLabels *EntityLabelPage `json:"entityLabels"`
 }
 
 func (Domain) IsNode() {}
@@ -9042,9 +9054,21 @@ type PartialBulkPurgeSSHKeyInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. Input for deleting several scheduling profiles for good, each answered for separately.
+type PartialBulkPurgeSchedulingProfileInput struct {
+	// UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. Input for delete several session groups, each answered for separately.
 type PartialBulkPurgeSessionGroupInput struct {
 	// UUIDs of the session groups to purge. At least one and at most 100, and a session group at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for deleting several session profiles for good, each answered for separately.
+type PartialBulkPurgeSessionProfileInput struct {
+	// UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
@@ -9292,6 +9316,14 @@ type PartialBulkSSHKeyPayload struct {
 	Failed []*PartialBulkFailure `json:"failed"`
 }
 
+// Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+type PartialBulkSchedulingProfilePayload struct {
+	// The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
+	Successes []*SchedulingProfile `json:"successes"`
+	// The items not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Result of a partial bulk operation on session groups. A session group that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
 type PartialBulkSessionGroupPayload struct {
 	// The session groups processed, as they stand after the request.
@@ -9305,6 +9337,14 @@ type PartialBulkSessionPayload struct {
 	// The sessions processed, as they stand after the request.
 	Successes []*Session `json:"successes"`
 	// The sessions not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
+// Added in 27.01.0. Result of a partial bulk operation on session profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+type PartialBulkSessionProfilePayload struct {
+	// The session profiles processed, as they stand after the request; for a purge, as they were just before.
+	Successes []*SessionProfile `json:"successes"`
+	// The items not processed, each with the reason.
 	Failed []*PartialBulkFailure `json:"failed"`
 }
 
@@ -9946,6 +9986,34 @@ type PartialBulkUpdateRuntimeVariantPresetItemInput struct {
 	ID uuid.UUID `json:"id" validate:"required"`
 	// Fields to update on the runtime variant preset.
 	Input *UpdateRuntimeVariantPresetInput `json:"input"`
+}
+
+// Added in 27.01.0. Input for updating several scheduling profiles, each answered for separately.
+type PartialBulkUpdateSchedulingProfileInput struct {
+	// The scheduling profiles to update. At least one and at most 100, and a scheduling profile at most once.
+	Items []*PartialBulkUpdateSchedulingProfileItemInput `json:"items" validate:"min=1,max=100,unique=ID,dive"`
+}
+
+// Added in 27.01.0. One scheduling profile of a partial bulk update with its fields.
+type PartialBulkUpdateSchedulingProfileItemInput struct {
+	// UUID of the scheduling profile to update.
+	ID uuid.UUID `json:"id" validate:"required"`
+	// Fields to update on the scheduling profile.
+	Input *UpdateSchedulingProfileInput `json:"input"`
+}
+
+// Added in 27.01.0. Input for updating several session profiles, each answered for separately.
+type PartialBulkUpdateSessionProfileInput struct {
+	// The session profiles to update. At least one and at most 100, and a session profile at most once.
+	Items []*PartialBulkUpdateSessionProfileItemInput `json:"items" validate:"min=1,max=100,unique=ID,dive"`
+}
+
+// Added in 27.01.0. One session profile of a partial bulk update with its fields.
+type PartialBulkUpdateSessionProfileItemInput struct {
+	// UUID of the session profile to update.
+	ID uuid.UUID `json:"id" validate:"required"`
+	// Fields to update on the session profile.
+	Input *UpdateSessionProfileInput `json:"input"`
 }
 
 // Added in 27.01.0. Input for updating several storage groups, each answered for separately.
@@ -13882,10 +13950,14 @@ type Session struct {
 	SessionGroup *SessionGroup `json:"sessionGroup,omitempty"`
 	// The replica the session serves.
 	Replica *Replica `json:"replica,omitempty"`
-	// The agents the session names.
+	// The agents the session names. An agent the caller may not read is left out.
 	DesignatedAgents []*Agent `json:"designatedAgents"`
-	// The sessions this session waits for.
+	// Added in 27.01.0. UUIDs of every agent the session names, including those the caller may not read (`designatedAgents` leaves them out).
+	DesignatedAgentIds []uuid.UUID `json:"designatedAgentIds"`
+	// The sessions this session waits for. A session the caller may not read is left out.
 	Dependencies []*Session `json:"dependencies"`
+	// Added in 27.01.0. UUIDs of every session this session waits for, including those the caller may not read (`dependencies` leaves them out).
+	DependencyIds []uuid.UUID `json:"dependencyIds"`
 	// The kernel group with the role `main`.
 	MainKernelGroup *KernelGroup `json:"mainKernelGroup,omitempty"`
 	// The kernel groups of the session.
@@ -14423,8 +14495,10 @@ type SessionTemplate struct {
 	Domain *Domain `json:"domain,omitempty"`
 	// The resource group of the template.
 	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
-	// The agents the template names.
+	// The agents the template names. An agent the caller may not read is left out.
 	DesignatedAgents []*Agent `json:"designatedAgents"`
+	// Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (`designatedAgents` leaves them out).
+	DesignatedAgentIds []uuid.UUID `json:"designatedAgentIds"`
 	// The kernel groups of the template.
 	KernelGroups []*SessionTemplateKernelGroup `json:"kernelGroups"`
 	// The labels on the entity.

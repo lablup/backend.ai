@@ -81,3 +81,12 @@ func TestScopesKeepTheirKind(t *testing.T) {
 		sessiontemplate.UserScope(entity.NewID[entity.UserKind](u)),
 	}, got)
 }
+
+func TestResponseNamesTheAgentsByID(t *testing.T) {
+	a, b := entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7()))
+	got := response(sessiontemplate.SessionTemplate{AgentIDs: []entity.AgentID{a, b}})
+	require.Equal(t, []uuid.UUID{a.UUID(), b.UUID()}, []uuid.UUID(got.DesignatedAgentIds))
+	empty := response(sessiontemplate.SessionTemplate{})
+	require.NotNil(t, empty.DesignatedAgentIds)
+	require.Empty(t, empty.DesignatedAgentIds)
+}

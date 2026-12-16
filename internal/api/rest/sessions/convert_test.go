@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -102,5 +103,24 @@ func TestScopesAcceptDomainsAndAggregateScopeNeedsOne(t *testing.T) {
 	}
 	if s, err := aggregateScope(gen.SessionAggregateScope{ProjectId: &id}); err != nil || s.Kind != session.ScopeProject {
 		t.Errorf("project scope = %+v, %v", s, err)
+	}
+}
+
+func TestSessionResponseNamesTheAgentsAndDependenciesByIDInOrder(t *testing.T) {
+	agents := []entity.AgentID{entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7()))}
+	deps := []entity.SessionID{entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))}
+	got := sessionResponse(session.Session{}, session.Detail{DesignatedAgents: agents, Dependencies: deps})
+	if len(got.DesignatedAgentIds) != 2 || got.DesignatedAgentIds[0] != agents[0].UUID() || got.DesignatedAgentIds[1] != agents[1].UUID() {
+		t.Fatalf("designated agent ids = %v, want %v in order", got.DesignatedAgentIds, agents)
+	}
+	if len(got.DependencyIds) != 1 || got.DependencyIds[0] != deps[0].UUID() {
+		t.Fatalf("dependency ids = %v, want %v", got.DependencyIds, deps)
+	}
+}
+
+func TestSessionResponseAnswersEmptyIDListsNotNull(t *testing.T) {
+	got := sessionResponse(session.Session{}, session.Detail{})
+	if got.DesignatedAgentIds == nil || len(got.DesignatedAgentIds) != 0 || got.DependencyIds == nil || len(got.DependencyIds) != 0 {
+		t.Fatalf("ids = %#v and %#v, want empty non-nil lists", got.DesignatedAgentIds, got.DependencyIds)
 	}
 }

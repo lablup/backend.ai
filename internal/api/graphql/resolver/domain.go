@@ -32,14 +32,15 @@ func domainIDs(ids []uuid.UUID) []entity.DomainID {
 
 func domainNode(d domain.Domain) *gen.Domain {
 	out := &gen.Domain{
-		ID:          compat.EncodeID(domainTypeName, d.ID),
-		EntityID:    d.ID.UUID(),
-		Name:        string(d.Name),
-		Description: d.Description,
-		IsDefault:   d.IsDefault,
-		State:       gen.DomainState(strings.ToUpper(string(d.State))),
-		CreatedAt:   d.CreatedAt,
-		UpdatedAt:   d.UpdatedAt,
+		ID:               compat.EncodeID(domainTypeName, d.ID),
+		EntityID:         d.ID.UUID(),
+		Name:             string(d.Name),
+		Description:      d.Description,
+		IsDefault:        d.IsDefault,
+		ResourcePolicyID: optUUID(d.ResourcePolicyID),
+		State:            gen.DomainState(strings.ToUpper(string(d.State))),
+		CreatedAt:        d.CreatedAt,
+		UpdatedAt:        d.UpdatedAt,
 	}
 	if d.DesiredState != lifecycle.NoRequest {
 		s := gen.DomainDesiredState(strings.ToUpper(string(d.DesiredState)))
@@ -108,6 +109,7 @@ func globalDomainFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
 		return domain.Filter{}, err
 	}
 	out.ContainerRegistries = registryRelationFilter(f.ContainerRegistries)
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	if out.And, err = nestedDomainFilters(f.And); err != nil {
 		return domain.Filter{}, err
 	}

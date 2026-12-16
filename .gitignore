@@ -35,3 +35,4 @@ logs/
 # Tool-generated directories
 .serena/
 .claude/worktrees/
+/apischema

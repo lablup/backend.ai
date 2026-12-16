@@ -16,7 +16,7 @@ import (
 const createDomain = `-- name: CreateDomain :one
 INSERT INTO domains (name, description, is_default, state)
 VALUES ($1, $2, false, $3)
-RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+RETURNING id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 `
 
 type CreateDomainParams struct {
@@ -26,14 +26,15 @@ type CreateDomainParams struct {
 }
 
 type CreateDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) CreateDomain(ctx context.Context, db DBTX, arg CreateDomainParams) (CreateDomainRow, error) {
@@ -44,6 +45,7 @@ func (q *Queries) CreateDomain(ctx context.Context, db DBTX, arg CreateDomainPar
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,
@@ -91,20 +93,21 @@ func (q *Queries) DomainRegistryRelationExists(ctx context.Context, db DBTX, arg
 }
 
 const getDomain = `-- name: GetDomain :one
-SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
+SELECT id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 FROM domains
 WHERE id = $1
 `
 
 type GetDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (GetDomainRow, error) {
@@ -115,6 +118,7 @@ func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (G
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,
@@ -203,21 +207,22 @@ func (q *Queries) ListRelatedRegistries(ctx context.Context, db DBTX, arg ListRe
 }
 
 const lockDomain = `-- name: LockDomain :one
-SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
+SELECT id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 FROM domains
 WHERE id = $1
 FOR UPDATE
 `
 
 type LockDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainRow, error) {
@@ -228,6 +233,7 @@ func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,
@@ -240,18 +246,19 @@ const requestPurgeDomain = `-- name: RequestPurgeDomain :one
 UPDATE domains
 SET desired_state = 'purged', updated_at = now()
 WHERE id = $1 AND state = 'deleted' AND desired_state IS NULL
-RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+RETURNING id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 `
 
 type RequestPurgeDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) RequestPurgeDomain(ctx context.Context, db DBTX, id entity.DomainID) (RequestPurgeDomainRow, error) {
@@ -262,6 +269,7 @@ func (q *Queries) RequestPurgeDomain(ctx context.Context, db DBTX, id entity.Dom
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,
@@ -274,18 +282,19 @@ const restoreDomain = `-- name: RestoreDomain :one
 UPDATE domains
 SET state = 'ready', deleted_at = NULL, updated_at = now()
 WHERE id = $1 AND state = 'deleted' AND desired_state IS NULL
-RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+RETURNING id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 `
 
 type RestoreDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) RestoreDomain(ctx context.Context, db DBTX, id entity.DomainID) (RestoreDomainRow, error) {
@@ -296,6 +305,7 @@ func (q *Queries) RestoreDomain(ctx context.Context, db DBTX, id entity.DomainID
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,
@@ -308,18 +318,19 @@ const softDeleteDomain = `-- name: SoftDeleteDomain :one
 UPDATE domains
 SET state = 'deleted', deleted_at = now(), updated_at = now()
 WHERE id = $1 AND state = 'ready' AND desired_state IS NULL
-RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+RETURNING id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 `
 
 type SoftDeleteDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) SoftDeleteDomain(ctx context.Context, db DBTX, id entity.DomainID) (SoftDeleteDomainRow, error) {
@@ -330,6 +341,7 @@ func (q *Queries) SoftDeleteDomain(ctx context.Context, db DBTX, id entity.Domai
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,
@@ -347,7 +359,7 @@ SET name = COALESCE($1::varchar, name),
     END,
     updated_at = now()
 WHERE id = $4 AND desired_state IS NULL AND state <> 'purging'
-RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+RETURNING id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 `
 
 type UpdateDomainParams struct {
@@ -358,14 +370,15 @@ type UpdateDomainParams struct {
 }
 
 type UpdateDomainRow struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  pgtype.Text
-	IsDefault    bool
-	DesiredState pgtype.Text
-	State        string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               entity.DomainID
+	Name             entity.DomainName
+	Description      pgtype.Text
+	IsDefault        bool
+	ResourcePolicyID *entity.ResourcePolicyID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) UpdateDomain(ctx context.Context, db DBTX, arg UpdateDomainParams) (UpdateDomainRow, error) {
@@ -381,6 +394,7 @@ func (q *Queries) UpdateDomain(ctx context.Context, db DBTX, arg UpdateDomainPar
 		&i.Name,
 		&i.Description,
 		&i.IsDefault,
+		&i.ResourcePolicyID,
 		&i.DesiredState,
 		&i.State,
 		&i.CreatedAt,

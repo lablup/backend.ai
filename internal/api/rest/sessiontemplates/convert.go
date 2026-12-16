@@ -181,10 +181,10 @@ func response(t sessiontemplate.SessionTemplate) gen.SessionTemplate {
 		SessionType: gen.SessionType(t.SessionType), ClusterMode: gen.ClusterMode(dashed(t.ClusterMode)), Tag: t.Tag,
 		ResourceGroupId: optID(t.ResourceGroupID), State: gen.SessionTemplateState(t.State),
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, DeletedAt: t.DeletedAt,
-		DesignatedAgents: make([]gen.Agent, len(t.AgentIDs)), KernelGroups: make([]gen.SessionTemplateKernelGroup, len(t.KernelGroups)),
+		DesignatedAgentIds: make([]openapi_types.UUID, len(t.AgentIDs)), KernelGroups: make([]gen.SessionTemplateKernelGroup, len(t.KernelGroups)),
 	}
 	for i, a := range t.AgentIDs {
-		out.DesignatedAgents[i] = gen.Agent{Id: a.UUID(), ComputePlugins: []gen.AgentComputePlugin{}, Resources: []gen.AgentResource{}}
+		out.DesignatedAgentIds[i] = a.UUID()
 	}
 	for i, g := range t.KernelGroups {
 		out.KernelGroups[i] = groupResponse(g)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/sessionprofile"
 )
 
@@ -46,6 +47,36 @@ func (r *mutationResolver) PurgeSessionProfile(ctx context.Context, id uuid.UUID
 		return nil, err
 	}
 	return sessionProfileNode(p), nil
+}
+
+// PartialBulkUpdateSessionProfile is the resolver for the partialBulkUpdateSessionProfile field.
+func (r *mutationResolver) PartialBulkUpdateSessionProfile(ctx context.Context, input gen.PartialBulkUpdateSessionProfileInput) (*gen.PartialBulkSessionProfilePayload, error) {
+	items := make([]sessionprofile.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := sessionProfileUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = sessionprofile.UpdateItem{ID: sessionProfileID(it.ID), Input: in}
+	}
+	res, err := r.SessionProfiles.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfilePayload(res), nil
+}
+
+// PartialBulkPurgeSessionProfile is the resolver for the partialBulkPurgeSessionProfile field.
+func (r *mutationResolver) PartialBulkPurgeSessionProfile(ctx context.Context, input gen.PartialBulkPurgeSessionProfileInput) (*gen.PartialBulkSessionProfilePayload, error) {
+	ids := make([]entity.SessionProfileID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = sessionProfileID(id)
+	}
+	res, err := r.SessionProfiles.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return sessionProfilePayload(res), nil
 }
 
 // SessionProfile is the resolver for the sessionProfile field.

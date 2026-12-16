@@ -386,3 +386,17 @@ func sessionProfileSearchInput(ctx context.Context, orderBy []*gen.SessionProfil
 	}
 	return sessionprofile.SearchInput{Order: sessionProfileOrders(orderBy), Page: page, Skip: pageSkip(ctx)}, nil
 }
+
+func sessionProfilePayload(res query.Partial[entity.SessionProfileID, sessionprofile.Profile]) *gen.PartialBulkSessionProfilePayload {
+	out := &gen.PartialBulkSessionProfilePayload{
+		Successes: make([]*gen.SessionProfile, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, sessionProfileNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: sessionprofileapi.FailureMessage(f.Err)})
+	}
+	return out
+}

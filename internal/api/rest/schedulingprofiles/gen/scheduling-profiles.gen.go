@@ -401,6 +401,45 @@ type PageInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkPurgeSchedulingProfileInput Input for deleting several scheduling profiles for good, each answered for separately.
+type PartialBulkPurgeSchedulingProfileInput struct {
+	// Ids UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkSchedulingProfilePayload Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+type PartialBulkSchedulingProfilePayload struct {
+	// Failed The items not processed, each with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The scheduling profiles processed, as they stand after the request; for a purge, as they were just before.
+	Successes []SchedulingProfile `json:"successes"`
+}
+
+// PartialBulkUpdateSchedulingProfileInput Input for updating several scheduling profiles, each answered for separately.
+type PartialBulkUpdateSchedulingProfileInput struct {
+	// Items The scheduling profiles to update. At least one and at most 100, and a scheduling profile at most once.
+	Items []PartialBulkUpdateSchedulingProfileItemInput `json:"items" validate:"min=1,max=100,unique=Id,dive"`
+}
+
+// PartialBulkUpdateSchedulingProfileItemInput One scheduling profile of a partial bulk update with its fields.
+type PartialBulkUpdateSchedulingProfileItemInput struct {
+	// Id UUID of the scheduling profile to update.
+	Id openapi_types.UUID `json:"id" validate:"required"`
+
+	// Input A field left out stays as it is. A scheduler_settings or agent_selector_settings sent replaces the whole settings. The change applies to every resource group that uses the profile from the next scheduling.
+	Input *UpdateSchedulingProfileInput `json:"input" validate:"required"`
+}
+
 // PreemptionMode What happens to a preempted session.
 type PreemptionMode string
 
@@ -847,6 +886,12 @@ type AdminCreateSchedulingProfileJSONRequestBody = CreateSchedulingProfileInput
 // AdminAggregateSchedulingProfilesJSONRequestBody defines body for AdminAggregateSchedulingProfiles for application/json ContentType.
 type AdminAggregateSchedulingProfilesJSONRequestBody = AdminAggregateSchedulingProfilesInput
 
+// PartialBulkPurgeSchedulingProfileJSONRequestBody defines body for PartialBulkPurgeSchedulingProfile for application/json ContentType.
+type PartialBulkPurgeSchedulingProfileJSONRequestBody = PartialBulkPurgeSchedulingProfileInput
+
+// PartialBulkUpdateSchedulingProfileJSONRequestBody defines body for PartialBulkUpdateSchedulingProfile for application/json ContentType.
+type PartialBulkUpdateSchedulingProfileJSONRequestBody = PartialBulkUpdateSchedulingProfileInput
+
 // AdminSearchSchedulingProfilesJSONRequestBody defines body for AdminSearchSchedulingProfiles for application/json ContentType.
 type AdminSearchSchedulingProfilesJSONRequestBody = AdminSearchSchedulingProfilesInput
 
@@ -867,6 +912,12 @@ type ServerInterface interface {
 	// AdminAggregateSchedulingProfiles Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
 	// (POST /v2/scheduling-profiles/aggregate)
 	AdminAggregateSchedulingProfiles(w http.ResponseWriter, r *http.Request)
+	// PartialBulkPurgeSchedulingProfile Delete several scheduling profiles for good. Each item is answered for separately.
+	// (POST /v2/scheduling-profiles/partial-bulk-purge)
+	PartialBulkPurgeSchedulingProfile(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUpdateSchedulingProfile Update several scheduling profiles. Each item is answered for separately.
+	// (POST /v2/scheduling-profiles/partial-bulk-update)
+	PartialBulkUpdateSchedulingProfile(w http.ResponseWriter, r *http.Request)
 	// ListSchedulerKinds List the schedulers kinds a profile may name.
 	// (GET /v2/scheduling-profiles/schedulers)
 	ListSchedulerKinds(w http.ResponseWriter, r *http.Request)
@@ -929,6 +980,34 @@ func (siw *ServerInterfaceWrapper) AdminAggregateSchedulingProfiles(w http.Respo
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminAggregateSchedulingProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkPurgeSchedulingProfile operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkPurgeSchedulingProfile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkPurgeSchedulingProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUpdateSchedulingProfile operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUpdateSchedulingProfile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUpdateSchedulingProfile(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1197,6 +1276,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/scheduling-profiles/{scheduling_profile_id}/purge", wrapper.PurgeSchedulingProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/scheduling-profiles/agent-selectors", wrapper.ListAgentSelectorKinds)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/scheduling-profiles/aggregate", wrapper.AdminAggregateSchedulingProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/scheduling-profiles/partial-bulk-purge", wrapper.PartialBulkPurgeSchedulingProfile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/scheduling-profiles/partial-bulk-update", wrapper.PartialBulkUpdateSchedulingProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/scheduling-profiles/schedulers", wrapper.ListSchedulerKinds)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/scheduling-profiles/search", wrapper.AdminSearchSchedulingProfiles)
 
@@ -1334,6 +1415,78 @@ func (response AdminAggregateSchedulingProfiles403ApplicationProblemPlusJSONResp
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeSchedulingProfileRequestObject struct {
+	Body *PartialBulkPurgeSchedulingProfileJSONRequestBody
+}
+
+type PartialBulkPurgeSchedulingProfileResponseObject interface {
+	VisitPartialBulkPurgeSchedulingProfileResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkPurgeSchedulingProfile200JSONResponse PartialBulkSchedulingProfilePayload
+
+func (response PartialBulkPurgeSchedulingProfile200JSONResponse) VisitPartialBulkPurgeSchedulingProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeSchedulingProfile400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkPurgeSchedulingProfile400ApplicationProblemPlusJSONResponse) VisitPartialBulkPurgeSchedulingProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateSchedulingProfileRequestObject struct {
+	Body *PartialBulkUpdateSchedulingProfileJSONRequestBody
+}
+
+type PartialBulkUpdateSchedulingProfileResponseObject interface {
+	VisitPartialBulkUpdateSchedulingProfileResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUpdateSchedulingProfile200JSONResponse PartialBulkSchedulingProfilePayload
+
+func (response PartialBulkUpdateSchedulingProfile200JSONResponse) VisitPartialBulkUpdateSchedulingProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateSchedulingProfile400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUpdateSchedulingProfile400ApplicationProblemPlusJSONResponse) VisitPartialBulkUpdateSchedulingProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1664,6 +1817,12 @@ type StrictServerInterface interface {
 	// AdminAggregateSchedulingProfiles Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
 	// (POST /v2/scheduling-profiles/aggregate)
 	AdminAggregateSchedulingProfiles(ctx context.Context, request AdminAggregateSchedulingProfilesRequestObject) (AdminAggregateSchedulingProfilesResponseObject, error)
+	// PartialBulkPurgeSchedulingProfile Delete several scheduling profiles for good. Each item is answered for separately.
+	// (POST /v2/scheduling-profiles/partial-bulk-purge)
+	PartialBulkPurgeSchedulingProfile(ctx context.Context, request PartialBulkPurgeSchedulingProfileRequestObject) (PartialBulkPurgeSchedulingProfileResponseObject, error)
+	// PartialBulkUpdateSchedulingProfile Update several scheduling profiles. Each item is answered for separately.
+	// (POST /v2/scheduling-profiles/partial-bulk-update)
+	PartialBulkUpdateSchedulingProfile(ctx context.Context, request PartialBulkUpdateSchedulingProfileRequestObject) (PartialBulkUpdateSchedulingProfileResponseObject, error)
 	// ListSchedulerKinds List the schedulers kinds a profile may name.
 	// (GET /v2/scheduling-profiles/schedulers)
 	ListSchedulerKinds(ctx context.Context, request ListSchedulerKindsRequestObject) (ListSchedulerKindsResponseObject, error)
@@ -1805,6 +1964,68 @@ func (sh *strictHandler) AdminAggregateSchedulingProfiles(w http.ResponseWriter,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminAggregateSchedulingProfilesResponseObject); ok {
 		if err := validResponse.VisitAdminAggregateSchedulingProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkPurgeSchedulingProfile operation middleware
+func (sh *strictHandler) PartialBulkPurgeSchedulingProfile(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkPurgeSchedulingProfileRequestObject
+
+	var body PartialBulkPurgeSchedulingProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkPurgeSchedulingProfile(ctx, request.(PartialBulkPurgeSchedulingProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkPurgeSchedulingProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkPurgeSchedulingProfileResponseObject); ok {
+		if err := validResponse.VisitPartialBulkPurgeSchedulingProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUpdateSchedulingProfile operation middleware
+func (sh *strictHandler) PartialBulkUpdateSchedulingProfile(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUpdateSchedulingProfileRequestObject
+
+	var body PartialBulkUpdateSchedulingProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUpdateSchedulingProfile(ctx, request.(PartialBulkUpdateSchedulingProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUpdateSchedulingProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUpdateSchedulingProfileResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUpdateSchedulingProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

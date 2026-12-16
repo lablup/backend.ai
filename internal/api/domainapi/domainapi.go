@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 )
 
 // Ops are the operations of the domain the API calls. The store methods document the
@@ -39,6 +40,15 @@ type RegistryOps interface {
 type Stores struct {
 	Domains    Ops
 	Registries RegistryOps
+	// Storage reads the storage group assignments of the REST response. The GraphQL resolver
+	// reads them through its own storage group Ops, so it leaves this nil.
+	Storage StorageAssignments
+}
+
+// StorageAssignments reads the storage group assignments of each domain, for the field of the
+// response that lists them.
+type StorageAssignments interface {
+	DomainAssignmentLists(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, storagegroup.DomainAssignmentList], error)
 }
 
 // UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty: the aggregate

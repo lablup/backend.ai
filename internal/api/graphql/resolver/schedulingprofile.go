@@ -354,3 +354,17 @@ func kindQueryKeys(d entityext.Description) []string {
 	}
 	return out
 }
+
+func schedulingProfilePayload(res query.Partial[entity.SchedulingProfileID, schedulingprofile.Profile]) *gen.PartialBulkSchedulingProfilePayload {
+	out := &gen.PartialBulkSchedulingProfilePayload{
+		Successes: make([]*gen.SchedulingProfile, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, schedulingProfileNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: schedulingprofileapi.FailureMessage(f.Err)})
+	}
+	return out
+}

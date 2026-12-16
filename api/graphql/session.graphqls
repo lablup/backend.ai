@@ -338,13 +338,21 @@ type Session implements Node {
   """
   replica: Replica
   """
-  The agents the session names.
+  The agents the session names. An agent the caller may not read is left out.
   """
   designatedAgents: [Agent!]!
   """
-  The sessions this session waits for.
+  Added in 27.01.0. UUIDs of every agent the session names, including those the caller may not read (`designatedAgents` leaves them out).
+  """
+  designatedAgentIds: [UUID!]!
+  """
+  The sessions this session waits for. A session the caller may not read is left out.
   """
   dependencies: [Session!]!
+  """
+  Added in 27.01.0. UUIDs of every session this session waits for, including those the caller may not read (`dependencies` leaves them out).
+  """
+  dependencyIds: [UUID!]!
   """
   The kernel group with the role `main`.
   """

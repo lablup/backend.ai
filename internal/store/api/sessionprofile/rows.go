@@ -13,10 +13,12 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// profileRows is the session_profiles table as the standard reads see it: standard.Rows,
-// standard.Searchable and standard.Filler.
+// profileRows is the session_profiles table as the standard operations see it: standard.Rows,
+// standard.Edit, standard.Immediate, standard.Searchable and standard.Filler. The table has no
+// state, so it has no soft delete, restore or purge request.
 type profileRows struct {
 	s *Store
 }
@@ -25,8 +27,12 @@ func (profileRows) Type() entity.Type { return sessionprofile.Type() }
 
 func (profileRows) Ops() standard.Ops {
 	return standard.Ops{
-		Get:     sessionprofile.GetOperation(),
-		BulkGet: sessionprofile.BulkGetOperation(),
+		Get:               sessionprofile.GetOperation(),
+		Update:            sessionprofile.UpdateOperation(),
+		Purge:             sessionprofile.PurgeOperation(),
+		BulkGet:           sessionprofile.BulkGetOperation(),
+		PartialBulkUpdate: sessionprofile.PartialBulkUpdateOperation(),
+		PartialBulkPurge:  sessionprofile.PartialBulkPurgeOperation(),
 	}
 }
 
@@ -49,6 +55,21 @@ func (r profileRows) Read(ctx context.Context, tx pgx.Tx, id entity.SessionProfi
 		return sessionprofile.Profile{}, err
 	}
 	return items[0], nil
+}
+
+// Lock reads the row of id and holds its lock until the end of the transaction.
+func (r profileRows) Lock(ctx context.Context, tx pgx.Tx, id entity.SessionProfileID, op errcode.Operation) (sessionprofile.Profile, error) {
+	return r.s.lock(ctx, tx, id, op)
+}
+
+func (r profileRows) PurgeRow(id entity.SessionProfileID) row.Purger {
+	return purgeSpec{q: r.s.q, id: id}
+}
+
+func (profileRows) Updatable(sessionprofile.Profile) error { return nil }
+
+func (r profileRows) UpdateRow(id entity.SessionProfileID, in sessionprofile.UpdateInput) row.Updater[sessionprofile.Profile] {
+	return updateSpec{s: r.s, id: id, in: in}
 }
 
 // Fill reads the kernel resources and the mounts of the profiles of one page, in two queries.
@@ -110,7 +131,7 @@ func (s *Store) searchQuery(in sessionprofile.SearchInput) (search.Query, error)
 	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: profileColumns(), Skip: in.Skip}, nil
 }
 
-// validateBulkIDs checks the ids of a bulk get: at least one, none twice.
+// validateBulkIDs checks the ids of a bulk request: at least one, none twice.
 func validateBulkIDs(op errcode.Operation, ids []entity.SessionProfileID) error {
 	if len(ids) == 0 {
 		return errcode.NewEntity(sessionprofile.Type(), op, errcode.InvalidInput).WithMsg("ids needs at least one id")

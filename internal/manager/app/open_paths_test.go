@@ -12,6 +12,7 @@ import (
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
+	storagegroupstore "github.com/lablup/backend.ai/internal/store/api/storagegroup"
 )
 
 // openSlot mounts GET and POST on /api/open/x and lists only the GET as open.
@@ -39,6 +40,7 @@ func TestNewHandlerServesAnOpenPathWithoutAuthentication(t *testing.T) {
 		domain:    &domainstore.Store{},
 		history:   &historystore.Store{},
 		entityExt: &entityextstore.Store{},
+		storage:   &storagegroupstore.Store{},
 		slots:     []slot{openSlot{}},
 	}
 	h, err := newHandler(st, denyAll{}, nil, resolver.Options{})

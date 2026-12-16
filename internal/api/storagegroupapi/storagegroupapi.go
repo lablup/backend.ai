@@ -25,6 +25,8 @@ type Ops interface {
 	capability.GlobalAggregator[storagegroup.AggregateInput]
 	// UserAssignmentLists reads the assignments of each user.
 	UserAssignmentLists(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, storagegroup.UserAssignmentList], error)
+	// DomainAssignmentLists reads the assignments of each domain.
+	DomainAssignmentLists(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, storagegroup.DomainAssignmentList], error)
 	// ProjectAssignmentLists reads the assignments of each project.
 	ProjectAssignmentLists(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, storagegroup.ProjectAssignmentList], error)
 	// ReplaceUserAssignments replaces all the assignments of a user.
