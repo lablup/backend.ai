@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/errorlog"
@@ -19,6 +21,12 @@ type Ops interface {
 	Create(ctx context.Context, in errorlog.CreateInput) (errorlog.ErrorLog, error)
 	GlobalSearch(ctx context.Context, in errorlog.SearchInput) (query.Result[errorlog.ErrorLog], error)
 	ScopedSearch(ctx context.Context, in errorlog.ScopedSearchInput) (query.Result[errorlog.ErrorLog], error)
+	// Get reads an error log under the READ of its owner user.
+	Get(ctx context.Context, id entity.ErrorLogID) (errorlog.ErrorLog, error)
+	// Update sets is_cleared of an error log under the UPDATE of its owner user.
+	Update(ctx context.Context, id entity.ErrorLogID, in errorlog.UpdateInput) (errorlog.ErrorLog, error)
+	// PartialBulkUpdate updates each error log of items, one answer per log.
+	PartialBulkUpdate(ctx context.Context, items []errorlog.BulkUpdateItem) (query.Partial[entity.ErrorLogID, errorlog.ErrorLog], error)
 	// BulkGet reads error logs by id under the READ of the owner user of each log.
 	BulkGet(ctx context.Context, ids []entity.ErrorLogID) (query.Partial[entity.ErrorLogID, errorlog.ErrorLog], error)
 }
@@ -28,9 +36,14 @@ func InvalidFilter(msg string) error {
 	return errcode.NewEntity(errorlog.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
 
-// NotImplemented is the error of an operation that is not implemented.
-func NotImplemented(op errcode.Operation, msg string) error {
-	return errcode.NewEntity(errorlog.Type(), op, errcode.NotImplemented).WithMsg(msg)
+// FailureMessage is the reason of an item of a partial bulk operation that failed: the
+// message of a 4xx error and the title of a 5xx error, as the problem response shows.
+func FailureMessage(err error) string {
+	status, body := problem.Of(err)
+	if status >= http.StatusInternalServerError || body.Msg == "" {
+		return body.Title
+	}
+	return body.Msg
 }
 
 // Raw encodes the context environment of an API input as JSON.

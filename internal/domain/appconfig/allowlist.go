@@ -132,7 +132,20 @@ type AllowListItemSearchInput struct {
 // OffsetPage returns Page.
 func (in AllowListItemSearchInput) OffsetPage() query.Page { return in.Page }
 
+// AllowListItemDefinitionSearchInput is the input of the search of the items of one
+// definition.
+type AllowListItemDefinitionSearchInput struct {
+	DefinitionID entity.AppConfigDefinitionID
+	AllowListItemSearchInput
+}
+
 // The operations of an allow list item.
+
+// AllowListItemListOperation is the search of the items under a definition: the READ of the
+// definition.
+func AllowListItemListOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: definitionOperation(rbac.PermissionRead, "list_app_config_allow_list_items", errcode.Search)}
+}
 
 // AllowListItemCreateOperation is the create, a global operation.
 func AllowListItemCreateOperation() rbac.GlobalOp {

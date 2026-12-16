@@ -71,9 +71,12 @@ type requestLoaders struct {
 	// storageAssignments are the loaders of `User.storageGroupAssignments` and
 	// `Project.storageGroupAssignments`.
 	storageAssignments *storageAssignmentLoaders
-	resourceGroups     *resourceGroupLoaders
-	artifacts          *artifactLoaders
-	latest             *latestRevisions
+	// resourceAssignments are the loaders of `User.resourceGroupAssignments` and
+	// `Project.resourceGroupAssignments`.
+	resourceAssignments *resourceAssignmentLoaders
+	resourceGroups      *resourceGroupLoaders
+	artifacts           *artifactLoaders
+	latest              *latestRevisions
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -94,23 +97,24 @@ func (r *Resolver) newLoaders() *requestLoaders {
 	}
 	r.addNodeLoaders(r, opts, nodes)
 	return &requestLoaders{
-		nodes:              nodes,
-		registries:         newRegistryListLoader(r, opts...),
-		imageAliases:       newListLoader(r.aliasListRead, opts...),
-		namespaceImages:    newListLoader(r.namespaceImagesRead, opts...),
-		storageNamespaces:  newListLoader(r.storageNamespacesRead, opts...),
-		storageVolumes:     newListLoader(r.storageVolumesRead, opts...),
-		labels:             newEntityLabelListLoader(r, opts...),
-		rolePermissions:    newListLoader(r.rolePermissionLists, opts...),
-		roleUsers:          newListLoader(r.roleUserLists, opts...),
-		presetPerms:        newListLoader(r.presetPermissionLists, opts...),
-		presetRoles:        newListLoader(r.presetRoleLists, opts...),
-		presets:            newMetricPresetListLoader(r, opts...),
-		sessions:           newSessionLoaders(r, opts...),
-		storageAssignments: newStorageAssignmentLoaders(r, opts...),
-		resourceGroups:     newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),
-		artifacts:          newArtifactLoaders(r, opts...),
-		latest:             newLatestRevisions(r, opts...),
+		nodes:               nodes,
+		registries:          newRegistryListLoader(r, opts...),
+		imageAliases:        newListLoader(r.aliasListRead, opts...),
+		namespaceImages:     newListLoader(r.namespaceImagesRead, opts...),
+		storageNamespaces:   newListLoader(r.storageNamespacesRead, opts...),
+		storageVolumes:      newListLoader(r.storageVolumesRead, opts...),
+		labels:              newEntityLabelListLoader(r, opts...),
+		rolePermissions:     newListLoader(r.rolePermissionLists, opts...),
+		roleUsers:           newListLoader(r.roleUserLists, opts...),
+		presetPerms:         newListLoader(r.presetPermissionLists, opts...),
+		presetRoles:         newListLoader(r.presetRoleLists, opts...),
+		presets:             newMetricPresetListLoader(r, opts...),
+		sessions:            newSessionLoaders(r, opts...),
+		storageAssignments:  newStorageAssignmentLoaders(r, opts...),
+		resourceAssignments: newResourceAssignmentLoaders(r, opts...),
+		resourceGroups:      newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),
+		artifacts:           newArtifactLoaders(r, opts...),
+		latest:              newLatestRevisions(r, opts...),
 	}
 }
 

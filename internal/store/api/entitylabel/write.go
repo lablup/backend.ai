@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entitylabel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/entitylabel/internal/sqlgen"
@@ -59,8 +60,8 @@ func (w setWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ent
 }
 
 // set writes the label inside the transaction tx. The node of the target is read with FOR KEY
-// SHARE, so a purge of the target waits for the write and a write waits for the purge.
-
+// SHARE, so a purge of the target waits for the write and a write waits for the purge. A target
+// whose state is purging is a Conflict.
 func (s *Store) set(ctx context.Context, tx pgx.Tx, in entitylabel.SetInput) (entitylabel.Label, error) {
 	_, ok, err := db.Optional(s.q.LockEntityNode(ctx, tx, sqlgen.LockEntityNodeParams{EntityType: string(in.Target.Type), EntityID: in.Target.UUID}))
 	if err != nil {
@@ -68,6 +69,13 @@ func (s *Store) set(ctx context.Context, tx pgx.Tx, in entitylabel.SetInput) (en
 	}
 	if !ok {
 		return entitylabel.Label{}, errcode.NewEntity(fieldType(), errcode.Update, errcode.NotFound)
+	}
+	purging, err := s.q.IsEntityPurging(ctx, tx, sqlgen.IsEntityPurgingParams{EntityType: string(in.Target.Type), EntityID: in.Target.UUID})
+	if err != nil {
+		return entitylabel.Label{}, db.TranslateError(err, fieldType(), errcode.Update)
+	}
+	if purging {
+		return entitylabel.Label{}, lifecycle.New(in.Target.Type).Update()
 	}
 	r, err := s.q.SetEntityLabel(ctx, tx, sqlgen.SetEntityLabelParams{
 		EntityType: string(in.Target.Type), EntityID: in.Target.UUID, Key: in.Key, Value: in.Value,

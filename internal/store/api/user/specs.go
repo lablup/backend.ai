@@ -109,6 +109,9 @@ type updateSpec struct {
 	in     user.UpdateInput
 	hasher user.PasswordHasher
 	graph  *graph.Writer
+	// mine is the update of the acting user by itself (UpdateMy): it skips the checks of an
+	// update by an administrator. The input holds the two fields the user edits.
+	mine bool
 }
 
 func text(s *string) pgtype.Text {
@@ -140,6 +143,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 	if err := user.CheckPolicyAccess(errcode.Update, acting.Role, u.in.SetsPolicy()); err != nil {
 		return row.Updated[user.User]{}, err
 	}
+	if u.mine && acting.ID != u.id {
+		return row.Updated[user.User]{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.Forbidden).WithMsg("updateMyUser changes the acting user only")
+	}
 	if !u.in.DomainID.IsOmitted() {
 		return row.Updated[user.User]{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.InvalidInput).
 			WithMsg("the domain of a user is not changed here")
@@ -152,11 +158,13 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 		return row.Updated[user.User]{}, nil
 	}
 	cur := toUser(sqlgen.GetUserRow(locked))
-	if err := user.CheckNotSelf(acting.Role == rbac.Superadmin, acting.ID == u.id); err != nil {
-		return row.Updated[user.User]{}, err
-	}
-	if err := user.CheckRoleChange(acting.Role == rbac.Superadmin, cur.Role, u.in); err != nil {
-		return row.Updated[user.User]{}, err
+	if !u.mine {
+		if err := user.CheckNotSelf(acting.Role == rbac.Superadmin, acting.ID == u.id); err != nil {
+			return row.Updated[user.User]{}, err
+		}
+		if err := user.CheckRoleChange(acting.Role == rbac.Superadmin, cur.Role, u.in); err != nil {
+			return row.Updated[user.User]{}, err
+		}
 	}
 	p := sqlgen.UpdateUserParams{ID: u.id}
 	if plain, ok := u.in.Password.Get(); ok {

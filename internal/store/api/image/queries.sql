@@ -93,3 +93,8 @@ SELECT id
 FROM container_registry_namespaces
 WHERE is_global
 ORDER BY id;
+
+-- name: ListImageSessionIDs :many
+SELECT DISTINCT kernel_groups.session_id
+FROM kernel_groups
+WHERE kernel_groups.image_id = @image_id;

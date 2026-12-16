@@ -22,7 +22,7 @@ type UserResolver interface {
 	StoragePolicy(ctx context.Context, obj *User) (*StoragePolicy, error)
 	StorageProfile(ctx context.Context, obj *User) (*StorageProfile, error)
 	SessionProfile(ctx context.Context, obj *User) (*SessionProfile, error)
-
+	ResourceGroupAssignments(ctx context.Context, obj *User) ([]*UserResourceGroupAssignment, error)
 	StorageGroupAssignments(ctx context.Context, obj *User) ([]*UserStorageGroupAssignment, error)
 	Projects(ctx context.Context, obj *User, filter *ProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) (*ProjectPage, error)
 	Roles(ctx context.Context, obj *User, filter *RoleUserFilter, limit *int, offset *int) (*RoleUserPage, error)
@@ -1253,7 +1253,7 @@ func (ec *executionContext) _User_resourceGroupAssignments(ctx context.Context, 
 			return ec.fieldContext_User_resourceGroupAssignments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ResourceGroupAssignments, nil
+			return ec.Resolvers.User().ResourceGroupAssignments(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*UserResourceGroupAssignment) graphql.Marshaler {
@@ -1267,8 +1267,8 @@ func (ec *executionContext) fieldContext_User_resourceGroupAssignments(_ context
 	fc = &graphql.FieldContext{
 		Object:     "User",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserResourceGroupAssignment(ctx, field)
 		},
@@ -4419,10 +4419,11 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 					return ec._User_sessionProfile(ctx, field, obj)
 				})
 		case "resourceGroupAssignments":
-			out.Values[i] = ec._User_resourceGroupAssignments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._User_resourceGroupAssignments(ctx, field, obj)
+				})
 		case "storageGroupAssignments":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,

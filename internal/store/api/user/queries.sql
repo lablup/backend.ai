@@ -110,3 +110,16 @@ FOR SHARE;
 -- name: DeleteUserLoginSessions :exec
 DELETE FROM login_sessions
 WHERE user_id = @user_id;
+
+-- name: ListUsersOfProjects :many
+SELECT DISTINCT uv.entity_id AS user_id
+FROM virtual_entities pv
+JOIN entity_memberships m ON m.virtual_entity_id = pv.id
+JOIN virtual_entities uv ON uv.id = m.member_entity_id
+WHERE pv.entity_type = 'project' AND pv.entity_id = ANY(@project_ids::uuid[]) AND uv.entity_type = 'user';
+
+-- name: ListUserResourceGroupAssignmentsOf :many
+SELECT user_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+FROM user_resource_group_assignments
+WHERE user_id = ANY(@ids::uuid[])
+ORDER BY user_id, resource_group_id;

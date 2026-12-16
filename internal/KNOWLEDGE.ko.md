@@ -31,6 +31,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 여러 부모 아래의 목록에서 하위 종류의 권한을 부모마다 그 scope 에서 판정하는 경우는 `ScopeEachRequirement` 다. 허용되지 않은 부모의 목록은 비고 다른 부모는 실패하지 않는다. `ScopeRequirement` 는 하나라도 거부되면 전체가 거부된다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
 | 부모 아래 목록과 관계 필터의 하위 조건이 받은 부모 id 필드(`RolePresetId`, `RoleId`, `VfolderId`)는 버리지 않고 join 조건과 AND 로 적용한다 | `internal/store/api/rolepreset/search.go`, `internal/store/api/role/search.go`, `internal/store/api/vfolder/search.go` |
 | 부모 아래 session 목록의 부모 scope 판정과 session 별 판정이 다르면(session 은 project 나 user 에 속한다) 부모 READ 와 session 별 READ 를 `ReadNested` 로 판정하고 읽을 수 있는 session 으로 page 를 자른다. total 은 읽을 수 있는 session 만 센다 | `internal/store/api/resourcegroup/sessions.go` |
+| to-one relation filter(`channel`, `domain`, `category`, `rolePreset`, `registry`, `definition`)는 검색 틀에 부모 조건 primitive 가 없어 잘못된 입력으로 거부한다 | `internal/api/rest/notificationrules/filter.go`, `internal/api/rest/artifacts/filter.go`, `internal/api/rest/roles/filter.go` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
 
@@ -70,7 +71,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다. domain 이후 entity 의 로더는 그 entity 의 파일(`<entity>.go`)의 `addNodeLoaders` 가 추가한다. session 의 kernel group 과 kernel 필드는 부모 session id 하나를 key 로 하는 요청 단위 로더(`requestLoaders.sessions`)를 쓰고 인자는 읽은 목록에 메모리에서 적용한다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
 | auto generated file 과 bootstrap script 의 `latestRevision` 은 `requestLoaders.latest` 가 읽는다. 요청의 모든 부모를 BulkGet 하나로, 그 revision 을 `BulkGetRevisions` 하나로 읽는다. 호출자가 읽을 수 없는 부모나 revision 은 그 key 의 에러이고 다른 부모는 답한다. revision 타입의 node loader 는 revision 의 `node(id)` 를 풀고 읽을 수 없는 것은 null 로 답한다 | `internal/api/graphql/resolver/latestrevision.go` |
-| user, project store 에 없는 동작(aggregate, cursor 검색, partial bulk create, scope 검색, 요청한 사용자 자신의 update 와 client 주소)의 REST handler 와 GraphQL resolver 는 `not-implemented` 로 답한다. 검색은 entity 의 relation 에 거는 filter 를 무시하지 않고 거부한다 | `internal/api/rest/users/handler.go`, `internal/api/rest/projects/handler.go` |
+| user, project store 에 없는 동작(partial bulk create 와 `unblockUserLogin`)의 REST handler 와 GraphQL resolver 는 `not-implemented` 로 답한다. 검색은 entity 의 relation 에 거는 filter 를 무시하지 않고 거부한다 | `internal/api/rest/users/handler.go`, `internal/api/rest/projects/handler.go` |
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응
@@ -100,7 +101,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | worker 는 시작할 때 이전 scheduling history table 5개의 최근 180일을 최신 순으로 10,000 row 씩 `transition_history` 로 복사한다. batch 와 그 위치(`transition_history_imports`)는 함께 커밋하므로 다시 시작하면 마지막 batch 뒤에서 이어가고 row 는 두 번 복사되지 않는다. `-history-import-off` 와 `-history-import-period` 로 끄거나 줄인다. 실패는 로그에 남기고 worker 를 멈추지 않는다 | `internal/worker/historyimport`, `internal/store/worker/historyimport` |
 | 관리 명령(`manager secrets`)은 gate 와 audit 기록 없이 secret 재암호화 pass(`store/api/secretreencrypt` 의 `Runner`)를 실행한다 | `internal/manager/app/secretscmd.go` |
 | to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
-| error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 만 받는 get, update 는 owner 를 요청이 지목하지 않아 gate 를 만들 수 없어 구현하지 않았다 | `internal/store/api/errorlog/store.go` |
+| error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 로 받는 get, update, bulk update 는 owner user 를 트랜잭션 안에서 읽어 `FieldOwnerRequirement`, `BulkFieldOwners` 로 gate 를 묻는다. owner 없는 log 는 자기 자신을 owner 로 삼아 superadmin(읽기, 쓰기)과 monitor(읽기)만 통과한다 | `internal/store/api/errorlog/store.go` |
 | fragment 의 settings 는 JSON object 이고, 갱신은 한 문장 `(settings || set) - unset` 으로 계산해 동시에 바뀐 다른 key 를 유지한다 | `internal/store/api/appconfig/queries.sql` |
 | fragment 검색과 병합 읽기는 NULL 을 허용하는 column 의 부정 조건(`notEquals`, `notIn`)에 NULL row 를 포함한다 | `internal/store/api/appconfig/search.go` |
 | 정수 입력(allow list item 의 `rank`, error log 의 `requestStatus`)은 API 변환 계층이 32비트 범위를 검사하고 범위 밖이면 400 이다. REST 응답의 scope type 은 선언한 enum 값(소문자)이고 GraphQL 은 대문자 enum 이다 | `internal/api/appconfigapi/appconfigapi.go` |
@@ -138,7 +139,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | purge 요청이 있거나 진행 중인 image 는 update 와 alias 추가를 받지 않고, restore 는 namespace 가 ready 여야 한다. deployment revision preset 이 참조하는 image 의 purge 요청도 conflict 이다. 제한 FK 때문에 purging 에 머물기 때문이다. 모두 conflict 이다 | `internal/domain/image/rules.go`, `internal/store/api/image/rows.go` |
 | alias 추가와 삭제는 image entity type 전체에 대한 쓰기(UPDATE, superadmin)이고 감사 기록은 image 를 참조한다 | `internal/store/api/image/alias.go` |
 | worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고(UntagImage 는 후속), namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
-| `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
+| `ScanImage`, `SearchImageInstalledAgents`, `PurgeAgentImages`, `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` || notification channel 과 rule 은 admin 전용 global entity 이다. `secret` 은 읽기 응답에 없고 이름 목록(`secretFields`)만 나간다. rule 은 생성할 때와 꺼진 것을 켤 때 `delivered_until` 을 now() 로 변경해 worker 가 그 이후 변화만 읽게 한다. rule 의 `channel` relation filter 는 부모 조건을 표현할 수 없어 invalid input 이다. 시험 발송(`testNotificationChannel`, `testNotificationRule`)은 구현 안 됨 응답을 유지한다 | `internal/store/api/notificationrule/queries.sql`, `internal/api/rest/notificationrules/filter.go`, `internal/manager/app/registries.go` |
+
 
 ## fair share 와 usage bucket
 
@@ -147,3 +149,10 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | fair share 의 scoped search 는 대상 전체(`ready` 인 domain, 삭제되지 않은 project, user 와 project 의 member 쌍)를 자원 그룹의 저장된 row 와 합쳐 읽는다. 검색 틀은 대상 table 에서 join 하지 못해 filter, 정렬, page 를 Go(`fairshare.Select*`)에서 한다. cross join 이 대상 전체를 읽은 뒤 page 를 자르므로 대상이 늘수록 읽는 양이 늘어난다. member 쌍은 `entity_memberships`, `virtual_entities`, `scope_bindings` 에서 구한다 | `internal/domain/fairshare/select.go` |
 | usage bucket 의 field row 는 자원 그룹으로 가는 FK 가 없다. purge 된 자원 그룹의 row 는 전역 READ 로만 읽고, bulk 와 node 읽기의 gate 는 소유 자원 그룹이다 | `internal/store/api/usagebucket` |
 | 검색 틀의 aggregate 는 Spec table 의 column 만 잰다. 자식 table(slot table 의 사용량)을 재는 usage bucket aggregate 는 `GROUPING SETS` 문장을 직접 만든다 | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
+
+## user 와 project 검색
+
+| 결정 | 정해 둔 곳 |
+|---|---|
+| user 와 project 의 scoped search 는 `search.Searcher.Scoped` 를 사용하지 않는다. 범위(domain, project, role, user, 자원 그룹, namespace)가 하나의 link table 이 아니라 권한 graph 의 node 라서, 범위의 READ 를 확인하고 범위를 조건(`In`, `Exists`)으로 변환해 `Searcher.Global` 에 전달한다. project 의 user 와 user 의 project 는 `entity_memberships` 에서 id 를 먼저 구한다 | `internal/store/api/user/scoped.go`, `internal/store/api/project/scoped.go` |
+| 자원 그룹 assignment 는 user 와 project store 가 `pipeline.ReadNested` 로 읽고, REST 응답과 GraphQL 필드가 같은 읽기를 사용한다. 저장 그룹 assignment 는 storagegroup store 에서 읽는다. REST 의 조회와 검색은 한 부모의 assignment 읽기가 실패하면 오류로 답하고, 쓰기(create, update, delete, restore, purge, bulk, `UpdateMy`) 응답은 그 부모의 assignment 를 빈 목록으로 두고 쓰기 결과를 돌려준다 | `internal/store/api/user/assignments.go`, `internal/store/api/project/assignments.go` |

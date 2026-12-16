@@ -346,6 +346,68 @@ func (q *Queries) ListProjectsToJoin(ctx context.Context, db DBTX, ids []uuid.UU
 	return items, nil
 }
 
+const listUserResourceGroupAssignmentsOf = `-- name: ListUserResourceGroupAssignmentsOf :many
+SELECT user_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+FROM user_resource_group_assignments
+WHERE user_id = ANY($1::uuid[])
+ORDER BY user_id, resource_group_id
+`
+
+func (q *Queries) ListUserResourceGroupAssignmentsOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]UserResourceGroupAssignment, error) {
+	rows, err := db.Query(ctx, listUserResourceGroupAssignmentsOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserResourceGroupAssignment{}
+	for rows.Next() {
+		var i UserResourceGroupAssignment
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ResourceGroupID,
+			&i.ResourcePolicyID,
+			&i.SessionProfileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersOfProjects = `-- name: ListUsersOfProjects :many
+SELECT DISTINCT uv.entity_id AS user_id
+FROM virtual_entities pv
+JOIN entity_memberships m ON m.virtual_entity_id = pv.id
+JOIN virtual_entities uv ON uv.id = m.member_entity_id
+WHERE pv.entity_type = 'project' AND pv.entity_id = ANY($1::uuid[]) AND uv.entity_type = 'user'
+`
+
+func (q *Queries) ListUsersOfProjects(ctx context.Context, db DBTX, projectIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listUsersOfProjects, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUser = `-- name: LockUser :one
 SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users

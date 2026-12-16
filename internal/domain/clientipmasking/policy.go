@@ -116,6 +116,17 @@ func Mask(p *Policy, addr netip.Addr) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
+// MaskWrite returns the address text to store for addr under the policy that applies to
+// target among policies, and nil when nothing is stored.
+func MaskWrite(policies []Policy, target Target, addr netip.Addr) *string {
+	masked, ok := Mask(Resolve(policies, target), addr)
+	if !ok {
+		return nil
+	}
+	v := masked.String()
+	return &v
+}
+
 // CreateInput is the input of a create.
 type CreateInput struct {
 	TargetType Target

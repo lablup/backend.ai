@@ -10,36 +10,80 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/notificationchannel"
+	"github.com/lablup/backend.ai/internal/domain/notificationrule"
 )
 
 // AdminCreateNotificationChannel is the resolver for the adminCreateNotificationChannel field.
 func (r *mutationResolver) AdminCreateNotificationChannel(ctx context.Context, input gen.CreateNotificationChannelInput) (*gen.NotificationChannel, error) {
-	var zero *gen.NotificationChannel
-	return zero, notImplemented("Mutation", "adminCreateNotificationChannel", "NotificationChannel")
+	settings, err := notificationChannelJSON(errcode.Create, "settings", input.Settings)
+	if err != nil {
+		return nil, err
+	}
+	in := notificationchannel.CreateInput{
+		Name: input.Name, Description: input.Description, Type: input.Type, Settings: settings, Enabled: input.Enabled,
+	}
+	if input.Secret != nil {
+		if in.Secret, err = notificationChannelJSON(errcode.Create, "secret", input.Secret); err != nil {
+			return nil, err
+		}
+	}
+	v, err := r.NotificationChannels.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelNode(v), nil
 }
 
 // UpdateNotificationChannel is the resolver for the updateNotificationChannel field.
 func (r *mutationResolver) UpdateNotificationChannel(ctx context.Context, id uuid.UUID, input gen.UpdateNotificationChannelInput) (*gen.NotificationChannel, error) {
-	var zero *gen.NotificationChannel
-	return zero, notImplemented("Mutation", "updateNotificationChannel", "NotificationChannel")
+	in, err := notificationChannelUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.NotificationChannels.Update(ctx, notificationChannelID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelNode(v), nil
 }
 
 // PartialBulkUpdateNotificationChannel is the resolver for the partialBulkUpdateNotificationChannel field.
 func (r *mutationResolver) PartialBulkUpdateNotificationChannel(ctx context.Context, input gen.PartialBulkUpdateNotificationChannelInput) (*gen.PartialBulkNotificationChannelPayload, error) {
-	var zero *gen.PartialBulkNotificationChannelPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateNotificationChannel", "PartialBulkNotificationChannelPayload")
+	items := make([]notificationchannel.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := notificationChannelUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = notificationchannel.UpdateItem{ID: notificationChannelID(it.ID), Input: in}
+	}
+	res, err := r.NotificationChannels.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelPayload(res), nil
 }
 
 // PurgeNotificationChannel is the resolver for the purgeNotificationChannel field.
 func (r *mutationResolver) PurgeNotificationChannel(ctx context.Context, id uuid.UUID) (*gen.NotificationChannel, error) {
-	var zero *gen.NotificationChannel
-	return zero, notImplemented("Mutation", "purgeNotificationChannel", "NotificationChannel")
+	v, err := r.NotificationChannels.Purge(ctx, notificationChannelID(id))
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelNode(v), nil
 }
 
 // PartialBulkPurgeNotificationChannel is the resolver for the partialBulkPurgeNotificationChannel field.
 func (r *mutationResolver) PartialBulkPurgeNotificationChannel(ctx context.Context, input gen.PartialBulkPurgeNotificationChannelInput) (*gen.PartialBulkNotificationChannelPayload, error) {
-	var zero *gen.PartialBulkNotificationChannelPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeNotificationChannel", "PartialBulkNotificationChannelPayload")
+	res, err := r.NotificationChannels.PartialBulkPurge(ctx, notificationChannelIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelPayload(res), nil
 }
 
 // TestNotificationChannel is the resolver for the testNotificationChannel field.
@@ -50,44 +94,88 @@ func (r *mutationResolver) TestNotificationChannel(ctx context.Context, id uuid.
 
 // AdminEnableNotificationChannelType is the resolver for the adminEnableNotificationChannelType field.
 func (r *mutationResolver) AdminEnableNotificationChannelType(ctx context.Context, name string) (*gen.NotificationChannelType, error) {
-	var zero *gen.NotificationChannelType
-	return zero, notImplemented("Mutation", "adminEnableNotificationChannelType", "NotificationChannelType")
+	n, err := entityext.ParseName(name)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.NotificationChannels.EnableType(ctx, n)
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelTypeNode(d), nil
 }
 
 // AdminDisableNotificationChannelType is the resolver for the adminDisableNotificationChannelType field.
 func (r *mutationResolver) AdminDisableNotificationChannelType(ctx context.Context, name string) (*gen.NotificationChannelType, error) {
-	var zero *gen.NotificationChannelType
-	return zero, notImplemented("Mutation", "adminDisableNotificationChannelType", "NotificationChannelType")
+	n, err := entityext.ParseName(name)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.NotificationChannels.DisableType(ctx, n)
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelTypeNode(d), nil
 }
 
 // Rules is the resolver for the rules field.
 func (r *notificationChannelResolver) Rules(ctx context.Context, obj *gen.NotificationChannel, filter *gen.NotificationRuleFilter, orderBy []*gen.NotificationRuleOrderBy, limit *int, offset *int) (*gen.NotificationRulePage, error) {
-	var zero *gen.NotificationRulePage
-	return zero, notImplemented("NotificationChannel", "rules", "NotificationRulePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := notificationrule.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = notificationRuleFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = notificationRuleOrders(orderBy)
+	}
+	res, err := r.NotificationRules.SearchInChannel(ctx, notificationChannelID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return notificationRulePage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *notificationChannelResolver) EntityLabels(ctx context.Context, obj *gen.NotificationChannel, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("NotificationChannel", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, notificationchannel.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // NotificationChannel is the resolver for the notificationChannel field.
 func (r *queryResolver) NotificationChannel(ctx context.Context, id uuid.UUID) (*gen.NotificationChannel, error) {
-	var zero *gen.NotificationChannel
-	return zero, notImplemented("Query", "notificationChannel", "NotificationChannel")
+	v, err := r.NotificationChannels.Get(ctx, notificationChannelID(id))
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelNode(v), nil
 }
 
 // AdminNotificationChannels is the resolver for the adminNotificationChannels field.
 func (r *queryResolver) AdminNotificationChannels(ctx context.Context, filter *gen.AdminNotificationChannelFilter, orderBy []*gen.NotificationChannelOrderBy, limit *int, offset *int) (*gen.NotificationChannelPage, error) {
-	var zero *gen.NotificationChannelPage
-	return zero, notImplemented("Query", "adminNotificationChannels", "NotificationChannelPage")
+	in, err := notificationChannelSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.NotificationChannels.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return notificationChannelPage(res), nil
 }
 
 // NotificationChannelTypes is the resolver for the notificationChannelTypes field.
 func (r *queryResolver) NotificationChannelTypes(ctx context.Context) (*gen.NotificationChannelTypes, error) {
-	var zero *gen.NotificationChannelTypes
-	return zero, notImplemented("Query", "notificationChannelTypes", "NotificationChannelTypes")
+	list, err := r.NotificationChannels.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.NotificationChannelTypes{Items: make([]*gen.NotificationChannelType, len(list))}
+	for i, d := range list {
+		out.Items[i] = notificationChannelTypeNode(d)
+	}
+	return out, nil
 }
 
 // NotificationChannel returns gen.NotificationChannelResolver implementation.

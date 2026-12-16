@@ -278,3 +278,37 @@ func TestRevokeAsAnotherUserIsRecordedAsTheAdmin(t *testing.T) {
 		t.Fatalf("history = %v, want revoked_by_admin", got)
 	}
 }
+
+// The history row of a revoke stores the address of the request as the client IP masking policy of
+// the login history, else the default policy, makes of it.
+func TestRevokeMasksTheClientAddressOfTheHistory(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	user := insertUser(t, pool, "ls-mask")
+	addressOf := func() *string {
+		var v *string
+		if err := pool.QueryRow(t.Context(), `SELECT host(client_ip) FROM login_history WHERE user_id = $1 ORDER BY created_at DESC, id LIMIT 1`, user.UUID()).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	revoke := func(n byte) {
+		if _, err := s.Revoke(actorCtx(user, rbac.Superadmin), insertSession(t, pool, user, n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revoke(3)
+	if got := addressOf(); got == nil || *got != "192.0.2.1" {
+		t.Fatalf("without a policy = %v, want the address", got)
+	}
+	exec(t, pool, `INSERT INTO client_ip_masking_policies (target_type, mode) VALUES ('default', 'truncate')`)
+	revoke(4)
+	if got := addressOf(); got == nil || *got != "192.0.2.0" {
+		t.Fatalf("default truncate = %v, want 192.0.2.0", got)
+	}
+	exec(t, pool, `INSERT INTO client_ip_masking_policies (target_type, mode) VALUES ('login_history', 'drop')`)
+	revoke(5)
+	if got := addressOf(); got != nil {
+		t.Fatalf("login_history drop = %v, want none", *got)
+	}
+}

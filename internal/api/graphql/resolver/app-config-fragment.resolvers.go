@@ -19,8 +19,7 @@ import (
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *appConfigFragmentResolver) EntityLabels(ctx context.Context, obj *gen.AppConfigFragment, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("AppConfigFragment", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, appconfig.FragmentType(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateAppConfigFragment is the resolver for the adminCreateAppConfigFragment field.

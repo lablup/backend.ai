@@ -129,3 +129,50 @@ func (q *Queries) ListErrorLogsByID(ctx context.Context, db DBTX, ids []uuid.UUI
 	}
 	return items, nil
 }
+
+const updateErrorLog = `-- name: UpdateErrorLog :one
+UPDATE error_logs
+SET is_cleared = $1
+WHERE id = $2
+RETURNING id, user_id, severity, source, message, context_lang, context_env, request_url, request_status, traceback, is_cleared, created_at
+`
+
+type UpdateErrorLogParams struct {
+	IsCleared bool
+	ID        uuid.UUID
+}
+
+type UpdateErrorLogRow struct {
+	ID            uuid.UUID
+	UserID        *entity.UserID
+	Severity      string
+	Source        string
+	Message       string
+	ContextLang   string
+	ContextEnv    []byte
+	RequestUrl    pgtype.Text
+	RequestStatus pgtype.Int4
+	Traceback     pgtype.Text
+	IsCleared     bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateErrorLog(ctx context.Context, db DBTX, arg UpdateErrorLogParams) (UpdateErrorLogRow, error) {
+	row := db.QueryRow(ctx, updateErrorLog, arg.IsCleared, arg.ID)
+	var i UpdateErrorLogRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Severity,
+		&i.Source,
+		&i.Message,
+		&i.ContextLang,
+		&i.ContextEnv,
+		&i.RequestUrl,
+		&i.RequestStatus,
+		&i.Traceback,
+		&i.IsCleared,
+		&i.CreatedAt,
+	)
+	return i, err
+}

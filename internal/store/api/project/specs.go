@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/project/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -93,9 +94,10 @@ func (domainReady) Err() error {
 // updateSpec is the row.Updater of the fields a user edits. A project whose purge is
 // requested is not updated: the statement skips it and the guard names the conflict.
 type updateSpec struct {
-	q  *sqlgen.Queries
-	id entity.ProjectID
-	in project.UpdateInput
+	q     *sqlgen.Queries
+	id    entity.ProjectID
+	in    project.UpdateInput
+	graph *graph.Writer
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[project.Project], error) {
@@ -106,6 +108,14 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[project.
 	if err := project.CheckPolicyAccess(errcode.Update, acting.Role, u.in.SetsPolicy()); err != nil {
 		return row.Updated[project.Project]{}, err
 	}
+	locked, found, err := db.Optional(u.q.LockProject(ctx, tx, u.id))
+	if err != nil {
+		return row.Updated[project.Project]{}, db.TranslateError(err, project.Type(), errcode.Update)
+	}
+	if !found {
+		return row.Updated[project.Project]{}, nil
+	}
+	cur := toProject(sqlgen.GetProjectRow(locked))
 	p := sqlgen.UpdateProjectParams{ID: u.id}
 	if v, ok := u.in.Name.Get(); ok {
 		p.Name = pgtype.Text{String: v, Valid: true}
@@ -141,7 +151,43 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[project.
 	if !found {
 		return row.Updated[project.Project]{}, nil
 	}
-	return row.Updated[project.Project]{Value: toProject(sqlgen.GetProjectRow(r)), Change: row.Changed}, nil
+	updated := toProject(sqlgen.GetProjectRow(r))
+	if err := u.moveShares(ctx, tx, cur, updated); err != nil {
+		return row.Updated[project.Project]{}, err
+	}
+	return row.Updated[project.Project]{Value: updated, Change: row.Changed}, nil
+}
+
+// moveShares replaces the READ share of a policy that the update changed with the share of the
+// new policy. A policy the project does not hold has no share.
+func (u updateSpec) moveShares(ctx context.Context, tx pgx.Tx, before, after project.Project) error {
+	for _, p := range []struct{ old, now *entity.RuntimeID }{
+		{runtimeOf(before.ResourcePolicyID), runtimeOf(after.ResourcePolicyID)},
+		{runtimeOf(before.StoragePolicyID), runtimeOf(after.StoragePolicyID)},
+	} {
+		if p.old == nil && p.now == nil || p.old != nil && p.now != nil && *p.old == *p.now {
+			continue
+		}
+		if p.old != nil {
+			if err := u.graph.Unshare(ctx, tx, graph.Link{Scope: u.id.Runtime(), Entity: *p.old}); err != nil {
+				return err
+			}
+		}
+		if p.now != nil {
+			if err := u.graph.ResetShare(ctx, tx, graph.Link{Scope: u.id.Runtime(), Entity: *p.now}, rbac.PermissionRead); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func runtimeOf[K entity.Kind](id *entity.ID[K]) *entity.RuntimeID {
+	if id == nil {
+		return nil
+	}
+	r := id.Runtime()
+	return &r
 }
 
 func (u updateSpec) Guards() []row.Guard {

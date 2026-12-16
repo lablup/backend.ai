@@ -93,3 +93,362 @@ SET desired_state = 'terminated',
     updated_at = now()
 WHERE id = @id AND desired_state <> 'terminated'
 RETURNING id;
+
+-- name: LockProjectForDeployment :one
+-- The project row is held until the end of the transaction, so the creates of one project run one after the other.
+SELECT p.id, p.domain_id, p.state
+FROM projects p
+WHERE p.id = @id
+FOR NO KEY UPDATE;
+
+-- name: ResourceGroupIsActive :one
+SELECT g.is_active
+FROM resource_groups g
+WHERE g.id = @id;
+
+-- name: CreateDeployment :one
+INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
+    state_changed_at, replica_count, open_to_public, strategy, strategy_settings, revision_history_limit, updated_at)
+VALUES (@name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
+    now(), @replica_count, @open_to_public, @strategy, @strategy_settings::jsonb, @revision_history_limit, now())
+RETURNING id;
+
+-- name: InsertSessionGroup :one
+INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement)
+VALUES (@project_id, @owner_id, 'spread', 'preferred')
+RETURNING id;
+
+-- name: InsertPrimaryReplicaGroup :one
+-- The primary group of a new deployment holds the whole traffic and no revision: the worker fills it.
+INSERT INTO replica_groups (deployment_id, desired_current_replica_count, desired_target_replica_count, traffic_weight,
+    session_group_id, state, state_changed_at)
+VALUES (@deployment_id, 0, 0, 100, @session_group_id, 'ready', now())
+RETURNING id;
+
+-- name: SetDeploymentGroupAndRevision :exec
+UPDATE deployments
+SET primary_replica_group_id = @primary_replica_group_id,
+    target_revision_id = @target_revision_id,
+    updated_at = now()
+WHERE id = @id;
+
+-- name: CountAgents :one
+SELECT count(*)::bigint AS n
+FROM agents a
+WHERE a.id = ANY(@ids::uuid[]);
+
+-- name: AgentsOutsideResourceGroup :many
+-- The agents of ids that are not in the resource group.
+SELECT i.id
+FROM agents i
+WHERE i.id = ANY(@ids::uuid[]) AND i.resource_group_id <> @resource_group_id
+ORDER BY i.id;
+
+-- name: GetRevisionPreset :one
+SELECT p.runtime_variant_id, p.image_id, p.cluster_mode, p.cluster_size, p.resource_opts, p.startup_command,
+    p.bootstrap_script, p.environ, p.model_definition, p.replica_count, p.open_to_public, p.revision_history_limit,
+    p.strategy, p.strategy_settings
+FROM deployment_revision_presets p
+WHERE p.id = @id;
+
+-- name: ListRevisionPresetSlots :many
+SELECT s.resource_slot_type_id, s.quantity::text AS quantity
+FROM deployment_revision_preset_resource_slots s
+WHERE s.deployment_revision_preset_id = @preset_id
+ORDER BY s.resource_slot_type_id;
+
+-- name: ListRevisionPresetValues :many
+SELECT v.runtime_variant_preset_id, v.value
+FROM deployment_revision_preset_values v
+WHERE v.deployment_revision_preset_id = @preset_id
+ORDER BY v.runtime_variant_preset_id;
+
+-- name: RuntimeVariantExists :one
+SELECT EXISTS (SELECT 1 FROM runtime_variants v WHERE v.id = @id) AS found;
+
+-- name: ListRuntimeVariantPresetsOf :many
+-- The runtime variant presets of ids, with the variant they belong to, for the check of the values of a revision.
+SELECT p.id, p.runtime_variant_id, p.preset_target, p.value_type, p.key
+FROM runtime_variant_presets p
+WHERE p.id = ANY(@ids::uuid[]);
+
+-- name: ListResourceSlotTypesByName :many
+SELECT t.id, t.slot_name
+FROM resource_slot_types t
+WHERE t.slot_name = ANY(@names::text[]) AND t.enabled;
+
+-- name: ListResourceSlotTypesByID :many
+SELECT t.id, t.slot_name
+FROM resource_slot_types t
+WHERE t.id = ANY(@ids::uuid[]);
+
+-- name: ImageExists :one
+SELECT EXISTS (SELECT 1 FROM images i WHERE i.id = @id AND i.state = 'ready') AS found;
+
+-- name: VFoldersExist :many
+SELECT v.id
+FROM vfolders v
+WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'ready';
+
+-- name: LockDeploymentForRevision :one
+-- The deployment row is held, so the revision numbers of one deployment are given one after the other.
+SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id
+FROM deployments d
+WHERE d.id = @id
+FOR UPDATE;
+
+-- name: NextRevisionNumber :one
+SELECT COALESCE(MAX(v.revision_number), 0)::int + 1 AS revision_number
+FROM deployment_revisions v
+WHERE v.deployment_id = @deployment_id;
+
+-- name: CreateRevision :one
+INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
+    resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
+    model_mount_permission, model_definition_path, model_definition, model_definition_override, startup_command,
+    bootstrap_script, callback_url, termination_grace_period, revision_preset_id)
+VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
+    @resource_opts::jsonb, @runtime_variant_id, @environ::jsonb, @model_vfolder_id, @model_mount_destination,
+    @model_mount_subpath, @model_mount_permission, @model_definition_path, sqlc.narg(model_definition)::jsonb,
+    sqlc.narg(model_definition_override)::jsonb, @startup_command, @bootstrap_script, @callback_url,
+    @termination_grace_period, @revision_preset_id)
+RETURNING id;
+
+-- name: InsertRevisionSlots :exec
+INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+VALUES (@revision_id, @resource_slot_type_id, @quantity::numeric);
+
+-- name: InsertRevisionMounts :exec
+INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES (@revision_id, @vfolder_id, @mount_destination, @mount_permission, @subpath);
+
+-- name: InsertRevisionPresetValues :exec
+INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
+VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @key, @value, @value_type);
+
+-- name: SetTargetRevision :execrows
+-- The target revision of a deployment whose termination is not requested.
+UPDATE deployments
+SET target_revision_id = @revision_id, updated_at = now()
+WHERE id = @id AND desired_state <> 'terminated';
+
+-- name: PruneRevisions :execrows
+-- Removes the revisions past the limit, the newest kept: not the target revision and not a revision a replica
+-- group or a replica that has not ended uses.
+DELETE FROM deployment_revisions v
+WHERE v.deployment_id = @deployment_id
+    AND v.id NOT IN (
+        SELECT k.id FROM deployment_revisions k WHERE k.deployment_id = @deployment_id ORDER BY k.revision_number DESC LIMIT @keep::int)
+    AND v.id IS DISTINCT FROM (SELECT d.target_revision_id FROM deployments d WHERE d.id = @deployment_id)
+    AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = @deployment_id AND v.id IN (g.current_revision_id, g.target_revision_id))
+    AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = @deployment_id AND r.revision_id = v.id AND r.state <> 'terminated');
+
+-- name: GetRevision :one
+SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id, v.cluster_mode, v.cluster_size,
+    v.resource_opts, v.runtime_variant_id, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath,
+    v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
+    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.created_at
+FROM deployment_revisions v
+WHERE v.id = @id;
+
+-- name: ListRevisionSlots :many
+SELECT s.deployment_revision_id, s.resource_slot_type_id, s.quantity::text AS quantity
+FROM deployment_revision_resource_slots s
+WHERE s.deployment_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY s.deployment_revision_id, s.resource_slot_type_id;
+
+-- name: ListRevisionMounts :many
+SELECT m.deployment_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath
+FROM deployment_revision_mounts m
+WHERE m.deployment_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY m.deployment_revision_id, m.id;
+
+-- name: ListRevisionPresetValuesOf :many
+SELECT v.deployment_revision_id, v.runtime_variant_preset_id, v.preset_target, v.value_type, v.key, v.value
+FROM deployment_revision_runtime_variant_preset_values v
+WHERE v.deployment_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY v.deployment_revision_id, v.id;
+
+-- name: RevisionOwners :many
+SELECT v.id, v.deployment_id
+FROM deployment_revisions v
+WHERE v.id = ANY(@ids::uuid[]);
+
+-- name: RevisionBelongsTo :one
+SELECT EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = @id AND v.deployment_id = @deployment_id) AS belongs;
+
+-- name: ActiveReplicaGroupOf :one
+-- The primary group of the deployment, for the check that a revision is not the current one with no deployment under way.
+SELECT g.current_revision_id, d.target_replica_group_id, d.state, d.target_revision_id
+FROM deployments d
+LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
+WHERE d.id = @id;
+
+-- name: InsertAccessToken :one
+INSERT INTO deployment_access_tokens (id, deployment_id, token_hash, expires_at)
+VALUES (@id, @deployment_id, @token_hash, sqlc.narg(expires_at)::timestamptz)
+RETURNING id, deployment_id, expires_at, created_at;
+
+-- name: GetAccessToken :one
+SELECT t.id, t.deployment_id, t.expires_at, t.created_at
+FROM deployment_access_tokens t
+WHERE t.id = @id;
+
+-- name: DeleteAccessToken :one
+DELETE FROM deployment_access_tokens
+WHERE id = @id
+RETURNING id, deployment_id, expires_at, created_at;
+
+-- name: AccessTokenOwners :many
+SELECT t.id, t.deployment_id
+FROM deployment_access_tokens t
+WHERE t.id = ANY(@ids::uuid[]);
+
+-- name: PreparedRule :one
+-- The target type of a metric preset, for the check that an auto scaling rule names a session preset.
+SELECT p.target_type
+FROM metric_presets p
+WHERE p.id = @id;
+
+-- name: InsertAutoScalingRule :one
+INSERT INTO deployment_auto_scaling_rules (deployment_id, metric_preset_id, step_size, cooldown_seconds, min_threshold,
+    max_threshold, min_replicas, max_replicas)
+VALUES (@deployment_id, @metric_preset_id, @step_size, @cooldown_seconds, sqlc.narg(min_threshold)::numeric,
+    sqlc.narg(max_threshold)::numeric, sqlc.narg(min_replicas)::int, sqlc.narg(max_replicas)::int)
+RETURNING id;
+
+-- name: GetAutoScalingRule :one
+SELECT r.id, r.deployment_id, r.min_threshold, r.max_threshold, r.step_size, r.cooldown_seconds, r.min_replicas,
+    r.max_replicas, r.metric_preset_id, r.created_at, r.updated_at, r.last_triggered_at
+FROM deployment_auto_scaling_rules r
+WHERE r.id = @id;
+
+-- name: LockAutoScalingRule :one
+SELECT r.id, r.deployment_id, r.min_threshold, r.max_threshold, r.step_size, r.cooldown_seconds, r.min_replicas,
+    r.max_replicas, r.metric_preset_id, r.created_at, r.updated_at, r.last_triggered_at
+FROM deployment_auto_scaling_rules r
+WHERE r.id = @id
+FOR UPDATE;
+
+-- name: UpdateAutoScalingRule :exec
+UPDATE deployment_auto_scaling_rules
+SET metric_preset_id = @metric_preset_id,
+    step_size = @step_size,
+    cooldown_seconds = @cooldown_seconds,
+    min_threshold = sqlc.narg(min_threshold)::numeric,
+    max_threshold = sqlc.narg(max_threshold)::numeric,
+    min_replicas = sqlc.narg(min_replicas)::int,
+    max_replicas = sqlc.narg(max_replicas)::int,
+    updated_at = now()
+WHERE id = @id;
+
+-- name: DeleteAutoScalingRule :one
+DELETE FROM deployment_auto_scaling_rules
+WHERE id = @id
+RETURNING id, deployment_id, min_threshold, max_threshold, step_size, cooldown_seconds, min_replicas, max_replicas,
+    metric_preset_id, created_at, updated_at, last_triggered_at;
+
+-- name: ClearDesiredReplicaCountWithoutRules :execrows
+-- Deleting the last rule of a deployment returns the replica count to the one the user set.
+UPDATE deployments d
+SET desired_replica_count = NULL, updated_at = now()
+WHERE d.id = @id AND d.desired_replica_count IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM deployment_auto_scaling_rules r WHERE r.deployment_id = d.id);
+
+-- name: AutoScalingRuleOwners :many
+SELECT r.id, r.deployment_id
+FROM deployment_auto_scaling_rules r
+WHERE r.id = ANY(@ids::uuid[]);
+
+-- name: DeploymentIsUpdatable :one
+-- Whether the deployment exists and its termination is not requested.
+SELECT d.desired_state <> 'terminated' AS updatable
+FROM deployments d
+WHERE d.id = @id
+FOR SHARE;
+
+-- name: AgentExists :one
+SELECT a.resource_group_id
+FROM agents a
+WHERE a.id = @id;
+
+-- name: DeploymentResourceGroup :one
+SELECT d.resource_group_id, d.desired_state
+FROM deployments d
+WHERE d.id = @id
+FOR SHARE;
+
+-- name: InsertDeploymentAgent :execrows
+INSERT INTO agent_deployment_relations (deployment_id, agent_id)
+VALUES (@deployment_id, @agent_id)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteDeploymentAgent :execrows
+DELETE FROM agent_deployment_relations
+WHERE deployment_id = @deployment_id AND agent_id = @agent_id;
+
+-- name: GetReplicaGroup :one
+SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
+    g.desired_target_replica_count, g.traffic_weight, g.session_group_id, g.state, g.created_at, g.updated_at
+FROM replica_groups g
+WHERE g.id = @id;
+
+-- name: ReplicaGroupOwners :many
+SELECT g.id, g.deployment_id
+FROM replica_groups g
+WHERE g.id = ANY(@ids::uuid[]);
+
+-- name: LockReplicaGroupForWeight :one
+-- The target group of the deployment with its strategy: only the target group of a deployment under way is promoted by hand.
+SELECT g.id, g.state, g.traffic_weight, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.id = @id
+FOR UPDATE OF g, d;
+
+-- name: SetGroupWeight :execrows
+-- A group that has the weight already is not written.
+UPDATE replica_groups
+SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
+WHERE id = @id AND traffic_weight <> @weight::int;
+
+-- name: GetReplica :one
+SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
+FROM replicas r
+WHERE r.id = @id;
+
+-- name: ReplicaOwners :many
+SELECT r.id, r.deployment_id
+FROM replicas r
+WHERE r.id = ANY(@ids::uuid[]);
+
+-- name: ReplicaSessions :many
+-- The session of each replica, the one whose replica_id names it.
+SELECT s.replica_id, s.id
+FROM sessions s
+WHERE s.replica_id = ANY(@replica_ids::uuid[]);
+
+-- name: ReplicaHealthStates :many
+-- A replica has one health check row: the row of a second check would give the replica more than one state.
+SELECT o.target_id, o.observed_state
+FROM runtime_objects o
+WHERE o.external_kind = 'health_check' AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
+
+-- name: ReplicaIDsOfDeployment :many
+SELECT r.id
+FROM replicas r
+WHERE r.deployment_id = @deployment_id;
+
+-- name: SessionIDsOfDeployment :many
+-- The sessions of the replicas of a deployment.
+SELECT s.id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE r.deployment_id = @deployment_id
+ORDER BY s.id;
+
+-- name: LinkedAgentPairs :many
+-- The links of the deployments and the agents: a superset of the pairs asked, which the caller narrows.
+SELECT l.deployment_id, l.agent_id
+FROM agent_deployment_relations l
+WHERE l.deployment_id = ANY(@deployment_ids::uuid[]) AND l.agent_id = ANY(@agent_ids::uuid[]);
