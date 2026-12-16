@@ -30,6 +30,13 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
+// suffix is the random tail of a UUIDv7, which differs between rows made in the same
+// second. The head of it is the timestamp.
+func suffix() string {
+	s := uuid.Must(uuid.NewV7()).String()
+	return s[len(s)-8:]
+}
+
 type dropAudit struct{}
 
 func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
@@ -91,7 +98,7 @@ func insertRegistry(t *testing.T, e env, typ string) entity.ContainerRegistryID 
 	t.Helper()
 	var id uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO container_registries (registry_name, url, type) VALUES ($1, 'https://x', $2) RETURNING id`,
-		"r-"+uuid.Must(uuid.NewV7()).String()[:8], typ).Scan(&id); err != nil {
+		"r-"+suffix(), typ).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	rid := entity.NewID[entity.ContainerRegistryKind](id)
@@ -236,7 +243,7 @@ func TestLinkAndUnlink(t *testing.T) {
 func TestScopedSearchOfTheOwner(t *testing.T) {
 	e := newEnv(t)
 	var domainID uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "cred-"+uuid.Must(uuid.NewV7()).String()[:8]).Scan(&domainID); err != nil {
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "cred-"+suffix()).Scan(&domainID); err != nil {
 		t.Fatal(err)
 	}
 	domain := entity.NewID[entity.DomainKind](domainID)
