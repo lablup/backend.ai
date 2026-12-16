@@ -259,8 +259,8 @@ func storageVolumeGroupKey(groups []storagevolume.Group, keys []query.GroupKey) 
 	return out
 }
 
-// myStoragePermissions converts the permissions the acting user holds on volumes.
-func myStoragePermissions(list []storagevolume.MyPermission) []*gen.MyStorageVolumePermission {
+// storageVolumeMyPermissions converts the permissions the acting user holds on volumes.
+func storageVolumeMyPermissions(list []storagevolume.MyPermission) []*gen.MyStorageVolumePermission {
 	out := make([]*gen.MyStorageVolumePermission, len(list))
 	for i, m := range list {
 		perms := make([]gen.StorageVolumePermission, len(m.Permissions))
@@ -302,27 +302,51 @@ func (r *Resolver) storageVolumeNodes(ctx context.Context, keys []nodeKey) ([]ge
 	return out, nil
 }
 
-// volumesUnder returns the page of the volumes under one storage backend.
-func (r *Resolver) volumesUnder(ctx context.Context, parent uuid.UUID, filter *gen.StorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit, offset *int) (*gen.StorageVolumePage, error) {
+// storageVolumeLists is the loader of `StorageBackend.storageVolumes`; its arguments are the
+// list input with no backends.
+type storageVolumeLists = listLoader[uuid.UUID, storagevolume.ListInput, *gen.StorageVolumePage]
+
+// storageVolumesRead reads the volumes under the storage backends of parents with one list,
+// one page for each backend.
+func (r *Resolver) storageVolumesRead(ctx context.Context, parents []uuid.UUID, args storagevolume.ListInput) (listPages[uuid.UUID, *gen.StorageVolumePage], error) {
+	args.Backends = make([]entity.StorageBackendID, len(parents))
+	for i, p := range parents {
+		args.Backends[i] = storageBackendID(p)
+	}
+	lists, err := r.StorageVolumes.ListUnderBackends(ctx, args)
+	if err != nil {
+		return listPages[uuid.UUID, *gen.StorageVolumePage]{}, err
+	}
+	out := listPages[uuid.UUID, *gen.StorageVolumePage]{Pages: make(map[uuid.UUID]*gen.StorageVolumePage, len(lists))}
+	for _, l := range lists {
+		out.Pages[l.BackendID.UUID()] = storageVolumePage(l.Page)
+	}
+	return out, nil
+}
+
+// storageVolumesUnder returns the page of the volumes under one storage backend, through the
+// loader of the request.
+func (r *Resolver) storageVolumesUnder(ctx context.Context, parent uuid.UUID, filter *gen.StorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit, offset *int) (*gen.StorageVolumePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
 		return nil, err
 	}
-	in := storagevolume.ListInput{Backends: []entity.StorageBackendID{storageBackendID(parent)}, Page: page, Skip: pageSkip(ctx)}
+	in := storagevolume.ListInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
 		in.Filter = plainStorageVolumeFilter(*filter)
 	}
 	if orderBy != nil {
 		in.Order = storageVolumeOrders(orderBy)
 	}
-	lists, err := r.StorageVolumes.ListUnderBackends(ctx, in)
+	name, err := argsName(struct {
+		Filter  *gen.StorageVolumeFilter
+		OrderBy []*gen.StorageVolumeOrderBy
+		Limit   *int
+		Offset  *int
+		Skip    query.Skip
+	}{filter, orderBy, limit, offset, in.Skip})
 	if err != nil {
 		return nil, err
 	}
-	for _, l := range lists {
-		if l.BackendID.UUID() == parent {
-			return storageVolumePage(l.Page), nil
-		}
-	}
-	return &gen.StorageVolumePage{Items: []*gen.StorageVolume{}}, nil
+	return r.loadersOf(ctx).storageVolumes.load(ctx, parent, name, in)
 }

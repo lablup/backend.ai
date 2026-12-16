@@ -123,7 +123,7 @@ func (r *queryResolver) MyStorageVolumePermissions(ctx context.Context) ([]*gen.
 	if err != nil {
 		return nil, err
 	}
-	return myStoragePermissions(list), nil
+	return storageVolumeMyPermissions(list), nil
 }
 
 // StorageBackend is the resolver for the storageBackend field.

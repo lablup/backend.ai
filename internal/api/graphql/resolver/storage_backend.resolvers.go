@@ -91,7 +91,7 @@ func (r *storageBackendResolver) StorageBackendType(ctx context.Context, obj *ge
 
 // StorageVolumes is the resolver for the storageVolumes field.
 func (r *storageBackendResolver) StorageVolumes(ctx context.Context, obj *gen.StorageBackend, filter *gen.StorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit *int, offset *int) (*gen.StorageVolumePage, error) {
-	return r.volumesUnder(ctx, obj.EntityID, filter, orderBy, limit, offset)
+	return r.storageVolumesUnder(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

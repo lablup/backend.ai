@@ -60,7 +60,7 @@ func (r *queryResolver) AdminStorageNamespaces(ctx context.Context, filter *gen.
 	}
 	in := storagenamespace.SearchInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
-		in.Filter = adminNamespaceFilter(*filter)
+		in.Filter = adminStorageNamespaceFilter(*filter)
 	}
 	if orderBy != nil {
 		in.Order = storageNamespaceOrders(orderBy)

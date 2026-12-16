@@ -20,7 +20,7 @@ func (r *artifactStorageResolver) Credential(ctx context.Context, obj *gen.Artif
 	if obj.CredentialID == nil {
 		return nil, nil
 	}
-	loader, ok := r.loadersOf(ctx).nodes[credentialNodeType]
+	loader, ok := r.loadersOf(ctx).nodes[artifactStorageCredentialNodeType]
 	if !ok {
 		return nil, nil
 	}
@@ -34,7 +34,7 @@ func (r *artifactStorageResolver) Credential(ctx context.Context, obj *gen.Artif
 
 // Namespaces is the resolver for the namespaces field.
 func (r *artifactStorageResolver) Namespaces(ctx context.Context, obj *gen.ArtifactStorage, filter *gen.StorageNamespaceFilter, orderBy []*gen.StorageNamespaceOrderBy, limit *int, offset *int) (*gen.StorageNamespacePage, error) {
-	return r.namespacesUnder(ctx, obj.EntityID, filter, orderBy, limit, offset)
+	return r.storageNamespacesUnder(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -45,7 +45,7 @@ func (r *artifactStorageResolver) EntityLabels(ctx context.Context, obj *gen.Art
 
 // AdminCreateArtifactStorage is the resolver for the adminCreateArtifactStorage field.
 func (r *mutationResolver) AdminCreateArtifactStorage(ctx context.Context, input gen.CreateArtifactStorageInput) (*gen.ArtifactStorage, error) {
-	settings, err := jsonOf(artifactstorage.Type(), errcode.Create, input.Settings)
+	settings, err := artifactStorageJSON(artifactstorage.Type(), errcode.Create, input.Settings)
 	if err != nil {
 		return nil, err
 	}

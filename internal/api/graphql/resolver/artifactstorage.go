@@ -36,8 +36,8 @@ func (*artifactStorageResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.
 // Relay id.
 const artifactStorageTypeName = "ArtifactStorage"
 
-// credentialNodeType is the GraphQL type name of the credential an artifact storage refers to.
-const credentialNodeType = "Credential"
+// artifactStorageCredentialNodeType is the GraphQL type name of the credential an artifact storage refers to.
+const artifactStorageCredentialNodeType = "Credential"
 
 func artifactStorageID(id uuid.UUID) entity.ArtifactStorageID {
 	return entity.NewID[entity.ArtifactStorageKind](id)
@@ -91,8 +91,8 @@ func artifactStoragePayload(res query.Partial[entity.ArtifactStorageID, artifact
 	return out
 }
 
-// jsonOf converts a settings value of an input to JSON.
-func jsonOf(t entity.Type, op errcode.Operation, v any) (json.RawMessage, error) {
+// artifactStorageJSON converts a settings value of an input to JSON.
+func artifactStorageJSON(t entity.Type, op errcode.Operation, v any) (json.RawMessage, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return nil, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg("settings is not valid JSON")
@@ -111,7 +111,7 @@ func artifactStorageUpdateInput(in gen.UpdateArtifactStorageInput) (artifactstor
 		out.StorageProxyName = patch.Set(*in.StorageProxyName)
 	}
 	if in.Settings != nil {
-		raw, err := jsonOf(artifactstorage.Type(), errcode.Update, in.Settings)
+		raw, err := artifactStorageJSON(artifactstorage.Type(), errcode.Update, in.Settings)
 		if err != nil {
 			return out, err
 		}
@@ -145,7 +145,7 @@ func artifactStorageOrders(keys []*gen.ArtifactStorageOrderBy) []query.Order[art
 	return out
 }
 
-func namespaceRelation(f *gen.StorageNamespaceRelationFilter) *artifactstorage.NamespaceRelationFilter {
+func artifactStorageNamespaceRelation(f *gen.StorageNamespaceRelationFilter) *artifactstorage.NamespaceRelationFilter {
 	if f == nil {
 		return nil
 	}
@@ -171,10 +171,10 @@ func adminArtifactStorageFilter(f gen.AdminArtifactStorageFilter) (artifactstora
 		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Type: stringFilter(f.Type),
 		StorageProxyName: stringFilter(f.StorageProxyName), CredentialID: uuidFilter(f.CredentialID),
 		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
-		Namespaces: namespaceRelation(f.Namespaces), Labels: entityLabelRelationFilter(f.Labels),
+		Namespaces: artifactStorageNamespaceRelation(f.Namespaces), Labels: entityLabelRelationFilter(f.Labels),
 	}
 	if f.Settings != nil {
-		raw, err := jsonOf(artifactstorage.Type(), errcode.Search, f.Settings)
+		raw, err := artifactStorageJSON(artifactstorage.Type(), errcode.Search, f.Settings)
 		if err != nil {
 			return out, err
 		}

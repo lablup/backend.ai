@@ -96,16 +96,16 @@ func storageNamespaceOrders(keys []*gen.StorageNamespaceOrderBy) []query.Order[s
 	return out
 }
 
-// plainNamespaceFilter converts the filter the nested field takes.
-func plainNamespaceFilter(f gen.StorageNamespaceFilter) storagenamespace.Filter {
+// plainStorageNamespaceFilter converts the filter the nested field takes.
+func plainStorageNamespaceFilter(f gen.StorageNamespaceFilter) storagenamespace.Filter {
 	return storagenamespace.Filter{
 		EntityID: uuidFilter(f.EntityID), ArtifactStorageID: uuidFilter(f.ArtifactStorageID),
 		Namespace: stringFilter(f.Namespace), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 	}
 }
 
-func adminNamespaceFilter(f gen.AdminStorageNamespaceFilter) storagenamespace.Filter {
-	out := plainNamespaceFilter(gen.StorageNamespaceFilter{
+func adminStorageNamespaceFilter(f gen.AdminStorageNamespaceFilter) storagenamespace.Filter {
+	out := plainStorageNamespaceFilter(gen.StorageNamespaceFilter{
 		EntityID: f.EntityID, ArtifactStorageID: f.ArtifactStorageID, Namespace: f.Namespace,
 		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 	})
@@ -119,7 +119,7 @@ func adminNamespaceFilter(f gen.AdminStorageNamespaceFilter) storagenamespace.Fi
 		}
 		list := make([]storagenamespace.Filter, len(m.src))
 		for i, n := range m.src {
-			list[i] = adminNamespaceFilter(*n)
+			list[i] = adminStorageNamespaceFilter(*n)
 		}
 		*m.dst = list
 	}
@@ -156,27 +156,48 @@ func (r *Resolver) storageNamespaceNodes(ctx context.Context, keys []nodeKey) ([
 	return out, nil
 }
 
-// namespacesUnder returns the page of the namespaces under one artifact storage.
-func (r *Resolver) namespacesUnder(ctx context.Context, parent uuid.UUID, filter *gen.StorageNamespaceFilter, orderBy []*gen.StorageNamespaceOrderBy, limit, offset *int) (*gen.StorageNamespacePage, error) {
+// storageNamespaceLists is the loader of `ArtifactStorage.namespaces`; its arguments are the
+// list input with no storages.
+type storageNamespaceLists = listLoader[uuid.UUID, storagenamespace.ListInput, *gen.StorageNamespacePage]
+
+// storageNamespacesRead reads the namespaces under the artifact storages of parents with one
+// list, one page for each storage.
+func (r *Resolver) storageNamespacesRead(ctx context.Context, parents []uuid.UUID, args storagenamespace.ListInput) (listPages[uuid.UUID, *gen.StorageNamespacePage], error) {
+	args.Storages = artifactStorageIDs(parents)
+	lists, err := r.StorageNamespaces.ListUnderStorages(ctx, args)
+	if err != nil {
+		return listPages[uuid.UUID, *gen.StorageNamespacePage]{}, err
+	}
+	out := listPages[uuid.UUID, *gen.StorageNamespacePage]{Pages: make(map[uuid.UUID]*gen.StorageNamespacePage, len(lists))}
+	for _, l := range lists {
+		out.Pages[l.StorageID.UUID()] = storageNamespacePage(l.Page)
+	}
+	return out, nil
+}
+
+// storageNamespacesUnder returns the page of the namespaces under one artifact storage,
+// through the loader of the request.
+func (r *Resolver) storageNamespacesUnder(ctx context.Context, parent uuid.UUID, filter *gen.StorageNamespaceFilter, orderBy []*gen.StorageNamespaceOrderBy, limit, offset *int) (*gen.StorageNamespacePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
 		return nil, err
 	}
-	in := storagenamespace.ListInput{Storages: []entity.ArtifactStorageID{artifactStorageID(parent)}, Page: page, Skip: pageSkip(ctx)}
+	in := storagenamespace.ListInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
-		in.Filter = plainNamespaceFilter(*filter)
+		in.Filter = plainStorageNamespaceFilter(*filter)
 	}
 	if orderBy != nil {
 		in.Order = storageNamespaceOrders(orderBy)
 	}
-	lists, err := r.StorageNamespaces.ListUnderStorages(ctx, in)
+	name, err := argsName(struct {
+		Filter  *gen.StorageNamespaceFilter
+		OrderBy []*gen.StorageNamespaceOrderBy
+		Limit   *int
+		Offset  *int
+		Skip    query.Skip
+	}{filter, orderBy, limit, offset, in.Skip})
 	if err != nil {
 		return nil, err
 	}
-	for _, l := range lists {
-		if l.StorageID.UUID() == parent {
-			return storageNamespacePage(l.Page), nil
-		}
-	}
-	return &gen.StorageNamespacePage{Items: []*gen.StorageNamespace{}}, nil
+	return r.loadersOf(ctx).storageNamespaces.load(ctx, parent, name, in)
 }
