@@ -8,8 +8,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/storagegroup"
+	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/storagegroup/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -18,9 +20,10 @@ import (
 
 // ReplaceUserAssignments replaces all the assignments of a user with items and returns the
 // assignments after the replace, by storage group. The gate is the global UPDATE of the
-// storage group type, so only a superadmin passes. The user, each storage group, each
+// storage group type, so a role that holds the global UPDATE passes. The user, each storage group, each
 // storage policy and each storage profile must exist, else NotFound. The user gets a READ
-// share of each storage policy and storage profile of items.
+// share of each storage policy and storage profile of items, and loses the share of the ones the
+// old assignments named that no item and no column of the user names.
 func (s *Store) ReplaceUserAssignments(ctx context.Context, id entity.UserID, items []storagegroup.AssignmentInput) ([]storagegroup.UserAssignment, error) {
 	list, err := s.replace(ctx, userTarget{id: id}, items)
 	if err != nil {
@@ -68,7 +71,10 @@ type assignmentTarget interface {
 	// kind is the name of the target type, as the action name and the audit detail use it.
 	kind() string
 	scope() entity.RuntimeID
-	exists(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) (bool, error)
+	// lock locks the row of the target until the end of the transaction, so that the replaces of
+	// one target run one after another. It returns the storage policy and the storage profile
+	// the target holds in its own columns.
+	lock(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]entity.RuntimeID, bool, error)
 	list(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]storagegroup.Assignment, error)
 	upsert(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx, in storagegroup.AssignmentInput) error
 	deleteExcept(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx, keep []uuid.UUID) error
@@ -94,7 +100,7 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return nil, err
 	}
 	q := w.s.q
-	found, err := w.target.exists(ctx, q, tx)
+	direct, found, err := w.target.lock(ctx, q, tx)
 	if err != nil {
 		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Update)
 	}
@@ -103,6 +109,10 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	}
 	if err := w.s.checkReferences(ctx, tx, w.items); err != nil {
 		return nil, err
+	}
+	before, err := w.target.list(ctx, q, tx)
+	if err != nil {
+		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Update)
 	}
 	keep := make([]uuid.UUID, len(w.items))
 	for i, it := range w.items {
@@ -116,16 +126,47 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 			return nil, db.TranslateError(err, storagegroup.Type(), errcode.Update)
 		}
 	}
-	for _, node := range assignedNodes(w.items) {
-		if err := w.s.graph.WidenShare(ctx, tx, graph.Link{Scope: w.target.scope(), Entity: node}, rbac.PermissionRead); err != nil {
-			return nil, err
-		}
+	if err := w.moveShares(ctx, tx, before, direct); err != nil {
+		return nil, err
 	}
 	list, err := w.target.list(ctx, q, tx)
 	if err != nil {
 		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Update)
 	}
 	return list, nil
+}
+
+// moveShares gives the target a READ share of each storage policy and storage profile of the
+// new items, and takes the share back from each one of the old assignments that no new item
+// and no column of the target names.
+func (w replaceWrite) moveShares(ctx context.Context, tx pgx.Tx, before []storagegroup.Assignment, direct []entity.RuntimeID) error {
+	items := make([]storagegroup.Assignment, len(w.items))
+	for i, it := range w.items {
+		items[i] = storagegroup.Assignment{StorageGroupID: it.StorageGroupID, StoragePolicyID: it.StoragePolicyID, StorageProfileID: it.StorageProfileID}
+	}
+	now := assignedNodes(items)
+	held := make(map[entity.RuntimeID]bool, len(now)+len(direct))
+	for _, n := range now {
+		held[n] = true
+	}
+	for _, n := range direct {
+		held[n] = true
+	}
+	scope := w.target.scope()
+	for _, n := range assignedNodes(before) {
+		if held[n] {
+			continue
+		}
+		if err := w.s.graph.Unshare(ctx, tx, graph.Link{Scope: scope, Entity: n}); err != nil {
+			return err
+		}
+	}
+	for _, n := range now {
+		if err := w.s.graph.WidenShare(ctx, tx, graph.Link{Scope: scope, Entity: n}, rbac.PermissionRead); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkReferences answers NotFound when a storage group, a storage policy or a storage
@@ -171,7 +212,7 @@ func (s *Store) checkReferences(ctx context.Context, tx pgx.Tx, items []storageg
 }
 
 // assignedNodes are the nodes of the storage policies and storage profiles of items, each once.
-func assignedNodes(items []storagegroup.AssignmentInput) []entity.RuntimeID {
+func assignedNodes(items []storagegroup.Assignment) []entity.RuntimeID {
 	var out []entity.RuntimeID
 	seen := map[entity.RuntimeID]bool{}
 	add := func(id entity.RuntimeID) {
@@ -189,4 +230,57 @@ func assignedNodes(items []storagegroup.AssignmentInput) []entity.RuntimeID {
 		}
 	}
 	return out
+}
+
+// UserAssignments reads the assignments of a user, by storage group. The gate is the READ of
+// the user.
+func (s *Store) UserAssignments(ctx context.Context, id entity.UserID) ([]storagegroup.UserAssignment, error) {
+	list, err := s.read(ctx, userTarget{id: id}, user.GetOperation(), id.Runtime())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]storagegroup.UserAssignment, len(list))
+	for i, a := range list {
+		out[i] = storagegroup.UserAssignment{UserID: id, Assignment: a}
+	}
+	return out, nil
+}
+
+// ProjectAssignments is UserAssignments for a project.
+func (s *Store) ProjectAssignments(ctx context.Context, id entity.ProjectID) ([]storagegroup.ProjectAssignment, error) {
+	list, err := s.read(ctx, projectTarget{id: id}, project.GetOperation(), id.Runtime())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]storagegroup.ProjectAssignment, len(list))
+	for i, a := range list {
+		out[i] = storagegroup.ProjectAssignment{ProjectID: id, Assignment: a}
+	}
+	return out, nil
+}
+
+func (s *Store) read(ctx context.Context, t assignmentTarget, op rbac.SingleOp, id entity.RuntimeID) ([]storagegroup.Assignment, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, listRead{s: s, target: t, op: op, id: id})
+}
+
+// listRead is the read of the assignments of one target.
+type listRead struct {
+	s      *Store
+	target assignmentTarget
+	op     rbac.SingleOp
+	id     entity.RuntimeID
+}
+
+func (r listRead) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: r.op, ID: r.id}
+}
+
+func (listRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r listRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]storagegroup.Assignment, error) {
+	list, err := r.target.list(ctx, r.s.q, tx)
+	if err != nil {
+		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
+	}
+	return list, nil
 }

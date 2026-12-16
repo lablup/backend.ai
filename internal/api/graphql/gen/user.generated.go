@@ -23,6 +23,7 @@ type UserResolver interface {
 	StorageProfile(ctx context.Context, obj *User) (*StorageProfile, error)
 	SessionProfile(ctx context.Context, obj *User) (*SessionProfile, error)
 
+	StorageGroupAssignments(ctx context.Context, obj *User) ([]*UserStorageGroupAssignment, error)
 	Projects(ctx context.Context, obj *User, filter *ProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) (*ProjectPage, error)
 	Roles(ctx context.Context, obj *User, filter *RoleUserFilter, limit *int, offset *int) (*RoleUserPage, error)
 	SSHKeys(ctx context.Context, obj *User, filter *SSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) (*SSHKeyPage, error)
@@ -1284,7 +1285,7 @@ func (ec *executionContext) _User_storageGroupAssignments(ctx context.Context, f
 			return ec.fieldContext_User_storageGroupAssignments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.StorageGroupAssignments, nil
+			return ec.Resolvers.User().StorageGroupAssignments(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*UserStorageGroupAssignment) graphql.Marshaler {
@@ -1298,8 +1299,8 @@ func (ec *executionContext) fieldContext_User_storageGroupAssignments(_ context.
 	fc = &graphql.FieldContext{
 		Object:     "User",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserStorageGroupAssignment(ctx, field)
 		},
@@ -4423,10 +4424,11 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "storageGroupAssignments":
-			out.Values[i] = ec._User_storageGroupAssignments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._User_storageGroupAssignments(ctx, field, obj)
+				})
 		case "projects":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,

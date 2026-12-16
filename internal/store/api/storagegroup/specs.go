@@ -93,6 +93,11 @@ type inUse struct {
 }
 
 func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	// The row lock makes a purge and a replace of an assignment of the group run one after
+	// another: the replace holds a share lock of the group.
+	if _, _, err := db.Optional(c.q.LockStorageGroup(ctx, tx, c.id)); err != nil {
+		return false, db.TranslateError(err, storagegroup.Type(), errcode.Purge)
+	}
 	used, err := c.q.StorageGroupInUse(ctx, tx, c.id)
 	if err != nil {
 		return false, db.TranslateError(err, storagegroup.Type(), errcode.Purge)

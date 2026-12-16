@@ -22,6 +22,10 @@ type Ops interface {
 	capability.Purger[entity.StorageGroupID, storagegroup.StorageGroup]
 	capability.GlobalOffsetSearcher[storagegroup.SearchInput, storagegroup.StorageGroup]
 	capability.GlobalAggregator[storagegroup.AggregateInput]
+	// UserAssignments reads the assignments of a user.
+	UserAssignments(ctx context.Context, id entity.UserID) ([]storagegroup.UserAssignment, error)
+	// ProjectAssignments reads the assignments of a project.
+	ProjectAssignments(ctx context.Context, id entity.ProjectID) ([]storagegroup.ProjectAssignment, error)
 	// ReplaceUserAssignments replaces all the assignments of a user.
 	ReplaceUserAssignments(ctx context.Context, id entity.UserID, items []storagegroup.AssignmentInput) ([]storagegroup.UserAssignment, error)
 	// ReplaceProjectAssignments replaces all the assignments of a project.

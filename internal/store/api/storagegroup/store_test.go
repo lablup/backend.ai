@@ -174,3 +174,130 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	delete(byName, storagegroup.OrderCreatedAt) // created_at has no index yet
 	searchtest.CheckOrderIndexes(t, e.pool, spec, byName)
 }
+
+// userWithNode inserts a user with its own storage policy and the graph nodes of both, as the
+// user store does. It returns the user and the id of its own policy.
+func userWithNode(t *testing.T, e *env, name string) (entity.UserID, entity.StoragePolicyID) {
+	t.Helper()
+	ctx := t.Context()
+	var domainID uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, name).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p-'||$1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	var id, own uuid.UUID
+	if err := e.pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id),
+		u AS (INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+			SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, rp.id, sp.id FROM rp, sp RETURNING id)
+		SELECT u.id, sp.id FROM u, sp`, name, domainID).Scan(&id, &own); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []struct {
+		typ string
+		id  uuid.UUID
+	}{{"user", id}, {"storage_policy", own}} {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, n.typ, n.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return entity.NewID[entity.UserKind](id), entity.NewID[entity.StoragePolicyKind](own)
+}
+
+// shared reports whether the scope holds a share of the policy.
+func shared(t *testing.T, e *env, scope entity.RuntimeID, policy entity.StoragePolicyID) bool {
+	t.Helper()
+	var n int
+	err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM entity_memberships em
+		JOIN virtual_entities s ON s.id = em.virtual_entity_id
+		JOIN virtual_entities m ON m.id = em.member_entity_id
+		WHERE s.entity_type = $1 AND s.entity_id = $2 AND m.entity_type = 'storage_policy' AND m.entity_id = $3`,
+		string(scope.Type), scope.UUID, policy.UUID()).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+func TestReplaceUserAssignmentsSharesAndRevokes(t *testing.T) {
+	e := newEnv(t)
+	user, own := userWithNode(t, e, "alice")
+	group, err := e.store.Create(e.admin, storagegroup.CreateInput{Name: "g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := policyWithNode(t, e, "first"), policyWithNode(t, e, "second")
+	scope := user.Runtime()
+	got, err := e.store.ReplaceUserAssignments(e.admin, user, []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &first}})
+	if err != nil || len(got) != 1 || got[0].UserID != user || got[0].StorageGroupID != group.ID {
+		t.Fatalf("replace = %+v, %v, want the one assignment", got, err)
+	}
+	if !shared(t, e, scope, first) {
+		t.Fatal("the user holds no share of the assigned policy")
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &second}}); err != nil {
+		t.Fatal(err)
+	}
+	if shared(t, e, scope, first) {
+		t.Fatal("the user still holds the share of the policy that left the assignments")
+	}
+	if !shared(t, e, scope, second) {
+		t.Fatal("the user holds no share of the new policy")
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &own}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, nil); err != nil {
+		t.Fatal(err)
+	}
+	if shared(t, e, scope, second) {
+		t.Fatal("an empty replace leaves the share of the old policy")
+	}
+}
+
+func TestReplaceUserAssignmentsKeepsTheShareOfTheOwnPolicy(t *testing.T) {
+	e := newEnv(t)
+	user, own := userWithNode(t, e, "bob")
+	group, err := e.store.Create(e.admin, storagegroup.CreateInput{Name: "g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+		SELECT s.id, m.id, true FROM virtual_entities s, virtual_entities m
+		WHERE s.entity_type = 'user' AND s.entity_id = $1 AND m.entity_type = 'storage_policy' AND m.entity_id = $2`, user.UUID(), own.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &own}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !shared(t, e, user.Runtime(), own) {
+		t.Fatal("the share of the policy the user column names was taken back")
+	}
+}
+
+func TestReplaceUserAssignmentsIsRefusedToAUser(t *testing.T) {
+	e := newEnv(t)
+	user, _ := userWithNode(t, e, "carol")
+	group, err := e.store.Create(e.admin, storagegroup.CreateInput{Name: "g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := policyWithNode(t, e, "p")
+	item := []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &policy}}
+	if _, err := e.store.ReplaceUserAssignments(e.user, user, item); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("replace by a user = %v, want Forbidden", err)
+	}
+	if _, err := e.store.ReplaceUserAssignments(e.admin, user, item); err != nil {
+		t.Fatal(err)
+	}
+	read, err := e.store.UserAssignments(e.admin, user)
+	if err != nil || len(read) != 1 || read[0].StorageGroupID != group.ID {
+		t.Fatalf("UserAssignments = %+v, %v", read, err)
+	}
+}

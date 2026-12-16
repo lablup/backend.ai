@@ -14,8 +14,11 @@
 //   - GlobalAggregate counts the groups (search.Spec.Aggregate).
 //   - ReplaceUserAssignments, ReplaceProjectAssignments and ReplaceDomainAssignments replace
 //     all the assignments of one target in one transaction (pipeline.Write with a global UPDATE
-//     gate). The target, each storage group, each policy and each profile must exist. The
-//     target gets a READ share of each policy and profile it is assigned.
+//     gate, with the row of the target locked). The target, each storage group, each policy and each profile must exist. The
+//     target gets a READ share of each policy and profile it is assigned, and loses the share of
+//     the ones it is no longer assigned that none of its own columns names.
+//   - UserAssignments and ProjectAssignments read the assignments of a parent (the READ of the
+//     parent).
 //
 // It reads the tables of the users, projects, domains and storage volumes with its own queries.
 // It imports internal/domain and internal/store/common and internal/store/api.

@@ -32,7 +32,7 @@ SELECT EXISTS (SELECT 1 FROM storage_volumes x WHERE x.storage_group_id = @id)
     OR EXISTS (SELECT 1 FROM domain_storage_group_assignments x WHERE x.storage_group_id = @id);
 
 -- name: ExistingStorageGroups :many
-SELECT id FROM storage_groups WHERE id = ANY(@ids::uuid[]);
+SELECT id FROM storage_groups WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR SHARE;
 
 -- name: ExistingStoragePolicies :many
 SELECT id FROM storage_policies WHERE id = ANY(@ids::uuid[]);
@@ -40,14 +40,14 @@ SELECT id FROM storage_policies WHERE id = ANY(@ids::uuid[]);
 -- name: ExistingStorageProfiles :many
 SELECT id FROM storage_profiles WHERE id = ANY(@ids::uuid[]);
 
--- name: UserExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE id = @id);
+-- name: LockUser :one
+SELECT id, storage_policy_id, storage_profile_id FROM users WHERE id = @id FOR NO KEY UPDATE;
 
--- name: ProjectExists :one
-SELECT EXISTS (SELECT 1 FROM projects WHERE id = @id);
+-- name: LockProject :one
+SELECT id, storage_policy_id, storage_profile_id FROM projects WHERE id = @id FOR NO KEY UPDATE;
 
--- name: DomainExists :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id);
+-- name: LockDomain :one
+SELECT id, storage_policy_id, storage_profile_id FROM domains WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListUserStorageGroupAssignments :many
 SELECT user_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at

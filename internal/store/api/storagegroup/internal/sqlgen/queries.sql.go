@@ -101,19 +101,8 @@ func (q *Queries) DeleteUserStorageGroupAssignmentsExcept(ctx context.Context, d
 	return result.RowsAffected(), nil
 }
 
-const domainExists = `-- name: DomainExists :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1)
-`
-
-func (q *Queries) DomainExists(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {
-	row := db.QueryRow(ctx, domainExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const existingStorageGroups = `-- name: ExistingStorageGroups :many
-SELECT id FROM storage_groups WHERE id = ANY($1::uuid[])
+SELECT id FROM storage_groups WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE
 `
 
 func (q *Queries) ExistingStorageGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.StorageGroupID, error) {
@@ -304,6 +293,40 @@ func (q *Queries) ListUserStorageGroupAssignments(ctx context.Context, db DBTX, 
 	return items, nil
 }
 
+const lockDomain = `-- name: LockDomain :one
+SELECT id, storage_policy_id, storage_profile_id FROM domains WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockDomainRow struct {
+	ID               entity.DomainID
+	StoragePolicyID  *entity.StoragePolicyID
+	StorageProfileID *entity.StorageProfileID
+}
+
+func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainRow, error) {
+	row := db.QueryRow(ctx, lockDomain, id)
+	var i LockDomainRow
+	err := row.Scan(&i.ID, &i.StoragePolicyID, &i.StorageProfileID)
+	return i, err
+}
+
+const lockProject = `-- name: LockProject :one
+SELECT id, storage_policy_id, storage_profile_id FROM projects WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockProjectRow struct {
+	ID               entity.ProjectID
+	StoragePolicyID  *entity.StoragePolicyID
+	StorageProfileID *entity.StorageProfileID
+}
+
+func (q *Queries) LockProject(ctx context.Context, db DBTX, id entity.ProjectID) (LockProjectRow, error) {
+	row := db.QueryRow(ctx, lockProject, id)
+	var i LockProjectRow
+	err := row.Scan(&i.ID, &i.StoragePolicyID, &i.StorageProfileID)
+	return i, err
+}
+
 const lockStorageGroup = `-- name: LockStorageGroup :one
 SELECT id, name, created_at, updated_at
 FROM storage_groups
@@ -323,15 +346,21 @@ func (q *Queries) LockStorageGroup(ctx context.Context, db DBTX, id entity.Stora
 	return i, err
 }
 
-const projectExists = `-- name: ProjectExists :one
-SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1)
+const lockUser = `-- name: LockUser :one
+SELECT id, storage_policy_id, storage_profile_id FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
-func (q *Queries) ProjectExists(ctx context.Context, db DBTX, id entity.ProjectID) (bool, error) {
-	row := db.QueryRow(ctx, projectExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+type LockUserRow struct {
+	ID               entity.UserID
+	StoragePolicyID  entity.StoragePolicyID
+	StorageProfileID *entity.StorageProfileID
+}
+
+func (q *Queries) LockUser(ctx context.Context, db DBTX, id entity.UserID) (LockUserRow, error) {
+	row := db.QueryRow(ctx, lockUser, id)
+	var i LockUserRow
+	err := row.Scan(&i.ID, &i.StoragePolicyID, &i.StorageProfileID)
+	return i, err
 }
 
 const storageGroupInUse = `-- name: StorageGroupInUse :one
@@ -449,15 +478,4 @@ func (q *Queries) UpsertUserStorageGroupAssignment(ctx context.Context, db DBTX,
 		arg.StorageProfileID,
 	)
 	return err
-}
-
-const userExists = `-- name: UserExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
-`
-
-func (q *Queries) UserExists(ctx context.Context, db DBTX, id entity.UserID) (bool, error) {
-	row := db.QueryRow(ctx, userExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }

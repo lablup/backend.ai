@@ -152,6 +152,19 @@ func (r *projectResolver) SessionProfile(ctx context.Context, obj *gen.Project) 
 	return zero, notImplemented("Project", "sessionProfile", "SessionProfile")
 }
 
+// StorageGroupAssignments is the resolver for the storageGroupAssignments field.
+func (r *projectResolver) StorageGroupAssignments(ctx context.Context, obj *gen.Project) ([]*gen.ProjectStorageGroupAssignment, error) {
+	list, err := r.StorageGroups.ProjectAssignments(ctx, entity.NewID[entity.ProjectKind](obj.EntityID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.ProjectStorageGroupAssignment, len(list))
+	for i, a := range list {
+		out[i] = projectStorageAssignmentNode(a)
+	}
+	return out, nil
+}
+
 // Creator is the resolver for the creator field.
 func (r *projectResolver) Creator(ctx context.Context, obj *gen.Project) (*gen.User, error) {
 	var zero *gen.User

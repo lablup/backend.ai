@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/storagegroup/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // userTarget is a user whose assignments a replace writes.
@@ -18,8 +19,13 @@ func (userTarget) kind() string { return "user" }
 
 func (t userTarget) scope() entity.RuntimeID { return t.id.Runtime() }
 
-func (t userTarget) exists(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) (bool, error) {
-	return q.UserExists(ctx, tx, t.id)
+func (t userTarget) lock(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]entity.RuntimeID, bool, error) {
+	row, found, err := db.Optional(q.LockUser(ctx, tx, t.id))
+	if err != nil || !found {
+		return nil, found, err
+	}
+	direct := []entity.RuntimeID{row.StoragePolicyID.Runtime()}
+	return appendProfile(direct, row.StorageProfileID), true, nil
 }
 
 func (t userTarget) list(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]storagegroup.Assignment, error) {
@@ -55,8 +61,12 @@ func (projectTarget) kind() string { return "project" }
 
 func (t projectTarget) scope() entity.RuntimeID { return t.id.Runtime() }
 
-func (t projectTarget) exists(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) (bool, error) {
-	return q.ProjectExists(ctx, tx, t.id)
+func (t projectTarget) lock(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]entity.RuntimeID, bool, error) {
+	row, found, err := db.Optional(q.LockProject(ctx, tx, t.id))
+	if err != nil || !found {
+		return nil, found, err
+	}
+	return appendProfile(appendPolicy(nil, row.StoragePolicyID), row.StorageProfileID), true, nil
 }
 
 func (t projectTarget) list(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]storagegroup.Assignment, error) {
@@ -92,8 +102,12 @@ func (domainTarget) kind() string { return "domain" }
 
 func (t domainTarget) scope() entity.RuntimeID { return t.id.Runtime() }
 
-func (t domainTarget) exists(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) (bool, error) {
-	return q.DomainExists(ctx, tx, t.id)
+func (t domainTarget) lock(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]entity.RuntimeID, bool, error) {
+	row, found, err := db.Optional(q.LockDomain(ctx, tx, t.id))
+	if err != nil || !found {
+		return nil, found, err
+	}
+	return appendProfile(appendPolicy(nil, row.StoragePolicyID), row.StorageProfileID), true, nil
 }
 
 func (t domainTarget) list(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx) ([]storagegroup.Assignment, error) {
@@ -120,4 +134,18 @@ func (t domainTarget) upsert(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx, 
 func (t domainTarget) deleteExcept(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx, keep []uuid.UUID) error {
 	_, err := q.DeleteDomainStorageGroupAssignmentsExcept(ctx, tx, sqlgen.DeleteDomainStorageGroupAssignmentsExceptParams{DomainID: t.id, Keep: keep})
 	return err
+}
+
+func appendPolicy(out []entity.RuntimeID, id *entity.StoragePolicyID) []entity.RuntimeID {
+	if id == nil {
+		return out
+	}
+	return append(out, id.Runtime())
+}
+
+func appendProfile(out []entity.RuntimeID, id *entity.StorageProfileID) []entity.RuntimeID {
+	if id == nil {
+		return out
+	}
+	return append(out, id.Runtime())
 }
