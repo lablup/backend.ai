@@ -269,7 +269,7 @@ func (u presetUpdater) Update(ctx context.Context, tx pgx.Tx) (row.Updated[runti
 	if !found {
 		return row.Updated[runtimevariant.Preset]{}, nil
 	}
-	if err := u.checkCombination(cur); err != nil {
+	if err := u.in.CheckAgainst(toPreset(sqlgen.GetRuntimeVariantPresetRow(cur))); err != nil {
 		return row.Updated[runtimevariant.Preset]{}, err
 	}
 	r, found, err := db.Optional(u.q.UpdateRuntimeVariantPreset(ctx, tx, u.params()))
@@ -280,30 +280,6 @@ func (u presetUpdater) Update(ctx context.Context, tx pgx.Tx) (row.Updated[runti
 		return row.Updated[runtimevariant.Preset]{}, nil
 	}
 	return row.Updated[runtimevariant.Preset]{Value: toPreset(sqlgen.GetRuntimeVariantPresetRow(r)), Change: row.Changed}, nil
-}
-
-// checkCombination checks the target, the value type and the default value the preset ends up
-// with. It runs when the input sets one of them: an update of another field does not stop at a
-// row that was stored before the rule.
-func (u presetUpdater) checkCombination(cur sqlgen.LockRuntimeVariantPresetRow) error {
-	in := u.in
-	if in.Target.IsOmitted() && in.ValueType.IsOmitted() && in.DefaultValue.IsOmitted() {
-		return nil
-	}
-	target, valueType, defaultValue := runtimevariant.PresetTarget(cur.PresetTarget), runtimevariant.PresetValueType(cur.ValueType), textPtr(cur.DefaultValue)
-	if v, ok := in.Target.Get(); ok {
-		target = v
-	}
-	if v, ok := in.ValueType.Get(); ok {
-		valueType = v
-	}
-	if v, ok := in.DefaultValue.Get(); ok {
-		defaultValue = &v
-	}
-	if in.DefaultValue.IsNull() {
-		defaultValue = nil
-	}
-	return runtimevariant.CheckCombination(errcode.Update, target, valueType, defaultValue)
 }
 
 // params turns the input into the arguments of the statement: a field left out is NULL, which

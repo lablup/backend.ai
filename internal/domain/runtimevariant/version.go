@@ -15,6 +15,26 @@ const decimalBase = 10
 // digits, separated by dots. A missing number is 0, and what follows the version is ignored.
 // ok is false for a text that does not start with a version.
 func ParseVersion(s string) (v Version, ok bool) {
+	r, ok := parseVersionPrefix(s)
+	return r.version, ok
+}
+
+// ValidVersion reports whether the whole text is a version: one to three numbers of one to nine
+// digits, separated by dots (`^[0-9]{1,9}([.][0-9]{1,9}){0,2}$`). A version of an input has to
+// be one; a text that only starts with one (`1.0rc1`) is not.
+func ValidVersion(s string) bool {
+	r, ok := parseVersionPrefix(s)
+	return ok && r.end == len(s)
+}
+
+// versionRead is the version a text starts with and where it ends.
+type versionRead struct {
+	version Version
+	end     int
+}
+
+// parseVersionPrefix reads the version s starts with.
+func parseVersionPrefix(s string) (versionRead, bool) {
 	var parts [3]int32
 	pos := 0
 	for i := range parts {
@@ -25,16 +45,16 @@ func ParseVersion(s string) (v Version, ok bool) {
 			}
 			start = pos + 1
 		}
-		n, end := readNumber(s, start)
-		if end == start {
+		n, numEnd := readNumber(s, start)
+		if numEnd == start {
 			if i == 0 {
-				return Version{}, false
+				return versionRead{}, false
 			}
 			break
 		}
-		parts[i], pos = n, end
+		parts[i], pos = n, numEnd
 	}
-	return Version{Major: parts[0], Minor: parts[1], Patch: parts[2]}, true
+	return versionRead{version: Version{Major: parts[0], Minor: parts[1], Patch: parts[2]}, end: pos}, true
 }
 
 // readNumber reads the number of one to maxVersionDigits digits at pos of s and returns it and

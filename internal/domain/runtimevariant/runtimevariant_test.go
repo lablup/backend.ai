@@ -153,8 +153,10 @@ func TestPresetCreateInput(t *testing.T) {
 		}, false},
 		{"str default", func(in *runtimevariant.PresetCreateInput) { in.DefaultValue = ptr("auto") }, true},
 		{"versions", func(in *runtimevariant.PresetCreateInput) {
-			in.AddedVersion, in.DeprecatedVersion = ptr("0.8.0"), ptr("1.0.0rc1")
+			in.AddedVersion, in.DeprecatedVersion = ptr("0.8.0"), ptr("1.0")
 		}, true},
+		{"version with a suffix", func(in *runtimevariant.PresetCreateInput) { in.AddedVersion = ptr("1.0.0rc1") }, false},
+		{"version with four numbers", func(in *runtimevariant.PresetCreateInput) { in.DeprecatedVersion = ptr("1.2.3.4") }, false},
 		{"version that is not a version", func(in *runtimevariant.PresetCreateInput) { in.AddedVersion = ptr("latest") }, false},
 		{"ui option", func(in *runtimevariant.PresetCreateInput) { in.UIOption = json.RawMessage(`{"ui_type":"checkbox"}`) }, true},
 		{"ui option of an unknown type", func(in *runtimevariant.PresetCreateInput) { in.UIOption = json.RawMessage(`{"ui_type":"dial"}`) }, false},
@@ -281,6 +283,9 @@ func TestCheckUIOption(t *testing.T) {
 		{"null", `null`, false},
 		{"no ui type", `{"text":{}}`, false},
 		{"ui type is not a string", `{"ui_type":1}`, false},
+		{"number input with a null number", `{"ui_type":"number_input","number":null}`, true},
+		{"text input with a null text", `{"ui_type":"text_input","text":null}`, true},
+		{"slider with a null slider", `{"ui_type":"slider","slider":null}`, false},
 		{"unknown ui type", `{"ui_type":"dial"}`, false},
 		{"slider with no slider", `{"ui_type":"slider"}`, false},
 		{"slider with no max", `{"ui_type":"slider","slider":{"min":0}}`, false},
@@ -317,5 +322,63 @@ func TestValidatePresetBulkIDs(t *testing.T) {
 		if err := runtimevariant.ValidatePresetBulkIDs(errcode.Purge, ids); !errors.Is(err, errcode.InvalidInput) {
 			t.Errorf("%s = %v, want InvalidInput", name, err)
 		}
+	}
+}
+
+func TestValidVersion(t *testing.T) {
+	for in, want := range map[string]bool{
+		"1": true, "1.2": true, "1.2.3": true, "999999999.0.0": true, "0.10.0": true,
+		"": false, "1.": false, ".1": false, "1.2.3.4": false, "1.0rc1": false, "v1": false, "1234567890": false, "1.2.3 ": false,
+	} {
+		if got := runtimevariant.ValidVersion(in); got != want {
+			t.Errorf("ValidVersion(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestPresetUpdateMerge(t *testing.T) {
+	cur := runtimevariant.Preset{
+		Name: "dtype", Rank: 100, Target: runtimevariant.TargetArgs, ValueType: runtimevariant.ValueInt,
+		DefaultValue: ptr("4"), Key: "--dtype", Description: ptr("d"), Category: ptr("perf"), UIOption: []byte(`{"ui_type":"checkbox"}`),
+	}
+	got := runtimevariant.PresetUpdateInput{
+		Name: patch.Set("dtype2"), Rank: patch.Set(300), Description: patch.Null[string](),
+		UIOption: patch.Null[json.RawMessage](), DefaultValue: patch.Set("8"), Required: patch.Set(true),
+	}.Merge(cur)
+	if got.Name != "dtype2" || got.Rank != 300 || got.Description != nil || got.UIOption != nil || !got.Required ||
+		got.DefaultValue == nil || *got.DefaultValue != "8" {
+		t.Fatalf("merged = %+v", got)
+	}
+	if got.Key != "--dtype" || got.Category == nil || *got.Category != "perf" || got.Target != runtimevariant.TargetArgs {
+		t.Fatalf("the fields left out changed: %+v", got)
+	}
+	if same := (runtimevariant.PresetUpdateInput{}).Merge(cur); same.Name != cur.Name || *same.DefaultValue != "4" {
+		t.Fatalf("an empty input changed the preset: %+v", same)
+	}
+}
+
+func TestPresetUpdateCheckAgainst(t *testing.T) {
+	cur := runtimevariant.Preset{Target: runtimevariant.TargetArgs, ValueType: runtimevariant.ValueInt, DefaultValue: ptr("4")}
+	cases := []struct {
+		name string
+		in   runtimevariant.PresetUpdateInput
+		cur  runtimevariant.Preset
+		ok   bool
+	}{
+		{"unrelated field on a stored row that breaks the rule", runtimevariant.PresetUpdateInput{Rank: patch.Set(1)},
+			runtimevariant.Preset{Target: runtimevariant.TargetEnv, ValueType: runtimevariant.ValueFlag}, true},
+		{"flag over a default value", runtimevariant.PresetUpdateInput{ValueType: patch.Set(runtimevariant.ValueFlag)}, cur, false},
+		{"flag with the default value cleared", runtimevariant.PresetUpdateInput{
+			ValueType: patch.Set(runtimevariant.ValueFlag), DefaultValue: patch.Null[string]()}, cur, true},
+		{"default value that is not an int", runtimevariant.PresetUpdateInput{DefaultValue: patch.Set("x")}, cur, false},
+		{"target env under a flag", runtimevariant.PresetUpdateInput{Target: patch.Set(runtimevariant.TargetEnv)},
+			runtimevariant.Preset{Target: runtimevariant.TargetArgs, ValueType: runtimevariant.ValueFlag}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := c.in.CheckAgainst(c.cur); c.ok != (err == nil) {
+				t.Fatalf("CheckAgainst() = %v, want ok %v", err, c.ok)
+			}
+		})
 	}
 }

@@ -66,7 +66,7 @@ func CheckUIOption(op errcode.Operation, raw []byte) error {
 		}
 	}
 	for key, v := range obj {
-		if key == "ui_type" {
+		if key == "ui_type" || (isNullable(key) && isNull(v)) {
 			continue
 		}
 		if err := checkUISection(op, key, v); err != nil {
@@ -75,6 +75,12 @@ func CheckUIOption(op errcode.Operation, raw []byte) error {
 	}
 	return nil
 }
+
+// isNullable reports whether the section under key may be null: the number and the text settings
+// are optional, and a null is as if they were left out.
+func isNullable(key string) bool { return key == "number" || key == "text" }
+
+func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
 func contains(list []string, s string) bool {
 	for _, v := range list {
@@ -109,7 +115,7 @@ func checkUISection(op errcode.Operation, key string, raw json.RawMessage) error
 	}
 	for _, f := range fields {
 		v, ok := obj[f.name]
-		if !ok || bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+		if !ok || isNull(v) {
 			if f.required {
 				return presetInvalid(op, fmt.Sprintf("uiOption %q needs %q", key, f.name))
 			}

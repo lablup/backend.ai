@@ -3,6 +3,7 @@ package runtimevariantstore_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
 	runtimevariantstore "github.com/lablup/backend.ai/internal/store/api/runtimevariant"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 func (e *env) variant(t *testing.T, name string) runtimevariant.Variant {
@@ -196,7 +198,7 @@ func TestRuntimeVersionFilter(t *testing.T) {
 	named("from-0-9", ptr("0.9.0"), nil)
 	named("until-1-0", nil, ptr("1.0.0"))
 	named("window", ptr("0.8.0"), ptr("0.10.0"))
-	named("rc", ptr("0.9.0rc1"), nil)
+	named("short", ptr("0.9"), nil)
 	names := func(version string) map[string]bool {
 		res, err := e.presets.GlobalSearch(e.admin, runtimevariant.PresetSearchInput{Filter: runtimevariant.PresetFilter{RuntimeVersion: &version}})
 		if err != nil {
@@ -214,10 +216,10 @@ func TestRuntimeVersionFilter(t *testing.T) {
 	}{
 		{"0.7.0", []string{"always", "until-1-0"}},
 		{"0.8.5", []string{"always", "until-1-0", "window"}},
-		{"0.9.0", []string{"always", "from-0-9", "until-1-0", "window", "rc"}},
-		{"0.10.0", []string{"always", "from-0-9", "until-1-0", "rc"}},
-		{"1.0.0", []string{"always", "from-0-9", "rc"}},
-		{"1", []string{"always", "from-0-9", "rc"}},
+		{"0.9.0", []string{"always", "from-0-9", "until-1-0", "window", "short"}},
+		{"0.10.0", []string{"always", "from-0-9", "until-1-0", "short"}},
+		{"1.0.0", []string{"always", "from-0-9", "short"}},
+		{"1", []string{"always", "from-0-9", "short"}},
 	}
 	for _, c := range cases {
 		got := names(c.version)
@@ -377,4 +379,124 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	delete(orders, runtimevariant.PresetOrderAddedVersion)
 	delete(orders, runtimevariant.PresetOrderDeprecatedVersion)
 	searchtest.CheckOrderIndexes(t, e.pool, pspec, orders)
+}
+
+// dropForeignKeys drops the foreign keys of the table that do not point at the runtime variants,
+// so a test can insert a row whose other references (an image, a deployment) do not exist.
+func (e *env) dropForeignKeys(t *testing.T, table string) {
+	t.Helper()
+	_, err := e.pool.Exec(t.Context(), fmt.Sprintf(`
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN SELECT conname FROM pg_constraint
+    WHERE conrelid = '%[1]s'::regclass AND contype = 'f' AND confrelid <> 'runtime_variants'::regclass
+  LOOP
+    EXECUTE format('ALTER TABLE %[1]s DROP CONSTRAINT %%I', c.conname);
+  END LOOP;
+END $$`, table))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// revision inserts a deployment revision that runs on the runtime variant.
+func (e *env) revision(t *testing.T, variant entity.RuntimeVariantID) {
+	t.Helper()
+	e.dropForeignKeys(t, "deployment_revisions")
+	if _, err := e.pool.Exec(t.Context(),
+		`INSERT INTO deployment_revisions (deployment_id, revision_number, runtime_variant_id) VALUES ($1, 1, $2)`,
+		uuid.Must(uuid.NewV7()), variant.UUID()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// deploymentPreset inserts a deployment revision preset of the runtime variant with its graph node.
+func (e *env) deploymentPreset(t *testing.T, variant entity.RuntimeVariantID) entity.DeploymentPresetID {
+	t.Helper()
+	e.dropForeignKeys(t, "deployment_revision_presets")
+	id := uuid.Must(uuid.NewV7())
+	if _, err := e.pool.Exec(t.Context(),
+		`INSERT INTO deployment_revision_presets (id, runtime_variant_id, name, rank, image_id) VALUES ($1, $2, 'p', 100, $3)`,
+		id, variant.UUID(), uuid.Must(uuid.NewV7())); err != nil {
+		t.Fatal(err)
+	}
+	preset := entity.NewID[entity.DeploymentPresetKind](id)
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ProvisionIn(t.Context(), tx, preset.Runtime(), []entity.RuntimeID{e.public}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return preset
+}
+
+func (e *env) nodes(t *testing.T, id entity.RuntimeID) int {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM virtual_entities WHERE entity_id = $1`, id.UUID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestPurgeVariantUsedByARevisionIsAConflict(t *testing.T) {
+	e := newEnv(t)
+	v := e.variant(t, "vllm")
+	p := e.preset(t, v.ID, "dtype", nil)
+	e.revision(t, v.ID)
+	if _, err := e.variants.Purge(e.admin, v.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("purge of a runtime variant a revision uses = %v, want Conflict", err)
+	}
+	if _, err := e.variants.Get(e.admin, v.ID); err != nil {
+		t.Fatalf("the runtime variant after the refused purge = %v", err)
+	}
+	if _, err := e.presets.Get(e.admin, p.ID); err != nil {
+		t.Fatalf("the preset after the refused purge = %v", err)
+	}
+}
+
+func TestPurgeVariantDeletesItsDeploymentRevisionPresets(t *testing.T) {
+	e := newEnv(t)
+	v := e.variant(t, "vllm")
+	d := e.deploymentPreset(t, v.ID)
+	if got := e.nodes(t, d.Runtime()); got == 0 {
+		t.Fatal("the graph node of the deployment revision preset was not made")
+	}
+	if _, err := e.variants.Purge(e.admin, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM deployment_revision_presets WHERE id = $1`, d.UUID()).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatalf("%d deployment revision presets stay", rows)
+	}
+}
+
+func TestPurgeVariantTearsDownTheGraphNodes(t *testing.T) {
+	e := newEnv(t)
+	v := e.variant(t, "vllm")
+	p := e.preset(t, v.ID, "dtype", nil)
+	d := e.deploymentPreset(t, v.ID)
+	if e.nodes(t, p.ID.Runtime()) == 0 || e.nodes(t, d.Runtime()) == 0 {
+		t.Fatal("a graph node was not made")
+	}
+	if _, err := e.variants.Purge(e.admin, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.nodes(t, p.ID.Runtime()); n != 0 {
+		t.Fatalf("the graph node of the preset stays: %d", n)
+	}
+	if n := e.nodes(t, d.Runtime()); n != 0 {
+		t.Fatalf("the graph node of the deployment revision preset stays: %d", n)
+	}
+	if n := e.nodes(t, v.ID.Runtime()); n != 0 {
+		t.Fatalf("the graph node of the runtime variant stays: %d", n)
+	}
 }

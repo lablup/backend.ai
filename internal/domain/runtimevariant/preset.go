@@ -225,6 +225,67 @@ func setValue(v patch.Value[string]) *string {
 	return &s
 }
 
+// Merge returns the preset cur ends up as when the input is applied: a field left out stays, a
+// field sent as null is cleared, and a field that is set takes the new value. The id, the
+// runtime variant and the times do not change.
+func (in PresetUpdateInput) Merge(cur Preset) Preset {
+	out := cur
+	if v, ok := in.Name.Get(); ok {
+		out.Name = v
+	}
+	if v, ok := in.Rank.Get(); ok {
+		out.Rank = int32(v)
+	}
+	if v, ok := in.Target.Get(); ok {
+		out.Target = v
+	}
+	if v, ok := in.ValueType.Get(); ok {
+		out.ValueType = v
+	}
+	if v, ok := in.Key.Get(); ok {
+		out.Key = v
+	}
+	if v, ok := in.Required.Get(); ok {
+		out.Required = v
+	}
+	mergeText(&out.Description, in.Description)
+	mergeText(&out.Category, in.Category)
+	mergeText(&out.DisplayName, in.DisplayName)
+	mergeText(&out.DefaultValue, in.DefaultValue)
+	mergeText(&out.AddedVersion, in.AddedVersion)
+	mergeText(&out.DeprecatedVersion, in.DeprecatedVersion)
+	switch {
+	case in.UIOption.IsNull():
+		out.UIOption = nil
+	case in.UIOption.IsSet():
+		v, _ := in.UIOption.Get()
+		out.UIOption = v
+	}
+	return out
+}
+
+func mergeText(dst **string, v patch.Value[string]) {
+	switch {
+	case v.IsNull():
+		*dst = nil
+	case v.IsSet():
+		s, _ := v.Get()
+		*dst = &s
+	}
+}
+
+// CheckAgainst checks the fields that depend on each other (CheckCombination) on the preset cur
+// ends up as with the input. An input that sets none of the target, the value type and the
+// default value is not checked, so an update of another field does not stop at a row that was
+// stored before the rule.
+func (in PresetUpdateInput) CheckAgainst(cur Preset) error {
+	if in.Target.IsOmitted() && in.ValueType.IsOmitted() && in.DefaultValue.IsOmitted() {
+		return nil
+	}
+	m := in.Merge(cur)
+	return CheckCombination(errcode.Update, m.Target, m.ValueType, m.DefaultValue)
+}
+
 // PresetUpdateItem is one runtime variant preset of an update.
 type PresetUpdateItem struct {
 	ID    entity.RuntimeVariantPresetID
@@ -283,7 +344,7 @@ func checkVersions(op errcode.Operation, added, deprecated *string) error {
 		if f.value == nil {
 			continue
 		}
-		if _, ok := ParseVersion(*f.value); !ok {
+		if !ValidVersion(*f.value) {
 			return presetInvalid(op, fmt.Sprintf("%s %q is not a version such as 1.2.3", f.name, *f.value))
 		}
 	}
