@@ -264,6 +264,10 @@ async def generate_endpoint_api_token(
     return PydanticResponse(EndpointAPITokenResponseModel(token=encoded_jwt))
 
 
+# Keeps the revocation past exp while a worker's clock lags behind the coordinator's.
+_REVOKED_TOKEN_TTL_MARGIN = 300
+
+
 @auth_required("manager")
 @pydantic_api_handler(RevokeEndpointTokensRequest)
 async def revoke_endpoint_tokens(
@@ -284,7 +288,7 @@ async def revoke_endpoint_tokens(
         except jwt.PyJWTError:
             # Expired, or not verifiable with this secret: the worker rejects it already.
             continue
-        ttl = max(int(claims["exp"] - now) + 1, 1)
+        ttl = max(int(claims["exp"] - now), 0) + _REVOKED_TOKEN_TTL_MARGIN
         await root_ctx.valkey_live.store_live_data(revoked_token_key(claims), "1", ex=ttl)
     return PydanticResponse(StubResponseModel(success=True))
 

@@ -63,7 +63,8 @@ class TestRevokeEndpointTokens:
         (store_call,) = store_live_data.await_args_list
         key, _ = store_call.args
         assert key == revoked_token_key(claims)
-        assert 0 < store_call.kwargs["ex"] <= 601
+        # Kept 5 minutes past exp, for a worker whose clock lags behind.
+        assert 600 + 300 - 2 <= store_call.kwargs["ex"] <= 600 + 300
 
     async def test_token_without_jti_is_marked_by_its_claims(
         self, client: Any, store_live_data: AsyncMock
