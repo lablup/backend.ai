@@ -3,12 +3,14 @@ package imagestore_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -24,6 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/image/imagestoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 const scanned = `{"ai.backend.service-ports":"jupyter:http:8080","ai.backend.accelerators":"cuda"}`
@@ -427,30 +430,106 @@ func runningSession(t *testing.T, e *imagestoretest.Env, id entity.ImageID) enti
 	return entity.NewID[entity.SessionKind](sid)
 }
 
+// insertUser makes a user of a new domain.
+func insertUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
+	t.Helper()
+	var domainID uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, name).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p-'||$1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, domainID).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
+}
+
+// provision gives the entity its permission graph node. The scopes own and govern it.
+func provision(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID, scopes ...entity.RuntimeID) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionIn(t.Context(), tx, id, scopes); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// grantRead gives the user a role of the scope that holds READ on images and sessions.
+func grantRead(t *testing.T, pool *pgxpool.Pool, user entity.UserID, scope entity.RuntimeID) {
+	t.Helper()
+	var role uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	for _, subject := range []entity.Type{image.EntityType(), session.Type()} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(subject), int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func userOf(user entity.UserID) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: user, Role: rbac.User}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
 func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
 	pool := dbtest.New(t)
-	plain := imagestoretest.New(t, pool)
-	ns := plain.Namespace(t, "reg")
-	id := plain.Image(t, ns, "python", scanned)
-	other := plain.Image(t, ns, "ruby", scanned)
-	visible, hidden := runningSession(t, plain, id), runningSession(t, plain, id)
-	runningSession(t, plain, other)
+	e := imagestoretest.New(t, pool)
+	ns := e.Namespace(t, "reg")
+	id := e.Image(t, ns, "python", scanned)
+	other := e.Image(t, ns, "ruby", scanned)
+	provision(t, pool, ns.Runtime())
+	provision(t, pool, id.Runtime(), ns.Runtime())
+
+	projectOf := func() entity.RuntimeID {
+		p := entity.RuntimeID{Type: entity.ProjectKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+		provision(t, pool, p)
+		return p
+	}
+	readableProject, hiddenProject := projectOf(), projectOf()
+	visible := runningSession(t, e, id)
+	hidden := runningSession(t, e, id)
+	runningSession(t, e, other)
+	provision(t, pool, visible.Runtime(), readableProject)
+	provision(t, pool, hidden.Runtime(), hiddenProject)
 
 	// A superadmin reads every session of the image, and only those.
-	res, err := plain.Store.ListSessions(plain.Admin, id, session.SearchInput{})
+	res, err := e.Store.ListSessions(e.Admin, id, session.SearchInput{})
 	if err != nil || len(res.Items) != 2 || res.Total != 2 {
 		t.Fatalf("superadmin ListSessions = %+v, %v; want the two sessions of the image", res, err)
 	}
 
 	// Without the READ of the image the list is Forbidden.
-	_, err = plain.Store.ListSessions(plain.User, id, session.SearchInput{})
+	user := insertUser(t, pool, "image-sessions-reader")
+	_, err = e.Store.ListSessions(userOf(user), id, session.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
 
-	// With the READ of the image and of one session only that session is listed.
-	e := imagestoretest.NewWithReader(t, pool, readerOf{owned: map[entity.RuntimeID]rbac.Permission{
-		id.Runtime(): rbac.PermissionRead, visible.Runtime(): rbac.PermissionRead,
-	}})
-	res, err = e.Store.ListSessions(e.User, id, session.SearchInput{})
+	// With the READ of the image in its namespace and of the sessions of one project only the
+	// sessions of that project are listed.
+	grantRead(t, pool, user, ns.Runtime())
+	grantRead(t, pool, user, readableProject)
+	res, err = e.Store.ListSessions(userOf(user), id, session.SearchInput{})
 	if err != nil || len(res.Items) != 1 || res.Items[0].ID != visible || res.Total != 1 {
 		t.Fatalf("ListSessions of the one readable session = %+v, %v; want %v and not %v", res, err, visible, hidden)
 	}

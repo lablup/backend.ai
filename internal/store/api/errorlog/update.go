@@ -17,7 +17,7 @@ import (
 )
 
 // Get reads an error log. The caller needs the READ of the owner user of the log, and a log with
-// no owner is read by a superadmin or a monitor only; a log that
+// no owner is read by a superadmin or a monitor only (a write of it by a superadmin only); a log that
 // does not exist and one the caller may not read are the same failure for a caller that is not
 // a superadmin. A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.ErrorLogID) (errorlog.ErrorLog, error) {
@@ -34,22 +34,7 @@ func (getRead) Requirement() rbac.Requirement {
 }
 
 func (r getRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	owners, err := r.s.ownersOf(ctx, tx, []entity.ErrorLogID{r.id}, errcode.Read)
-	if err != nil {
-		return nil, err
-	}
-	if owners[0] == (entity.RuntimeID{}) {
-		// A log with no owner has no READ to ask: a superadmin and a monitor read it, as the
-		// global search does, and the gate refuses any other caller on the zero owner.
-		logs, err := r.s.logsIn(ctx, tx, []entity.ErrorLogID{r.id}, errcode.Read)
-		if err != nil {
-			return nil, err
-		}
-		if _, exists := logs[r.id]; !exists {
-			return nil, errcode.NewEntity(errorlog.Type(), errcode.Read, errcode.NotFound)
-		}
-	}
-	return owners, nil
+	return r.s.ownerOf(ctx, tx, r.id, errcode.Read)
 }
 
 func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
@@ -138,8 +123,7 @@ func (s *Store) setCleared(ctx context.Context, tx pgx.Tx, id entity.ErrorLogID,
 	return logOf(sqlgen.CreateErrorLogRow(got)), nil
 }
 
-// ownerOf is the owner of one log. A log that does not exist and a log with no owner are
-// NotFound.
+// ownerOf is the owner of one log. A log that does not exist is NotFound.
 func (s *Store) ownerOf(ctx context.Context, tx pgx.Tx, id entity.ErrorLogID, op errcode.Operation) ([]entity.RuntimeID, error) {
 	owners, err := s.ownersOf(ctx, tx, []entity.ErrorLogID{id}, op)
 	if err != nil {
@@ -152,7 +136,9 @@ func (s *Store) ownerOf(ctx context.Context, tx pgx.Tx, id entity.ErrorLogID, op
 }
 
 // ownersOf is the owner user of each log of ids, in order: the zero RuntimeID for a log that
-// does not exist or has no owner.
+// does not exist. A log with no owner names itself, which no user holds a permission on, so a
+// superadmin passes the gate of a write and a monitor passes that of a read, and no other
+// caller does.
 func (s *Store) ownersOf(ctx context.Context, tx pgx.Tx, ids []entity.ErrorLogID, op errcode.Operation) ([]entity.RuntimeID, error) {
 	logs, err := s.logsIn(ctx, tx, ids, op)
 	if err != nil {
@@ -160,8 +146,12 @@ func (s *Store) ownersOf(ctx context.Context, tx pgx.Tx, ids []entity.ErrorLogID
 	}
 	out := make([]entity.RuntimeID, len(ids))
 	for i, id := range ids {
-		if l, ok := logs[id]; ok && l.UserID != nil {
+		switch l, ok := logs[id]; {
+		case !ok:
+		case l.UserID != nil:
 			out[i] = l.UserID.Runtime()
+		default:
+			out[i] = entity.RuntimeID{Type: errorlog.Type(), UUID: id.UUID()}
 		}
 	}
 	return out, nil
