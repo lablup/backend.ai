@@ -186,3 +186,48 @@ func (g notPurged) Passes(ctx context.Context, tx pgx.Tx) (bool, error) {
 }
 
 func (notPurged) Err() error { return registrynamespace.Conflicts().Update() }
+
+// noLifetime is the soft delete and the restore a namespace does not have.
+type noLifetime struct{}
+
+func (noLifetime) Update(context.Context, pgx.Tx) (row.Updated[registrynamespace.Namespace], error) {
+	return row.Updated[registrynamespace.Namespace]{}, nil
+}
+
+func (noLifetime) Guards() []row.Guard { return nil }
+
+// purgeRequestSpec is the row.PurgeRequester of a namespace: one statement that sets
+// desired_state of a ready namespace. A namespace whose purge is requested is returned as it
+// is, Unchanged; a namespace under purge is a conflict.
+type purgeRequestSpec struct {
+	q  *sqlgen.Queries
+	id entity.ContainerRegistryNamespaceID
+}
+
+func (p purgeRequestSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[registrynamespace.Namespace], error) {
+	r, found, err := db.Optional(p.q.RequestPurgeContainerRegistryNamespace(ctx, tx, p.id))
+	if err != nil {
+		return row.Updated[registrynamespace.Namespace]{}, db.TranslateError(err, registrynamespace.Type(), errcode.Purge)
+	}
+	if found {
+		v, err := toNamespace(sqlgen.GetContainerRegistryNamespaceRow(r))
+		return row.Updated[registrynamespace.Namespace]{Value: v, Change: row.Changed}, err
+	}
+	cur, found, err := db.Optional(p.q.GetContainerRegistryNamespace(ctx, tx, p.id))
+	if err != nil {
+		return row.Updated[registrynamespace.Namespace]{}, db.TranslateError(err, registrynamespace.Type(), errcode.Purge)
+	}
+	if !found {
+		return row.Updated[registrynamespace.Namespace]{}, nil
+	}
+	v, err := toNamespace(cur)
+	if err != nil {
+		return row.Updated[registrynamespace.Namespace]{}, err
+	}
+	if v.DesiredState == lifecycle.DesiredPurged {
+		return row.Updated[registrynamespace.Namespace]{Value: v, Change: row.Unchanged}, nil
+	}
+	return row.Updated[registrynamespace.Namespace]{}, registrynamespace.Conflicts().Purge()
+}
+
+func (purgeRequestSpec) Guards() []row.Guard { return nil }

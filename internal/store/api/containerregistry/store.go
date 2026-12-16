@@ -20,6 +20,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
+// settingsColumn is the `settings` column as the search of the query keys names it.
+const settingsColumn schema.Col[entityext.Settings] = "container_registries.settings"
+
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools     *db.Pools
@@ -43,6 +46,8 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[containerregistry.Registry]
 	orders   search.OrderMap[containerregistry.OrderField]
+	// queryKeys are the settings keys a search takes an equality condition on.
+	queryKeys *containerregistry.QueryRegistry
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -72,15 +77,20 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	queryKeys, err := containerregistry.NewQueryRegistry()
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
-		global:   d.Gate.GlobalID(),
-		graph:    d.Graph,
-		history:  d.History,
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, registryScanner{}),
+		queryKeys: queryKeys,
+		std:       standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		global:    d.Gate.GlobalID(),
+		graph:     d.Graph,
+		history:   d.History,
+		q:         sqlgen.New(),
+		spec:      spec,
+		searcher:  search.New(spec, registryScanner{}),
 		orders: search.OrderMap[containerregistry.OrderField]{
 			containerregistry.OrderCreatedAt:    search.Col(schema.ContainerRegistriesCreatedAt),
 			containerregistry.OrderUpdatedAt:    search.Col(schema.ContainerRegistriesUpdatedAt),

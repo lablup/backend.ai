@@ -140,6 +140,22 @@ func UpdateQuotaOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "update_container_registry_namespace_quota", errcode.Update)}
 }
 
+// QuotaChange is a change of the quota the audit entry records: a set to LimitBytes, or the
+// removal of the quota when Delete is set.
+type QuotaChange struct {
+	LimitBytes int64
+	Delete     bool
+}
+
+// AuditDetail is the detail of the audit entry of the change. The entry is written before the
+// call to the registry, which follows the commit.
+func (c QuotaChange) AuditDetail() string {
+	if c.Delete {
+		return "delete the quota; the registry call follows"
+	}
+	return fmt.Sprintf("set the quota to %d bytes; the registry call follows", c.LimitBytes)
+}
+
 // ScanNotReady is the conflict of a scan of a namespace that is not ready or whose server is
 // not.
 func ScanNotReady(code errcode.Operation) error {

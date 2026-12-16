@@ -10,7 +10,7 @@ import (
 )
 
 // machineSlot is the place of the Machine of one table that has state and desired_state. A
-// table with a Machine registers it in register; the others are unbuilt. A moved entity changes
+// table with a Machine registers it in register. A moved entity changes
 // its file (machine_<entity>.go) and no other.
 type machineSlot interface {
 	// table is the table of the entity.
@@ -41,20 +41,6 @@ type machineDeps struct {
 	// constructor and builds its columns with secretcol.New(secrets, col).
 	secrets *secret.Pool
 }
-
-// unbuilt is the slot of a table whose Machine does not exist yet.
-type unbuilt struct {
-	tbl string
-	typ entity.Type
-}
-
-func (u unbuilt) table() string { return u.tbl }
-
-func (u unbuilt) entityType() entity.Type { return u.typ }
-
-func (unbuilt) built() bool { return false }
-
-func (unbuilt) register(*reconcile.Worker, machineDeps) error { return nil }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is
 // fixed: a moved entity does not add a line here. A test checks it against the tables.

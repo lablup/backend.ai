@@ -63,3 +63,22 @@ func (s *Store) Update(ctx context.Context, id entity.ContainerRegistryID, in co
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []containerregistry.UpdateItem) (query.Partial[entity.ContainerRegistryID, containerregistry.Registry], error) {
 	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
 }
+
+// Purge requests the permanent deletion of a server and its namespaces. It sets
+// desired_state to purged and does not wait for the worker; a repeated request returns the
+// same server.
+func (s *Store) Purge(ctx context.Context, id entity.ContainerRegistryID) (containerregistry.Registry, error) {
+	return standard.Purge(ctx, s.std, s.rows, id)
+}
+
+// PartialBulkPurge requests the purge of each server of ids. An item that fails is in Failed
+// and does not undo the others.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.ContainerRegistryID) (query.Partial[entity.ContainerRegistryID, containerregistry.Registry], error) {
+	return standard.PartialBulkPurge(ctx, s.std, s.rows, ids)
+}
+
+// Types lists the types of the servers with the shape of their settings, the credential kinds
+// and the rule of their namespaces. It needs no permission.
+func (s *Store) Types(context.Context) ([]containerregistry.TypeInfo, error) {
+	return containerregistry.TypeInfos()
+}

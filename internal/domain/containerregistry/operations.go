@@ -43,6 +43,21 @@ func PartialBulkUpdateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_container_registries", errcode.Update)}
 }
 
+// PurgeOperation is the purge request of one server.
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_container_registry", errcode.Purge)}
+}
+
+// PartialBulkPurgeOperation is the partial bulk purge request.
+func PartialBulkPurgeOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_container_registries", errcode.Purge)}
+}
+
+// ListTypesOperation is the list of the types of the container registry servers.
+func ListTypesOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "list_container_registry_types", errcode.Search)}
+}
+
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

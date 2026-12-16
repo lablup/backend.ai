@@ -569,7 +569,7 @@ sql:
   # containerregistrynamespacescan
   - {<<: *store, queries: internal/store/api/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/api/containerregistrynamespacescan/internal/sqlgen}}}
   # credential
-  # - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
   # deploymentrevisionpreset
   - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
   # domainfairshare
@@ -676,13 +676,13 @@ sql:
   # worker artifactrevision
   - {<<: *store, queries: internal/store/worker/artifactrevision/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/artifactrevision/internal/sqlgen}}}
   # worker containerregistry
-  # - {<<: *store, queries: internal/store/worker/containerregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistry/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/containerregistry/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistry/internal/sqlgen}}}
   # worker containerregistrynamespacescan
   - {<<: *store, queries: internal/store/worker/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespacescan/internal/sqlgen}}}
   # worker containerregistrynamespace
-  # - {<<: *store, queries: internal/store/worker/containerregistrynamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespace/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/containerregistrynamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespace/internal/sqlgen}}}
   # worker credential
-  # - {<<: *store, queries: internal/store/worker/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/credential/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/credential/internal/sqlgen}}}
   # worker deployment
   - {<<: *store, queries: internal/store/worker/deployment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/deployment/internal/sqlgen}}}
   # worker image

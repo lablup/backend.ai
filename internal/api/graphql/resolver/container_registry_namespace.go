@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/registryapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -78,14 +79,13 @@ func containerRegistryNamespaceOrders(keys []*gen.ContainerRegistryNamespaceOrde
 	return out
 }
 
-// adminContainerRegistryNamespaceFilter converts the filter of the search. The images,
-// projects and labels conditions are not supported and are rejected rather than ignored.
+// adminContainerRegistryNamespaceFilter converts the filter of the search.
 func adminContainerRegistryNamespaceFilter(f gen.AdminContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
-	if f.Images != nil || f.Projects != nil || f.Labels != nil {
-		return registrynamespace.Filter{}, registryapi.NamespaceInvalidFilter("images, projects and labels of a filter are not supported")
-	}
 	var out registrynamespace.Filter
 	var err error
+	out.Images = namespaceImageRelation(f.Images)
+	out.Projects = namespaceProjectRelation(f.Projects)
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	out.Namespace = stringFilter(f.Namespace)
 	out.EntityID, out.RegistryID = uuidFilter(f.EntityID), uuidFilter(f.RegistryID)
 	out.HasWebhookSecret, out.IsGlobal = f.HasWebhookSecret, f.IsGlobal
@@ -216,4 +216,148 @@ func (r *Resolver) containerRegistryNamespaceNodes(ctx context.Context, keys []n
 		}
 	}
 	return out, nil
+}
+
+// plainContainerRegistryNamespaceFilter converts the filter of the namespaces under a server,
+// which has the conditions of the global filter that name no relation.
+func plainContainerRegistryNamespaceFilter(f gen.ContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
+	return adminContainerRegistryNamespaceFilter(gen.AdminContainerRegistryNamespaceFilter{
+		EntityID: f.EntityID, RegistryID: f.RegistryID, Namespace: f.Namespace, HasWebhookSecret: f.HasWebhookSecret,
+		IsGlobal: f.IsGlobal, DesiredState: f.DesiredState, State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+	})
+}
+
+// scopedContainerRegistryNamespaceFilter converts the filter of the scoped search, which has
+// the conditions of the global filter.
+func scopedContainerRegistryNamespaceFilter(f gen.ScopedContainerRegistryNamespaceFilter) (registrynamespace.Filter, error) {
+	return adminContainerRegistryNamespaceFilter(*adminFromScopedNamespaceFilter(&f))
+}
+
+func adminFromScopedNamespaceFilter(f *gen.ScopedContainerRegistryNamespaceFilter) *gen.AdminContainerRegistryNamespaceFilter {
+	if f == nil {
+		return nil
+	}
+	list := func(in []*gen.ScopedContainerRegistryNamespaceFilter) []*gen.AdminContainerRegistryNamespaceFilter {
+		if in == nil {
+			return nil
+		}
+		out := make([]*gen.AdminContainerRegistryNamespaceFilter, len(in))
+		for i, c := range in {
+			out[i] = adminFromScopedNamespaceFilter(c)
+		}
+		return out
+	}
+	return &gen.AdminContainerRegistryNamespaceFilter{
+		EntityID: f.EntityID, RegistryID: f.RegistryID, Namespace: f.Namespace, HasWebhookSecret: f.HasWebhookSecret,
+		IsGlobal: f.IsGlobal, DesiredState: f.DesiredState, State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		Images: f.Images, Projects: f.Projects, Labels: f.Labels,
+		And: list(f.And), Or: list(f.Or), Not: list(f.Not),
+	}
+}
+
+// containerRegistryNamespaceScopes converts the scope of the scoped search: the domains
+// first, then the projects.
+func containerRegistryNamespaceScopes(s gen.ContainerRegistryNamespaceScope) []registrynamespace.Scope {
+	out := make([]registrynamespace.Scope, 0, len(s.DomainIds)+len(s.ProjectIds))
+	for _, id := range s.DomainIds {
+		out = append(out, registrynamespace.DomainScope(entity.NewID[entity.DomainKind](id)))
+	}
+	for _, id := range s.ProjectIds {
+		out = append(out, registrynamespace.ProjectScope(entity.NewID[entity.ProjectKind](id)))
+	}
+	return out
+}
+
+func containerRegistryNamespacePage(res query.Result[registrynamespace.Namespace]) *gen.ContainerRegistryNamespacePage {
+	out := &gen.ContainerRegistryNamespacePage{Items: make([]*gen.ContainerRegistryNamespace, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, containerRegistryNamespaceNode(v))
+	}
+	return out
+}
+
+// registryNamespaceList reads the page of the namespaces under one server.
+func (r *Resolver) registryNamespaceList(ctx context.Context, registry uuid.UUID, filter *gen.ContainerRegistryNamespaceFilter, orderBy []*gen.ContainerRegistryNamespaceOrderBy, limit, offset *int) (*gen.ContainerRegistryNamespacePage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := registrynamespace.RegistryListInput{
+		Registries:  []entity.ContainerRegistryID{containerRegistryID(registry)},
+		SearchInput: registrynamespace.SearchInput{Order: containerRegistryNamespaceOrders(orderBy), Page: page, Skip: pageSkip(ctx)},
+	}
+	if filter != nil {
+		if in.Filter, err = plainContainerRegistryNamespaceFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.ContainerRegistryNamespaces.ListByRegistry(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	if len(res.Successes) == 0 {
+		return &gen.ContainerRegistryNamespacePage{Items: []*gen.ContainerRegistryNamespace{}}, nil
+	}
+	return containerRegistryNamespacePage(res.Successes[0].Page), nil
+}
+
+func namespaceImageRelation(f *gen.ImageRelationFilter) *registrynamespace.ImageRelationFilter {
+	if f == nil {
+		return nil
+	}
+	out := &registrynamespace.ImageRelationFilter{Exists: f.Exists}
+	for _, m := range []struct {
+		dst **registrynamespace.ImageFilter
+		src *gen.ImageFilter
+	}{{&out.Some, f.Some}, {&out.Every, f.Every}, {&out.None, f.None}} {
+		if m.src == nil {
+			continue
+		}
+		c := namespaceImageFilter(*m.src)
+		*m.dst = &c
+	}
+	return out
+}
+
+func namespaceImageFilter(f gen.ImageFilter) registrynamespace.ImageFilter {
+	out := registrynamespace.ImageFilter{
+		EntityID: uuidFilter(f.EntityID), NamespaceID: uuidFilter(f.NamespaceID), CreatorID: uuidFilter(f.CreatorID),
+		Name: stringFilter(f.Name), RegistryHost: stringFilter(f.RegistryHost), Project: stringFilter(f.Project),
+		Image: stringFilter(f.Image), Tag: stringFilter(f.Tag), Architecture: stringFilter(f.Architecture),
+		ConfigDigest: stringFilter(f.ConfigDigest), Accelerators: stringFilter(f.Accelerators),
+		IsLocal: f.IsLocal, Customized: f.Customized,
+		LastUsedAt: timeFilter(f.LastUsedAt), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if s := f.Type; s != nil {
+		out.Type = enumFilter[gen.ImageType, registrynamespace.ImageType](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.ImageState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.DesiredState; s != nil {
+		out.DesiredState = enumFilter[gen.ImageDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
+}
+
+func namespaceProjectRelation(f *gen.ProjectContainerRegistryRelationFilter) *registrynamespace.ProjectRelationFilter {
+	if f == nil {
+		return nil
+	}
+	out := &registrynamespace.ProjectRelationFilter{Exists: f.Exists}
+	for _, m := range []struct {
+		dst **registrynamespace.ProjectFilter
+		src *gen.ProjectContainerRegistryFilter
+	}{{&out.Some, f.Some}, {&out.Every, f.Every}, {&out.None, f.None}} {
+		if m.src == nil {
+			continue
+		}
+		*m.dst = &registrynamespace.ProjectFilter{
+			ProjectID: uuidFilter(m.src.ProjectID), NamespaceID: uuidFilter(m.src.NamespaceID), IsDefault: m.src.IsDefault,
+		}
+	}
+	return out
 }

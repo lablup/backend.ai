@@ -19,6 +19,15 @@ import (
 // it: standard.Rows, standard.Edit and standard.Searchable.
 type namespaceRows struct {
 	s *Store
+	// personal leaves out the customized images the acting user may not count, in the
+	// images condition of a search. forUser sets it.
+	personal search.Cond
+}
+
+// forUser returns the rows with the personal image condition of the acting user.
+func (r namespaceRows) forUser(ctx context.Context) namespaceRows {
+	r.personal = personalCond(ctx)
+	return r
 }
 
 func (namespaceRows) Type() entity.Type { return registrynamespace.Type() }
@@ -27,8 +36,10 @@ func (namespaceRows) Ops() standard.Ops {
 	return standard.Ops{
 		Get:               registrynamespace.GetOperation(),
 		Update:            registrynamespace.UpdateOperation(),
+		Purge:             registrynamespace.PurgeOperation(),
 		BulkGet:           registrynamespace.BulkGetOperation(),
 		PartialBulkUpdate: registrynamespace.PartialBulkUpdateOperation(),
+		PartialBulkPurge:  registrynamespace.PartialBulkPurgeOperation(),
 	}
 }
 
@@ -52,6 +63,21 @@ func (r namespaceRows) UpdateRow(id entity.ContainerRegistryNamespaceID, in regi
 	return updateSpec{q: r.s.q, id: id, in: in}
 }
 
+// SoftDeleteRow is not used: a namespace has no soft delete.
+func (namespaceRows) SoftDeleteRow(entity.ContainerRegistryNamespaceID) row.Updater[registrynamespace.Namespace] {
+	return noLifetime{}
+}
+
+// RestoreRow is not used: a namespace has no soft delete.
+func (namespaceRows) RestoreRow(entity.ContainerRegistryNamespaceID) row.Updater[registrynamespace.Namespace] {
+	return noLifetime{}
+}
+
+// RequestPurgeRow asks the worker to delete a ready namespace with its images.
+func (r namespaceRows) RequestPurgeRow(id entity.ContainerRegistryNamespaceID) row.PurgeRequester[registrynamespace.Namespace] {
+	return purgeRequestSpec{q: r.s.q, id: id}
+}
+
 func (namespaceRows) SearchOp() rbac.GlobalOp { return registrynamespace.SearchOperation() }
 
 func (r namespaceRows) Searcher() *search.Searcher[registrynamespace.Namespace] { return r.s.searcher }
@@ -61,7 +87,7 @@ func (r namespaceRows) SearchQuery(in registrynamespace.SearchInput) (search.Que
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: r.s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: namespaceColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: r.s.withDefaultState(in.Filter, r.personal), Order: order, Page: in.Page, Columns: namespaceColumns(), Skip: in.Skip}, nil
 }
 
 // isGlobalRows is the table as the change of is_global sees it: standard.Edit with the

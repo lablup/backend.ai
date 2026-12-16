@@ -1,11 +1,10 @@
 package namespacestore_test
 
 import (
-	"errors"
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
@@ -42,42 +41,42 @@ func TestIssueWebhookSecretErrors(t *testing.T) {
 	wantKind(t, "a purged namespace", err, errcode.Conflict)
 }
 
-func TestQuotaCallsTheRegistryAfterTheGate(t *testing.T) {
+func TestQuotaTargetNamesTheRegistryNamespace(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "a.example.com")
-	q, err := e.store.GetQuota(e.admin, ns)
-	if err != nil || q.LimitBytes != nil {
-		t.Fatalf("GetQuota() = %+v, %v", q, err)
+	target, err := e.store.QuotaTarget(e.admin, ns)
+	if err != nil || target.Type != "harbor2" || target.URL != "https://a.example.com" || target.Namespace != "library" {
+		t.Fatalf("QuotaTarget() = %+v, %v", target, err)
 	}
-	q, err = e.store.SetQuota(e.admin, ns, 1<<30)
-	if err != nil || q.LimitBytes == nil || *q.LimitBytes != 1<<30 {
-		t.Fatalf("SetQuota() = %+v, %v", q, err)
+	if len(e.audits.actions()) != 0 {
+		t.Errorf("a read recorded %v", e.audits.actions())
 	}
-	q, err = e.store.GetQuota(e.admin, ns)
-	if err != nil || q.LimitBytes == nil || *q.LimitBytes != 1<<30 {
-		t.Fatalf("GetQuota() = %+v, %v", q, err)
-	}
-	q, err = e.store.DeleteQuota(e.admin, ns)
-	if err != nil || q.LimitBytes != nil {
-		t.Fatalf("DeleteQuota() = %+v, %v", q, err)
-	}
-	if q, err = e.store.GetQuota(e.admin, ns); err != nil || q.LimitBytes != nil {
-		t.Fatalf("GetQuota() after delete = %+v, %v", q, err)
-	}
+	docker := e.newNamespaceOfType(t, "d.example.com", "docker")
+	_, err = e.store.QuotaTarget(e.admin, docker)
+	wantKind(t, "a type with no quota", err, errcode.Conflict)
 }
 
-func TestQuotaErrors(t *testing.T) {
+func TestChangeQuotaIsAuditedAndRefusesAPurgedNamespace(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "a.example.com")
-	docker := e.newNamespaceOfType(t, "d.example.com", "docker")
-	_, err := e.store.GetQuota(e.admin, docker)
-	wantKind(t, "a type with no quota", err, errcode.Conflict)
-	_, err = e.store.SetQuota(e.admin, ns, 0)
-	wantKind(t, "a limit of 0", err, errcode.InvalidInput)
-	if _, err := e.store.SetQuota(e.user, ns, 10); err == nil {
-		t.Error("a user with no UPDATE set a quota")
+	if _, err := e.store.ChangeQuota(e.user, ns, registrynamespace.QuotaChange{LimitBytes: 1}); err == nil {
+		t.Error("a user with no UPDATE changed a quota")
 	}
-	e.registry.FailQuota(registryclient.Target{Type: "harbor2", URL: "https://a.example.com", Namespace: "library"}, errors.New("harbor down"))
-	_, err = e.store.GetQuota(e.admin, ns)
-	wantKind(t, "a registry that fails", err, errcode.Internal)
+	target, err := e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{LimitBytes: 1024})
+	if err != nil || target.Namespace != "library" {
+		t.Fatalf("ChangeQuota() = %+v, %v", target, err)
+	}
+	if got := e.audits.actions(); len(got) != 1 {
+		t.Fatalf("audit entries = %v, want one", got)
+	}
+	if _, err := e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{Delete: true}); err != nil {
+		t.Fatalf("ChangeQuota(delete) = %v", err)
+	}
+	details := e.audits.descriptions()
+	if len(details) != 2 || !strings.Contains(details[0], "set the quota to 1024 bytes") || !strings.Contains(details[1], "delete the quota") {
+		t.Fatalf("audit descriptions = %q", details)
+	}
+	e.requestNamespacePurge(t, ns)
+	_, err = e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{LimitBytes: 1})
+	wantKind(t, "a namespace whose purge is requested", err, errcode.Conflict)
 }

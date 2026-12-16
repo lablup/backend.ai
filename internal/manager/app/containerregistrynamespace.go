@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	namespacesrest "github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespaces"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	namespaceservice "github.com/lablup/backend.ai/internal/service/containerregistrynamespace"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	namespacestore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace"
 	scanstore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespacescan"
@@ -18,6 +19,7 @@ import (
 type containerRegistryNamespaceSlot struct {
 	emptySlot
 	store *namespacestore.Store
+	quota *namespaceservice.Service
 	scans *scanstore.Store
 }
 
@@ -38,13 +40,18 @@ func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	quota, err := namespaceservice.New(namespaceservice.Deps{Store: store})
+	if err != nil {
+		return err
+	}
 	s.store = store
+	s.quota = quota
 	s.scans = scans.store
 	return nil
 }
 
 func (s *containerRegistryNamespaceSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	namespacesrest.Mount(mux, baseURL, namespacesrest.Ops{Namespaces: s.store, Scans: s.scans}, v)
+	namespacesrest.Mount(mux, baseURL, namespacesrest.Ops{Namespaces: s.store, Quota: s.quota, Scans: s.scans}, v)
 }
 
 func (s *containerRegistryNamespaceSlot) connect(r *resolver.Resolver) error {
@@ -52,5 +59,6 @@ func (s *containerRegistryNamespaceSlot) connect(r *resolver.Resolver) error {
 		return errors.New("the container registry namespace store is not built")
 	}
 	r.UseContainerRegistryNamespaces(s.store)
+	r.UseContainerRegistryNamespaceQuota(s.quota)
 	return nil
 }

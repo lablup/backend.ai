@@ -69,3 +69,15 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []registrynamespace
 func (s *Store) UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error) {
 	return standard.Update(ctx, s.std, isGlobalRows{namespaceRows: s.rows}, registrynamespace.IsGlobalItem{ID: id, Input: in})
 }
+
+// Purge requests the permanent deletion of a namespace and its images. It sets desired_state
+// to purged and does not wait for the worker; a repeated request returns the same namespace.
+func (s *Store) Purge(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registrynamespace.Namespace, error) {
+	return standard.Purge(ctx, s.std, s.rows, id)
+}
+
+// PartialBulkPurge requests the purge of each namespace of ids. An item that fails is in
+// Failed and does not undo the others.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.ContainerRegistryNamespaceID) (query.Partial[entity.ContainerRegistryNamespaceID, registrynamespace.Namespace], error) {
+	return standard.PartialBulkPurge(ctx, s.std, s.rows, ids)
+}
