@@ -102,7 +102,9 @@ type CreateInput struct {
 	Tag                  *string
 	CallbackURL          *string
 	Batch                *BatchInput
-	SessionTemplateID    *uuid.UUID
+	// SessionTemplateID is the template the API fills the input with (sessiontemplateapi.Apply)
+	// before the store runs; the store never sees it.
+	SessionTemplateID *uuid.UUID
 }
 
 func isEnvironKey(s string) bool {
@@ -115,9 +117,6 @@ func isRole(s string) bool { return regexp.MustCompile(`^[a-z][a-z0-9_-]*$`).Mat
 // kernel groups. What needs the database (the references, the policies) is checked by the store.
 func (in CreateInput) Validate() error {
 	op := errcode.Create
-	if in.SessionTemplateID != nil {
-		return errcode.NewEntity(Type(), op, errcode.NotImplemented).WithMsg("a session template is not supported yet")
-	}
 	if in.Name != nil {
 		if err := checkName(op, *in.Name); err != nil {
 			return err

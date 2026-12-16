@@ -1,0 +1,25 @@
+// Package sessiontemplatestore is the store of the session template entity that the API
+// server uses. A method runs one operation as one transaction through
+// internal/store/api/pipeline: the gate decides, the body reads, calls the rule functions of
+// internal/domain/sessiontemplate and writes, and the audit record commits with it (a read has
+// none).
+//
+//   - Create is a row.Create spec: the template row, its designated agents, its kernel groups
+//     with the environment, the resource slots and the mounts of each, and the permission graph
+//     node owned and governed by the user and by the project when it has one. The gate asks the
+//     CREATE in the scope of the user (the acting user when the input names none) and of the
+//     project, and the READ of each image, virtual folder, resource group and agent it names
+//     (References).
+//   - Get, BulkGet, Update, SoftDelete, Restore, their partial bulk forms and GlobalSearch are
+//     one line each that calls internal/store/api/standard with sessionTemplateRows. A search
+//     with no state condition returns the ready templates.
+//   - ScopedSearch and MySearch read the templates of the domains, projects and users of the
+//     scopes (a ScopeRequirement of the READ in each scope) and fill their children; MySearch is
+//     the scope of the acting user. They return the ready templates unless the filter has a
+//     condition on the state.
+//   - Purge and PartialBulkPurge call standard.PurgeNow: a deleted template is deleted with
+//     its kernel groups at once, and a ready one is a conflict. The template has no desired state.
+//   - An update that gives kernel groups, or agents, replaces them.
+//
+// It imports internal/domain and internal/store/common and internal/store/api.
+package sessiontemplatestore

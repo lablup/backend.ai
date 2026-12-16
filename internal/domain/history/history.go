@@ -18,6 +18,9 @@ const (
 	CategoryDesiredState Category = "desired_state"
 	// CategoryState is a change of the state of the target.
 	CategoryState Category = "state"
+	// CategoryObservedState is a change of a state observed from outside (runtime_observations).
+	// It has no actor.
+	CategoryObservedState Category = "observed_state"
 )
 
 // Result is the outcome of the transition a record keeps.

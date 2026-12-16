@@ -89,6 +89,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | manager 와 worker 는 같은 형식의 `secret-encryption` 설정(`write-provider-type`, `config-provider`)을 JSON 파일 하나(`-secret-encryption-file`)로 받는다. BEP-1065 의 unified TOML 설정과 달라, 같은 키 목록을 TOML 과 JSON 에 따로 둔다 | `internal/store/common/secretcol/config.go`, `proposals/BEP-1065-encrypted-secret-key-storage.ko.md` |
 | Python 서버와 Go 서버가 같은 DB 를 읽는 동안 두 설정의 key id 와 key 값, write provider 를 같이 맞춘다. 한쪽에 없는 key id 로 쓴 값은 다른 쪽이 복호화하지 못한다 | `internal/domain/secret/provider.go` |
 | 시작할 때 write provider 와 key id 목록을 info 로 남기고 key 값은 남기지 않는다 | `internal/manager/app/main.go`, `internal/worker/app/main.go` |
+| worker 는 시작할 때 이전 scheduling history table 5개의 최근 180일을 최신 순으로 10,000 row 씩 `transition_history` 로 복사한다. batch 와 그 위치(`transition_history_imports`)는 함께 커밋하므로 다시 시작하면 마지막 batch 뒤에서 이어가고 row 는 두 번 복사되지 않는다. `-history-import-off` 와 `-history-import-period` 로 끄거나 줄인다. 실패는 로그에 남기고 worker 를 멈추지 않는다 | `internal/worker/historyimport`, `internal/store/worker/historyimport` |
 | to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
 | error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 만 받는 get, update 는 owner 를 요청이 지목하지 않아 gate 를 만들 수 없어 구현하지 않았다 | `internal/store/api/errorlog/store.go` |
 | fragment 의 settings 는 JSON object 이고, 갱신은 한 문장 `(settings || set) - unset` 으로 계산해 동시에 바뀐 다른 key 를 유지한다 | `internal/store/api/appconfig/queries.sql` |
