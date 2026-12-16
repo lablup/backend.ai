@@ -286,54 +286,22 @@ func TestAggregateCountsByGroup(t *testing.T) {
 	}
 }
 
-// The address of a record follows the masking policy of the audit logs, else the default
-// policy, and a drop policy leaves the address out.
-func TestSearchMasksTheAddress(t *testing.T) {
+// A search returns the address as it was stored: the policy applied when the record was written.
+func TestSearchReturnsTheStoredAddress(t *testing.T) {
 	e := newEnv(t, 0)
 	id := e.insert(t, logRow{typ: typeDomain, id: uuid.Must(uuid.NewV7())})
 	if _, err := e.pool.Exec(t.Context(), `UPDATE audit_logs SET client_ip = '203.0.113.77' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	addressOf := func() *string {
-		res, err := e.store.GlobalSearch(e.admin, auditlog.SearchInput{})
-		if err != nil || len(res.Items) != 1 {
-			t.Fatalf("GlobalSearch = %+v, %v", res, err)
-		}
-		return res.Items[0].ClientIP
-	}
-	if got := addressOf(); got == nil || *got != "203.0.113.77" {
-		t.Fatalf("without a policy = %v, want the address", got)
-	}
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO client_ip_masking_policies (target_type, mode) VALUES ('default', 'truncate')`); err != nil {
-		t.Fatal(err)
-	}
-	if got := addressOf(); got == nil || *got != "203.0.113.0" {
-		t.Fatalf("default truncate = %v, want 203.0.113.0", got)
-	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO client_ip_masking_policies (target_type, mode) VALUES ('audit_logs', 'drop')`); err != nil {
 		t.Fatal(err)
 	}
-	if got := addressOf(); got != nil {
-		t.Fatalf("audit_logs drop = %v, want none", *got)
+	res, err := e.store.GlobalSearch(e.admin, auditlog.SearchInput{})
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("GlobalSearch = %+v, %v", res, err)
 	}
-}
-
-// The cursor search masks too, and an IPv6 address keeps the prefix of the policy.
-func TestCursorSearchMasksAnIPv6Address(t *testing.T) {
-	e := newEnv(t, 0)
-	id := e.insert(t, logRow{typ: typeDomain, id: uuid.Must(uuid.NewV7())})
-	if _, err := e.pool.Exec(t.Context(), `UPDATE audit_logs SET client_ip = '2001:db8:1:2:3:4:5:6' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO client_ip_masking_policies (target_type, mode, ipv6_prefix) VALUES ('audit_logs', 'truncate', 32)`); err != nil {
-		t.Fatal(err)
-	}
-	page, err := e.store.GlobalCursorSearch(e.admin, auditlog.CursorSearchInput{})
-	if err != nil || len(page.Items) != 1 {
-		t.Fatalf("GlobalCursorSearch = %+v, %v", page, err)
-	}
-	if got := page.Items[0].Record.ClientIP; got == nil || *got != "2001:db8::" {
-		t.Fatalf("truncated IPv6 address = %v, want 2001:db8::", got)
+	if got := res.Items[0].ClientIP; got == nil || *got != "203.0.113.77" {
+		t.Fatalf("address = %v, want the stored one", got)
 	}
 }
 

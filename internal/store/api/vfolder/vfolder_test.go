@@ -41,7 +41,17 @@ func ctxOf(u requestctx.ActorUser) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
+// countWake counts the wake-ups.
+type countWake struct{ n *int }
+
+func (c countWake) Notify(entity.Type) { *c.n++ }
+
 func newStore(t *testing.T, pool *pgxpool.Pool) *vfolderstore.Store {
+	t.Helper()
+	return newStoreWith(t, pool, wake{})
+}
+
+func newStoreWith(t *testing.T, pool *pgxpool.Pool, wk interface{ Notify(entity.Type) }) *vfolderstore.Store {
 	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -54,7 +64,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *vfolderstore.Store {
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),
-		Wakeup:    wake{},
+		Wakeup:    wk,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -419,5 +429,40 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	_, vol := w.addGroup(t)
 	w.readyVFolder(t, w.project, vol)
 	spec, orders := vfolderstore.SpecOf(s)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+// The purge request wakes the worker once: a repeated request, which changes nothing, does not.
+func TestRepeatedPurgeRequestDoesNotWakeTheWorker(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	var n int
+	s := newStoreWith(t, pool, countWake{n: &n})
+	_, vol := w.addGroup(t)
+	id := w.readyVFolder(t, w.project, vol)
+	if _, err := s.SoftDelete(w.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("wake-ups after the soft delete = %d, want 0", n)
+	}
+	if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); err != nil || n != 1 {
+		t.Fatalf("first purge: wake-ups = %d, %v; want 1", n, err)
+	}
+	if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); err != nil || n != 1 {
+		t.Fatalf("repeated purge: wake-ups = %d, %v; want still 1", n, err)
+	}
+	if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{Force: true}); err != nil || n != 2 {
+		t.Fatalf("forced purge: wake-ups = %d, %v; want 2", n, err)
+	}
+	res, err := s.PartialBulkPurge(w.admin, []entity.VFolderID{id}, vfolder.PurgeOptions{Force: true})
+	if err != nil || len(res.Successes) != 1 || n != 2 {
+		t.Fatalf("repeated bulk purge: %+v, wake-ups = %d, %v; want still 2", res, n, err)
+	}
+}
+
+func TestSessionOrdersAreServedByAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	spec, orders := vfolderstore.SessionSpecOf(newStore(t, pool))
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

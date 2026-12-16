@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/audit/internal/sqlgen"
@@ -37,6 +39,10 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 	if err != nil {
 		return err
 	}
+	masked, err := s.maskedClientIP(ctx, tx, e.ClientIP)
+	if err != nil {
+		return err
+	}
 	c := common{
 		kind:        string(e.Kind),
 		operation:   operation,
@@ -48,7 +54,7 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 		actedAs:     e.ActedAs.UUID(),
 		description: e.Description,
 		micros:      e.Duration.Microseconds(),
-		clientIP:    e.ClientIP.String(),
+		clientIP:    clientText(masked),
 		status:      statusName(e.Result),
 	}
 	ids, err := s.insert(ctx, tx, e, c)
@@ -70,6 +76,36 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 	return nil
 }
 
+// maskedClientIP returns the address to store: the one the client IP masking policy of the
+// audit logs, else the default one, makes of addr. The policy is read in the transaction, so the
+// record is masked by the policy of its commit. Nil when the policy drops the address.
+func (s *Store) maskedClientIP(ctx context.Context, tx pgx.Tx, addr netip.Addr) (*string, error) {
+	rows, err := s.q.ListAuditMaskingPolicies(ctx, tx)
+	if err != nil {
+		return nil, fmt.Errorf("read the client IP masking policies: %w", err)
+	}
+	policies := make([]clientipmasking.Policy, len(rows))
+	for i, r := range rows {
+		policies[i] = clientipmasking.Policy{TargetType: clientipmasking.Target(r.TargetType), Mode: clientipmasking.Mode(r.Mode)}
+		if r.Ipv4Prefix.Valid {
+			n := int(r.Ipv4Prefix.Int16)
+			policies[i].IPv4Prefix = &n
+		}
+		if r.Ipv6Prefix.Valid {
+			n := int(r.Ipv6Prefix.Int16)
+			policies[i].IPv6Prefix = &n
+		}
+	}
+	return clientipmasking.MaskWrite(policies, clientipmasking.TargetAuditLogs, addr), nil
+}
+
+func clientText(v *string) pgtype.Text {
+	if v == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *v, Valid: true}
+}
+
 // common holds the columns every record of an entry shares.
 type common struct {
 	kind        string
@@ -82,7 +118,7 @@ type common struct {
 	actedAs     uuid.UUID
 	description string
 	micros      int64
-	clientIP    string
+	clientIP    pgtype.Text
 	status      string
 }
 

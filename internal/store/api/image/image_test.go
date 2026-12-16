@@ -333,6 +333,12 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.Pool, spec, orders)
 }
 
+func TestSessionOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := imagestore.SessionSpecOf(e.Store)
+	searchtest.CheckOrderIndexes(t, e.Pool, spec, orders)
+}
+
 func TestGlobalSearchFillsTheResourceLimits(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count') ON CONFLICT DO NOTHING`); err != nil {

@@ -247,3 +247,23 @@ func TestScopedSearchRefusesAllWhenOneTargetIsRefused(t *testing.T) {
 		t.Fatalf("scoped search = %+v, %v", res, err)
 	}
 }
+
+// A target whose state is purging takes no label write, a ready one does.
+func TestSetOnAPurgingTargetIsAConflict(t *testing.T) {
+	e := newEnv(t)
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ('label-purging', 'ready') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	target := e.node(t, id)
+	in := entitylabel.SetInput{Target: target, Key: "k", Value: "v"}
+	if _, err := e.store.Set(e.admin, in); err != nil {
+		t.Fatalf("set on a ready target = %v", err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'purging' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Set(e.admin, in); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("set on a purging target = %v, want Conflict", err)
+	}
+}

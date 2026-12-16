@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -45,6 +46,10 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[vfolder.VFolder]
 	orders   search.OrderMap[vfolder.OrderField]
+
+	sessionSpec     *search.Spec
+	sessionSearcher *search.Searcher[session.Session]
+	sessionOrders   search.OrderMap[session.OrderField]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -75,15 +80,27 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	sessionSpec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.Sessions,
+		Entity:    session.Type(),
+		ID:        schema.SessionsID,
+		CreatedAt: schema.SessionsCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
-		reader:   rbacstore.NewReader(),
-		graph:    d.Graph,
-		history:  d.History,
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, vfolderScanner{}),
+		sessionSpec:     sessionSpec,
+		sessionSearcher: search.New(sessionSpec, sessionScanner{}),
+		sessionOrders:   sessionOrderMap(),
+		std:             standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
+		reader:          rbacstore.NewReader(),
+		graph:           d.Graph,
+		history:         d.History,
+		q:               sqlgen.New(),
+		spec:            spec,
+		searcher:        search.New(spec, vfolderScanner{}),
 		orders: search.OrderMap[vfolder.OrderField]{
 			vfolder.OrderName:      search.Col(schema.VfoldersName),
 			vfolder.OrderUsageMode: search.Col(schema.VfoldersUsageMode),

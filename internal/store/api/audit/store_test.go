@@ -211,3 +211,49 @@ func TestRecordRejectsAnIncompleteEntry(t *testing.T) {
 		})
 	}
 }
+
+// A record stores the address the client IP masking policy of the audit logs, else the default
+// policy, makes of it, and a drop policy stores none.
+func TestRecordMasksTheClientAddress(t *testing.T) {
+	pool := dbtest.New(t)
+	addressOf := func() *string {
+		var v *string
+		if err := pool.QueryRow(t.Context(), `SELECT host(client_ip) FROM audit_logs ORDER BY created_at DESC, id LIMIT 1`).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	write := func(addr string) {
+		e := entry(errcode.Create, audit.KindGlobal)
+		e.ClientIP = netip.MustParseAddr(addr)
+		e.StartedAt = e.StartedAt.Add(time.Second)
+		if err := record(t, pool, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("203.0.113.77")
+	if got := addressOf(); got == nil || *got != "203.0.113.77" {
+		t.Fatalf("without a policy = %v, want the address", got)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO client_ip_masking_policies (target_type, mode) VALUES ('default', 'truncate')`); err != nil {
+		t.Fatal(err)
+	}
+	write("203.0.113.77")
+	if got := addressOf(); got == nil || *got != "203.0.113.0" {
+		t.Fatalf("default truncate = %v, want 203.0.113.0", got)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO client_ip_masking_policies (target_type, mode, ipv6_prefix) VALUES ('audit_logs', 'truncate', 32)`); err != nil {
+		t.Fatal(err)
+	}
+	write("2001:db8:1:2:3:4:5:6")
+	if got := addressOf(); got == nil || *got != "2001:db8::" {
+		t.Fatalf("audit_logs truncate = %v, want 2001:db8::", got)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE client_ip_masking_policies SET mode = 'drop' WHERE target_type = 'audit_logs'`); err != nil {
+		t.Fatal(err)
+	}
+	write("203.0.113.77")
+	if got := addressOf(); got != nil {
+		t.Fatalf("audit_logs drop = %v, want none", *got)
+	}
+}

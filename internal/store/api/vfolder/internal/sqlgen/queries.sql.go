@@ -485,6 +485,34 @@ func (q *Queries) ListMountPolicies(ctx context.Context, db DBTX, arg ListMountP
 	return items, nil
 }
 
+const listVFolderSessionIDs = `-- name: ListVFolderSessionIDs :many
+SELECT DISTINCT kernel_groups.session_id
+FROM kernel_group_vfolder_mounts
+JOIN kernel_groups ON kernel_groups.id = kernel_group_vfolder_mounts.kernel_group_id
+WHERE kernel_group_vfolder_mounts.vfolder_id = $1
+`
+
+// The sessions that mount the vfolder, by the kernel groups of the sessions.
+func (q *Queries) ListVFolderSessionIDs(ctx context.Context, db DBTX, vfolderID entity.VFolderID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, listVFolderSessionIDs, vfolderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var session_id entity.SessionID
+		if err := rows.Scan(&session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDomainForCreate = `-- name: LockDomainForCreate :one
 SELECT d.id
 FROM domains d

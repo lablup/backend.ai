@@ -4,6 +4,9 @@
 //
 //   - Create is a pipeline.Writer that asks the update of the acting user and makes the row
 //     with row.CreateField. It has no graph row.
+//   - Get, Update and PartialBulkUpdate find the owner user of the log by id
+//     (rbac.FieldOwnerRequirement, rbac.BulkFieldOwners): the READ for Get and BulkGet, the
+//     UPDATE for the writes. Update changes is_cleared only.
 //   - GlobalSearch reads the rows after the global read; ScopedSearch after the read of the
 //     owner user, or the global read when it does not pass (rbac.FieldRequirement). A scoped
 //     search with no condition on is_cleared reads the rows that are not cleared.

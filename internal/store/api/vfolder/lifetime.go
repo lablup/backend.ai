@@ -36,26 +36,30 @@ type request struct {
 // stays as it is. A vfolder that is creating or purging, one a session that is not finished
 // mounts, and the source of a clone in progress are a conflict.
 func (s *Store) SoftDelete(ctx context.Context, id entity.VFolderID) (vfolder.VFolder, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, moveWrite{s: s, id: id, req: request{move: moveSoftDelete}})
+	return pipeline.Write(ctx, s.std.Pipeline, &moveWrite{s: s, id: id, req: request{move: moveSoftDelete}})
 }
 
 // Restore changes state back to the one the soft delete started from, ready when none is
 // recorded. A vfolder that is not deleted stays as it is. A vfolder whose purge is requested
 // or whose project is not ready is a conflict.
 func (s *Store) Restore(ctx context.Context, id entity.VFolderID) (vfolder.VFolder, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, moveWrite{s: s, id: id, req: request{move: moveRestore}})
+	return pipeline.Write(ctx, s.std.Pipeline, &moveWrite{s: s, id: id, req: request{move: moveRestore}})
 }
 
 // Purge requests the permanent deletion of a soft deleted vfolder: desired_state becomes
 // purged, and the worker deletes the row. An active deployment that uses the vfolder, and a
 // model card that names it, are a conflict unless the options say otherwise. Repeating the
-// request returns the same vfolder, with force added when the options ask for it.
+// request returns the same vfolder, with force added when the options ask for it. The wake-up
+// is sent after a request that changed the row, not after a repeat.
 func (s *Store) Purge(ctx context.Context, id entity.VFolderID, opts vfolder.PurgeOptions) (vfolder.VFolder, error) {
-	v, err := pipeline.Write(ctx, s.std.Pipeline, moveWrite{s: s, id: id, req: request{move: movePurge, purge: opts}})
+	w := &moveWrite{s: s, id: id, req: request{move: movePurge, purge: opts}}
+	v, err := pipeline.Write(ctx, s.std.Pipeline, w)
 	if err != nil {
 		return vfolder.VFolder{}, err
 	}
-	s.std.Wakeup.Notify(vfolder.Type())
+	if w.changed {
+		s.std.Wakeup.Notify(vfolder.Type())
+	}
 	return v, nil
 }
 
@@ -69,59 +73,74 @@ func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.VFolderID) 
 	return s.bulkMove(ctx, ids, request{move: moveRestore})
 }
 
-// PartialBulkPurge requests the purge of each vfolder of ids with the same options.
+// PartialBulkPurge requests the purge of each vfolder of ids with the same options. The wake-up
+// is sent once, after a request that changed a row.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.VFolderID, opts vfolder.PurgeOptions) (query.Partial[entity.VFolderID, vfolder.VFolder], error) {
-	res, err := s.bulkMove(ctx, ids, request{move: movePurge, purge: opts})
-	if err == nil && len(res.Successes) > 0 {
+	w := &bulkMoveWrite{s: s, ids: ids, req: request{move: movePurge, purge: opts}}
+	res, err := s.runBulkMove(ctx, w)
+	if err == nil && w.changed {
 		s.std.Wakeup.Notify(vfolder.Type())
 	}
 	return res, err
 }
 
 func (s *Store) bulkMove(ctx context.Context, ids []entity.VFolderID, req request) (query.Partial[entity.VFolderID, vfolder.VFolder], error) {
-	w := bulkMoveWrite{s: s, ids: ids, req: req}
-	if err := vfolder.ValidateBulkIDs(w.op().CodeOperation, ids); err != nil {
+	return s.runBulkMove(ctx, &bulkMoveWrite{s: s, ids: ids, req: req})
+}
+
+func (s *Store) runBulkMove(ctx context.Context, w *bulkMoveWrite) (query.Partial[entity.VFolderID, vfolder.VFolder], error) {
+	if err := vfolder.ValidateBulkIDs(w.op().CodeOperation, w.ids); err != nil {
 		return query.Partial[entity.VFolderID, vfolder.VFolder]{}, err
 	}
 	return pipeline.WriteBulk(ctx, s.std.Pipeline, w)
 }
 
-// moveWrite is the write of one lifetime request.
+// moveWrite is the write of one lifetime request. changed is set when the request changed the
+// row.
 type moveWrite struct {
-	s   *Store
-	id  entity.VFolderID
-	req request
+	s       *Store
+	id      entity.VFolderID
+	req     request
+	changed bool
 }
 
-func (w moveWrite) Requirement() rbac.Requirement {
+func (w *moveWrite) Requirement() rbac.Requirement {
 	return rbac.SingleRequirement{Op: singleOp(w.req.move), ID: w.id.Runtime()}
 }
 
-func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (vfolder.VFolder, error) {
-	return w.s.apply(ctx, tx, w.id, w.req)
+func (w *moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (vfolder.VFolder, error) {
+	v, changed, err := w.s.apply(ctx, tx, w.id, w.req)
+	w.changed = changed
+	return v, err
 }
 
-// bulkMoveWrite is the write of a lifetime request on each vfolder of a list.
+// bulkMoveWrite is the write of a lifetime request on each vfolder of a list. changed is set
+// when a request changed a row.
 type bulkMoveWrite struct {
-	s   *Store
-	ids []entity.VFolderID
-	req request
+	s       *Store
+	ids     []entity.VFolderID
+	req     request
+	changed bool
 }
 
-func (w bulkMoveWrite) op() rbac.Operation { return singleOp(w.req.move).Operation }
+func (w *bulkMoveWrite) op() rbac.Operation { return singleOp(w.req.move).Operation }
 
-func (w bulkMoveWrite) Items() []entity.VFolderID { return w.ids }
+func (w *bulkMoveWrite) Items() []entity.VFolderID { return w.ids }
 
-func (bulkMoveWrite) Targets(id entity.VFolderID) []entity.RuntimeID {
+func (*bulkMoveWrite) Targets(id entity.VFolderID) []entity.RuntimeID {
 	return []entity.RuntimeID{id.Runtime()}
 }
 
-func (w bulkMoveWrite) Requirement() rbac.BulkRequirement {
+func (w *bulkMoveWrite) Requirement() rbac.BulkRequirement {
 	return rbac.BulkRequirement{Op: bulkOp(w.req.move), Kind: rbac.BulkEntities}
 }
 
-func (w bulkMoveWrite) Write(ctx context.Context, tx pgx.Tx, id entity.VFolderID) (vfolder.VFolder, error) {
-	return w.s.apply(ctx, tx, id, w.req)
+func (w *bulkMoveWrite) Write(ctx context.Context, tx pgx.Tx, id entity.VFolderID) (vfolder.VFolder, error) {
+	v, changed, err := w.s.apply(ctx, tx, id, w.req)
+	if err == nil && changed {
+		w.changed = true
+	}
+	return v, err
 }
 
 func singleOp(m move) rbac.SingleOp {
@@ -149,15 +168,16 @@ func bulkOp(m move) rbac.BulkOp {
 }
 
 // apply runs one lifetime request in the transaction. The row lock serializes the requests of
-// one vfolder. A request that finds the row as asked writes nothing and records nothing.
-func (s *Store) apply(ctx context.Context, tx pgx.Tx, id entity.VFolderID, req request) (vfolder.VFolder, error) {
+// one vfolder. A request that finds the row as asked writes nothing and records nothing; the
+// bool is whether the request changed the state, the desired state or the force of the row.
+func (s *Store) apply(ctx context.Context, tx pgx.Tx, id entity.VFolderID, req request) (vfolder.VFolder, bool, error) {
 	op := singleOp(req.move).CodeOperation
 	locked, found, err := db.Optional(s.q.LockVFolder(ctx, tx, id))
 	if err != nil {
-		return vfolder.VFolder{}, db.TranslateError(err, vfolder.Type(), op)
+		return vfolder.VFolder{}, false, db.TranslateError(err, vfolder.Type(), op)
 	}
 	if !found {
-		return vfolder.VFolder{}, errcode.NewEntity(vfolder.Type(), op, errcode.NotFound)
+		return vfolder.VFolder{}, false, errcode.NewEntity(vfolder.Type(), op, errcode.NotFound)
 	}
 	cur := toVFolder(sqlgen.GetVFolderRow(locked))
 	var out vfolder.VFolder
@@ -170,13 +190,14 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, id entity.VFolderID, req r
 		out, err = s.requestPurge(ctx, tx, cur, req.purge)
 	}
 	if err != nil {
-		return vfolder.VFolder{}, err
+		return vfolder.VFolder{}, false, err
 	}
+	changed := out.State != cur.State || out.DesiredState != cur.DesiredState || (out.ForceRequestedAt == nil) != (cur.ForceRequestedAt == nil)
 	items := []vfolder.VFolder{out}
 	if err := s.fill(ctx, tx, items); err != nil {
-		return vfolder.VFolder{}, err
+		return vfolder.VFolder{}, false, err
 	}
-	return items[0], nil
+	return items[0], changed, nil
 }
 
 func (s *Store) softDelete(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder) (vfolder.VFolder, error) {

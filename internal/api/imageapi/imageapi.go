@@ -5,11 +5,14 @@ import (
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Ops are the operations of the image the API calls. The store methods document the
@@ -31,9 +34,46 @@ type Ops interface {
 	// caller may not read is in Failed. GetAliases reads the same from the primary.
 	ListAliases(ctx context.Context, in image.AliasListInput) (query.Partial[entity.ImageID, image.AliasList], error)
 	GetAliases(ctx context.Context, in image.AliasListInput) (query.Partial[entity.ImageID, image.AliasList], error)
+	// ListSessions reads one page of the sessions that run the image under the READ of the image.
+	ListSessions(ctx context.Context, id entity.ImageID, in session.SearchInput) (query.Result[session.Session], error)
 	// AddAlias adds an alias to an image and RemoveAlias removes it (a superadmin).
 	AddAlias(ctx context.Context, in image.AddAliasInput) (image.Alias, error)
 	RemoveAlias(ctx context.Context, id entity.ImageAliasID) (image.Alias, error)
+}
+
+// ScanOps is what asks for the scan of a container registry namespace.
+type ScanOps interface {
+	Request(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.ScanInput) (registrynamespace.Scan, error)
+}
+
+// RequestScan asks for the scan of the namespace of the image with the reference of the image
+// and its tag, and returns the scan row without waiting for the worker. The image is read first,
+// so an image the caller may not read is as if it did not exist.
+func RequestScan(ctx context.Context, images Ops, scans ScanOps, id entity.ImageID) (registrynamespace.Scan, error) {
+	img, err := images.Get(ctx, id)
+	if err != nil {
+		return registrynamespace.Scan{}, err
+	}
+	ref := img.ScanReference()
+	return scans.Request(ctx, img.NamespaceID, registrynamespace.ScanInput{Reference: &ref})
+}
+
+// InstalledAgentsOps is what reads the agents an image is installed on (the agent store).
+type InstalledAgentsOps interface {
+	InstalledAgents(ctx context.Context, image entity.ImageID, page query.Page) (query.Result[agent.Agent], error)
+}
+
+// InstalledAgents reads one page of the agents the image is installed on. A caller that may not
+// read the agents gets an empty page.
+func InstalledAgents(ctx context.Context, agents InstalledAgentsOps, id entity.ImageID, page query.Page) (query.Result[agent.Agent], error) {
+	res, err := agents.InstalledAgents(ctx, id, page)
+	if err != nil {
+		if status, _ := problem.Of(err); status == http.StatusForbidden {
+			return query.Result[agent.Agent]{Items: []agent.Agent{}}, nil
+		}
+		return query.Result[agent.Agent]{}, err
+	}
+	return res, nil
 }
 
 // UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty: the

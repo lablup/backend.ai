@@ -9,8 +9,9 @@
 //     acting user may not read is in Failed with Forbidden, and a label of a readable owner
 //     is read with it.
 //
-// The write does not refuse a target in the state `purging`: there is no reader of the state of
-// an entity of any type yet (follow-up).
+// Set and PartialBulkSet refuse a target whose state is `purging` with a Conflict
+// (lifecycle.Conflicts.Update). The state is read by IsEntityPurging, which lists the entity
+// types that have the delete lifetime; a type with no state column is never purging.
 //
 // The filter of the search of an entity on its labels is search.Labels, which an entity
 // store adds to its own condition.

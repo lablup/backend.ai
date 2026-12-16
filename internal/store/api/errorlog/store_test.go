@@ -298,3 +298,61 @@ func TestSearchByAnEmptyRequestStatusFilterIsInvalidInput(t *testing.T) {
 		t.Fatalf("GlobalSearch with requestStatus: {} = %v, want InvalidInput", err)
 	}
 }
+
+func newSuperStore(t *testing.T) (*errorlogstore.Store, context.Context) {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := errorlogstore.New(errorlogstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := insertUser(t, pool, "error-log-update")
+	return s, actorCtx(user, rbac.Superadmin)
+}
+
+func TestGetAndUpdateTheClearedFlag(t *testing.T) {
+	s, ctx := newSuperStore(t)
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	created, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(ctx, created.ID)
+	if err != nil || got.IsCleared {
+		t.Fatalf("Get = %+v, %v; want a log that is not cleared", got, err)
+	}
+	up, err := s.Update(ctx, created.ID, errorlog.UpdateInput{IsCleared: true})
+	if err != nil || !up.IsCleared {
+		t.Fatalf("Update = %+v, %v; want a cleared log", up, err)
+	}
+	if _, err := s.Get(ctx, entity.NewFieldID[entity.ErrorLogKind](uuid.Must(uuid.NewV7()))); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Get of a missing log = %v, want NotFound", err)
+	}
+}
+
+func TestPartialBulkUpdateAnswersEachItem(t *testing.T) {
+	s, ctx := newSuperStore(t)
+	in := errorlog.CreateInput{Severity: errorlog.SeverityError, Source: "webui", Message: "m", ContextLang: "en", ContextEnv: []byte(`{}`)}
+	a, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := entity.NewFieldID[entity.ErrorLogKind](uuid.Must(uuid.NewV7()))
+	res, err := s.PartialBulkUpdate(ctx, []errorlog.BulkUpdateItem{
+		{ID: a.ID, Input: errorlog.UpdateInput{IsCleared: true}},
+		{ID: missing, Input: errorlog.UpdateInput{IsCleared: true}},
+	})
+	if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 || !res.Successes[0].IsCleared {
+		t.Fatalf("PartialBulkUpdate = %+v, %v; want one cleared and one failed", res, err)
+	}
+	if _, err := s.PartialBulkUpdate(ctx, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("PartialBulkUpdate with no item = %v, want InvalidInput", err)
+	}
+}

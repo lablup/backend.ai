@@ -92,3 +92,8 @@ func PartialBulkPurgeOperation() rbac.BulkOp {
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }
+
+// ListSessionsOperation is the list of the sessions that mount a vfolder: the READ of the vfolder.
+func ListSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_vfolder_sessions", errcode.Search)}
+}

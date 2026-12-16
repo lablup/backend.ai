@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
@@ -22,6 +23,8 @@ type Ops interface {
 	capability.GlobalOffsetSearcher[vfolder.SearchInput, vfolder.VFolder]
 	// BulkGet reads each vfolder of ids.
 	BulkGet(ctx context.Context, ids []entity.VFolderID) (query.Partial[entity.VFolderID, vfolder.VFolder], error)
+	// ListSessions reads one page of the sessions that mount the vfolder under the READ of the vfolder.
+	ListSessions(ctx context.Context, id entity.VFolderID, in session.SearchInput) (query.Result[session.Session], error)
 	// Purge requests the permanent deletion of a soft deleted vfolder.
 	Purge(ctx context.Context, id entity.VFolderID, opts vfolder.PurgeOptions) (vfolder.VFolder, error)
 	// PartialBulkPurge requests the purge of each vfolder of ids with the same options.

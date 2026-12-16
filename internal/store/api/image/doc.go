@@ -26,6 +26,8 @@
 //   - ListAliases is a pipeline.ReadNested: one page of the aliases under each image in one
 //     statement. AddAlias and RemoveAlias are pipeline.Write types decided on the image entity
 //     type as a whole (a superadmin).
+//   - ListSessions is a pipeline.ReadNested: one page of the sessions that have a kernel group
+//     of the image, after the READ of the image and the READ of each session.
 //   - GlobalAggregate counts the images in total and by group with the filter of GlobalSearch.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

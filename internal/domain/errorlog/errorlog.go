@@ -98,6 +98,42 @@ func (in CreateInput) Validate() error {
 	return nil
 }
 
+// MaxBulkItems is the most error logs a partial bulk update takes.
+const MaxBulkItems = 100
+
+// UpdateInput is the input of an error log update: the one field that changes.
+type UpdateInput struct {
+	IsCleared bool
+}
+
+// BulkUpdateItem is one error log of a partial bulk update with its input.
+type BulkUpdateItem struct {
+	ID    entity.ErrorLogID
+	Input UpdateInput
+}
+
+// ValidateBulkUpdate checks the items of a partial bulk update: at least one, at most
+// MaxBulkItems, and each log once.
+func ValidateBulkUpdate(items []BulkUpdateItem) error {
+	invalid := func(msg string) error {
+		return errcode.NewEntity(Type(), errcode.Update, errcode.InvalidInput).WithMsg(msg)
+	}
+	if len(items) == 0 {
+		return invalid("no error log is named")
+	}
+	if len(items) > MaxBulkItems {
+		return invalid(fmt.Sprintf("%d error logs are named, over the limit %d", len(items), MaxBulkItems))
+	}
+	seen := make(map[entity.ErrorLogID]struct{}, len(items))
+	for _, it := range items {
+		if _, ok := seen[it.ID]; ok {
+			return invalid(fmt.Sprintf("the error log %s is named twice", it.ID))
+		}
+		seen[it.ID] = struct{}{}
+	}
+	return nil
+}
+
 // Filter is the filter of the error log search. The conditions that are set apply
 // together, and And, Or and Not nest filters.
 type Filter struct {
@@ -157,6 +193,22 @@ func ScopedSearchOperation() rbac.SingleOp {
 // each log.
 func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionRead, "bulk_get_error_logs", errcode.Read)}
+}
+
+// GetOperation is the get of an error log: a read of the owner user.
+func GetOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionRead, "get_error_log", errcode.Read)}
+}
+
+// UpdateOperation is the update of an error log: an update of the owner user.
+func UpdateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionUpdate, "update_error_log", errcode.Update)}
+}
+
+// BulkUpdateOperation is the partial bulk update of error logs: an update of the owner user
+// of each log.
+func BulkUpdateOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(entity.UserKind{}.Type(), rbac.PermissionUpdate, "partial_bulk_update_error_logs", errcode.Update)}
 }
 
 // SearchOperation is the global read of the error logs.

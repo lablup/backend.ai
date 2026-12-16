@@ -60,7 +60,7 @@ type InsertAuditLogsParams struct {
 	ActedAs        uuid.UUID
 	Description    string
 	DurationMicros int64
-	ClientIp       string
+	ClientIp       pgtype.Text
 	Status         string
 	EntityTypes    []string
 	EntityIds      []uuid.UUID
@@ -127,7 +127,7 @@ type InsertUntargetedAuditLogParams struct {
 	ActedAs        uuid.UUID
 	Description    string
 	DurationMicros int64
-	ClientIp       string
+	ClientIp       pgtype.Text
 	Status         string
 }
 
@@ -150,4 +150,42 @@ func (q *Queries) InsertUntargetedAuditLog(ctx context.Context, db DBTX, arg Ins
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listAuditMaskingPolicies = `-- name: ListAuditMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'audit_logs')
+`
+
+type ListAuditMaskingPoliciesRow struct {
+	TargetType string
+	Mode       string
+	Ipv4Prefix pgtype.Int2
+	Ipv6Prefix pgtype.Int2
+}
+
+func (q *Queries) ListAuditMaskingPolicies(ctx context.Context, db DBTX) ([]ListAuditMaskingPoliciesRow, error) {
+	rows, err := db.Query(ctx, listAuditMaskingPolicies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditMaskingPoliciesRow{}
+	for rows.Next() {
+		var i ListAuditMaskingPoliciesRow
+		if err := rows.Scan(
+			&i.TargetType,
+			&i.Mode,
+			&i.Ipv4Prefix,
+			&i.Ipv6Prefix,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

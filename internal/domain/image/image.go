@@ -74,6 +74,15 @@ type Image struct {
 	UpdatedAt    time.Time
 }
 
+// ScanReference is the reference of the one image and tag a namespace scan reads for the
+// image: the namespace and path with the tag, `<image>:<tag>`, or the image alone when it has no tag.
+func (i Image) ScanReference() string {
+	if i.Tag == nil {
+		return i.Image
+	}
+	return i.Image + ":" + *i.Tag
+}
+
 // Alias is an alias of an image, another name that finds it.
 type Alias struct {
 	ID      entity.ImageAliasID
