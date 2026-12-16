@@ -32,7 +32,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/opus-5.5
-  at: 2026-12-15
+  at: 2026-12-16
 status: draft
 ---
 
@@ -248,6 +248,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A fragment create for a definition with no allow list item answers `InvalidInput` with a message.
 - The merged read of app configs (`ReadMerged`) asks the gate in the user scope of the requester through `pipeline.Read` and reads from the standby. The read that needs no login (`ReadPublic`) implements the `PublicReader` of `pipeline.ReadPublic` itself. A public row has a NULL scope id, so the statement of `PublicSearch` (a scope id equal to the public singleton) does not match it, and the read is a merge query of the public fragments only.
 - The scoped searches of the fragment and the error log call `pipeline.Read` directly because `standard` has no scoped search. The global search is `standard.GlobalSearch`, and the fragment fills the name of its definition through `Filler`. The scoped search of the fragment builds its scope condition and its scope type condition from the `Granted.Scopes` the gate passed. The requirement of the error log (`FieldRequirement`) puts no scope in `Granted`, so the owner named in the requirement is the condition of its search. The `BulkGet` of the error log (the GraphQL node loader) finds the owner user of each log in the transaction with `BulkFieldOwners` and asks the gate for its READ; a missing id has the zero `RuntimeID` as its owner.
+- An item of `WriteBulk` has no `References()`. An item whose input requires the READ of another entity runs as a single write.
+- A table with revision numbers (auto generated file, bootstrap script) takes the number as `COALESCE(MAX(revision_number), 0) + 1` after it locks the file row, and a revision is never updated.
 
 ## The worker records transitions too
 
@@ -272,6 +274,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A user create runs in one transaction: the row, the node, the preset roles, the auto_assign roles of the user, domain and public scopes, the personal project (name `project.PersonalName`, then `-2` to `-999`, then the user id) with the user as owner, the join of every model-store project of the domain and `projectIds` (duplicates once, a personal project left out; order: project not found 404, the gate `project.JoinOperation` on `projectIds` only, other domain 400, `project.CheckJoin` 409; `ProvisionGlobal` of the project node before the join), and the READ share of the resource policy and storage policy of the user and of its personal project. A project create shares the policies of the project the same way. An update that changes a policy moves that share, and one that sets a password deletes the `login_sessions` of the user. A non-superadmin that updates itself gets 403 (`updateMyUser`).
 - Follow-up: an update of `domainId` is rejected with 400, and a domain create does not create its model-store project, so a user create in such a domain joins no model-store project.
 - Follow-up: `users.resource_policy` and `projects.resource_policy` are foreign keys with NOT NULL, so the store cannot fill them. Until a migration cleans up those columns, the v2 user create and project create fail (`users.sudo_session_enabled`, `projects.total_resource_slots` and `projects.allowed_vfolder_hosts` are filled with constants). After the migration that cleans up these columns, the skip of the create tests in `store/api/user/create_test.go` on `resource_policy` is removed.
+- A worker store write that must not roll back the rest of a batch when one row fails or is rejected (the write of an artifact revision, the creation of a replica and its session, the report of an artifact registry scan, the reservation and move of a session) runs in a savepoint. The row that failed is rolled back, its failure goes to the parent or to a failure row, and the rest commits.
+- A store with several Machines serves each Step with one query for both the candidates (`ids` NULL, backoff) and the check in the transaction (locked `ids`, base 0).
 - `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.
 
 ## An entity with no state purges at once

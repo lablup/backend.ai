@@ -19,7 +19,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.5
-  at: 2026-12-15
+  at: 2026-12-16
 status: draft
 ---
 
@@ -80,6 +80,8 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 | Action failure | A failed request is a failure row with `from_state` and `to_state` the state of the Action (BEP-1095, "Row whose state stays"). After a failure and a success the Action writes the completion row of its phase (a success row with `from_state` equal to `to_state`, `history.StateChange` with a `Phase`), so the next failure counts from 1; that row does not reset another phase. An Action that never failed writes no completion row unless its spec asks for a stage record. An error the Action gives up on is stored as an observation of the operation (its `runtime_objects` row: the observed state, and the error code and message of the observation; a model definition check is the observation of the storage work) and the Action returns `Applied`, so the Step that reads it runs at once (BEP-1087, "Trigger failure") |
 | Failure that moved | A transition that moved with a failure result (a session that gives up and goes to `terminating`) is a `history.StateChange` with `Result` failure, `Phase`, `ErrorCode` and `Message`, written by the store operation of the Step; its `from_state` and `to_state` differ. A failure of an attempt that did not move has `from_state` equal to `to_state` and the stage in `phase` (`worker.Failure` has `State` only) |
 | Wake another type | A write that makes the Machine of another entity type run commits first, then `wakeup.Notifier.Notify(type)` sends a NOTIFY in a transaction of its own. The store of the Machine takes the `*wakeup.Notifier` in its constructor, and the store operation calls it after the commit. `New` of `worker/app` builds the Notifier from the primary pool and gives it to `register` of a slot (`worker/app/machine_<entity>.go`) as `machineDeps.wake`; `wakeupSender` runs it in the worker group. The Step and the Machine do not see it. The worker already listens on the channel, so the type's scans wake. The same type wakes by `Done` and `Applied` |
+| Field Machine | A Machine registered for a field (replica group, replica) has an empty `Desired`, and its Steps use `lifecycle.NoRequest`. The force of the parent ends the children in the transaction of the parent, so a field Machine has no force Step |
+| Failure of an Action that calls an outside service | A transient error writes a failure row and returns `Retry`. A refusal that will not change stores the observed state `failed` of the operation and does not retry |
 | Routine | `Worker.RegisterRoutine(name, job)` adds work with no Machine, such as a periodic job, under the lease `name`. It runs on one server that holds the lease, with the same acquire, renew, release and restart as a Machine. `name` differs from the other routine names and the entity types of the Machines |
 | Owner purge | `lifecycle.OwnedTransitions()` is `Transitions()` and `begin_purge` (`ready`, `purged` → `purging`) for an entity that has an owner; the phase is the same as the one from `deleted`, since `From` differs. The API accepts a purge request only on a deleted entity, so a `ready` row with `purged` is a child whose owner is purged. The store of the entity writes `deleted_at` in the same update. An entity with a child in another state (a vfolder in `failed`) adds the transition of that state |
 
