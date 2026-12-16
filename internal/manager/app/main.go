@@ -98,7 +98,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		return nil
 	})
 	fs.StringVar(&o.ArtifactStorage, "artifact-storage", getenv("BACKEND_AI_ARTIFACT_STORAGE"), "name of the artifact storage imports go to when no vfolder is given (env BACKEND_AI_ARTIFACT_STORAGE)")
-	fs.StringVar(&o.NetworkDriver, "network-driver", getenv("BACKEND_AI_NETWORK_DRIVER"), "name of the network driver a network is created with (env BACKEND_AI_NETWORK_DRIVER)")
+	fs.StringVar(&o.NetworkDriver, "network-driver", getenv("BACKEND_AI_NETWORK_DRIVER"), "name of the default network driver; temporary until the config file of BEP-1088 holds it (env BACKEND_AI_NETWORK_DRIVER)")
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address of the metric preset runs (env BACKEND_AI_METRIC_STORE_URL)")

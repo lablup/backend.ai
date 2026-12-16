@@ -51,6 +51,10 @@ func (r scopedRead) Requirement() rbac.Requirement {
 func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[network.Network], error) {
+	if len(r.scopes) == 0 {
+		return query.Result[network.Network]{}, errcode.NewEntity(network.Type(), errcode.Search, errcode.InvalidInput).
+			WithMsg("name at least one domain or project")
+	}
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[network.Network]{}, err

@@ -23,9 +23,6 @@ func (s *Store) Create(ctx context.Context, in network.CreateInput) (network.Net
 	if err := in.Validate(); err != nil {
 		return network.Network{}, err
 	}
-	if s.driver == "" {
-		return network.Network{}, network.ErrNoDriver()
-	}
 	n, err := pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 	if err != nil {
 		return network.Network{}, err
@@ -45,6 +42,9 @@ func (w createWrite) Requirement() rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (network.Network, error) {
+	if w.s.driver == "" {
+		return network.Network{}, network.ErrNoDriver()
+	}
 	return row.Create(ctx, w.s.graph, tx, createSpec(w))
 }
 

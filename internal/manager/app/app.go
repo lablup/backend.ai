@@ -59,8 +59,9 @@ type Options struct {
 	// ArtifactStorage is the name of the storage an artifact revision is imported to when the
 	// request names no vfolder.
 	ArtifactStorage string
-	// NetworkDriver is the name of the network driver a network is created with. Empty means
-	// the creation of a network is invalid.
+	// NetworkDriver is the name of the default network driver a network is created with.
+	// Temporary: the config file of BEP-1088 will hold it. Empty means the creation of a
+	// network is invalid.
 	NetworkDriver string
 }
 

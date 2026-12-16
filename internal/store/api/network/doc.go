@@ -5,7 +5,8 @@
 //
 //   - Create makes a network in the state creating, with its permission graph node in the
 //     project and its runtime object, and tells the wake-up after the commit. The project has to
-//     be ready and under the max_network_count of its resource policy. The driver is the
+//     be ready and under the max_network_count of its resource policy, which counts the failed
+//     networks and the networks whose purge is requested too. The driver is the
 //     default of the server settings. The worker makes the network in the runtime.
 //   - Get, BulkGet, Update, GlobalSearch, Purge and PartialBulkPurge are one line each that
 //     calls internal/store/api/standard. A purge request sets desired_state to purged from any

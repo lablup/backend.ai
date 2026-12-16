@@ -115,7 +115,8 @@ func insertFixture(t *testing.T, pool *pgxpool.Pool) fixture {
 	}
 	f := fixture{domain: entity.NewID[entity.DomainKind](domainID), user: entity.NewID[entity.UserKind](userID)}
 	f.project = insertProject(t, pool, f.domain, name)
-	provision(t, pool, f.domain.Runtime(), f.project.Runtime(), f.user.Runtime())
+	provision(t, pool, f.domain.Runtime(), f.user.Runtime())
+	provisionIn(t, pool, f.project.Runtime(), f.domain.Runtime())
 	return f
 }
 
@@ -153,6 +154,22 @@ func provision(t *testing.T, pool *pgxpool.Pool, ids ...entity.RuntimeID) {
 	}
 }
 
+// provisionIn gives the project its graph node under the domain.
+func provisionIn(t *testing.T, pool *pgxpool.Pool, project, domain entity.RuntimeID) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionIn(t.Context(), tx, project, []entity.RuntimeID{domain}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ownerCtx is the user of the fixture as a user with no system role.
 func (e *env) ownerCtx() context.Context {
 	return ctxOf(requestctx.ActorUser{ID: e.user, Role: rbac.User})
@@ -161,9 +178,15 @@ func (e *env) ownerCtx() context.Context {
 // grantIn gives the user a role of the project scope that holds the bits on the networks.
 func (e *env) grantIn(t *testing.T, project entity.ProjectID, bits ...rbac.Permission) {
 	t.Helper()
+	e.grant(t, "project", project.UUID(), bits...)
+}
+
+// grant gives the user a role of the scope that holds the bits on the networks.
+func (e *env) grant(t *testing.T, scopeType string, scope uuid.UUID, bits ...rbac.Permission) {
+	t.Helper()
 	var role uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ('grant-'||gen_random_uuid()::text, 'custom', 'ready', 'project', $1) RETURNING id`, project.UUID()).Scan(&role); err != nil {
+		VALUES ('grant-'||gen_random_uuid()::text, 'custom', 'ready', $2, $1) RETURNING id`, scope, scopeType).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
 	for _, b := range bits {
@@ -232,7 +255,7 @@ func TestCreateRejectsABadName(t *testing.T) {
 
 func TestCreateInAProjectThatIsNotReadyConflicts(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE projects SET state = 'deleted' WHERE id = $1`, e.project.UUID()); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE projects SET state = 'deleted', deleted_at = now() WHERE id = $1`, e.project.UUID()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n"}); !errors.Is(err, errcode.Conflict) {
@@ -260,7 +283,7 @@ func TestScopedSearchKeepsTheProjectScope(t *testing.T) {
 	n := e.create(t, "mine")
 	e.setState(t, n, network.StateReady)
 	other := insertProject(t, e.pool, e.domain, "other-"+uuid.Must(uuid.NewV7()).String()[:8])
-	provision(t, e.pool, other.Runtime())
+	provisionIn(t, e.pool, other.Runtime(), e.domain.Runtime())
 	e.grantIn(t, e.project, rbac.PermissionRead)
 	owner := e.ownerCtx()
 
@@ -285,6 +308,24 @@ func TestScopedSearchReadsADomainAsItsProjects(t *testing.T) {
 		if err != nil || len(res.Items) != 1 || res.Items[0].ID != n.ID {
 			t.Errorf("scope %v: %+v, %v; want the network", sc.Kind, res.Items, err)
 		}
+	}
+}
+
+func TestAUserWithTheRoleOfTheDomainReadsItsNetworks(t *testing.T) {
+	e := newEnv(t)
+	n := e.create(t, "n")
+	e.setState(t, n, network.StateReady)
+	e.grant(t, "domain", e.domain.UUID(), rbac.PermissionRead)
+	res, err := e.store.ScopedSearch(e.ownerCtx(), []network.Scope{network.DomainScope(e.domain)}, network.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != n.ID {
+		t.Fatalf("scoped search of the domain by a domain role = %+v, %v; want the network", res.Items, err)
+	}
+}
+
+func TestScopedSearchWithoutAScopeIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.store.ScopedSearch(e.admin, nil, network.SearchInput{}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("scoped search with no scope = %v, want invalid input", err)
 	}
 }
 
