@@ -43,5 +43,5 @@ func (*resourceGroupResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Op
 	nodes[domainResourceGroupTypeName] = dataloadgen.NewLoader(r.domainResourceGroupNodes, opts...)
 	nodes[projectResourceGroupTypeName] = dataloadgen.NewLoader(r.projectResourceGroupNodes, opts...)
 	nodes[userResourceGroupTypeName] = dataloadgen.NewLoader(r.userResourceGroupNodes, opts...)
-	nodes[resourceGroupStorageVolumeTypeName] = dataloadgen.NewLoader(r.storageVolumeNodes, opts...)
+	nodes[resourceGroupStorageVolumeTypeName] = dataloadgen.NewLoader(r.resourceGroupStorageVolumeNodes, opts...)
 }
