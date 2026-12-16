@@ -71,11 +71,10 @@ func (s *Store) ApplyKernel(ctx context.Context, t session.KernelTransition, ids
 		failed := false
 		if t.Phase == session.PhaseKernelRun {
 			var left []uuid.UUID
-			left, err = s.dropUnknownAgents(ctx, tx, kernelUUIDs(lockedIDs))
+			left, failed, err = s.dropUnknownAgents(ctx, tx, kernelUUIDs(lockedIDs))
 			if err != nil {
 				return nil, err
 			}
-			failed = len(left) < len(lockedIDs)
 			lockedIDs = lockedIDs[:0:0]
 			for _, id := range left {
 				lockedIDs = append(lockedIDs, entity.NewFieldID[entity.KernelKind](id))
@@ -170,30 +169,30 @@ func runKernelIDs(rows []sqlgen.RunKernelsRow) []entity.KernelID {
 }
 
 // dropUnknownAgents turns the report of a kernel that runs on an agent that does not exist into
-// a failed observation instead of a move that fails on the foreign key. It returns the other kernels.
-func (s *Store) dropUnknownAgents(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
+// a failed observation instead of a move that fails on the foreign key. It returns the other
+// kernels and whether a failure was recorded; a kernel with a newer observation is skipped.
+func (s *Store) dropUnknownAgents(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, bool, error) {
 	unknown, err := s.q.UnknownAgentKernels(ctx, tx, ids)
 	if err != nil {
-		return nil, fmt.Errorf("find the kernels on an unknown agent: %w", err)
+		return nil, false, fmt.Errorf("find the kernels on an unknown agent: %w", err)
 	}
 	if len(unknown) == 0 {
-		return ids, nil
+		return ids, false, nil
 	}
 	body, err := json.Marshal(session.KernelObserved{ErrorCode: codeUnknownAgent, Message: "the runtime reports an agent that does not exist"})
 	if err != nil {
-		return nil, fmt.Errorf("encode the reason: %w", err)
+		return nil, false, fmt.Errorf("encode the reason: %w", err)
 	}
+	recorded := false
 	for _, id := range unknown {
 		res, err := s.objects.Record(ctx, tx, runtimeobject.Report{
 			Key:   runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id)},
 			State: string(session.ObservedFailed), At: time.Now(), Observed: body,
 		})
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if !res.Applied {
-			return nil, fmt.Errorf("record the failure of the kernel %s: a newer observation exists", id)
-		}
+		recorded = recorded || res.Applied
 	}
-	return slices.DeleteFunc(slices.Clone(ids), func(id uuid.UUID) bool { return slices.Contains(unknown, id) }), nil
+	return slices.DeleteFunc(slices.Clone(ids), func(id uuid.UUID) bool { return slices.Contains(unknown, id) }), recorded, nil
 }

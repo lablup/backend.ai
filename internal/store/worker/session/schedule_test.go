@@ -187,18 +187,62 @@ func TestTheCandidatesLeaveOutASessionWhoseUserIsAtTheLimit(t *testing.T) {
 	}
 }
 
-// The candidates leave out a session whose project is at the limit of every resource group, and
-// one whose domain is at the limit of its resource group.
-func TestTheCandidatesLeaveOutASessionWhoseProjectOrDomainIsAtTheLimit(t *testing.T) {
+// The candidates leave out a session whose project is at the limit of every resource group while
+// its user and domain have no limit.
+func TestTheCandidatesLeaveOutASessionWhoseProjectIsAtTheLimit(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
-	e.SetupProject(sessiontest.Valid(e.Policy(1)), sessiontest.Valid(e.Policy(1)))
+	e.SetupProject(uuid.NullUUID{}, sessiontest.Valid(e.Policy(1)))
 	e.AddAgent(agentA(), e.GroupA, 16)
 	e.AddAgent(agentB(), e.GroupB, 16)
 	running, _ := e.AddSession(e.GroupA, "running")
 	holding(t, e, running)
 	e.AddSession(e.GroupB, "waits")
 	if got := candidates(t, newStore(t, e)); len(got) != 0 {
-		t.Fatalf("candidates = %v, want none: the project and the domain are full", got)
+		t.Fatalf("candidates = %v, want none: the project is full", got)
+	}
+}
+
+// The candidates leave out a session whose domain is at the limit of every resource group while
+// its user and project have no limit.
+func TestTheCandidatesLeaveOutASessionWhoseDomainIsAtTheLimit(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.SetupProject(sessiontest.Valid(e.Policy(1)), uuid.NullUUID{})
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.AddAgent(agentB(), e.GroupB, 16)
+	running, _ := e.AddSession(e.GroupA, "running")
+	holding(t, e, running)
+	e.AddSession(e.GroupB, "waits")
+	if got := candidates(t, newStore(t, e)); len(got) != 0 {
+		t.Fatalf("candidates = %v, want none: the domain is full", got)
+	}
+}
+
+// The limit of the project in one resource group leaves the other group alone.
+func TestTheCandidatesLeaveOutASessionWhoseProjectGroupIsAtTheLimit(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.LimitProject(e.GroupA, 1)
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.AddAgent(agentB(), e.GroupB, 16)
+	running, _ := e.AddSession(e.GroupA, "running")
+	holding(t, e, running)
+	e.AddSession(e.GroupA, "waits")
+	other, _ := e.AddSession(e.GroupB, "other group")
+	if got := candidates(t, newStore(t, e)); len(got) != 1 || got[0] != sid(other) {
+		t.Fatalf("candidates = %v, want only the session of the other group", got)
+	}
+}
+
+// The policy of the user for every resource group stops a session in another group.
+func TestTheCandidatesLeaveOutASessionWhoseUserPolicyCoversEveryGroup(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.SetUserPolicy(e.Policy(1))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.AddAgent(agentB(), e.GroupB, 16)
+	running, _ := e.AddSession(e.GroupA, "running")
+	holding(t, e, running)
+	e.AddSession(e.GroupB, "waits")
+	if got := candidates(t, newStore(t, e)); len(got) != 0 {
+		t.Fatalf("candidates = %v, want none: the user is full", got)
 	}
 }
 
@@ -222,11 +266,11 @@ func TestTheCandidatesLeaveOutASessionWhoseDomainGroupIsAtTheLimit(t *testing.T)
 func TestTheCandidatesLeaveOutASessionWithoutAnAliveAgent(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	e.AddAgent(agentA(), e.GroupA, 16)
-	e.AddSession(e.GroupA, "dead agent")
+	alive, _ := e.AddSession(e.GroupA, "dead agent")
 	e.AddSession(e.GroupB, "no agent")
 	s := newStore(t, e)
-	if got := candidates(t, s); len(got) != 2 {
-		t.Fatalf("candidates = %v, want both while the agent is alive", got)
+	if got := candidates(t, s); len(got) != 1 || got[0] != sid(alive) {
+		t.Fatalf("candidates = %v, want only the session of the group with an alive agent", got)
 	}
 	if _, err := e.Pool.Exec(t.Context(), `UPDATE runtime_objects SET observed_state = 'lost' WHERE target_type = 'agent'`); err != nil {
 		t.Fatal(err)

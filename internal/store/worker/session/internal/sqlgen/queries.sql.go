@@ -2382,7 +2382,7 @@ WITH held AS (
     SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
-    WHERE hs.state = ANY($9::text[])
+    WHERE hs.state = ANY($8::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -2401,7 +2401,7 @@ WHERE s.state = $1 AND s.desired_state = $2
         WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
             AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
             AND (
-                s.cluster_mode <> $3::text
+                s.cluster_mode <> 'single-node'
                 OR NOT EXISTS (
                     SELECT 1
                     FROM (
@@ -2460,21 +2460,20 @@ WHERE s.state = $1 AND s.desired_state = $2
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $4)
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3)
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
     )
 ORDER BY s.tier DESC, s.created_at, s.id
-LIMIT $8
+LIMIT $7
 `
 
 type ScheduleCandidatesParams struct {
 	FromState    string
 	DesiredState string
-	SingleNode   string
 	Phase        pgtype.Text
 	BaseSeconds  float64
 	MaxExponent  int32
@@ -2490,7 +2489,6 @@ func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleC
 	rows, err := db.Query(ctx, scheduleCandidates,
 		arg.FromState,
 		arg.DesiredState,
-		arg.SingleNode,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -2560,7 +2558,11 @@ SELECT k.id
 FROM kernels k
 JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
 WHERE k.id = ANY($1::uuid[]) AND o.observed_state = 'running' AND o.observed->>'agent_id' IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM agents ag WHERE ag.id::text = o.observed->>'agent_id')
+    AND NOT EXISTS (
+        SELECT 1 FROM agents ag
+        WHERE o.observed->>'agent_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            AND ag.id = CASE WHEN o.observed->>'agent_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (o.observed->>'agent_id')::uuid END
+    )
 `
 
 // The kernels of ids whose runtime reports an agent that does not exist or is not an id.

@@ -59,7 +59,7 @@ WITH held AS (
     SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
-    WHERE hs.state = ANY(@holding::text[])
+    WHERE hs.state = ANY(@holding::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -78,7 +78,7 @@ WHERE s.state = @from_state AND s.desired_state = @desired_state
         WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
             AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
             AND (
-                s.cluster_mode <> @single_node::text
+                s.cluster_mode <> 'single-node'
                 OR NOT EXISTS (
                     SELECT 1
                     FROM (
@@ -359,7 +359,11 @@ SELECT k.id
 FROM kernels k
 JOIN runtime_objects o ON o.external_kind = 'kernel' AND o.external_id = k.id::text
 WHERE k.id = ANY(@ids::uuid[]) AND o.observed_state = 'running' AND o.observed->>'agent_id' IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM agents ag WHERE ag.id::text = o.observed->>'agent_id');
+    AND NOT EXISTS (
+        SELECT 1 FROM agents ag
+        WHERE o.observed->>'agent_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            AND ag.id = CASE WHEN o.observed->>'agent_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (o.observed->>'agent_id')::uuid END
+    );
 
 -- name: FailedReasons :many
 -- The reason a runtime gave up on a kernel, for the history row of the session.

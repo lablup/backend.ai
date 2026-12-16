@@ -36,6 +36,9 @@ func New(t *testing.T, pool *pgxpool.Pool) *Env {
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, 'cpu', 'count')`, pgx.NamedArgs{"p1": e.Slot})
 		e.Exec(tx, `INSERT INTO domains (id, name, state) VALUES (@p1, @p2, 'ready')`, pgx.NamedArgs{"p1": e.Domain, "p2": "d-" + e.Domain.String()})
+		e.Exec(tx, `INSERT INTO users (id, username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+			VALUES (@p1, @p2, @p3, @p4, 'user', 'p', false, gen_random_uuid(), gen_random_uuid())`,
+			pgx.NamedArgs{"p1": e.User, "p2": "u-" + e.User.String(), "p3": e.User.String() + "@example.com", "p4": e.Domain})
 		e.Exec(tx, `INSERT INTO projects (id, name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
 			VALUES (@p1, @p2, '{}', '{}', 'default', 'general', @p3)`, pgx.NamedArgs{"p1": e.Project, "p2": "p-" + e.Project.String(), "p3": e.Domain})
 	})
@@ -246,4 +249,12 @@ func (e *Env) ObservedState(kernel uuid.UUID) string {
 		e.T.Fatal(err)
 	}
 	return s
+}
+
+// SetUserPolicy sets the resource policy of the user for every resource group.
+func (e *Env) SetUserPolicy(policy uuid.UUID) {
+	e.T.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE users SET resource_policy_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": e.User, "p2": policy})
+	})
 }

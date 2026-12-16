@@ -78,7 +78,7 @@ func forceParams(t session.Transition, sc session.Scan) sqlgen.ForceCandidatesPa
 
 func scheduleParams(t session.Transition, sc session.Scan) sqlgen.ScheduleCandidatesParams {
 	return sqlgen.ScheduleCandidatesParams{
-		Holding: holdingStates(), SingleNode: string(session.SingleNode),
+		Holding:   holdingStates(),
 		FromState: string(t.From), DesiredState: string(t.Desired), Phase: phaseOf(t.Phase),
 		BaseSeconds: sc.Base.Seconds(), MaxSeconds: sc.Maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(sc.Limit),
 	}

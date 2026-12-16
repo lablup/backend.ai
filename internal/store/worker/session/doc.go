@@ -12,5 +12,5 @@
 // covers the session. The placements run one at a time under an advisory lock, each session in a
 // savepoint that holds its reservation and its move, so the next session counts it against the
 // limits and the capacity; the candidates leave out a session that must wait for a limit or for
-// an agent. The scheduling algorithm, the reservation that waits and the preemption are not here.
+// an agent. A session that waits for the total of a slot in a policy stays a candidate. The scheduling algorithm, the reservation that waits and the preemption are not here.
 package workersession
