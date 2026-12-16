@@ -334,7 +334,8 @@ func TestDomainAssignmentLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.ReplaceDomainAssignments(e.admin, with, []storagegroup.AssignmentInput{{StorageGroupID: group.ID}}); err != nil {
+	policy := policyWithNode(t, e, "p-list")
+	if _, err := e.store.ReplaceDomainAssignments(e.admin, with, []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &policy}}); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.store.DomainAssignmentLists(e.admin, []entity.DomainID{with, without})
