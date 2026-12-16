@@ -9,6 +9,8 @@
 //     READ of every session, or the global READ.
 //   - ScopedAggregates answers one scope at a time (a session, a user, a project or a domain).
 //     A scope the caller may not read has the reason in its entry and the others are answered.
+//   - SearchOfSession reads the resource allocations of the current kernels of one session under
+//     its READ. ScopedSearch of a session scope also reads the kernels of earlier runs.
 //   - SearchOfKernel reads the resource allocations of one kernel. The kernel is named by its
 //     id alone, so the gate reads its session first (rbac.FieldOwnerRequirement).
 //   - EffectiveLimits, AdminEffectiveLimits and PresetAvailabilities compute what a user can

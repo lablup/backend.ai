@@ -468,7 +468,7 @@ func (r *sessionResolver) ResourceAllocations(ctx context.Context, obj *gen.Sess
 	if filter != nil {
 		in.Filter = resourceAllocationFilter(*filter)
 	}
-	res, err := r.Resolver.ResourceAllocations.SearchOfSession(ctx, entity.NewID[entity.SessionKind](obj.EntityID), in)
+	res, err := r.Resolver.ResourceAllocations.SearchOfSession(ctx, sessionID(obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}

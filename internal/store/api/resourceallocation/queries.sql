@@ -117,7 +117,6 @@ WHERE s.resource_policy_id = @policy_id AND s.limit_type = 'total';
 -- policy: the requested quantity of the current kernels of the sessions in a holding state.
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
@@ -129,7 +128,6 @@ GROUP BY t.slot_name;
 -- policy: the requested quantity of the current kernels of the sessions in a holding state.
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
@@ -141,7 +139,6 @@ GROUP BY t.slot_name;
 -- policy: the requested quantity of the current kernels of the sessions in a holding state.
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
@@ -153,7 +150,6 @@ GROUP BY t.slot_name;
 -- policy: the requested quantity of the current kernels of the sessions in a holding state.
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id

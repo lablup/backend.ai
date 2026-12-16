@@ -179,8 +179,9 @@ func TestSearchOfKernel(t *testing.T) {
 	}
 }
 
-// The allocations of a session are the ones of its current kernels, the same ids as the scoped
-// search of the session answers, and an earlier run's kernel has none of them in the list.
+// The allocations of a session are the ones of its current kernels, the same ids as
+// SearchOfKernel answers for the current kernel, and a kernel of an earlier run has none of them
+// in the list.
 func TestSearchOfSession(t *testing.T) {
 	e := newEnv(t)
 	earlier, _ := e.f.Kernel(sessionstoretest.KernelSpec{Session: e.mine, Earlier: true})

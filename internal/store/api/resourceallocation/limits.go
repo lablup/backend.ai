@@ -116,7 +116,8 @@ func (r presetsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 // them: the assignable quantity of a slot is the smallest of what is left in the six
 // policies of the user, the project and the domain (each one's own and its assignment to the
 // resource group) and what is free in the resource group. A resource group that does not
-// exist or that none of the project, its domain and the user is assigned is not found.
+// exist, is not active, or is not assigned to all of the project, its domain and the user is
+// not found.
 func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput) (resourceallocation.EffectiveLimits, error) {
 	fail := func(err error) (resourceallocation.EffectiveLimits, error) {
 		return resourceallocation.EffectiveLimits{}, db.TranslateError(err, resourceallocation.Type(), errcode.Read)

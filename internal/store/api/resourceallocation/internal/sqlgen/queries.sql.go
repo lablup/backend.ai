@@ -666,7 +666,6 @@ func (q *Queries) OccupiedByDomainInGroup(ctx context.Context, db DBTX, arg Occu
 const occupiedByProject = `-- name: OccupiedByProject :many
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
@@ -709,7 +708,6 @@ func (q *Queries) OccupiedByProject(ctx context.Context, db DBTX, arg OccupiedBy
 const occupiedByProjectInGroup = `-- name: OccupiedByProjectInGroup :many
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
@@ -753,7 +751,6 @@ func (q *Queries) OccupiedByProjectInGroup(ctx context.Context, db DBTX, arg Occ
 const occupiedByUser = `-- name: OccupiedByUser :many
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
@@ -796,7 +793,6 @@ func (q *Queries) OccupiedByUser(ctx context.Context, db DBTX, arg OccupiedByUse
 const occupiedByUserInGroup = `-- name: OccupiedByUserInGroup :many
 SELECT t.slot_name, trim_scale(sum(a.requested))::text AS quantity
 FROM sessions s
-JOIN projects p ON p.id = s.project_id
 JOIN kernels k ON k.session_id = s.id AND k.is_current
 JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
