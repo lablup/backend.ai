@@ -75,6 +75,25 @@ func addSession(t *testing.T, pool *pgxpool.Pool, state string, endedDaysAgo int
 	return id
 }
 
+// addUser makes a ready user in a new domain, which the foreign key of login_history needs.
+func addUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
+	t.Helper()
+	name := "u" + uuid.Must(uuid.NewV7()).String()[24:]
+	execSQL(t, pool, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name)
+	var id uuid.UUID
+	err := pool.QueryRow(t.Context(), `WITH d AS (INSERT INTO domains (name, state) VALUES ($1::text, 'ready') RETURNING id),
+		rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state, deleted_at)
+		SELECT $1::text, $1::text || '@example.com', d.id, 'user', $1::text, false, rp.id, sp.id, 'ready', NULL, NULL FROM d, rp, sp
+		RETURNING id`, name).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func sessionExists(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) bool {
 	t.Helper()
 	var n int
@@ -130,11 +149,12 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 // one deletes the old rows of its category and keeps the new ones.
 func TestDisabledPolicyKeepsItsRows(t *testing.T) {
 	pool := dbtest.New(t)
+	user := addUser(t, pool)
 	for _, age := range []string{"90 days", "1 day"} {
 		execSQL(t, pool, `INSERT INTO audit_logs (operation, action_name, action_id, description, status, created_at)
 			VALUES ('create', 'x', gen_random_uuid(), 'd', 'success', now() - $1::interval)`, age)
 		execSQL(t, pool, `INSERT INTO login_history (user_id, result, created_at)
-			VALUES (gen_random_uuid(), 'success', now() - $1::interval)`, age)
+			VALUES ($1, 'success', now() - $2::interval)`, user, age)
 	}
 	setPolicy(t, pool, policySpec{"logs", 30, false})
 	setPolicy(t, pool, policySpec{"login", 30, true})
