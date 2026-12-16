@@ -26,6 +26,8 @@ type Ops interface {
 	capability.ScopedOffsetSearcher[project.Scope, project.SearchInput, project.Project]
 	capability.GlobalCursorSearcher[project.CursorInput, project.CursorPage]
 	capability.GlobalAggregator[project.AggregateInput]
+	// PartialBulkCreate creates each item; a failed item is in Failed with its index.
+	PartialBulkCreate(ctx context.Context, items []project.CreateInput) (query.Partial[int, project.Project], error)
 	// MySearch searches the projects the acting user is in.
 	MySearch(ctx context.Context, in project.SearchInput) (query.Result[project.Project], error)
 	// SearchDeployments searches the deployments of a project.

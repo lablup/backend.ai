@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/projectapi"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -34,8 +35,25 @@ func (r *mutationResolver) CreateProject(ctx context.Context, input gen.CreatePr
 
 // PartialBulkCreateProject is the resolver for the partialBulkCreateProject field.
 func (r *mutationResolver) PartialBulkCreateProject(ctx context.Context, input gen.PartialBulkCreateProjectInput) (*gen.PartialBulkCreateProjectPayload, error) {
-	var zero *gen.PartialBulkCreateProjectPayload
-	return zero, notImplemented("Mutation", "partialBulkCreateProject", "PartialBulkCreateProjectPayload")
+	items := make([]project.CreateInput, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = projectCreateInput(*it)
+	}
+	res, err := r.Projects.PartialBulkCreate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkCreateProjectPayload{
+		Successes: make([]*gen.Project, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkCreateFailure, 0, len(res.Failed)),
+	}
+	for _, p := range res.Successes {
+		out.Successes = append(out.Successes, projectNode(p))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkCreateFailure{Index: f.ID, Message: projectapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // UpdateProject is the resolver for the updateProject field.

@@ -91,3 +91,9 @@ func CreateOperation() rbac.ScopeOp {
 func UpdateMyOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_my_user", errcode.Update)}
 }
+
+// UnblockLoginOperation is the clearing of the failed login records of a user: the global
+// UPDATE of the user type.
+func UnblockLoginOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "unblock_user_login", errcode.Update)}
+}

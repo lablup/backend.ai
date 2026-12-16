@@ -2,6 +2,10 @@ package loginsessionsrest
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -9,10 +13,15 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/loginsessionapi"
 	"github.com/lablup/backend.ai/internal/api/rest/loginsessions/gen"
+	usersrest "github.com/lablup/backend.ai/internal/api/rest/users"
+	"github.com/lablup/backend.ai/internal/api/userapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/loginsession"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/domain/storagegroup"
+	"github.com/lablup/backend.ai/internal/domain/user"
 )
 
 type captureOps struct {
@@ -101,9 +110,94 @@ func TestRevokeUserSessionsListsTheRevokedOnes(t *testing.T) {
 	}
 }
 
-func TestUnblockUserLoginIsNotImplemented(t *testing.T) {
-	_, err := (&Handler{ops: &captureOps{}}).UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{})
-	if kind, _ := errcode.KindOf(err); kind != errcode.NotImplemented {
-		t.Fatalf("UnblockUserLogin = %v, want NotImplemented", err)
+type unblockUsers struct {
+	id  entity.UserID
+	err error
+}
+
+func (u *unblockUsers) UnblockLogin(_ context.Context, id entity.UserID) (user.User, error) {
+	u.id = id
+	return user.User{ID: id, Username: "name"}, u.err
+}
+
+type jsonRenderer struct{}
+
+func (jsonRenderer) UserJSON(_ context.Context, u user.User) ([]byte, error) {
+	return json.Marshal(map[string]any{"id": u.ID.UUID(), "username": u.Username})
+}
+
+func TestUnblockUserLoginAnswersTheUserOfTheStore(t *testing.T) {
+	users := &unblockUsers{}
+	id := uuid.Must(uuid.NewV7())
+	res, err := (&Handler{ops: &captureOps{}, users: users, renderer: jsonRenderer{}}).UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{UserId: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if users.id.UUID() != id {
+		t.Fatalf("UnblockLogin got %v, want %v", users.id, id)
+	}
+	rec := httptest.NewRecorder()
+	if err := res.VisitUnblockUserLoginResponse(rec); err != nil {
+		t.Fatal(err)
+	}
+	var got gen.User
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Id != id || got.Username != "name" {
+		t.Fatalf("payload = %s, %v", rec.Body.String(), err)
+	}
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("status = %d, content type = %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+type userOps struct{ userapi.Ops }
+
+func (userOps) ResourceGroupAssignmentLists(context.Context, []entity.UserID) (query.Partial[entity.UserID, resourcegroup.UserAssignmentList], error) {
+	return query.Partial[entity.UserID, resourcegroup.UserAssignmentList]{}, nil
+}
+
+type noStorage struct{}
+
+func (noStorage) UserAssignmentLists(context.Context, []entity.UserID) (query.Partial[entity.UserID, storagegroup.UserAssignmentList], error) {
+	return query.Partial[entity.UserID, storagegroup.UserAssignmentList]{}, nil
+}
+
+func TestUnblockUserLoginRendersWithTheRendererOfTheUsersTag(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	renderer := usersrest.NewRenderer(usersrest.Stores{Ops: userOps{}, Storage: noStorage{}})
+	h := &Handler{ops: &captureOps{}, users: &unblockUsers{}, renderer: renderer}
+	res, err := h.UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{UserId: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	if err := res.VisitUnblockUserLoginResponse(rec); err != nil {
+		t.Fatal(err)
+	}
+	var got gen.User
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("body %s: %v", rec.Body.String(), err)
+	}
+	if got.Id != id || got.Username != "name" || got.ResourceGroupAssignments == nil {
+		t.Fatalf("payload = %+v", got)
+	}
+}
+
+func TestUnblockUserLoginKeepsTheErrorOfTheStore(t *testing.T) {
+	users := &unblockUsers{err: errcode.NewEntity(user.Type(), errcode.Update, errcode.Forbidden)}
+	_, err := (&Handler{ops: &captureOps{}, users: users, renderer: jsonRenderer{}}).UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{})
+	if kind, _ := errcode.KindOf(err); kind != errcode.Forbidden {
+		t.Fatalf("UnblockUserLogin = %v, want Forbidden", err)
+	}
+}
+
+type failRenderer struct{ err error }
+
+func (f failRenderer) UserJSON(context.Context, user.User) ([]byte, error) { return nil, f.err }
+
+func TestUnblockUserLoginKeepsTheErrorOfTheRenderer(t *testing.T) {
+	want := errcode.NewEntity(user.Type(), errcode.Update, errcode.Internal)
+	h := &Handler{ops: &captureOps{}, users: &unblockUsers{}, renderer: failRenderer{err: want}}
+	if _, err := h.UnblockUserLogin(t.Context(), gen.UnblockUserLoginRequestObject{}); !errors.Is(err, want) {
+		t.Fatalf("UnblockUserLogin = %v, want %v", err, want)
 	}
 }

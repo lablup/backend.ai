@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -124,20 +123,6 @@ func (e env) count(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
-// notNullViolation is the SQLSTATE of a NOT NULL violation.
-const notNullViolation = "23502"
-
-// skipLegacy skips the test when the create hits the NOT NULL column resource_policy of users
-// or projects, which the schema keeps until its migration. Any other error is the caller's.
-func skipLegacy(t *testing.T, err error) {
-	t.Helper()
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == notNullViolation && pg.ColumnName == "resource_policy" &&
-		(pg.TableName == "users" || pg.TableName == "projects") {
-		t.Skip("legacy resource_policy column is NOT NULL until its migration")
-	}
-}
-
 func suffix() string {
 	s := uuid.Must(uuid.NewV7()).String()
 	return s[len(s)-8:]
@@ -183,7 +168,6 @@ func TestCreateWithoutAPasswordMakesAPersonalProjectOwnedByTheUser(t *testing.T)
 	d := newDomain(t, e.pool)
 	name := "u" + suffix()
 	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
-	skipLegacy(t, err)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +203,6 @@ func TestCreateRejectsAProjectOfAnotherDomain(t *testing.T) {
 		DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true,
 		ProjectIDs: []entity.ProjectID{project},
 	})
-	skipLegacy(t, err)
 	var ec *errcode.Error
 	if !errorsAs(err, &ec) || ec.Code() != "project_create_bad-request" {
 		t.Fatalf("err = %v, want project_create_bad-request", err)
@@ -248,7 +231,6 @@ func (e env) create(t *testing.T, d entity.DomainID, ids ...entity.ProjectID) us
 	t.Helper()
 	name := "u" + suffix()
 	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: ids})
-	skipLegacy(t, err)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +310,6 @@ func TestCreateByAUserWithoutTheJoinPermissionIsForbidden(t *testing.T) {
 		return err
 	}
 	err := create()
-	skipLegacy(t, err)
 	if err != nil {
 		t.Fatalf("create without a join: %v", err)
 	}
@@ -470,4 +451,111 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := userstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func (e env) createInput(d entity.DomainID, name string) user.CreateInput {
+	return user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true}
+}
+
+func TestPartialBulkCreateAnswersEachItemAndKeepsTheSuccessesPersonalProject(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	first, second := "u"+suffix(), "u"+suffix()
+	res, err := e.store.PartialBulkCreate(e.admin, []user.CreateInput{
+		e.createInput(d, first),
+		e.createInput(d, first),
+		e.createInput(d, second),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 2 || len(res.Failed) != 1 || res.Failed[0].ID != 1 {
+		t.Fatalf("successes = %d, failed = %+v, want 2 successes and item 1 failed", len(res.Successes), res.Failed)
+	}
+	var ec *errcode.Error
+	if !errorsAs(res.Failed[0].Err, &ec) || ec.Kind != errcode.Conflict {
+		t.Fatalf("the duplicate item = %v, want conflict", res.Failed[0].Err)
+	}
+	for _, u := range res.Successes {
+		n := e.count(t, `SELECT count(*) FROM projects WHERE creator_id = $1 AND type = 'personal' AND name = $2`, u.ID.UUID(), u.Username)
+		if n != 1 {
+			t.Errorf("personal projects of %s = %d, want 1", u.Username, n)
+		}
+	}
+}
+
+func TestPartialBulkCreateRejectsNoItemAndTooManyItems(t *testing.T) {
+	e := newEnv(t)
+	for name, items := range map[string][]user.CreateInput{
+		"no item":        nil,
+		"over the limit": make([]user.CreateInput, user.MaxBulkItems+1),
+	} {
+		_, err := e.store.PartialBulkCreate(e.admin, items)
+		var ec *errcode.Error
+		if !errorsAs(err, &ec) || ec.Kind != errcode.InvalidInput {
+			t.Errorf("%s: err = %v, want bad request", name, err)
+		}
+	}
+}
+
+func TestUnblockLoginClearsTheRecordsOfTheEmailAndTheUsername(t *testing.T) {
+	e := newEnv(t)
+	u := e.create(t, newDomain(t, e.pool))
+	other := "other-" + suffix()
+	for _, name := range []string{u.Email, u.Username, other} {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_failures (login_name, fail_count, expires_at) VALUES ($1, 10, now() + interval '1 hour')`, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := e.store.UnblockLogin(e.admin, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != u.ID {
+		t.Fatalf("user = %v, want %v", got.ID, u.ID)
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_failures WHERE login_name IN ($1, $2)`, u.Email, u.Username); n != 0 {
+		t.Fatalf("records of the user = %d, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_failures WHERE login_name = $1`, other); n != 1 {
+		t.Fatalf("records of another name = %d, want 1", n)
+	}
+}
+
+func TestUnblockLoginByANonAdministratorIsForbidden(t *testing.T) {
+	e := newEnv(t)
+	u := e.create(t, newDomain(t, e.pool))
+	_, err := e.store.UnblockLogin(actorCtx(u.ID, rbac.User), u.ID)
+	var ec *errcode.Error
+	if !errorsAs(err, &ec) || ec.Kind != errcode.Forbidden {
+		t.Fatalf("err = %v, want forbidden", err)
+	}
+}
+
+func TestUnblockLoginOfAMissingUserIsNotFound(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.store.UnblockLogin(e.admin, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())))
+	var ec *errcode.Error
+	if !errorsAs(err, &ec) || ec.Kind != errcode.NotFound {
+		t.Fatalf("err = %v, want not found", err)
+	}
+}
+
+// The unblock writes one audit entry: the success names the user, the refusal names no target.
+func TestUnblockLoginWritesOneAuditEntry(t *testing.T) {
+	e := newEnv(t)
+	u := e.create(t, newDomain(t, e.pool))
+	const q = `SELECT count(*) FROM audit_logs WHERE action_name = 'unblock_user_login' AND status = $1 AND entity_id IS NOT DISTINCT FROM $2`
+	if _, err := e.store.UnblockLogin(actorCtx(u.ID, rbac.User), u.ID); err == nil {
+		t.Fatal("a user unblocked its own login")
+	}
+	if n := e.count(t, q, "denied", nil); n != 1 {
+		t.Fatalf("refusal entries without a target = %d, want 1", n)
+	}
+	if _, err := e.store.UnblockLogin(e.admin, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, q, "success", u.ID.UUID()); n != 1 {
+		t.Fatalf("success entries of the user = %d, want 1", n)
+	}
 }

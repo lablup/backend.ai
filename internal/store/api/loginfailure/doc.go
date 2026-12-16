@@ -1,0 +1,13 @@
+// Package loginfailurestore is the store of the failed logins that the login path uses before the
+// requester is known: it makes no gate decision and no audit entry. A row is one login name with
+// the count of its failures and the time the count is forgotten (`login_failures`).
+//
+//   - Check returns loginfailure.ErrBlocked while the count of a name is the allowed count or
+//     more and has not expired.
+//   - RecordFailure counts one failed login of a name. The block starts at the failure that
+//     reaches the allowed count and lasts the block duration. A failure of a blocked name does
+//     not extend it. An expired count starts again at 1.
+//   - Clear forgets the count of a name after a login that succeeded.
+//
+// The admin clearing of a user is `userstore.Store.UnblockLogin`.
+package loginfailurestore

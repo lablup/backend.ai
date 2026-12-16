@@ -2,7 +2,7 @@
 // api/openapi/login-sessions.yaml; go generate bundles it with the shared schemas of
 // api/openapi/components into gen/openapi.yaml and generates gen/. The Handler implements the
 // generated strict server interface on the operations of loginsessionapi.Ops. UnblockUserLogin
-// answers not implemented: the table of the failed login records does not exist yet.
+// calls the user store and renders the user it returns with the renderer of the users tag.
 package loginsessionsrest
 
 //go:generate go run github.com/lablup/backend.ai/tools/apischema bundle --root ../../../.. --tag login-sessions --out gen/openapi.yaml

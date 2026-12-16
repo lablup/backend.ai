@@ -85,8 +85,11 @@ func (r *mutationResolver) RevokeUserLoginSessions(ctx context.Context, id uuid.
 
 // UnblockUserLogin is the resolver for the unblockUserLogin field.
 func (r *mutationResolver) UnblockUserLogin(ctx context.Context, id uuid.UUID) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("Mutation", "unblockUserLogin", "User")
+	u, err := r.Users.UnblockLogin(ctx, userID(id))
+	if err != nil {
+		return nil, err
+	}
+	return userNode(u), nil
 }
 
 // AdminLoginSessions is the resolver for the adminLoginSessions field.

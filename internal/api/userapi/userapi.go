@@ -25,6 +25,10 @@ type Ops interface {
 	capability.ScopedOffsetSearcher[user.Scope, user.SearchInput, user.User]
 	capability.GlobalCursorSearcher[user.CursorInput, user.CursorPage]
 	capability.GlobalAggregator[user.AggregateInput]
+	// PartialBulkCreate creates each item; a failed item is in Failed with its index.
+	PartialBulkCreate(ctx context.Context, items []user.CreateInput) (query.Partial[int, user.User], error)
+	// UnblockLogin deletes the failed login records of a user and returns the user.
+	UnblockLogin(ctx context.Context, id entity.UserID) (user.User, error)
 	// UpdateMy changes the full name and the allowed client IPs of the acting user.
 	UpdateMy(ctx context.Context, in user.MyUpdateInput) (user.User, error)
 	// ResourceGroupAssignmentLists reads the resource group assignments of each user.
