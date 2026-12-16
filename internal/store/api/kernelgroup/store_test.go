@@ -153,5 +153,6 @@ func TestOrderIndexes(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 	slotSpec, slotOrders := SlotSpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, slotSpec, slotOrders)
-	searchtest.CheckOrderIndexes(t, e.pool, e.store.mountSpec, e.store.mountOrders)
+	mountSpec, mountOrders := MountSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, mountSpec, mountOrders)
 }

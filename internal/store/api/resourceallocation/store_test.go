@@ -3,6 +3,7 @@ package resourceallocationstore
 import (
 	"context"
 	"errors"
+	"math/big"
 	"testing"
 
 	"github.com/google/uuid"
@@ -218,8 +219,14 @@ func TestAggregateByTheSlotName(t *testing.T) {
 	if err != nil || res.Total.Count != 2 || len(res.Groups) != 1 || res.Groups[0].Keys[0].Text == nil || *res.Groups[0].Keys[0].Text != e.cpuName {
 		t.Fatalf("Aggregate = %+v, %v; want one group named after the cpu slot", res, err)
 	}
-	if sum := res.Total.Decimals[resourceallocation.MeasureRequested].Sum; sum == nil || *sum != "5" {
-		t.Fatalf("Aggregate requested sum = %v, want 5", sum)
+	// numeric(24,6) comes back with its scale ("5.000000"): compare the number, not the text.
+	sum := res.Total.Decimals[resourceallocation.MeasureRequested].Sum
+	if sum == nil {
+		t.Fatal("Aggregate requested sum is NULL, want 5")
+	}
+	got, ok := new(big.Rat).SetString(string(*sum))
+	if !ok || got.Cmp(big.NewRat(5, 1)) != 0 {
+		t.Fatalf("Aggregate requested sum = %q, want 5", string(*sum))
 	}
 }
 
