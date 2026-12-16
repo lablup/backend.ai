@@ -18,7 +18,7 @@ import (
 func newOwnedDomain(t *testing.T, e env) credential.Scope {
 	t.Helper()
 	var id uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "rel-"+uuid.Must(uuid.NewV7()).String()[:8]).Scan(&id); err != nil {
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "rel-"+suffix()).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	domain := entity.NewID[entity.DomainKind](id)
