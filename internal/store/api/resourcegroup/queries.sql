@@ -81,3 +81,140 @@ WHERE a.resource_group_id = ANY(@ids::uuid[])
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
 GROUP BY a.resource_group_id, t.rank, t.slot_name
 ORDER BY a.resource_group_id, t.rank, t.slot_name;
+
+-- name: InsertDomainResourceGroupRelation :execrows
+INSERT INTO domain_resource_group_relations (domain_id, resource_group_id)
+VALUES (@domain_id, @resource_group_id)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteDomainResourceGroupRelation :execrows
+DELETE FROM domain_resource_group_relations
+WHERE domain_id = @domain_id AND resource_group_id = @resource_group_id;
+
+-- name: DomainResourceGroupRelationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM domain_resource_group_relations
+    WHERE domain_id = @domain_id AND resource_group_id = @resource_group_id
+);
+
+-- name: GetDomainLifecycle :one
+SELECT state, desired_state FROM domains WHERE id = @id;
+
+-- name: ListDomainsOfResourceGroups :many
+SELECT DISTINCT domain_id
+FROM domain_resource_group_relations
+WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
+  AND (cardinality(@included::uuid[]) = 0 OR domain_id = ANY(@included::uuid[]))
+  AND NOT (domain_id = ANY(@excluded::uuid[]));
+
+-- name: InsertProjectResourceGroupRelation :execrows
+INSERT INTO project_resource_group_relations (project_id, resource_group_id)
+VALUES (@project_id, @resource_group_id)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteProjectResourceGroupRelation :execrows
+DELETE FROM project_resource_group_relations
+WHERE project_id = @project_id AND resource_group_id = @resource_group_id;
+
+-- name: ProjectResourceGroupRelationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM project_resource_group_relations
+    WHERE project_id = @project_id AND resource_group_id = @resource_group_id
+);
+
+-- name: GetProjectLifecycle :one
+SELECT state, desired_state FROM projects WHERE id = @id;
+
+-- name: ListProjectsOfResourceGroups :many
+SELECT DISTINCT project_id
+FROM project_resource_group_relations
+WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
+  AND (cardinality(@included::uuid[]) = 0 OR project_id = ANY(@included::uuid[]))
+  AND NOT (project_id = ANY(@excluded::uuid[]));
+
+-- name: InsertUserResourceGroupRelation :execrows
+INSERT INTO user_resource_group_relations (user_id, resource_group_id)
+VALUES (@user_id, @resource_group_id)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteUserResourceGroupRelation :execrows
+DELETE FROM user_resource_group_relations
+WHERE user_id = @user_id AND resource_group_id = @resource_group_id;
+
+-- name: UserResourceGroupRelationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM user_resource_group_relations
+    WHERE user_id = @user_id AND resource_group_id = @resource_group_id
+);
+
+-- name: GetUserLifecycle :one
+SELECT state, desired_state FROM users WHERE id = @id;
+
+-- name: ListUsersOfResourceGroups :many
+SELECT DISTINCT user_id
+FROM user_resource_group_relations
+WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
+  AND (cardinality(@included::uuid[]) = 0 OR user_id = ANY(@included::uuid[]))
+  AND NOT (user_id = ANY(@excluded::uuid[]));
+
+-- name: InsertResourceGroupStorageVolumeRelation :execrows
+INSERT INTO resource_group_storage_volume_relations (resource_group_id, storage_volume_id, is_default)
+VALUES (@resource_group_id, @storage_volume_id, @is_default)
+ON CONFLICT (resource_group_id, storage_volume_id) DO NOTHING;
+
+-- name: DeleteResourceGroupStorageVolumeRelation :execrows
+DELETE FROM resource_group_storage_volume_relations
+WHERE resource_group_id = @resource_group_id AND storage_volume_id = @storage_volume_id;
+
+-- name: GetResourceGroupStorageVolumeRelation :one
+SELECT resource_group_id, storage_volume_id, enabled, is_default
+FROM resource_group_storage_volume_relations
+WHERE resource_group_id = @resource_group_id AND storage_volume_id = @storage_volume_id;
+
+-- name: UpdateResourceGroupStorageVolumeRelation :one
+UPDATE resource_group_storage_volume_relations
+SET is_default = COALESCE(sqlc.narg(is_default)::boolean, is_default),
+    enabled = COALESCE(sqlc.narg(enabled)::boolean, enabled),
+    updated_at = now()
+WHERE resource_group_id = @resource_group_id AND storage_volume_id = @storage_volume_id
+RETURNING resource_group_id, storage_volume_id, enabled, is_default;
+
+-- name: ExistingStorageVolumes :many
+SELECT id FROM storage_volumes WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListStorageVolumesOfResourceGroups :many
+SELECT DISTINCT storage_volume_id
+FROM resource_group_storage_volume_relations
+WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
+  AND (cardinality(@included::uuid[]) = 0 OR storage_volume_id = ANY(@included::uuid[]))
+  AND NOT (storage_volume_id = ANY(@excluded::uuid[]));
+
+-- name: ExistingResourcePolicies :many
+SELECT id FROM resource_policies WHERE id = ANY(@ids::uuid[]);
+
+-- name: ExistingSessionProfiles :many
+SELECT id FROM session_profiles WHERE id = ANY(@ids::uuid[]);
+
+-- name: DeleteDomainResourceGroupAssignments :exec
+DELETE FROM domain_resource_group_assignments WHERE domain_id = @domain_id;
+
+-- name: InsertDomainResourceGroupAssignment :one
+INSERT INTO domain_resource_group_assignments (domain_id, resource_group_id, resource_policy_id, session_profile_id)
+VALUES (@domain_id, @resource_group_id, sqlc.narg(resource_policy_id), sqlc.narg(session_profile_id))
+RETURNING domain_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at;
+
+-- name: DeleteProjectResourceGroupAssignments :exec
+DELETE FROM project_resource_group_assignments WHERE project_id = @project_id;
+
+-- name: InsertProjectResourceGroupAssignment :one
+INSERT INTO project_resource_group_assignments (project_id, resource_group_id, resource_policy_id, session_profile_id)
+VALUES (@project_id, @resource_group_id, sqlc.narg(resource_policy_id), sqlc.narg(session_profile_id))
+RETURNING project_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at;
+
+-- name: DeleteUserResourceGroupAssignments :exec
+DELETE FROM user_resource_group_assignments WHERE user_id = @user_id;
+
+-- name: InsertUserResourceGroupAssignment :one
+INSERT INTO user_resource_group_assignments (user_id, resource_group_id, resource_policy_id, session_profile_id)
+VALUES (@user_id, @resource_group_id, sqlc.narg(resource_policy_id), sqlc.narg(session_profile_id))
+RETURNING user_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at;
