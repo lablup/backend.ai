@@ -657,7 +657,7 @@ sql:
   # storagevolume
   - {<<: *store, queries: internal/store/api/storagevolume/queries.sql, gen: {go: {<<: *go, out: internal/store/api/storagevolume/internal/sqlgen}}}
   # systemsessionenviron
-  # - {<<: *store, queries: internal/store/api/systemsessionenviron/queries.sql, gen: {go: {<<: *go, out: internal/store/api/systemsessionenviron/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/systemsessionenviron/queries.sql, gen: {go: {<<: *go, out: internal/store/api/systemsessionenviron/internal/sqlgen}}}
   # userfairshare
   # - {<<: *store, queries: internal/store/api/userfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/userfairshare/internal/sqlgen}}}
   # user
