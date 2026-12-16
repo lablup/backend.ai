@@ -191,6 +191,8 @@ type ListEnabledPoliciesRow struct {
 	LastSweptAt   pgtype.Timestamptz
 }
 
+// retention_policies has no index on enabled: delete the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) ListEnabledPolicies(ctx context.Context, db DBTX) ([]ListEnabledPoliciesRow, error) {
 	rows, err := db.Query(ctx, listEnabledPolicies)
 	if err != nil {

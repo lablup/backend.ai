@@ -1,4 +1,6 @@
 -- name: ListEnabledPolicies :many
+-- retention_policies has no index on enabled: delete the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT p.id, p.category, (EXTRACT(EPOCH FROM p.retention_period)::bigint / 86400)::int AS retention_days, p.last_swept_at
 FROM retention_policies p
 WHERE p.enabled
