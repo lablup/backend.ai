@@ -1,0 +1,228 @@
+package vfoldermachine
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/reconcile"
+)
+
+// request is what an Action asks the Storage Proxy for one vfolder.
+type request func(ctx context.Context, w vfolder.Work) (vfolder.Status, error)
+
+// requester runs the request of an Action for its rows and records what the Storage Proxy
+// answers: the status as the report of the operation, and an error as a failure row that Retry
+// backs off. A status failed that the vfolder does not take as final (retryFailed) is a failure
+// row too.
+type requester struct {
+	store       Store
+	op          vfolder.Operation
+	state       lifecycle.State
+	phase       string
+	retryFailed bool
+}
+
+func (q requester) run(ctx context.Context, rows []Row, req request) ([]reconcile.Result, error) {
+	store := q.store
+	ids, err := rowIDs(rows)
+	if err != nil {
+		return nil, err
+	}
+	works, err := store.Load(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[entity.VFolderID]vfolder.Work, len(works))
+	for _, w := range works {
+		byID[w.ID] = w
+	}
+	statuses := make(map[entity.VFolderID]vfolder.Status)
+	var failures []vfolder.Failure
+	out := make([]reconcile.Result, len(rows))
+	for i, id := range ids {
+		w, ok := byID[id]
+		if !ok {
+			out[i] = reconcile.Result{Kind: reconcile.Stale}
+			continue
+		}
+		st, err := req(ctx, w)
+		switch {
+		case err != nil:
+			failures = append(failures, vfolder.Failure{ID: id, Code: vfolder.CodeStorageUnavailable, Message: err.Error()})
+			out[i] = reconcile.Result{Kind: reconcile.Retry}
+		case st.State == vfolder.ObservedFailed && q.retryFailed:
+			statuses[id] = st
+			failures = append(failures, vfolder.Failure{ID: id, Code: st.Code, Message: st.Message})
+			out[i] = reconcile.Result{Kind: reconcile.Retry}
+		case st.State == vfolder.ObservedRunning:
+			statuses[id] = st
+			out[i] = reconcile.Result{Kind: reconcile.Done}
+		default:
+			statuses[id] = st
+			out[i] = reconcile.Result{Kind: reconcile.Applied}
+		}
+	}
+	if len(statuses) > 0 {
+		if err := store.Observe(ctx, q.op, statuses); err != nil {
+			return nil, err
+		}
+	}
+	if len(failures) > 0 {
+		if err := store.RecordFailures(ctx, q.state, q.phase, failures); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// createFolder asks the Storage Proxy for the folder of a creating vfolder with no source.
+type createFolder struct {
+	store Store
+	proxy StorageProxy
+}
+
+func (createFolder) Phase() string { return vfolder.PhaseCreateFolder }
+
+func (createFolder) State() lifecycle.State { return vfolder.StateCreating }
+
+func (a createFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	ids, err := a.store.CreateFolderCandidates(ctx, b.Base, b.Max, limit+len(skip))
+	if err != nil {
+		return nil, err
+	}
+	return skipping(ids, skip, limit), nil
+}
+
+// Apply returns Done for a request that is running, Applied for one that reported, Retry for
+// one that failed to reach the Storage Proxy and Stale for a vfolder that is not creating.
+func (a createFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
+	return requester{store: a.store, op: vfolder.OperationCreateFolder, state: vfolder.StateCreating, phase: vfolder.PhaseCreateFolder}.run(ctx, rows,
+		func(ctx context.Context, w vfolder.Work) (vfolder.Status, error) {
+			return a.proxy.CreateFolder(ctx, vfolder.FolderRequest{
+				OperationID: vfolder.OperationID(vfolder.OperationCreateFolder, w.ID), Folder: w.Folder,
+				MaxQuotaScopeSize: w.MaxQuotaScopeSize, Mode: vfolder.DefaultFolderMode,
+			})
+		})
+}
+
+// cloneFolder asks the Storage Proxy to copy the folder of the source into a creating vfolder.
+type cloneFolder struct {
+	store Store
+	proxy StorageProxy
+}
+
+func (cloneFolder) Phase() string { return vfolder.PhaseCloneFolder }
+
+func (cloneFolder) State() lifecycle.State { return vfolder.StateCreating }
+
+func (a cloneFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	ids, err := a.store.CloneFolderCandidates(ctx, b.Base, b.Max, limit+len(skip))
+	if err != nil {
+		return nil, err
+	}
+	return skipping(ids, skip, limit), nil
+}
+
+// Apply has the results of createFolder.Apply.
+func (a cloneFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
+	return requester{store: a.store, op: vfolder.OperationCloneFolder, state: vfolder.StateCreating, phase: vfolder.PhaseCloneFolder}.run(ctx, rows,
+		func(ctx context.Context, w vfolder.Work) (vfolder.Status, error) {
+			if w.Source == nil {
+				return vfolder.Status{ID: vfolder.OperationID(vfolder.OperationCloneFolder, w.ID), State: vfolder.ObservedFailed, Code: "source_missing", Message: "the source folder is not known"}, nil
+			}
+			return a.proxy.CloneFolder(ctx, vfolder.CloneRequest{
+				OperationID: vfolder.OperationID(vfolder.OperationCloneFolder, w.ID), Source: *w.Source, Folder: w.Folder,
+				MaxQuotaScopeSize: w.MaxQuotaScopeSize, Mode: vfolder.DefaultFolderMode,
+			})
+		})
+}
+
+// deleteFolder asks the Storage Proxy to delete the folder of a purging vfolder.
+type deleteFolder struct {
+	store Store
+	proxy StorageProxy
+}
+
+func (deleteFolder) Phase() string { return vfolder.PhaseDeleteFolder }
+
+func (deleteFolder) State() lifecycle.State { return lifecycle.StatePurging }
+
+func (a deleteFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	ids, err := a.store.DeleteFolderCandidates(ctx, b.Base, b.Max, limit+len(skip))
+	if err != nil {
+		return nil, err
+	}
+	return skipping(ids, skip, limit), nil
+}
+
+// Apply has the results of createFolder.Apply, and Retry for a delete that failed.
+func (a deleteFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
+	return requester{store: a.store, op: vfolder.OperationDeleteFolder, state: lifecycle.StatePurging, phase: vfolder.PhaseDeleteFolder, retryFailed: true}.run(ctx, rows,
+		func(ctx context.Context, w vfolder.Work) (vfolder.Status, error) {
+			return a.proxy.DeleteFolder(ctx, vfolder.FolderRequest{
+				OperationID: vfolder.OperationID(vfolder.OperationDeleteFolder, w.ID), Folder: w.Folder,
+			})
+		})
+}
+
+// poll asks the Storage Proxy again for the operations that reported running.
+type poll struct {
+	store Store
+	proxy StorageProxy
+	phase string
+	state lifecycle.State
+	ops   []vfolder.Operation
+}
+
+func (a poll) Phase() string { return a.phase }
+
+func (a poll) State() lifecycle.State { return a.state }
+
+func (a poll) Candidates(ctx context.Context, _ reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	ids, err := a.store.RunningCandidates(ctx, a.state, limit+len(skip))
+	if err != nil {
+		return nil, err
+	}
+	return skipping(ids, skip, limit), nil
+}
+
+// Apply records the reports that left running and returns Applied for a vfolder that has one,
+// Done for one that still runs.
+func (a poll) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
+	ids, err := rowIDs(rows)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(ids)*len(a.ops))
+	for _, id := range ids {
+		for _, op := range a.ops {
+			keys = append(keys, vfolder.OperationID(op, id))
+		}
+	}
+	listed, err := a.proxy.ListOperations(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("list the storage operations: %w", err)
+	}
+	byKey := make(map[string]vfolder.Status, len(listed))
+	for _, st := range listed {
+		byKey[st.ID] = st
+	}
+	out := make([]reconcile.Result, len(ids))
+	for i, id := range ids {
+		out[i] = reconcile.Result{Kind: reconcile.Done}
+		for _, op := range a.ops {
+			st, ok := byKey[vfolder.OperationID(op, id)]
+			if !ok || st.State == vfolder.ObservedRunning {
+				continue
+			}
+			if err := a.store.Observe(ctx, op, map[entity.VFolderID]vfolder.Status{id: st}); err != nil {
+				return nil, err
+			}
+			out[i] = reconcile.Result{Kind: reconcile.Applied}
+		}
+	}
+	return out, nil
+}

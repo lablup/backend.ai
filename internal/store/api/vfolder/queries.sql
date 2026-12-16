@@ -1,0 +1,231 @@
+-- name: GetVFolder :one
+SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
+FROM vfolders
+WHERE id = @id;
+
+-- name: LockVFolder :one
+SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
+FROM vfolders
+WHERE id = @id
+FOR UPDATE;
+
+-- name: CreateVFolder :one
+INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state)
+VALUES (@name, @project_id, @storage_volume_id, @quota_scope_id, @usage_mode, @default_mount_permission, @cloneable, @creator_id, sqlc.narg(source_vfolder_id), 'creating')
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
+
+-- name: LockProjectForCreate :one
+-- The project row is held until the end of the transaction, so the creates of one project count one after the other.
+SELECT p.id, p.type, p.state, p.domain_id, p.creator_id, p.storage_policy_id
+FROM projects p
+WHERE p.id = @id
+FOR NO KEY UPDATE;
+
+-- name: LockDomainForCreate :one
+SELECT d.id
+FROM domains d
+WHERE d.id = @id
+FOR NO KEY UPDATE;
+
+-- name: PersonalProjectOfUser :one
+SELECT id
+FROM projects
+WHERE type = 'personal' AND creator_id = @user_id;
+
+-- name: GetVolumeForCreate :one
+SELECT id, state, storage_group_id
+FROM storage_volumes
+WHERE id = @id;
+
+-- name: VolumeAllows :one
+-- Whether a storage policy that applies to the user, the owner and the domain holds the permission: the policy of each, and the policy of each on the storage group of the volume.
+WITH owner AS (
+    SELECT sqlc.narg(owner_user_id)::uuid AS user_id
+), policy AS (
+    SELECT u.storage_policy_id AS id FROM users u WHERE u.id = @actor_id
+    UNION SELECT o.storage_policy_id FROM users o JOIN owner ON o.id = owner.user_id
+    UNION SELECT p.storage_policy_id FROM projects p WHERE p.id = @project_id AND sqlc.narg(owner_user_id)::uuid IS NULL
+    UNION SELECT d.storage_policy_id FROM domains d WHERE d.id = @domain_id
+    UNION SELECT a.storage_policy_id FROM user_storage_group_assignments a WHERE a.storage_group_id = sqlc.narg(group_id)::uuid AND (a.user_id = @actor_id OR a.user_id = sqlc.narg(owner_user_id)::uuid)
+    UNION SELECT a.storage_policy_id FROM project_storage_group_assignments a WHERE a.storage_group_id = sqlc.narg(group_id)::uuid AND a.project_id = @project_id
+    UNION SELECT a.storage_policy_id FROM domain_storage_group_assignments a WHERE a.storage_group_id = sqlc.narg(group_id)::uuid AND a.domain_id = @domain_id
+)
+SELECT COALESCE(bool_or(@permission::text = ANY(sp.permissions)), false)::bool AS allowed
+FROM policy
+JOIN storage_policies sp ON sp.id = policy.id;
+
+-- name: CountLimitViolation :one
+-- The first limit of the number of vfolders the create reaches: kind is project, user or domain, and over is total or group. A vfolder that is purging is not counted. NULL is no limit.
+WITH target AS (
+    SELECT 'project'::text AS kind, p.id AS tid, p.storage_policy_id AS pol
+    FROM projects p WHERE p.id = @project_id AND sqlc.narg(owner_user_id)::uuid IS NULL
+    UNION ALL
+    SELECT 'user', u.id, u.storage_policy_id FROM users u WHERE u.id = sqlc.narg(owner_user_id)::uuid
+    UNION ALL
+    SELECT 'domain', d.id, d.storage_policy_id FROM domains d WHERE d.id = @domain_id
+), limits AS (
+    SELECT t.kind, t.tid,
+        (SELECT sp.max_vfolder_count FROM storage_policies sp WHERE sp.id = t.pol) AS total_max,
+        (SELECT sp.max_vfolder_count FROM storage_policies sp WHERE sp.id = CASE t.kind
+            WHEN 'project' THEN (SELECT a.storage_policy_id FROM project_storage_group_assignments a WHERE a.project_id = t.tid AND a.storage_group_id = sqlc.narg(group_id)::uuid)
+            WHEN 'user' THEN (SELECT a.storage_policy_id FROM user_storage_group_assignments a WHERE a.user_id = t.tid AND a.storage_group_id = sqlc.narg(group_id)::uuid)
+            ELSE (SELECT a.storage_policy_id FROM domain_storage_group_assignments a WHERE a.domain_id = t.tid AND a.storage_group_id = sqlc.narg(group_id)::uuid)
+        END) AS group_max,
+        CASE t.kind
+            WHEN 'domain' THEN (SELECT count(*) FROM vfolders v JOIN projects pp ON pp.id = v.project_id WHERE pp.domain_id = t.tid AND v.state <> 'purging')
+            ELSE (SELECT count(*) FROM vfolders v WHERE v.project_id = @project_id AND v.state <> 'purging')
+        END AS total_count,
+        CASE t.kind
+            WHEN 'domain' THEN (SELECT count(*) FROM vfolders v JOIN projects pp ON pp.id = v.project_id JOIN storage_volumes sv ON sv.id = v.storage_volume_id WHERE pp.domain_id = t.tid AND v.state <> 'purging' AND sv.storage_group_id = sqlc.narg(group_id)::uuid)
+            ELSE (SELECT count(*) FROM vfolders v JOIN storage_volumes sv ON sv.id = v.storage_volume_id WHERE v.project_id = @project_id AND v.state <> 'purging' AND sv.storage_group_id = sqlc.narg(group_id)::uuid)
+        END AS group_count
+    FROM target t
+)
+SELECT x.kind::text AS kind, x.over::text AS over
+FROM (
+    SELECT l.kind, 'total' AS over FROM limits l WHERE l.total_max IS NOT NULL AND l.total_count >= l.total_max
+    UNION ALL
+    SELECT l.kind, 'group' FROM limits l WHERE l.group_max IS NOT NULL AND l.group_count >= l.group_max
+) x
+LIMIT 1;
+
+-- name: DefaultStorageVolume :one
+-- The default volume of the storage profile of the owner (the user of a personal project, else the project), then of the domain.
+SELECT t.v::uuid AS storage_volume_id FROM (SELECT COALESCE(
+    (SELECT pr.default_storage_volume_id FROM storage_profiles pr JOIN users u ON u.storage_profile_id = pr.id WHERE u.id = sqlc.narg(owner_user_id)::uuid),
+    (SELECT pr.default_storage_volume_id FROM storage_profiles pr JOIN projects p ON p.storage_profile_id = pr.id WHERE p.id = @project_id AND sqlc.narg(owner_user_id)::uuid IS NULL),
+    (SELECT pr.default_storage_volume_id FROM storage_profiles pr JOIN domains d ON d.storage_profile_id = pr.id WHERE d.id = @domain_id)
+) AS v) t WHERE t.v IS NOT NULL;
+
+-- name: DefaultMountPermissionOfProfile :one
+-- The default mount permission of the owner, then of the domain: the profile connected on the storage group of the volume, then the profile of the target. NULL names none.
+SELECT t.v::text AS default_mount_permission FROM (SELECT COALESCE(
+    (SELECT pr.default_mount_permission FROM storage_profiles pr JOIN user_storage_group_assignments a ON a.storage_profile_id = pr.id WHERE a.user_id = sqlc.narg(owner_user_id)::uuid AND a.storage_group_id = sqlc.narg(group_id)::uuid),
+    (SELECT pr.default_mount_permission FROM storage_profiles pr JOIN users u ON u.storage_profile_id = pr.id WHERE u.id = sqlc.narg(owner_user_id)::uuid),
+    (SELECT pr.default_mount_permission FROM storage_profiles pr JOIN project_storage_group_assignments a ON a.storage_profile_id = pr.id WHERE a.project_id = sqlc.arg(project_id)::uuid AND sqlc.narg(owner_user_id)::uuid IS NULL AND a.storage_group_id = sqlc.narg(group_id)::uuid),
+    (SELECT pr.default_mount_permission FROM storage_profiles pr JOIN projects p ON p.storage_profile_id = pr.id WHERE p.id = @project_id AND sqlc.narg(owner_user_id)::uuid IS NULL),
+    (SELECT pr.default_mount_permission FROM storage_profiles pr JOIN domain_storage_group_assignments a ON a.storage_profile_id = pr.id WHERE a.domain_id = @domain_id AND a.storage_group_id = sqlc.narg(group_id)::uuid),
+    (SELECT pr.default_mount_permission FROM storage_profiles pr JOIN domains d ON d.storage_profile_id = pr.id WHERE d.id = @domain_id)
+) AS v) t WHERE t.v IS NOT NULL;
+
+-- name: InsertMountPolicy :exec
+INSERT INTO vfolder_user_mount_policies (vfolder_id, user_id, permission)
+VALUES (@vfolder_id, @user_id, @permission)
+ON CONFLICT (vfolder_id, user_id) DO NOTHING;
+
+-- name: UpsertMountPolicy :one
+INSERT INTO vfolder_user_mount_policies (vfolder_id, user_id, permission)
+VALUES (@vfolder_id, @user_id, @permission)
+ON CONFLICT (vfolder_id, user_id) DO UPDATE SET permission = EXCLUDED.permission, updated_at = now()
+RETURNING vfolder_id, user_id, permission, created_at, updated_at;
+
+-- name: DeleteMountPolicy :one
+DELETE FROM vfolder_user_mount_policies
+WHERE vfolder_id = @vfolder_id AND user_id = @user_id
+RETURNING vfolder_id, user_id, permission, created_at, updated_at;
+
+-- name: ListMountPolicies :many
+SELECT vfolder_id, user_id, permission, created_at, updated_at, count(*) OVER ()::int AS total
+FROM vfolder_user_mount_policies
+WHERE vfolder_id = @vfolder_id
+ORDER BY created_at, user_id
+LIMIT @lim OFFSET @off;
+
+-- name: MountContext :many
+-- For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, and the permission of the mount policy of the user, which is NULL when there is none.
+SELECT v.id, (p.type = 'personal' AND p.creator_id = @user_id)::bool AS personal_owner, mp.permission AS policy
+FROM vfolders v
+JOIN projects p ON p.id = v.project_id
+LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = @user_id
+WHERE v.id = ANY(@ids::uuid[]);
+
+-- name: ProjectOfVFolder :one
+SELECT p.id, p.type, p.state, p.creator_id, p.domain_id
+FROM vfolders v
+JOIN projects p ON p.id = v.project_id
+WHERE v.id = @id;
+
+-- name: MountedByUnfinishedKernel :one
+SELECT EXISTS (
+    SELECT 1
+    FROM kernel_group_vfolder_mounts m
+    JOIN kernel_groups g ON g.id = m.kernel_group_id
+    JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
+    WHERE m.vfolder_id = @id AND k.state NOT IN ('terminated', 'cancelled')
+)::bool AS mounted;
+
+-- name: IsCloneSource :one
+SELECT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = @id AND c.state = 'creating')::bool AS source;
+
+-- name: UpdateVFolder :one
+UPDATE vfolders
+SET name = COALESCE(sqlc.narg(name)::text, name),
+    cloneable = COALESCE(sqlc.narg(cloneable)::bool, cloneable),
+    default_mount_permission = COALESCE(sqlc.narg(default_mount_permission)::text, default_mount_permission),
+    updated_at = now()
+WHERE id = @id AND state IN ('ready', 'failed')
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
+
+-- name: SoftDeleteVFolder :one
+UPDATE vfolders
+SET state = 'deleted', deleted_at = now(), updated_at = now()
+WHERE id = @id AND state IN ('ready', 'failed') AND desired_state IS NULL
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
+
+-- name: DeletedFromState :one
+-- The state the last soft delete started from, ready when no row names it.
+SELECT COALESCE((
+    SELECT h.from_state
+    FROM transition_history h
+    WHERE h.target_id = @id AND h.target_type = 'vfolder' AND h.category = 'state' AND h.to_state = 'deleted' AND h.result <> 'failure'
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+), 'ready')::text AS from_state;
+
+-- name: RestoreVFolder :one
+UPDATE vfolders
+SET state = @to_state, deleted_at = NULL, updated_at = now()
+WHERE vfolders.id = @id AND state = 'deleted' AND desired_state IS NULL
+  AND EXISTS (SELECT 1 FROM projects p WHERE p.id = vfolders.project_id AND p.state = 'ready')
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
+
+-- name: RequestPurgeVFolder :one
+UPDATE vfolders
+SET desired_state = 'purged',
+    force_requested_at = CASE WHEN @force::bool THEN now() ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = @id AND state = 'deleted' AND desired_state IS NULL
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
+
+-- name: UsedByActiveDeployment :one
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_revisions r
+    JOIN deployments d ON d.id = r.deployment_id
+    WHERE d.state <> 'terminated'
+      AND (r.model_vfolder_id = @id OR EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = r.id AND m.vfolder_id = @id))
+)::bool AS used;
+
+-- name: NamedByModelCard :one
+SELECT EXISTS (SELECT 1 FROM model_cards c WHERE c.vfolder_id = @id)::bool AS named;
+
+-- name: DeleteModelCardsOfVFolder :many
+DELETE FROM model_cards
+WHERE vfolder_id = @id
+RETURNING id;
+
+-- name: ProjectsOfScopes :many
+-- The projects of the domains, the projects named, and the personal projects of the users.
+SELECT p.id
+FROM projects p
+WHERE p.domain_id = ANY(@domain_ids::uuid[])
+    OR p.id = ANY(@project_ids::uuid[])
+    OR (p.type = 'personal' AND p.creator_id = ANY(@user_ids::uuid[]))
+ORDER BY p.id;
+
+-- name: SharedVFolders :many
+-- The vfolders shared with the user and accepted.
+SELECT sh.target_entity_id
+FROM entity_shares sh
+WHERE sh.target_entity_type = 'vfolder' AND sh.status = 'accepted'
+    AND sh.recipient_entity_type = 'user' AND sh.recipient_entity_id = @user_id;

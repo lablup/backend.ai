@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
@@ -216,8 +217,7 @@ func (r *projectResolver) VfolderAutoMounts(ctx context.Context, obj *gen.Projec
 
 // Vfolders is the resolver for the vfolders field.
 func (r *projectResolver) Vfolders(ctx context.Context, obj *gen.Project, filter *gen.VFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("Project", "vfolders", "VFolderPage")
+	return r.vfoldersOf(ctx, vfolder.Scope{Projects: []entity.ProjectID{projectID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

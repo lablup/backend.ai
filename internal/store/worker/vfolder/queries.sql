@@ -1,0 +1,256 @@
+-- name: Current :many
+SELECT v.id, v.state, COALESCE(v.desired_state, '')::text AS desired_state
+FROM vfolders v
+WHERE v.id = ANY(@ids::uuid[]);
+
+-- name: CreateFolderCandidates :many
+-- A creating vfolder whose folder operation has no first report: the request is made again until the Storage Proxy reports.
+SELECT v.id
+FROM vfolders v
+WHERE v.state = 'creating' AND v.source_vfolder_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create:' || v.id::text AND o.observed_state IS NOT NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'create_folder')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: CloneFolderCandidates :many
+-- A creating vfolder with a source whose clone operation has no first report.
+SELECT v.id
+FROM vfolders v
+WHERE v.state = 'creating' AND v.source_vfolder_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'clone:' || v.id::text AND o.observed_state IS NOT NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'clone_folder')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: DeleteFolderCandidates :many
+-- A purging vfolder on a volume whose delete operation is not running or done, and that no kernel mounts and no clone in progress copies, or whose purge is forced.
+SELECT v.id
+FROM vfolders v
+WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
+    AND (v.force_requested_at IS NOT NULL OR NOT (EXISTS (
+            SELECT 1 FROM kernel_group_vfolder_mounts m
+            JOIN kernel_groups g ON g.id = m.kernel_group_id
+            JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled'))
+        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_folder')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: FinishCreateCandidates :many
+-- A creating vfolder whose folder operation reported succeeded.
+SELECT v.id
+FROM vfolders v
+WHERE v.state = 'creating' AND v.desired_state IS NULL
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'succeeded')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_create')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: FailCreateCandidates :many
+-- A creating vfolder whose folder operation reported failed.
+SELECT v.id
+FROM vfolders v
+WHERE v.state = 'creating' AND v.desired_state IS NULL
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'failed')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'fail_create')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: BeginPurgeCandidates :many
+-- A vfolder in the state of from_state whose purge is requested.
+SELECT v.id
+FROM vfolders v
+WHERE v.desired_state = 'purged' AND v.state = @from_state::text
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_purge')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: PurgeCandidates :many
+-- A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no kernel mounts and no clone in progress copies, or whose purge is forced.
+SELECT v.id
+FROM vfolders v
+WHERE v.desired_state = 'purged' AND v.state = 'purging'
+    AND (v.unmanaged_path IS NOT NULL OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state = 'succeeded'))
+    AND (v.force_requested_at IS NOT NULL OR NOT (EXISTS (
+            SELECT 1 FROM kernel_group_vfolder_mounts m
+            JOIN kernel_groups g ON g.id = m.kernel_group_id
+            JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled'))
+        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'purge')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: FinishCreate :many
+UPDATE vfolders v
+SET state = 'ready', updated_at = now()
+WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'creating' AND v.desired_state IS NULL
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'succeeded')
+RETURNING v.id;
+
+-- name: FailCreate :many
+UPDATE vfolders v
+SET state = 'failed', updated_at = now()
+FROM runtime_objects o
+WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'creating' AND v.desired_state IS NULL
+    AND o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'failed'
+RETURNING v.id, o.observed;
+
+-- name: BeginPurge :many
+UPDATE vfolders v
+SET state = 'purging', deleted_at = COALESCE(v.deleted_at, now()), updated_at = now()
+WHERE v.id = ANY(@ids::uuid[]) AND v.state = @from_state::text AND v.desired_state = 'purged'
+RETURNING v.id;
+
+-- name: LockPurging :many
+SELECT v.id
+FROM vfolders v
+WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'purging' AND v.desired_state = 'purged'
+ORDER BY v.id
+FOR UPDATE;
+
+-- name: Blocked :many
+-- The locked vfolders that wait: a kernel mounts one, a clone in progress copies one (unless the purge is forced), or the delete operation has not succeeded.
+SELECT v.id
+FROM vfolders v
+WHERE v.id = ANY(@ids::uuid[])
+    AND (
+        (v.unmanaged_path IS NULL AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state = 'succeeded'))
+        OR NOT (v.force_requested_at IS NOT NULL OR NOT (EXISTS (
+            SELECT 1 FROM kernel_group_vfolder_mounts m
+            JOIN kernel_groups g ON g.id = m.kernel_group_id
+            JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled'))
+        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')))
+    );
+
+-- name: WithModelCard :many
+SELECT DISTINCT c.vfolder_id
+FROM model_cards c
+WHERE c.vfolder_id = ANY(@ids::uuid[]);
+
+-- name: DeleteVFolderAutoMounts :many
+DELETE FROM vfolder_auto_mounts
+WHERE vfolder_id = @vfolder_id
+RETURNING id;
+
+-- name: DeleteVFolder :execrows
+DELETE FROM vfolders
+WHERE id = @id AND state = 'purging';
+
+-- name: LoadOperations :many
+-- The folder of each vfolder of ids, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
+SELECT v.id, v.quota_scope_id, v.storage_volume_id, sv.name AS volume_name,
+    v.source_vfolder_id, src.quota_scope_id AS source_quota_scope_id, src.storage_volume_id AS source_storage_volume_id, ssv.name AS source_volume_name,
+    COALESCE((
+        SELECT sp.max_quota_scope_size
+        FROM storage_policies sp
+        WHERE sp.id = CASE WHEN p.type = 'personal'
+            THEN (SELECT u.storage_policy_id FROM users u WHERE u.id = p.creator_id)
+            ELSE p.storage_policy_id END
+    ), 0)::bigint AS max_quota_scope_size
+FROM vfolders v
+JOIN projects p ON p.id = v.project_id
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+LEFT JOIN vfolders src ON src.id = v.source_vfolder_id
+LEFT JOIN storage_volumes ssv ON ssv.id = src.storage_volume_id
+WHERE v.id = ANY(@ids::uuid[]);
+
+-- name: RunningCandidates :many
+-- A vfolder in the state whose storage operation reported running: its report is asked again.
+SELECT v.id
+FROM vfolders v
+WHERE v.state = @state::text
+    AND EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'storage_operation' AND o.observed_state = 'running'
+            AND o.external_id IN ('create:' || v.id::text, 'clone:' || v.id::text, 'delete:' || v.id::text))
+ORDER BY v.id
+LIMIT @lim;

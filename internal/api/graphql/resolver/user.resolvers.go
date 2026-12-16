@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
@@ -272,8 +273,7 @@ func (r *userResolver) VfolderAutoMounts(ctx context.Context, obj *gen.User, fil
 
 // Vfolders is the resolver for the vfolders field.
 func (r *userResolver) Vfolders(ctx context.Context, obj *gen.User, filter *gen.VFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("User", "vfolders", "VFolderPage")
+	return r.vfoldersOf(ctx, vfolder.Scope{Users: []entity.UserID{userID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

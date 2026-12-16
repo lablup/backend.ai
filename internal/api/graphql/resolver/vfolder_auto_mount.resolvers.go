@@ -220,8 +220,12 @@ func (r *vFolderAutoMountResolver) User(ctx context.Context, obj *gen.VFolderAut
 
 // Vfolder is the resolver for the vfolder field.
 func (r *vFolderAutoMountResolver) Vfolder(ctx context.Context, obj *gen.VFolderAutoMount) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("VFolderAutoMount", "vfolder", "VFolder")
+	n, err := r.loadersOf(ctx).nodes[vfolderTypeName].Load(ctx, nodeKey{First: obj.VfolderID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.VFolder)
+	return v, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
