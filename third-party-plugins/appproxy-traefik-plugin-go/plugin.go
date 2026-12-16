@@ -149,6 +149,8 @@ func (a *Plugin) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 		case status == http.StatusUnauthorized:
 			http.Error(rw, "Authorization token revoked or invalid", http.StatusUnauthorized)
 			return
+		case status == http.StatusNotFound:
+			// A worker older than the check-token route: forward as before revocation existed.
 		case status != http.StatusNoContent:
 			os.Stderr.WriteString(fmt.Sprintf("Unexpected status %d checking the token of circuit.%s\n", status, a.config.Id))
 			http.Error(rw, "Cannot verify the authorization token", http.StatusServiceUnavailable)
