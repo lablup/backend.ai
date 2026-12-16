@@ -860,19 +860,22 @@ FROM deployment_revision_mounts m
 WHERE m.deployment_revision_id = @revision_id
 ORDER BY m.id;
 
--- name: LastRowIsFailure :one
-SELECT EXISTS (
+-- name: FailedTargets :many
+SELECT t.id::uuid AS id
+FROM unnest(@ids::uuid[]) AS t(id)
+WHERE EXISTS (
     SELECT 1
     FROM (
         SELECT h.from_state, h.to_state, h.result
         FROM transition_history h
-        WHERE h.target_id = @id AND h.target_type = @target_type::text AND h.category = 'state'
+        WHERE h.target_id = t.id AND h.target_type = @target_type::text AND h.category = 'state'
             AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
         ORDER BY h.created_at DESC, h.id DESC
         LIMIT 1
     ) l
     WHERE l.result = 'failure' AND l.from_state = @state::text AND l.to_state = @state::text
-) AS failed;
+)
+ORDER BY t.id;
 
 -- name: CurrentReplicas :many
 SELECT r.id, r.state
@@ -979,7 +982,9 @@ FOR NO KEY UPDATE;
 SELECT r.id AS replica_id, g.id AS group_id, g.state AS group_state
 FROM replicas r
 JOIN replica_groups g ON g.id = r.replica_group_id
-WHERE r.id = ANY(@ids::uuid[])
+JOIN deployments d ON d.id = g.deployment_id
+WHERE r.id = ANY(@ids::uuid[]) AND g.state IN ('deploying', 'ready')
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
 ORDER BY g.id, r.id;
 
 -- name: MoveReplicasToRunning :many

@@ -285,6 +285,56 @@ func (q *Queries) DropTargetGroup(ctx context.Context, db DBTX, id entity.Deploy
 	return err
 }
 
+const failedTargets = `-- name: FailedTargets :many
+SELECT t.id::uuid AS id
+FROM unnest($1::uuid[]) AS t(id)
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT h.from_state, h.to_state, h.result
+        FROM transition_history h
+        WHERE h.target_id = t.id AND h.target_type = $2::text AND h.category = 'state'
+            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3::text)
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 1
+    ) l
+    WHERE l.result = 'failure' AND l.from_state = $4::text AND l.to_state = $4::text
+)
+ORDER BY t.id
+`
+
+type FailedTargetsParams struct {
+	Ids        []uuid.UUID
+	TargetType string
+	Phase      string
+	State      string
+}
+
+func (q *Queries) FailedTargets(ctx context.Context, db DBTX, arg FailedTargetsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, failedTargets,
+		arg.Ids,
+		arg.TargetType,
+		arg.Phase,
+		arg.State,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const forceGroups = `-- name: ForceGroups :many
 WITH old AS (
     SELECT g.id, g.state
@@ -961,7 +1011,9 @@ const groupsOfReplicas = `-- name: GroupsOfReplicas :many
 SELECT r.id AS replica_id, g.id AS group_id, g.state AS group_state
 FROM replicas r
 JOIN replica_groups g ON g.id = r.replica_group_id
-WHERE r.id = ANY($1::uuid[])
+JOIN deployments d ON d.id = g.deployment_id
+WHERE r.id = ANY($1::uuid[]) AND g.state IN ('deploying', 'ready')
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
 ORDER BY g.id, r.id
 `
 
@@ -1052,40 +1104,6 @@ func (q *Queries) InsertTargetReplicaGroup(ctx context.Context, db DBTX, arg Ins
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
-}
-
-const lastRowIsFailure = `-- name: LastRowIsFailure :one
-SELECT EXISTS (
-    SELECT 1
-    FROM (
-        SELECT h.from_state, h.to_state, h.result
-        FROM transition_history h
-        WHERE h.target_id = $1 AND h.target_type = $2::text AND h.category = 'state'
-            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3::text)
-        ORDER BY h.created_at DESC, h.id DESC
-        LIMIT 1
-    ) l
-    WHERE l.result = 'failure' AND l.from_state = $4::text AND l.to_state = $4::text
-) AS failed
-`
-
-type LastRowIsFailureParams struct {
-	ID         uuid.UUID
-	TargetType string
-	Phase      string
-	State      string
-}
-
-func (q *Queries) LastRowIsFailure(ctx context.Context, db DBTX, arg LastRowIsFailureParams) (bool, error) {
-	row := db.QueryRow(ctx, lastRowIsFailure,
-		arg.ID,
-		arg.TargetType,
-		arg.Phase,
-		arg.State,
-	)
-	var failed bool
-	err := row.Scan(&failed)
-	return failed, err
 }
 
 const lockDeploying = `-- name: LockDeploying :many

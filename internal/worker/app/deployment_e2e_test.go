@@ -618,3 +618,28 @@ func TestAForcedTerminationEndsTheGroupsReplicasAndSessionsAtOnce(t *testing.T) 
 		t.Fatalf("%d sessions of the replicas are not ended", n)
 	}
 }
+
+func TestABlueGreenGoingBackToTheCurrentRevisionDropsTheTargetGroupOnly(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyBlueGreen, `{}`, 2)
+	h.activate(d.id, 2, deployment.StrategyBlueGreen, `{}`)
+	h.settle(false, func() bool { return h.depState(d.id) == "deploying" && h.targetGroup(d.id) != uuid.Nil })
+	old := h.targetGroup(d.id)
+	h.exec(`UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, d.id, d.current)
+	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
+	if got := h.targetGroup(d.id); got != uuid.Nil {
+		t.Fatalf("target group = %s, want none", got)
+	}
+	if got := h.text(`SELECT primary_replica_group_id::text FROM deployments WHERE id = $1`, d.id); got != d.group.String() {
+		t.Fatalf("primary group = %s, want the old group %s", got, d.group)
+	}
+	if w := h.weight(d.group); w != 100 {
+		t.Fatalf("weight of the primary group = %d, want 100", w)
+	}
+	if got := h.text(`SELECT state FROM replica_groups WHERE id = $1`, old); got != "terminated" {
+		t.Fatalf("state of the dropped target group = %s, want terminated", got)
+	}
+	if n := h.count(`SELECT count(*) FROM replica_groups WHERE deployment_id = $1`, d.id); n != 2 {
+		t.Fatalf("replica groups = %d, want 2: no group for the revision it went back to", n)
+	}
+}

@@ -1,6 +1,7 @@
 package workerdeployment
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -212,7 +213,7 @@ func (s *Store) createSession(ctx context.Context, tx pgx.Tx, in deployment.Repl
 		return nil, fmt.Errorf("create the session of the replica %s: %w", in.ReplicaID, err)
 	}
 	if res.Rejected != "" {
-		return &rejection{code: res.Code, message: res.Rejected}, nil
+		return &rejection{code: cmp.Or(res.Code, deployment.CodeReplicaRejected), message: res.Rejected}, nil
 	}
 	if err := sp.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("keep the session of the replica %s: %w", in.ReplicaID, err)

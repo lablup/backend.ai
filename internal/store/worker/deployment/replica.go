@@ -128,7 +128,10 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 
 // backoffGroups ties the backoff of the scaling of a group to its replicas: a replica that
 // failed gives its group a failure row of the scale phase, and a replica that began running
-// ends the failures of its group.
+// ends the failures of its group. A call adds one failure row to a group however many of its
+// replicas failed, so the attempts of the row count the batches of failures, not the replicas.
+// Only a group the worker scales (the primary or the target group, deploying or ready) gets
+// a row.
 func (s *Store) backoffGroups(ctx context.Context, tx pgx.Tx, step deployment.ReplicaStep, met []ReplicaHit) (history.Changes, error) {
 	failedStep := step.Phase == deployment.PhaseFailCreating
 	failed := make(map[uuid.UUID]bool, len(met))
@@ -161,19 +164,23 @@ func (s *Store) backoffGroups(ctx context.Context, tx pgx.Tx, step deployment.Re
 		}
 		hit[g.GroupID] = hit[g.GroupID] || failed[g.ReplicaID]
 	}
+	byState := make(map[string][]entity.RuntimeID)
 	for _, id := range order {
-		key := phaseKey{state[id], deployment.PhaseScale}
 		target := groupIDs([]uuid.UUID{id})[0].Runtime()
 		if hit[id] {
-			c.Failures = append(c.Failures, failure(target, key, code, message))
+			c.Failures = append(c.Failures, failure(target, phaseKey{state[id], deployment.PhaseScale}, code, message))
 		}
-		if step.To == deployment.ReplicaRunning {
-			done, err := s.completions(ctx, tx, []entity.RuntimeID{target}, key)
-			if err != nil {
-				return history.Changes{}, err
-			}
-			c.States = append(c.States, done...)
+		byState[state[id]] = append(byState[state[id]], target)
+	}
+	if step.To != deployment.ReplicaRunning {
+		return c, nil
+	}
+	for st, targets := range byState {
+		done, err := s.completions(ctx, tx, targets, phaseKey{st, deployment.PhaseScale})
+		if err != nil {
+			return history.Changes{}, err
 		}
+		c.States = append(c.States, done...)
 	}
 	return c, nil
 }

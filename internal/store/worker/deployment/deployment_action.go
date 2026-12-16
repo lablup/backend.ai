@@ -23,16 +23,23 @@ const routeKind = "route"
 // completions returns the completion rows of the targets whose last row of the phase is a
 // failure, so the next failure counts from 1.
 func (s *Store) completions(ctx context.Context, tx pgx.Tx, targets []entity.RuntimeID, key phaseKey) ([]history.StateChange, error) {
-	var out []history.StateChange
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, 0, len(targets))
+	byID := make(map[uuid.UUID]entity.RuntimeID, len(targets))
 	for _, t := range targets {
-		failed, err := s.q.LastRowIsFailure(ctx, tx, sqlgen.LastRowIsFailureParams{
-			ID: t.UUID, TargetType: string(t.Type), Phase: key.phase, State: key.state})
-		if err != nil {
-			return nil, fmt.Errorf("read the last row of %s of %s: %w", key.phase, t.UUID, err)
-		}
-		if failed {
-			out = append(out, completion(t, key))
-		}
+		ids = append(ids, t.UUID)
+		byID[t.UUID] = t
+	}
+	failed, err := s.q.FailedTargets(ctx, tx, sqlgen.FailedTargetsParams{
+		Ids: ids, TargetType: string(targets[0].Type), Phase: key.phase, State: key.state})
+	if err != nil {
+		return nil, fmt.Errorf("read the last row of %s: %w", key.phase, err)
+	}
+	out := make([]history.StateChange, 0, len(failed))
+	for _, id := range failed {
+		out = append(out, completion(byID[id], key))
 	}
 	return out, nil
 }
@@ -78,7 +85,8 @@ func (s *Store) prepareScan(ctx context.Context, db sqlgen.DBTX, sc scan) ([]sql
 // of ids. A rolling deployment, and the first deployment, aim the primary group at the
 // revision; blue_green and canary give a new group (and the session group of its sessions)
 // to the target and let the group of an older target end, with the primary group taking all
-// the traffic again. It returns the ids it changed.
+// the traffic again. A target that is the current revision of the primary group only drops
+// the target group. It returns the ids it changed.
 func (s *Store) PrepareTargets(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error) {
 	var prepared []entity.DeploymentID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -122,12 +130,21 @@ func (s *Store) prepare(ctx context.Context, tx pgx.Tx, r sqlgen.PrepareTargetsR
 		}
 		return nil
 	}
+	// The writes of the groups come before the changes of the key columns of the deployment
+	// (ClearTargetGroup, SetTargetGroup): changing a unique column takes a lock that conflicts
+	// with the key share lock of a replica insert in the scaling of a group.
 	if r.TargetGroupID.Valid {
+		if err := s.q.SetGroupWeight(ctx, tx, sqlgen.SetGroupWeightParams{Weight: deployment.MaxTrafficWeight, ID: r.PrimaryGroupID.UUID}); err != nil {
+			return fmt.Errorf("give the primary replica group of %s all the traffic: %w", r.ID, err)
+		}
+		if err := s.q.SetGroupWeight(ctx, tx, sqlgen.SetGroupWeightParams{Weight: 0, ID: r.TargetGroupID.UUID}); err != nil {
+			return fmt.Errorf("take the traffic from the old target replica group of %s: %w", r.ID, err)
+		}
 		if err := s.q.ClearTargetGroup(ctx, tx, r.ID); err != nil {
 			return fmt.Errorf("let the replica group of the old target of %s end: %w", r.ID, err)
 		}
-		if err := s.q.SetGroupWeight(ctx, tx, sqlgen.SetGroupWeightParams{Weight: deployment.MaxTrafficWeight, ID: r.PrimaryGroupID.UUID}); err != nil {
-			return fmt.Errorf("give the primary replica group of %s all the traffic: %w", r.ID, err)
+		if r.TargetRevisionID == r.CurrentRevisionID {
+			return nil
 		}
 	}
 	sg, err := row.Create(ctx, s.graph, tx, sessionGroupCreator{q: s.q, project: r.ProjectID, owner: r.OwnerID})
