@@ -1,0 +1,21 @@
+// Package rolestore is the store of the role entity and of its relation to users that the API
+// server uses. A method runs one operation as one transaction through
+// internal/store/api/pipeline: the gate decides, the body reads, calls the rule functions of
+// internal/domain/role and writes, and the audit record of the operation commits with it (a
+// read has none). There is no service layer.
+//
+//   - Create is a row.Create spec: the row and the permission graph node, created in the
+//     scope that owns the role. The source is custom.
+//   - Get, BulkGet, GlobalSearch, Update, SoftDelete, Restore and their partial bulk forms call
+//     internal/store/api/standard with roleRows. A role of the source system is a conflict for
+//     an update, a soft delete and a purge.
+//   - Purge and PartialBulkPurge call standard.PurgeNow: the role has no desired state, and the
+//     row, its permissions and its relations are deleted in the request. A role that is not
+//     soft deleted is a conflict.
+//   - Link, Unlink and their partial bulk forms write role_user_relations and no graph row: the
+//     membership of a project is changed by a join and a leave of the project only. A role of a
+//     project is granted to a user the project holds (graph.Writer.Reached).
+//   - GlobalAggregate and GlobalCursorSearch read the roles of the whole table.
+//
+// It imports internal/domain and internal/store/common and internal/store/api.
+package rolestore
