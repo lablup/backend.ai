@@ -1,4 +1,4 @@
-package notificationjob
+package notificationservice
 
 import (
 	"bytes"
@@ -55,7 +55,8 @@ type webhookSecret struct {
 // Webhook sends a message as the body of a POST to the url of a webhook channel. It does not
 // follow a redirect and reads only the start of the response. Build it with NewWebhook.
 type Webhook struct {
-	client *http.Client
+	client     *http.Client
+	statusOnly bool
 }
 
 // NewWebhook returns a Webhook that sends with client. A nil client is a client that does not
@@ -67,6 +68,15 @@ func NewWebhook(client *http.Client) *Webhook {
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Webhook{client: &c}
+}
+
+// StatusOnly returns a Webhook that answers a failed request with the status code only, not the
+// start of the response body. The API server uses it for a test message, so a caller cannot
+// read the answer of an address the server can reach.
+func (w *Webhook) StatusOnly() *Webhook {
+	c := *w
+	c.statusOnly = true
+	return &c
 }
 
 // Types is the webhook channel type.
@@ -127,6 +137,9 @@ func (w *Webhook) Send(ctx context.Context, m notificationdispatch.Message) erro
 	if slices.Contains(successCodes(settings), resp.StatusCode) {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, discardLimit))
 		return nil
+	}
+	if w.statusOnly {
+		return fmt.Errorf("the webhook answered %d", resp.StatusCode)
 	}
 	head, _ := io.ReadAll(io.LimitReader(resp.Body, failureBodyLimit))
 	return fmt.Errorf("the webhook answered %d: %s", resp.StatusCode, storable(string(head)))

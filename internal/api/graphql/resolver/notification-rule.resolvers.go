@@ -7,10 +7,13 @@ package resolver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/notificationruleapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/notificationrule"
 )
 
@@ -68,8 +71,19 @@ func (r *mutationResolver) PartialBulkPurgeNotificationRule(ctx context.Context,
 
 // TestNotificationRule is the resolver for the testNotificationRule field.
 func (r *mutationResolver) TestNotificationRule(ctx context.Context, id uuid.UUID, input gen.TestNotificationRuleInput) (*gen.TestNotificationRulePayload, error) {
-	var zero *gen.TestNotificationRulePayload
-	return zero, notImplemented("Mutation", "testNotificationRule", "TestNotificationRulePayload")
+	raw, err := json.Marshal(input.Data)
+	if err != nil {
+		return nil, notificationruleapi.InvalidInput(errcode.Update, "data is not valid JSON")
+	}
+	data, err := notificationruleapi.TestData(raw)
+	if err != nil {
+		return nil, err
+	}
+	message, err := r.NotificationRuleTester.TestRule(ctx, notificationRuleID(id), data)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.TestNotificationRulePayload{Message: message}, nil
 }
 
 // Channel is the resolver for the channel field.

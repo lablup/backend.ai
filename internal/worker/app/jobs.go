@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
@@ -40,7 +41,7 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 		return err
 	}
 	notification, err := notificationjob.New(notificationjob.Deps{
-		Store: notificationStore, Sender: notificationjob.NewWebhook(nil), Renderer: notificationdispatch.NewRenderer(), Clock: clock,
+		Store: notificationStore, Sender: notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(notificationservice.EmailOptions{})), Renderer: notificationdispatch.NewRenderer(), Clock: clock,
 	}, d.notification)
 	if err != nil {
 		return err

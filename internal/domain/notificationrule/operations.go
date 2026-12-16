@@ -30,6 +30,12 @@ func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_notification_rule", errcode.Update)}
 }
 
+// TestOperation is the send of a test message. It needs the update permission and sends
+// nothing itself: the caller sends after the decision.
+func TestOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "test_notification_rule", errcode.Update)}
+}
+
 // PartialBulkUpdateOperation is the partial bulk update.
 func PartialBulkUpdateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_notification_rules", errcode.Update)}

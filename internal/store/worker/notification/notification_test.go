@@ -257,7 +257,7 @@ func TestCollectMovesThePositionOfARuleItDoesNotSend(t *testing.T) {
 	session := e.session(t, "s")
 	e.history(t, historyRow{"session", session, "running", "terminated", "success", 10 * time.Minute})
 	noSender := e.rule(t, e.channel(t, "email", true, ""), "session.terminated")
-	notSent := e.rule(t, e.channel(t, "webhook", true, ""), "artifact.download.completed")
+	notSent := e.rule(t, e.channel(t, "webhook", true, ""), "custom.not-sent")
 
 	added, err := e.store.Collect(t.Context(), time.Minute, []string{"webhook"})
 	if err != nil || added != 0 {
@@ -270,6 +270,83 @@ func TestCollectMovesThePositionOfARuleItDoesNotSend(t *testing.T) {
 		}
 		if !moved || e.deliveries(t, rule) != 0 {
 			t.Errorf("%s: moved = %v, deliveries = %d, want a moved position and no delivery", name, moved, e.deliveries(t, rule))
+		}
+	}
+}
+
+// artifact makes a registry, an artifact and a revision with a digest and a verification result.
+func (e env) artifact(t *testing.T, name string) uuid.UUID {
+	t.Helper()
+	var registry, artifact, revision uuid.UUID
+	q := func(sql string, dest *uuid.UUID, args ...any) {
+		t.Helper()
+		if err := e.pool.QueryRow(t.Context(), sql, args...).Scan(dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q(`INSERT INTO artifact_registries (name, type, url) VALUES ($1, 'huggingface', 'https://hf.co') RETURNING id`, &registry, name)
+	q(`INSERT INTO artifacts (type, name, registry_id, readonly, state) VALUES ('model', $1, $2, false, 'ready') RETURNING id`, &artifact, name, registry)
+	q(`INSERT INTO artifact_revisions (artifact_id, version, state, digest, verification_result)
+		VALUES ($1, 'v1', 'available', 'sha256:abc', '{"ok":true}') RETURNING id`, &revision, artifact)
+	return revision
+}
+
+// A rule type that names no state (the deployment rule) collects every state change: the
+// empty state lists reach the query as empty arrays, not NULL.
+func TestCollectRuleWithNoStateLists(t *testing.T) {
+	e := newEnv(t)
+	rule := e.rule(t, e.channel(t, "webhook", true, ""), "deployment.state.changed")
+	target := uuid.Must(uuid.NewV7())
+	e.history(t, historyRow{"deployment", target, "creating", "ready", "success", 10 * time.Minute})
+	e.history(t, historyRow{"deployment", target, "ready", "ready", "success", 9 * time.Minute})
+	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 1 {
+		t.Fatalf("Collect() = %d, %v, want the one state change", added, err)
+	}
+	if n := e.deliveries(t, rule); n != 1 {
+		t.Errorf("deliveries = %d, want 1", n)
+	}
+}
+
+// The end of an import is one delivery with the values of the artifact: the import that
+// finished and the one that failed, each with its status and success. A move that is not the end
+// of an import (a cleanup, an approval) is not collected.
+func TestCollectArtifactDownloadCompleted(t *testing.T) {
+	e := newEnv(t)
+	e.rule(t, e.channel(t, "webhook", true, ""), "artifact.download.completed")
+	revision := e.artifact(t, "llama")
+	finished := e.history(t, historyRow{"artifact_revision", revision, "verifying", "available", "success", 20 * time.Minute})
+	failed := e.history(t, historyRow{"artifact_revision", revision, "pulling", "failed", "failure", 10 * time.Minute})
+	e.history(t, historyRow{"artifact_revision", revision, "needs_approval", "available", "success", 9 * time.Minute})
+	e.history(t, historyRow{"artifact_revision", revision, "available", "cleaning", "success", 8 * time.Minute})
+	e.history(t, historyRow{"artifact_revision", revision, "verifying", "failed", "failure", 3 * time.Hour})
+
+	added, err := e.store.Collect(t.Context(), overlap, channelTypes())
+	if err != nil || added != 2 {
+		t.Fatalf("Collect() = %d, %v, want 2", added, err)
+	}
+	due, err := e.store.Due(t.Context(), 10)
+	if err != nil || len(due) != 2 {
+		t.Fatalf("Due() = %+v, %v, want two deliveries", due, err)
+	}
+	byHistory := map[uuid.UUID]notificationdispatch.Due{due[0].HistoryID: due[0], due[1].HistoryID: due[1]}
+	for history, want := range map[uuid.UUID]map[string]string{
+		finished: {"status": "available", "success": "true"},
+		failed:   {"status": "failed", "success": "false"},
+	} {
+		d, ok := byHistory[history]
+		if !ok {
+			t.Fatalf("no delivery of the history row %s", history)
+		}
+		for k, v := range map[string]string{
+			"artifact_name": "llama", "artifact_type": "model", "registry_type": "huggingface", "version": "v1",
+			"digest": "sha256:abc", "status": want["status"], "success": want["success"],
+		} {
+			if d.Data[k] != v {
+				t.Errorf("%s: data[%s] = %q, want %q", history, k, d.Data[k], v)
+			}
+		}
+		if !strings.Contains(d.Data["verification_result"], `"ok"`) || d.Data["artifact_id"] == "" || d.Data["registry_id"] == "" {
+			t.Errorf("%s: data = %v, want the verification result and the ids", history, d.Data)
 		}
 	}
 }

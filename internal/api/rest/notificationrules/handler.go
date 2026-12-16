@@ -19,18 +19,22 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// testNotImplemented is the reason the test operation answers 501.
-const testNotImplemented = "sending a test message is not implemented"
-
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops notificationruleapi.Ops
+	ops    notificationruleapi.Ops
+	tester notificationruleapi.Tester
+}
+
+// Deps are the operations the tag calls.
+type Deps struct {
+	Ops    notificationruleapi.Ops
+	Tester notificationruleapi.Tester
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops notificationruleapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, d Deps, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: d.Ops, tester: d.Tester}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -183,9 +187,21 @@ func (h *Handler) GetNotificationRuleTypes(ctx context.Context, _ gen.GetNotific
 	return gen.GetNotificationRuleTypes200JSONResponse(out), nil
 }
 
-// TestNotificationRule is not implemented: it sends to an external service.
-func (h *Handler) TestNotificationRule(context.Context, gen.TestNotificationRuleRequestObject) (gen.TestNotificationRuleResponseObject, error) {
-	return nil, notificationruleapi.NotImplemented(errcode.Update, testNotImplemented)
+// TestNotificationRule sends a test message of the rule.
+func (h *Handler) TestNotificationRule(ctx context.Context, req gen.TestNotificationRuleRequestObject) (gen.TestNotificationRuleResponseObject, error) {
+	raw, err := json.Marshal(req.Body.Data)
+	if err != nil {
+		return nil, notificationruleapi.InvalidInput(errcode.Update, "data is not valid JSON")
+	}
+	data, err := notificationruleapi.TestData(raw)
+	if err != nil {
+		return nil, err
+	}
+	message, err := h.tester.TestRule(ctx, ruleID(req.NotificationRuleId), data)
+	if err != nil {
+		return nil, err
+	}
+	return gen.TestNotificationRule200JSONResponse{Message: message}, nil
 }
 
 func ruleID(id openapi_types.UUID) entity.NotificationRuleID {

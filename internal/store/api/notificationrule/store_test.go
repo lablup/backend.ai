@@ -612,3 +612,23 @@ func TestReenableGivesUpThePendingDeliveries(t *testing.T) {
 		t.Errorf("turning on again: delivery = %s, %q, want failed, \"rule was turned off\"", status, reason)
 	}
 }
+
+// TestTarget gives an admin the rule; a user, a monitor and a role with READ and no UPDATE are
+// refused, and a rule that does not exist is not found.
+func TestTestTargetNeedsUpdate(t *testing.T) {
+	e := newEnv(t)
+	created := e.rule(t, e.channel(t), "started")
+	got, err := e.store.TestTarget(e.admin, created.ID)
+	if err != nil || got.ID != created.ID || got.MessageTemplate != created.MessageTemplate || got.ChannelID != created.ChannelID {
+		t.Fatalf("TestTarget() = %+v, %v, want the rule", got, err)
+	}
+	for name, ctx := range map[string]context.Context{"user": e.user, "monitor": e.mon} {
+		if _, err := e.store.TestTarget(ctx, created.ID); !errcodeIs(err, errcode.Forbidden) {
+			t.Errorf("TestTarget() by a %s = %v, want Forbidden", name, err)
+		}
+	}
+	missing := entity.NewID[entity.NotificationRuleKind](uuid.Must(uuid.NewV7()))
+	if _, err := e.store.TestTarget(e.admin, missing); !errcodeIs(err, errcode.NotFound) {
+		t.Errorf("TestTarget() of a missing rule = %v, want NotFound", err)
+	}
+}

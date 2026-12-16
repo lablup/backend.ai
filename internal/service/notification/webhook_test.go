@@ -1,4 +1,4 @@
-package notificationjob_test
+package notificationservice_test
 
 import (
 	"crypto/hmac"
@@ -15,7 +15,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
-	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
+	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
 )
 
 func webhookMessage(t *testing.T, settings, secret string) notificationdispatch.Message {
@@ -42,7 +42,7 @@ func TestWebhookSend(t *testing.T) {
 	}))
 	defer srv.Close()
 	m := webhookMessage(t, `{"url":"`+srv.URL+`","headers":{"X-Team":"infra"}}`, `{"signing_key":"k","headers":{"Authorization":"Bearer t"}}`)
-	if err := notificationjob.NewWebhook(nil).Send(t.Context(), m); err != nil {
+	if err := notificationservice.NewWebhook(nil).Send(t.Context(), m); err != nil {
 		t.Fatal(err)
 	}
 	if string(gotBody) != m.Body {
@@ -52,8 +52,8 @@ func TestWebhookSend(t *testing.T) {
 	mac.Write([]byte(m.Body))
 	for k, want := range map[string]string{
 		"X-Team": "infra", "Authorization": "Bearer t", "Content-Type": "application/json",
-		notificationjob.HistoryIDHeader: m.HistoryID.String(),
-		notificationjob.SignatureHeader: "sha256=" + hex.EncodeToString(mac.Sum(nil)),
+		notificationservice.HistoryIDHeader: m.HistoryID.String(),
+		notificationservice.SignatureHeader: "sha256=" + hex.EncodeToString(mac.Sum(nil)),
 	} {
 		if got := gotHeader.Get(k); got != want {
 			t.Errorf("header %s = %q, want %q", k, got, want)
@@ -83,7 +83,7 @@ func TestWebhookSendFailures(t *testing.T) {
 		{"bad scheme", `{"url":"ftp://example.com"}`, "not an http or https url"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			err := notificationjob.NewWebhook(nil).Send(t.Context(), webhookMessage(t, tt.settings, ""))
+			err := notificationservice.NewWebhook(nil).Send(t.Context(), webhookMessage(t, tt.settings, ""))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Send() error = %v, want it to contain %q", err, tt.want)
 			}
@@ -95,7 +95,7 @@ func TestWebhookSendFailures(t *testing.T) {
 }
 
 func TestWebhookTypes(t *testing.T) {
-	if got := notificationjob.NewWebhook(nil).Types(); len(got) != 1 || got[0] != "webhook" {
+	if got := notificationservice.NewWebhook(nil).Types(); len(got) != 1 || got[0] != "webhook" {
 		t.Errorf("Types() = %v, want [webhook]", got)
 	}
 }
@@ -107,7 +107,7 @@ func TestWebhookFailureBodyIsStorable(t *testing.T) {
 		_, _ = w.Write([]byte("bad\xff\x00gateway\xc3"))
 	}))
 	defer srv.Close()
-	err := notificationjob.NewWebhook(nil).Send(t.Context(), webhookMessage(t, `{"url":"`+srv.URL+`"}`, ""))
+	err := notificationservice.NewWebhook(nil).Send(t.Context(), webhookMessage(t, `{"url":"`+srv.URL+`"}`, ""))
 	if err == nil {
 		t.Fatal("Send() error = nil, want an error")
 	}

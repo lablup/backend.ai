@@ -86,6 +86,10 @@ func (s *slotSet) buildAll(d storeDeps) error {
 	return nil
 }
 
+// A build may also set a field of a slot it asked for with slotOf: the slot of the notification
+// channels builds the service of the test messages with the store of the rules and gives it to
+// the slot of the rules. mount and connect run after every build, so they read the field.
+//
 // slotOf returns the slot of type T, built, for the build of another slot: it reads the store
 // the slot holds. It fails when there is none or when the two builds depend on each other.
 func slotOf[T slot](d storeDeps) (T, error) {

@@ -8,7 +8,8 @@
 // whose template does not render, whose channel type has no sender or whose secret does not
 // decrypt is failed at once. A delivery that was sent is recorded as succeeded, so a restart
 // does not send it again; a stop between the send and the record sends it once more, which the
-// webhook sender lets the receiver detect with the history id header.
+// webhook sender (internal/service/notification) lets the receiver detect with the history id
+// header.
 //
 // The job does not import the store, the database driver or `internal/routine`: it defines the
 // interfaces of its store and of its sender, and it implements the methods of a routine.

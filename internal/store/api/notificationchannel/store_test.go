@@ -575,3 +575,47 @@ func TestReenableGivesUpThePendingDeliveriesOfItsRules(t *testing.T) {
 		}
 	}
 }
+
+// TestTarget gives an admin where the channel sends with the secret decrypted; a role with READ
+// and no UPDATE, a user and a monitor are refused. SendTarget needs the READ only, and a
+// channel that does not exist is not found.
+func TestTestTargetNeedsUpdateAndSendTargetNeedsRead(t *testing.T) {
+	e := newEnv(t)
+	created, err := e.store.Create(e.admin, webhookInput("hook"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.TestTarget(e.admin, created.ID)
+	if err != nil || got.Type != "webhook" || !strings.Contains(got.Secret, signingKey) || !strings.Contains(string(got.Settings.JSON()), "https://example.com/hook") {
+		t.Fatalf("TestTarget() = %+v, %v, want the webhook with its decrypted secret", got, err)
+	}
+	for name, ctx := range map[string]context.Context{"user": e.user, "role with READ": e.role, "monitor": e.mon} {
+		if _, err := e.store.TestTarget(ctx, created.ID); !errcodeIs(err, errcode.Forbidden) {
+			t.Errorf("TestTarget() by a %s = %v, want Forbidden", name, err)
+		}
+	}
+	if _, err := e.store.SendTarget(e.role, created.ID); err != nil {
+		t.Errorf("SendTarget() by a role with READ: %v", err)
+	}
+	if _, err := e.store.SendTarget(e.user, created.ID); !errcodeIs(err, errcode.Forbidden) {
+		t.Errorf("SendTarget() by a user = %v, want Forbidden", err)
+	}
+	missing := entity.NewID[entity.NotificationChannelKind](uuid.Must(uuid.NewV7()))
+	if _, err := e.store.TestTarget(e.admin, missing); !errcodeIs(err, errcode.NotFound) {
+		t.Errorf("TestTarget() of a missing channel = %v, want NotFound", err)
+	}
+}
+
+// A channel with no secret gives an empty one.
+func TestTestTargetOfAChannelWithNoSecret(t *testing.T) {
+	e := newEnv(t)
+	in := webhookInput("plain")
+	in.Secret = nil
+	created, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.store.TestTarget(e.admin, created.ID); err != nil || got.Secret != "" {
+		t.Errorf("TestTarget() = %+v, %v, want an empty secret", got, err)
+	}
+}

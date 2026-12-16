@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -81,9 +83,9 @@ type collectScope struct {
 func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, sel notificationdispatch.Selector, scope collectScope) (int, error) {
 	var added int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		toState := pgtype.Text{String: sel.ToState, Valid: sel.ToState != ""}
 		n, err := s.q.CollectDeliveries(ctx, tx, sqlgen.CollectDeliveriesParams{
-			RuleID: id, ChannelTypes: scope.channelTypes, ChannelKind: channelKind(), TargetType: sel.TargetType, ToState: toState,
+			RuleID: id, ChannelTypes: scope.channelTypes, ChannelKind: channelKind(), TargetType: sel.TargetType,
+			FromStates: nonNil(sel.FromStates), ToStates: nonNil(sel.ToStates), IncludeFailure: sel.IncludeFailure,
 		})
 		if err != nil {
 			return fmt.Errorf("collect the deliveries of the notification rule %s: %w", id, err)
@@ -98,6 +100,15 @@ func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, s
 		return 0, err
 	}
 	return added, nil
+}
+
+// nonNil returns an empty slice for nil: pgx sends a nil slice as NULL, and cardinality(NULL) is
+// NULL, which no row matches.
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 // Due returns at most limit pending deliveries whose next attempt has come and whose rule,
@@ -148,7 +159,12 @@ func data(r sqlgen.ListDueRow) map[string]string {
 			"endpoint_id": r.TargetID.String(), "endpoint_name": r.DeploymentName,
 		}
 	case notificationdispatch.RuleArtifactDownloadCompleted:
-		return map[string]string{}
+		return map[string]string{
+			"artifact_id": r.ArtifactID, "artifact_name": r.ArtifactName, "artifact_type": r.ArtifactType,
+			"registry_type": r.RegistryType, "registry_id": r.RegistryID, "version": r.ArtifactVersion,
+			"status": r.ToState, "success": strconv.FormatBool(r.Result == string(history.ResultSuccess)),
+			"digest": r.ArtifactDigest, "verification_result": r.VerificationResult,
+		}
 	}
 	return map[string]string{}
 }

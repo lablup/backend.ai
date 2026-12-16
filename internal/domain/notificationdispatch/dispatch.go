@@ -24,32 +24,43 @@ const (
 )
 
 // Selector picks the transition_history rows of one rule type: the rows of TargetType whose
-// state changed (`from_state <> to_state`, `result = success`) and, when ToState is not empty,
-// whose new state is ToState.
+// state changed (`from_state <> to_state`, category `state`) and, when FromStates or ToStates
+// is not empty, whose old or new state is one of them. A row is a success unless
+// IncludeFailure is set, which also picks the rows whose result is a failure: the state
+// moved because the work failed.
 type Selector struct {
-	TargetType string
-	ToState    string
+	TargetType     string
+	FromStates     []string
+	ToStates       []string
+	IncludeFailure bool
 }
+
+// The target type and the states of an artifact revision whose import ends: a revision that
+// was pulling or verifying becomes available, needs approval or failed.
+const targetArtifactRevision = "artifact_revision"
 
 // Selector returns the rows the rule type picks. It returns false for a rule type the worker
 // does not send yet.
 func (t RuleType) Selector() (Selector, bool) {
 	switch t {
 	case RuleSessionStarted:
-		return Selector{TargetType: "session", ToState: "running"}, true
+		return Selector{TargetType: "session", ToStates: []string{"running"}}, true
 	case RuleSessionTerminated:
-		return Selector{TargetType: "session", ToState: "terminated"}, true
+		return Selector{TargetType: "session", ToStates: []string{"terminated"}}, true
 	case RuleDeploymentStateChanged:
 		return Selector{TargetType: "deployment"}, true
 	case RuleArtifactDownloadCompleted:
-		return Selector{}, false
+		return Selector{
+			TargetType: targetArtifactRevision, FromStates: []string{"pulling", "verifying"},
+			ToStates: []string{"available", "needs_approval", "failed"}, IncludeFailure: true,
+		}, true
 	}
 	return Selector{}, false
 }
 
 // Sendable lists the rule types the worker sends.
 func Sendable() []RuleType {
-	return []RuleType{RuleSessionStarted, RuleSessionTerminated, RuleDeploymentStateChanged}
+	return []RuleType{RuleSessionStarted, RuleSessionTerminated, RuleArtifactDownloadCompleted, RuleDeploymentStateChanged}
 }
 
 // Status is the result of a delivery.

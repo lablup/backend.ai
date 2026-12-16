@@ -4,8 +4,11 @@
 package notificationruleapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
@@ -44,9 +47,50 @@ func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(notificationrule.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }
 
-// NotImplemented is the error of an operation the server does not offer yet.
-func NotImplemented(op errcode.Operation, msg string) error {
-	return errcode.NewEntity(notificationrule.Type(), op, errcode.NotImplemented).WithMsg(msg)
+// Tester sends the test message of a rule. The notification service implements it.
+type Tester interface {
+	// TestRule makes the message of the rule from data and sends it through the channel of the
+	// rule. It returns the message. The caller needs the update permission on the rule and the
+	// read permission on the channel.
+	TestRule(ctx context.Context, id entity.NotificationRuleID, data map[string]string) (string, error)
+}
+
+// TestData returns the data of a test message from its JSON object, with each value as the
+// text the worker gives a template: a string as it is, a number, a bool or null as its JSON
+// text (`3`, `true`, an empty text for null), and an object or an array as compact JSON text.
+func TestData(raw json.RawMessage) (map[string]string, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return nil, InvalidInput(errcode.Update, "data must be an object")
+	}
+	data := make(map[string]string, len(fields))
+	for k, v := range fields {
+		text, err := dataText(v)
+		if err != nil {
+			return nil, InvalidInput(errcode.Update, "data."+k+" is not valid JSON")
+		}
+		data[k] = text
+	}
+	return data, nil
+}
+
+func dataText(v json.RawMessage) (string, error) {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, v); err != nil {
+		return "", err
+	}
+	text := buf.String()
+	switch {
+	case text == "null":
+		return "", nil
+	case strings.HasPrefix(text, `"`):
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			return "", err
+		}
+		return s, nil
+	}
+	return text, nil
 }
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the message

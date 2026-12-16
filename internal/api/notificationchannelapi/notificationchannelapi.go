@@ -30,6 +30,13 @@ type Ops interface {
 	DisableType(ctx context.Context, name entityext.Name) (entityext.Description, error)
 }
 
+// Tester sends the test message of a channel. The notification service implements it.
+type Tester interface {
+	// TestChannel sends message through the channel and returns an error when it does not
+	// accept it. The caller needs the update permission on the channel.
+	TestChannel(ctx context.Context, id entity.NotificationChannelID, message string) error
+}
+
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(notificationchannel.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
@@ -38,11 +45,6 @@ func InvalidFilter(msg string) error {
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(notificationchannel.Type(), op, errcode.InvalidInput).WithMsg(msg)
-}
-
-// NotImplemented is the error of an operation the server does not offer yet.
-func NotImplemented(op errcode.Operation, msg string) error {
-	return errcode.NewEntity(notificationchannel.Type(), op, errcode.NotImplemented).WithMsg(msg)
 }
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the message

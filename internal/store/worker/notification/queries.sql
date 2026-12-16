@@ -14,9 +14,10 @@ JOIN notification_channels c ON c.id = r.channel_id AND c.enabled AND c.type = A
 JOIN transition_history h ON h.created_at >= r.delivered_until AND h.created_at < now()
 WHERE r.id = @rule_id AND r.enabled
     AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = @channel_kind::text AND e.name = c.type AND NOT e.enabled)
-    AND h.target_type = @target_type::text AND h.category = 'state' AND h.result = 'success'
+    AND h.target_type = @target_type::text AND h.category = 'state' AND (h.result = 'success' OR @include_failure::boolean)
     AND h.from_state IS DISTINCT FROM h.to_state
-    AND (sqlc.narg(to_state)::text IS NULL OR h.to_state = sqlc.narg(to_state)::text)
+    AND (cardinality(@from_states::text[]) = 0 OR h.from_state = ANY(@from_states::text[]))
+    AND (cardinality(@to_states::text[]) = 0 OR h.to_state = ANY(@to_states::text[]))
 ON CONFLICT (rule_id, history_id) DO NOTHING;
 
 -- name: AdvanceRule :exec
@@ -33,7 +34,11 @@ SELECT d.rule_id, d.history_id, d.history_created_at, d.target_id, d.attempts,
     COALESCE(h.from_state, '')::text AS from_state, COALESCE(h.to_state, '')::text AS to_state, COALESCE(h.result, '')::text AS result,
     COALESCE(s.name, '')::text AS session_name, COALESCE(s.session_type, '')::text AS session_type, COALESCE(s.cluster_mode, '')::text AS cluster_mode,
     COALESCE(dep.name, '')::text AS deployment_name, COALESCE(dom.name::text, '')::text AS domain_name,
-    COALESCE(dep.project_id::text, '')::text AS project_id, COALESCE(rg.name, '')::text AS resource_group
+    COALESCE(dep.project_id::text, '')::text AS project_id, COALESCE(rg.name, '')::text AS resource_group,
+    COALESCE(ar.artifact_id::text, '')::text AS artifact_id, COALESCE(art.name, '')::text AS artifact_name,
+    COALESCE(art.type, '')::text AS artifact_type, COALESCE(reg.type, '')::text AS registry_type,
+    COALESCE(art.registry_id::text, '')::text AS registry_id, COALESCE(ar.version, '')::text AS artifact_version,
+    COALESCE(ar.digest, '')::text AS artifact_digest, COALESCE(ar.verification_result::text, '')::text AS verification_result
 FROM notification_deliveries d
 JOIN notification_rules r ON r.id = d.rule_id
 JOIN notification_channels c ON c.id = r.channel_id
@@ -42,6 +47,9 @@ LEFT JOIN sessions s ON d.target_type = 'session' AND s.id = d.target_id
 LEFT JOIN deployments dep ON d.target_type = 'deployment' AND dep.id = d.target_id
 LEFT JOIN domains dom ON dom.id = dep.domain_id
 LEFT JOIN resource_groups rg ON rg.id = dep.resource_group_id
+LEFT JOIN artifact_revisions ar ON d.target_type = 'artifact_revision' AND ar.id = d.target_id
+LEFT JOIN artifacts art ON art.id = ar.artifact_id
+LEFT JOIN artifact_registries reg ON reg.id = art.registry_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= now()
     AND r.enabled AND c.enabled
     AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = @channel_kind::text AND e.name = c.type AND NOT e.enabled)

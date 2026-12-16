@@ -40,18 +40,21 @@ JOIN notification_channels c ON c.id = r.channel_id AND c.enabled AND c.type = A
 JOIN transition_history h ON h.created_at >= r.delivered_until AND h.created_at < now()
 WHERE r.id = $2 AND r.enabled
     AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = $3::text AND e.name = c.type AND NOT e.enabled)
-    AND h.target_type = $4::text AND h.category = 'state' AND h.result = 'success'
+    AND h.target_type = $4::text AND h.category = 'state' AND (h.result = 'success' OR $5::boolean)
     AND h.from_state IS DISTINCT FROM h.to_state
-    AND ($5::text IS NULL OR h.to_state = $5::text)
+    AND (cardinality($6::text[]) = 0 OR h.from_state = ANY($6::text[]))
+    AND (cardinality($7::text[]) = 0 OR h.to_state = ANY($7::text[]))
 ON CONFLICT (rule_id, history_id) DO NOTHING
 `
 
 type CollectDeliveriesParams struct {
-	ChannelTypes []string
-	RuleID       entity.NotificationRuleID
-	ChannelKind  string
-	TargetType   string
-	ToState      pgtype.Text
+	ChannelTypes   []string
+	RuleID         entity.NotificationRuleID
+	ChannelKind    string
+	TargetType     string
+	IncludeFailure bool
+	FromStates     []string
+	ToStates       []string
 }
 
 // Adds a delivery for each state change the rule picks from its read position on. A rule of a
@@ -62,7 +65,9 @@ func (q *Queries) CollectDeliveries(ctx context.Context, db DBTX, arg CollectDel
 		arg.RuleID,
 		arg.ChannelKind,
 		arg.TargetType,
-		arg.ToState,
+		arg.IncludeFailure,
+		arg.FromStates,
+		arg.ToStates,
 	)
 	if err != nil {
 		return 0, err
@@ -109,7 +114,11 @@ SELECT d.rule_id, d.history_id, d.history_created_at, d.target_id, d.attempts,
     COALESCE(h.from_state, '')::text AS from_state, COALESCE(h.to_state, '')::text AS to_state, COALESCE(h.result, '')::text AS result,
     COALESCE(s.name, '')::text AS session_name, COALESCE(s.session_type, '')::text AS session_type, COALESCE(s.cluster_mode, '')::text AS cluster_mode,
     COALESCE(dep.name, '')::text AS deployment_name, COALESCE(dom.name::text, '')::text AS domain_name,
-    COALESCE(dep.project_id::text, '')::text AS project_id, COALESCE(rg.name, '')::text AS resource_group
+    COALESCE(dep.project_id::text, '')::text AS project_id, COALESCE(rg.name, '')::text AS resource_group,
+    COALESCE(ar.artifact_id::text, '')::text AS artifact_id, COALESCE(art.name, '')::text AS artifact_name,
+    COALESCE(art.type, '')::text AS artifact_type, COALESCE(reg.type, '')::text AS registry_type,
+    COALESCE(art.registry_id::text, '')::text AS registry_id, COALESCE(ar.version, '')::text AS artifact_version,
+    COALESCE(ar.digest, '')::text AS artifact_digest, COALESCE(ar.verification_result::text, '')::text AS verification_result
 FROM notification_deliveries d
 JOIN notification_rules r ON r.id = d.rule_id
 JOIN notification_channels c ON c.id = r.channel_id
@@ -118,6 +127,9 @@ LEFT JOIN sessions s ON d.target_type = 'session' AND s.id = d.target_id
 LEFT JOIN deployments dep ON d.target_type = 'deployment' AND dep.id = d.target_id
 LEFT JOIN domains dom ON dom.id = dep.domain_id
 LEFT JOIN resource_groups rg ON rg.id = dep.resource_group_id
+LEFT JOIN artifact_revisions ar ON d.target_type = 'artifact_revision' AND ar.id = d.target_id
+LEFT JOIN artifacts art ON art.id = ar.artifact_id
+LEFT JOIN artifact_registries reg ON reg.id = art.registry_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= now()
     AND r.enabled AND c.enabled
     AND NOT EXISTS (SELECT 1 FROM entity_extensions e WHERE e.kind = $1::text AND e.name = c.type AND NOT e.enabled)
@@ -131,26 +143,34 @@ type ListDueParams struct {
 }
 
 type ListDueRow struct {
-	RuleID           entity.NotificationRuleID
-	HistoryID        uuid.UUID
-	HistoryCreatedAt pgtype.Timestamptz
-	TargetID         uuid.UUID
-	Attempts         int32
-	RuleType         string
-	MessageTemplate  string
-	ChannelType      string
-	ChannelSettings  entityext.Settings
-	ChannelSecret    string
-	FromState        string
-	ToState          string
-	Result           string
-	SessionName      string
-	SessionType      string
-	ClusterMode      string
-	DeploymentName   string
-	DomainName       string
-	ProjectID        string
-	ResourceGroup    string
+	RuleID             entity.NotificationRuleID
+	HistoryID          uuid.UUID
+	HistoryCreatedAt   pgtype.Timestamptz
+	TargetID           uuid.UUID
+	Attempts           int32
+	RuleType           string
+	MessageTemplate    string
+	ChannelType        string
+	ChannelSettings    entityext.Settings
+	ChannelSecret      string
+	FromState          string
+	ToState            string
+	Result             string
+	SessionName        string
+	SessionType        string
+	ClusterMode        string
+	DeploymentName     string
+	DomainName         string
+	ProjectID          string
+	ResourceGroup      string
+	ArtifactID         string
+	ArtifactName       string
+	ArtifactType       string
+	RegistryType       string
+	RegistryID         string
+	ArtifactVersion    string
+	ArtifactDigest     string
+	VerificationResult string
 }
 
 func (q *Queries) ListDue(ctx context.Context, db DBTX, arg ListDueParams) ([]ListDueRow, error) {
@@ -183,6 +203,14 @@ func (q *Queries) ListDue(ctx context.Context, db DBTX, arg ListDueParams) ([]Li
 			&i.DomainName,
 			&i.ProjectID,
 			&i.ResourceGroup,
+			&i.ArtifactID,
+			&i.ArtifactName,
+			&i.ArtifactType,
+			&i.RegistryType,
+			&i.RegistryID,
+			&i.ArtifactVersion,
+			&i.ArtifactDigest,
+			&i.VerificationResult,
 		); err != nil {
 			return nil, err
 		}

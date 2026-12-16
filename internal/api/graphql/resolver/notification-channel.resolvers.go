@@ -88,8 +88,10 @@ func (r *mutationResolver) PartialBulkPurgeNotificationChannel(ctx context.Conte
 
 // TestNotificationChannel is the resolver for the testNotificationChannel field.
 func (r *mutationResolver) TestNotificationChannel(ctx context.Context, id uuid.UUID, input gen.TestNotificationChannelInput) (*gen.TestNotificationChannelPayload, error) {
-	var zero *gen.TestNotificationChannelPayload
-	return zero, notImplemented("Mutation", "testNotificationChannel", "TestNotificationChannelPayload")
+	if err := r.NotificationChannelTester.TestChannel(ctx, notificationChannelID(id), input.Message); err != nil {
+		return nil, err
+	}
+	return &gen.TestNotificationChannelPayload{EntityID: id}, nil
 }
 
 // AdminEnableNotificationChannelType is the resolver for the adminEnableNotificationChannelType field.

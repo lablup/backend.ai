@@ -23,11 +23,18 @@ import (
 type notificationChannelResolvers struct {
 	// NotificationChannels runs the operations of the notification channel.
 	NotificationChannels notificationchannelapi.Ops
+	// NotificationChannelTester sends the test message of a notification channel.
+	NotificationChannelTester notificationchannelapi.Tester
 }
 
 // UseNotificationChannels sets the Ops of the notification channel.
 func (r *Resolver) UseNotificationChannels(ops notificationchannelapi.Ops) {
 	r.NotificationChannels = ops
+}
+
+// UseNotificationChannelTester sets the sender of the test messages of the notification channel.
+func (r *Resolver) UseNotificationChannelTester(t notificationchannelapi.Tester) {
+	r.NotificationChannelTester = t
 }
 
 func (*notificationChannelResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
