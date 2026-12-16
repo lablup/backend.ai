@@ -13,8 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/permission"
-	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/role"
 )
 
@@ -305,31 +303,12 @@ func (r *roleResolver) RolePreset(ctx context.Context, obj *gen.Role) (*gen.Role
 
 // Permissions is the resolver for the permissions field.
 func (r *roleResolver) Permissions(ctx context.Context, obj *gen.Role, filter *gen.PermissionFilter, orderBy []*gen.PermissionOrderBy, limit *int, offset *int) (*gen.PermissionPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := permission.SearchInput{Filter: permissionFilterOf(filter), Page: page, Skip: pageSkip(ctx), Order: permissionOrders(orderBy)}
-	res, err := r.Resolver.Permissions.ScopedSearch(ctx, roleScopesOf([]uuid.UUID{obj.EntityID}), in)
-	if err != nil {
-		return nil, err
-	}
-	return permissionPage(res), nil
+	return rolePermissionPageOf(ctx, r.loadersOf(ctx).rolePermissions, obj.EntityID, filter, orderBy, limit, offset, pageSkip(ctx))
 }
 
 // Users is the resolver for the users field.
 func (r *roleResolver) Users(ctx context.Context, obj *gen.Role, filter *gen.RoleUserFilter, limit *int, offset *int) (*gen.RoleUserPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := role.UserSearchInput{Filter: roleUserFilter(filter), Page: page, Skip: pageSkip(ctx)}
-	in.Filter.RoleID = &query.UUIDFilter{Equals: &obj.EntityID}
-	res, err := r.RoleUsers.ScopedSearch(ctx, []role.UserScope{{ID: roleID(obj.EntityID).Runtime()}}, in)
-	if err != nil {
-		return nil, err
-	}
-	return roleUserPage(res), nil
+	return roleUserPageOf(ctx, r.loadersOf(ctx).roleUsers, obj.EntityID, filter, limit, offset, pageSkip(ctx))
 }
 
 // EntityLabels is the resolver for the entityLabels field.

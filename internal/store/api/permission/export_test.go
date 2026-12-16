@@ -3,22 +3,29 @@ package permissionstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/store/api/permission/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 )
 
-// HeldBits exposes the held-permission query to the tests.
-func HeldBits(ctx context.Context, s *Store, pool *pgxpool.Pool, arg HeldArg) (int32, error) {
-	return s.q.HeldPermissionBits(ctx, pool, sqlgen.HeldPermissionBitsParams{ScopeType: arg.ScopeType, ScopeID: arg.ScopeID, UserID: arg.UserID, EntityType: arg.EntityType})
+// SpecOf exposes the search Spec and the order map to the tests.
+func SpecOf(s *Store) (*search.Spec, search.OrderMap[permission.OrderField]) { return s.spec, s.orders }
+
+// HeldOf runs the read of Held as the actor, in a transaction that is rolled back.
+func HeldOf(ctx context.Context, s *Store, pool *pgxpool.Pool, h HeldAs) ([]permission.Held, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return heldRead{s: s, actor: h.Actor, queries: h.Queries}.Read(ctx, tx, pipeline.Granted{})
 }
 
-// HeldArg is the argument of HeldBits.
-type HeldArg struct {
-	ScopeType  string
-	ScopeID    uuid.UUID
-	UserID     entity.UserID
-	EntityType string
+// HeldAs is the actor and the questions of HeldOf.
+type HeldAs struct {
+	Actor   requestctx.ActorUser
+	Queries []permission.HeldQuery
 }

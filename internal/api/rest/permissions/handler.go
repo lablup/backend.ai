@@ -39,7 +39,7 @@ func Mount(mux *http.ServeMux, baseURL string, stores permissionapi.Stores, v *v
 	})
 }
 
-// GetEntityTypes lists the entity types a permission can name.
+// GetEntityTypes lists the entity kinds a label or a share may name.
 func (h *Handler) GetEntityTypes(_ context.Context, _ gen.GetEntityTypesRequestObject) (gen.GetEntityTypesResponseObject, error) {
 	return gen.GetEntityTypes200JSONResponse(gen.EntityTypes{Items: permission.EntityTypes()}), nil
 }

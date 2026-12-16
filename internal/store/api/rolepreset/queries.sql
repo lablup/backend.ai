@@ -57,6 +57,11 @@ SELECT id, role_preset_id, entity_type, permission, created_at
 FROM role_permission_presets
 WHERE id = @id;
 
+-- name: ListRolePresetPermissionOwners :many
+SELECT id, role_preset_id
+FROM role_permission_presets
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: InsertRolePresetPermission :one
 INSERT INTO role_permission_presets (role_preset_id, entity_type, permission)
 VALUES (@role_preset_id, @entity_type, @permission)

@@ -29,6 +29,7 @@ type Deps struct {
 // Store runs the operations of the permissions of a role. Build it with New.
 type Store struct {
 	env      pipeline.Env
+	reader   *rbacstore.Reader
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[permission.Permission]
@@ -57,12 +58,13 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
+		reader:   rbacstore.NewReader(),
 		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),
 		orders: search.OrderMap[permission.OrderField]{
-			permission.OrderCreatedAt: search.Col(schema.PermissionsCreatedAt),
+			permission.OrderCreatedAt: search.Col(schema.PermissionsID),
 		},
 	}, nil
 }

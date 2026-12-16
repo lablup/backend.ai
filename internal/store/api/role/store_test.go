@@ -3,7 +3,9 @@ package rolestore_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,12 +15,14 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/role"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	rolestore "github.com/lablup/backend.ai/internal/store/api/role"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -32,6 +36,7 @@ func (wake) Notify(entity.Type) {}
 type env struct {
 	pool  *pgxpool.Pool
 	roles *rolestore.Store
+	gate  *rbacstore.Gate
 	admin context.Context
 }
 
@@ -71,7 +76,7 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{pool: pool, roles: roles, admin: adminCtx()}
+	return env{pool: pool, roles: roles, gate: gate, admin: adminCtx()}
 }
 
 func provisionPolicies(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID) {
@@ -270,5 +275,67 @@ func TestUnlinkOfTheLastRoleKeepsTheProjectMembership(t *testing.T) {
 	}
 	if _, err := e.roles.Users().Link(e.admin, pair); err != nil {
 		t.Fatalf("link again: %v", err)
+	}
+}
+
+func userCtx(u entity.UserID) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	a := requestctx.ActorUser{ID: u, Role: rbac.User}
+	return requestctx.WithActor(ctx, requestctx.UserActor(a, a))
+}
+
+// readProjects is the READ of the projects in a scope, decided by the gate.
+func (e env) readProjects(u entity.UserID, scope entity.RuntimeID) error {
+	tx, err := e.pool.Begin(context.Background())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	op := rbac.ScopeOp{Operation: rbac.Operation{EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "test_read_projects", CodeOperation: errcode.Read}}
+	return e.gate.Scope(userCtx(u), tx, op, []entity.RuntimeID{scope})
+}
+
+func TestAUserHoldingADeletedRoleGetsNoPermissionOfIt(t *testing.T) {
+	e := newEnv(t)
+	d := e.domain(t)
+	u := e.user(t, d)
+	r, err := e.roles.Create(e.admin, role.CreateInput{Name: "reader-" + suffix(), Scope: role.OwnerScope{ID: d.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'project', $2)`, r.ID.UUID(), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.readProjects(u, d.Runtime()); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("before the link: %v, want forbidden", err)
+	}
+	if _, err := e.roles.Users().Link(e.admin, role.UserPair{RoleID: r.ID, UserID: u}); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if err := e.readProjects(u, d.Runtime()); err != nil {
+		t.Fatalf("with the role: %v, want the gate to pass", err)
+	}
+	if _, err := e.roles.SoftDelete(e.admin, r.ID); err != nil {
+		t.Fatalf("soft delete: %v", err)
+	}
+	if err := e.readProjects(u, d.Runtime()); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("with the deleted role: %v, want forbidden", err)
+	}
+}
+
+func TestEveryServedOrderHasAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := rolestore.SpecOf(e.roles)
+	orders = maps.Clone(orders)
+	delete(orders, role.OrderName)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Order: []query.Order[role.OrderField]{{Field: role.OrderName}}})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "name") {
+		t.Fatalf("err = %v, want an invalid input that names the field", err)
 	}
 }

@@ -38,6 +38,8 @@ type UserOps interface {
 	PartialBulkUnlink(ctx context.Context, pairs []role.UserPair) (query.Partial[role.UserPair, role.RoleUser], error)
 	capability.GlobalOffsetSearcher[role.UserSearchInput, role.RoleUser]
 	capability.ScopedOffsetSearcher[role.UserScope, role.UserSearchInput, role.RoleUser]
+	// ListByRole reads one page of the relations under each role.
+	ListByRole(ctx context.Context, in role.UserListInput) (role.UserLists, error)
 	// MySearch searches the relations of the acting user.
 	MySearch(ctx context.Context, in role.UserSearchInput) (query.Result[role.RoleUser], error)
 }

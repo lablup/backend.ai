@@ -58,7 +58,21 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 }
 
+// Unserved orders: no index serves the order by the name of a role or by the grant time of a
+// role and user relation, so a request for one is refused with the name of the field.
+func checkOrders(in []query.Order[role.OrderField]) error {
+	for _, o := range in {
+		if o.Field == role.OrderName {
+			return errcode.NewEntity(role.Type(), errcode.Search, errcode.InvalidInput).WithMsg("order by name is not served: no index serves it")
+		}
+	}
+	return nil
+}
+
 func (s *Store) searchQuery(in role.SearchInput) (search.Query, error) {
+	if err := checkOrders(in.Order); err != nil {
+		return search.Query{}, err
+	}
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err

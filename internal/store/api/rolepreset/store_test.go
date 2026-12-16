@@ -2,7 +2,10 @@ package rolepresetstore_test
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,13 +14,15 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	rolepresetstore "github.com/lablup/backend.ai/internal/store/api/rolepreset"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -31,6 +36,7 @@ func (wake) Notify(entity.Type) {}
 type env struct {
 	pool    *pgxpool.Pool
 	presets *rolepresetstore.Store
+	gate    *rbacstore.Gate
 	admin   context.Context
 }
 
@@ -58,7 +64,7 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{pool: pool, presets: presets, admin: adminCtx()}
+	return env{pool: pool, presets: presets, gate: gate, admin: adminCtx()}
 }
 
 func provisionPolicies(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID) {
@@ -129,16 +135,44 @@ func (e env) domain(t *testing.T) entity.DomainID {
 	return d
 }
 
-func (e env) permissions(t *testing.T, roleID uuid.UUID) int {
-	t.Helper()
-	var n int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM permissions WHERE role_id = $1`, roleID).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
+func userCtx(u entity.UserID) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	a := requestctx.ActorUser{ID: u, Role: rbac.User}
+	return requestctx.WithActor(ctx, requestctx.UserActor(a, a))
 }
 
-func TestAPermissionAddedToAPresetReachesTheRolesDerivedFromIt(t *testing.T) {
+// readProjects is the READ of the projects in a scope, decided by the gate.
+func (e env) readProjects(u entity.UserID, scope entity.RuntimeID) error {
+	tx, err := e.pool.Begin(context.Background())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	op := rbac.ScopeOp{Operation: rbac.Operation{EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "test_read_projects", CodeOperation: errcode.Read}}
+	return e.gate.Scope(userCtx(u), tx, op, []entity.RuntimeID{scope})
+}
+
+func (e env) user(t *testing.T, d entity.DomainID) entity.UserID {
+	t.Helper()
+	name := "u" + suffix()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready'
+		FROM (SELECT id FROM resource_policies LIMIT 1) rp, (SELECT id FROM storage_policies LIMIT 1) sp RETURNING id`, name, d.UUID()).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
+}
+
+// A permission added to a preset reaches the user that holds a role derived from it: the gate
+// refuses before the change and passes after it. The rename of the preset reaches the role too.
+func TestAPermissionAddedToAPresetReachesTheUsersOfItsRoles(t *testing.T) {
 	e := newEnv(t)
 	preset, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "viewer-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
 	if err != nil {
@@ -161,13 +195,45 @@ func TestAPermissionAddedToAPresetReachesTheRolesDerivedFromIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the role derived from the preset: %v", err)
 	}
-	before := e.permissions(t, derived)
-	res, err := e.presets.AddPermissions(e.admin, preset.ID, []rolepreset.PermissionItem{{EntityType: permission.PermissionTypes()[0], Bit: rbac.PermissionRead}})
+	u := e.user(t, d)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (role_id, user_id) VALUES ($1, $2)`, derived, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.readProjects(u, d.Runtime()); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("before the change: %v, want forbidden", err)
+	}
+	res, err := e.presets.AddPermissions(e.admin, preset.ID, []rolepreset.PermissionItem{{EntityType: string(entity.ProjectKind{}.Type()), Bit: rbac.PermissionRead}})
 	if err != nil || len(res.Failed) != 0 {
 		t.Fatalf("add = %+v, %v", res, err)
 	}
-	if after := e.permissions(t, derived); after != before+1 {
-		t.Fatalf("permissions of the derived role = %d, want %d", after, before+1)
+	if err := e.readProjects(u, d.Runtime()); err != nil {
+		t.Fatalf("after the change: %v, want the gate to pass", err)
+	}
+	name := "renamed-" + suffix()
+	if _, err := e.presets.Update(e.admin, preset.ID, rolepreset.UpdateInput{Name: &name}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if _, err := e.presets.RemovePermissions(e.admin, []uuid.UUID{res.Successes[0].ID}); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if err := e.readProjects(u, d.Runtime()); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("after the removal: %v, want forbidden", err)
+	}
+}
+
+func TestEveryServedOrderHasAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := rolepresetstore.SpecOf(e.presets)
+	orders = maps.Clone(orders)
+	delete(orders, rolepreset.OrderName)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{Order: []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName}}})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "name") {
+		t.Fatalf("err = %v, want an invalid input that names the field", err)
 	}
 }
 

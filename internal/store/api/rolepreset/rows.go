@@ -95,6 +95,11 @@ func (presetRows) SearchOp() rbac.GlobalOp { return rolepreset.SearchOperation()
 func (r presetRows) Searcher() *search.Searcher[rolepreset.RolePreset] { return r.s.searcher }
 
 func (r presetRows) SearchQuery(in rolepreset.SearchInput) (search.Query, error) {
+	for _, o := range in.Order {
+		if o.Field == rolepreset.OrderName {
+			return search.Query{}, errcode.NewEntity(rolepreset.Type(), errcode.Search, errcode.InvalidInput).WithMsg("order by name is not served: no index serves it")
+		}
+	}
 	order, err := search.Resolve(r.s.spec, r.s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err

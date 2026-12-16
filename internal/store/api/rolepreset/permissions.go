@@ -89,37 +89,48 @@ func (s *Store) RemovePermissions(ctx context.Context, ids []uuid.UUID) (rolepre
 	if err := permission.ValidateIDs(errcode.Update, ids); err != nil {
 		return rolepreset.RemoveResult{}, err
 	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, removeWrite{s: s, ids: ids})
+	return pipeline.WriteBulk(ctx, s.std.Pipeline, &removeWrite{s: s, ids: ids})
 }
 
 type removeWrite struct {
 	s   *Store
 	ids []uuid.UUID
+	// last maps a preset to the last item of the request that belongs to it, set by FieldOwners.
+	last map[entity.RolePresetID]uuid.UUID
 }
 
-func (removeWrite) Requirement() rbac.BulkRequirement {
+func (*removeWrite) Requirement() rbac.BulkRequirement {
 	return rbac.BulkRequirement{Op: rolepreset.PermissionRemoveOperation(), Kind: rbac.BulkFieldOwners}
 }
 
-func (w removeWrite) Items() []uuid.UUID { return w.ids }
+func (w *removeWrite) Items() []uuid.UUID { return w.ids }
 
-func (removeWrite) Targets(uuid.UUID) []entity.RuntimeID { return nil }
+func (*removeWrite) Targets(uuid.UUID) []entity.RuntimeID { return nil }
 
-func (w removeWrite) FieldOwners(ctx context.Context, tx pgx.Tx, items []uuid.UUID) ([]entity.RuntimeID, error) {
+// FieldOwners returns the owner preset of each permission preset in one read; one that does not
+// exist has the zero owner. The items of a preset share the decision of its owner, so the last
+// one of the preset in the request is the write that passes the change on to the roles.
+func (w *removeWrite) FieldOwners(ctx context.Context, tx pgx.Tx, items []uuid.UUID) ([]entity.RuntimeID, error) {
+	rows, err := w.s.q.ListRolePresetPermissionOwners(ctx, tx, items)
+	if err != nil {
+		return nil, db.TranslateError(err, rolepreset.Type(), errcode.Update)
+	}
+	owner := make(map[uuid.UUID]entity.RolePresetID, len(rows))
+	for _, r := range rows {
+		owner[r.ID] = r.RolePresetID
+	}
+	w.last = make(map[entity.RolePresetID]uuid.UUID, len(rows))
 	out := make([]entity.RuntimeID, len(items))
 	for i, id := range items {
-		row, found, err := db.Optional(w.s.q.GetRolePresetPermission(ctx, tx, id))
-		if err != nil {
-			return nil, db.TranslateError(err, rolepreset.Type(), errcode.Update)
-		}
-		if found {
-			out[i] = row.RolePresetID.Runtime()
+		if p, ok := owner[id]; ok {
+			out[i] = p.Runtime()
+			w.last[p] = id
 		}
 	}
 	return out, nil
 }
 
-func (w removeWrite) Write(ctx context.Context, tx pgx.Tx, id uuid.UUID) (rolepreset.PermissionPreset, error) {
+func (w *removeWrite) Write(ctx context.Context, tx pgx.Tx, id uuid.UUID) (rolepreset.PermissionPreset, error) {
 	row, found, err := db.Optional(w.s.q.GetRolePresetPermission(ctx, tx, id))
 	if err != nil {
 		return rolepreset.PermissionPreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
@@ -132,6 +143,9 @@ func (w removeWrite) Write(ctx context.Context, tx pgx.Tx, id uuid.UUID) (rolepr
 	}
 	if _, err := w.s.q.DeleteRolePresetPermission(ctx, tx, id); err != nil {
 		return rolepreset.PermissionPreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
+	}
+	if w.last[row.RolePresetID] != id {
+		return toPermissionPreset(row), nil
 	}
 	return toPermissionPreset(row), w.s.afterChange(ctx, tx, row.RolePresetID)
 }

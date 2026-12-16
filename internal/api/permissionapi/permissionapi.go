@@ -25,6 +25,7 @@ type Ops interface {
 	Remove(ctx context.Context, ids []uuid.UUID) (permission.RemoveResult, error)
 	Replace(ctx context.Context, in permission.ReplaceInput) ([]permission.Permission, error)
 	GlobalSearch(ctx context.Context, in permission.SearchInput) (query.Result[permission.Permission], error)
+	ListByRole(ctx context.Context, in permission.RoleListInput) (permission.RoleLists, error)
 	Held(ctx context.Context, queries []permission.HeldQuery) ([]permission.Held, error)
 	ScopedSearch(ctx context.Context, scopes []permission.Scope, in permission.SearchInput) (query.Result[permission.Permission], error)
 }

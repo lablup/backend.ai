@@ -2,8 +2,10 @@ package role
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
 // Filter is the filter of the role search. The conditions that are set apply together, and
@@ -225,4 +227,29 @@ type CursorItem struct {
 type CursorPage struct {
 	Items   []CursorItem
 	HasNext bool
+}
+
+// UserListInput is the input of the list of the relations under several roles. Each role has its
+// own page: Filter, Page and Skip apply to each of them.
+type UserListInput struct {
+	Roles  []entity.RoleID
+	Filter UserFilter
+	Order  []query.Order[UserOrderField]
+	Page   query.Page
+	Skip   query.Skip
+}
+
+// UserList is the page of the relations of one role.
+type UserList struct {
+	RoleID entity.RoleID
+	Page   query.Result[RoleUser]
+}
+
+// UserLists is the answer of the list under several roles: one page for each role the acting
+// user may read, and the roles it may not in Failed.
+type UserLists = query.Partial[entity.RoleID, UserList]
+
+// ListUsersOperation is the list of the relations under several roles: READ of each role.
+func ListUsersOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_role_users_of_roles", errcode.Search)}
 }

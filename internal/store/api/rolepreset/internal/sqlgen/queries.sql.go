@@ -262,6 +262,37 @@ func (q *Queries) ListDerivedRoles(ctx context.Context, db DBTX, arg ListDerived
 	return items, nil
 }
 
+const listRolePresetPermissionOwners = `-- name: ListRolePresetPermissionOwners :many
+SELECT id, role_preset_id
+FROM role_permission_presets
+WHERE id = ANY($1::uuid[])
+`
+
+type ListRolePresetPermissionOwnersRow struct {
+	ID           uuid.UUID
+	RolePresetID entity.RolePresetID
+}
+
+func (q *Queries) ListRolePresetPermissionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListRolePresetPermissionOwnersRow, error) {
+	rows, err := db.Query(ctx, listRolePresetPermissionOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRolePresetPermissionOwnersRow{}
+	for rows.Next() {
+		var i ListRolePresetPermissionOwnersRow
+		if err := rows.Scan(&i.ID, &i.RolePresetID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRolePresetPermissions = `-- name: ListRolePresetPermissions :many
 SELECT id, role_preset_id, entity_type, permission, created_at
 FROM role_permission_presets

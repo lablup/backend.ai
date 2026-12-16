@@ -4,15 +4,20 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	permissionstore "github.com/lablup/backend.ai/internal/store/api/permission"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 func suffix() string {
@@ -20,9 +25,30 @@ func suffix() string {
 	return s[len(s)-8:]
 }
 
-// A user that holds a role gets its permissions; once the role is soft deleted the permissions
-// do not apply.
-func TestAPermissionOfADeletedRoleDoesNotApply(t *testing.T) {
+func newStore(t *testing.T, pool *pgxpool.Pool) *permissionstore.Store {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := permissionstore.New(permissionstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audit.New(), Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestEveryServedOrderHasAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	spec, orders := permissionstore.SpecOf(newStore(t, pool))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+// The held permissions are what the gate decides: the roles of a domain reach the projects of
+// the domain, and a deleted role gives nothing.
+func TestHeldPermissionsFollowTheScopesAboveAndSkipADeletedRole(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	for _, q := range []string{
@@ -33,18 +59,25 @@ func TestAPermissionOfADeletedRoleDoesNotApply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	singletons, err := rbacstore.LoadSingletons(ctx, pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := permissionstore.New(permissionstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audit.New(), Positions: writepos.New(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newStore(t, pool)
 	var domain uuid.UUID
 	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix()).Scan(&domain); err != nil {
+		t.Fatal(err)
+	}
+	d := entity.NewID[entity.DomainKind](domain)
+	project := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := graph.New().ProvisionGlobal(ctx, tx, d.Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ProvisionIn(ctx, tx, project.Runtime(), []entity.RuntimeID{d.Runtime()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	name := "u" + suffix()
@@ -63,22 +96,33 @@ func TestAPermissionOfADeletedRoleDoesNotApply(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', 'domain', $2) RETURNING id`, "r-"+suffix(), domain).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'project', $2)`, role, int16(rbac.PermissionRead)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'session', $2)`, role, int16(rbac.PermissionRead)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (role_id, user_id) VALUES ($1, $2)`, role, user); err != nil {
 		t.Fatal(err)
 	}
-	u := entity.NewID[entity.UserKind](user)
-	got, err := permissionstore.HeldBits(ctx, s, pool, permissionstore.HeldArg{ScopeType: "domain", ScopeID: domain, UserID: u, EntityType: "project"})
-	if err != nil || got != int32(rbac.PermissionRead) {
-		t.Fatalf("held bits = %d, %v, want READ", got, err)
+	actor := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](user), Role: rbac.User}
+	asks := []permission.HeldQuery{
+		{ScopeType: d.Runtime().Type, ScopeID: domain, EntityType: "session"},
+		{ScopeType: project.Runtime().Type, ScopeID: project.UUID(), EntityType: "session"},
+		{ScopeType: project.Runtime().Type, ScopeID: project.UUID(), EntityType: "vfolder"},
+	}
+	got, err := permissionstore.HeldOf(ctx, s, pool, permissionstore.HeldAs{Actor: actor, Queries: asks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got[0].Bits) != 1 || len(got[1].Bits) != 1 || len(got[2].Bits) != 0 {
+		t.Fatalf("held = %+v, want READ of the session in the domain and in its project, nothing of the vfolder", got)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE roles SET state = 'deleted', deleted_at = now() WHERE id = $1`, role); err != nil {
 		t.Fatal(err)
 	}
-	got, err = permissionstore.HeldBits(ctx, s, pool, permissionstore.HeldArg{ScopeType: "domain", ScopeID: domain, UserID: u, EntityType: "project"})
-	if err != nil || got != 0 {
-		t.Fatalf("held bits of a deleted role = %d, %v, want 0", got, err)
+	got, err = permissionstore.HeldOf(ctx, s, pool, permissionstore.HeldAs{Actor: actor, Queries: asks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got[0].Bits)+len(got[1].Bits) != 0 {
+		t.Fatalf("held with a deleted role = %+v, want nothing", got)
 	}
 }

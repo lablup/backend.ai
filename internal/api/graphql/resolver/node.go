@@ -62,6 +62,8 @@ type requestLoaders struct {
 	storageNamespaces *storageNamespaceLists
 	storageVolumes    *storageVolumeLists
 	labels            *entityLabelListLoader
+	rolePermissions   *rolePermissionListLoader
+	roleUsers         *roleUserListLoader
 	presets           *metricPresetListLoader
 	sessions          *sessionLoaders
 	// storageAssignments are the loaders of `User.storageGroupAssignments` and
@@ -96,6 +98,8 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		storageNamespaces:  newListLoader(r.storageNamespacesRead, opts...),
 		storageVolumes:     newListLoader(r.storageVolumesRead, opts...),
 		labels:             newEntityLabelListLoader(r, opts...),
+		rolePermissions:    newListLoader(r.rolePermissionLists, opts...),
+		roleUsers:          newListLoader(r.roleUserLists, opts...),
 		presets:            newMetricPresetListLoader(r, opts...),
 		sessions:           newSessionLoaders(r, opts...),
 		storageAssignments: newStorageAssignmentLoaders(r, opts...),
