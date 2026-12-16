@@ -11,8 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/domain/artifact"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -26,56 +24,20 @@ func (r *artifactRegistryResolver) Credential(ctx context.Context, obj *gen.Arti
 
 // Artifacts is the resolver for the artifacts field.
 func (r *artifactRegistryResolver) Artifacts(ctx context.Context, obj *gen.ArtifactRegistry, filter *gen.ArtifactFilter, orderBy []*gen.ArtifactOrderBy, limit *int, offset *int) (*gen.ArtifactPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := artifact.RegistryListInput{
-		Registries: []entity.ArtifactRegistryID{artifactRegistryID(obj.EntityID)}, Order: artifactOrders(orderBy), Page: page, Skip: pageSkip(ctx),
-	}
+	args := artifactArgs{Order: artifactOrders(orderBy), Skip: pageSkip(ctx)}
 	if filter != nil {
-		in.Filter = nestedArtifactFilter(*filter)
+		args.Filter = nestedArtifactFilter(*filter)
 	}
-	res, err := r.ArtifactOps.ListByRegistry(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range res.Failed {
-		return nil, f.Err
-	}
-	out := &gen.ArtifactPage{Items: []*gen.Artifact{}}
-	for _, l := range res.Successes {
-		out.TotalCount = l.Page.Total
-		for _, v := range l.Page.Items {
-			out.Items = append(out.Items, artifactNode(v))
-		}
-	}
-	return out, nil
+	return listPageOf(ctx, r.loadersOf(ctx).artifacts.artifacts, obj.EntityID, struct {
+		Filter  *gen.ArtifactFilter
+		OrderBy []*gen.ArtifactOrderBy
+	}{filter, orderBy}, args, limit, offset)
 }
 
 // Scans is the resolver for the scans field.
 func (r *artifactRegistryResolver) Scans(ctx context.Context, obj *gen.ArtifactRegistry, filter *gen.ArtifactRegistryScanFilter, limit *int, offset *int) (*gen.ArtifactRegistryScanPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	res, err := r.ArtifactRegistries.ListScans(ctx, artifactregistry.ScanListInput{
-		Registries: []entity.ArtifactRegistryID{artifactRegistryID(obj.EntityID)}, Filter: scanFilter(filter), Page: page, Skip: pageSkip(ctx),
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range res.Failed {
-		return nil, f.Err
-	}
-	out := &gen.ArtifactRegistryScanPage{Items: []*gen.ArtifactRegistryScan{}}
-	for _, l := range res.Successes {
-		out.TotalCount = l.Page.Total
-		for _, v := range l.Page.Items {
-			out.Items = append(out.Items, artifactRegistryScanNode(v))
-		}
-	}
-	return out, nil
+	args := scanArgs{Filter: scanFilter(filter), Skip: pageSkip(ctx)}
+	return listPageOf(ctx, r.loadersOf(ctx).artifacts.scans, obj.EntityID, filter, args, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

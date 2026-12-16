@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	artifactregistriesrest "github.com/lablup/backend.ai/internal/api/rest/artifactregistries"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	artifactregistrystore "github.com/lablup/backend.ai/internal/store/api/artifactregistry"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -21,6 +22,12 @@ type artifactRegistrySlot struct {
 }
 
 func (s *artifactRegistrySlot) build(d storeDeps) error {
+	var exts *artifactregistry.Extensions
+	for _, r := range d.registries {
+		if e, ok := r.(*artifactregistry.Extensions); ok {
+			exts = e
+		}
+	}
 	st, err := artifactregistrystore.New(artifactregistrystore.Deps{
 		Pools:      d.pools,
 		Gate:       d.gate,
@@ -29,7 +36,7 @@ func (s *artifactRegistrySlot) build(d storeDeps) error {
 		History:    history.New(),
 		Positions:  d.positions,
 		Wakeup:     d.wake,
-		Extensions: d.artifactRegistryExt,
+		Extensions: exts,
 	})
 	if err != nil {
 		return err

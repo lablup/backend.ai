@@ -175,8 +175,15 @@ FROM artifact_revisions r
 JOIN artifacts a ON a.id = r.artifact_id
 JOIN artifact_registries g ON g.id = a.registry_id
 WHERE r.id = ANY($1::uuid[]) AND r.import_id IS NOT NULL
+    AND r.state = $2::text AND r.desired_state = $3::text
 ORDER BY r.id
 `
+
+type ListRequestsParams struct {
+	Ids          []uuid.UUID
+	State        string
+	DesiredState string
+}
 
 type ListRequestsRow struct {
 	ID                   uuid.UUID
@@ -194,9 +201,10 @@ type ListRequestsRow struct {
 	RegistryCredentialID *entity.CredentialID
 }
 
-// What an import or a cleanup request to the storage proxy carries.
-func (q *Queries) ListRequests(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListRequestsRow, error) {
-	rows, err := db.Query(ctx, listRequests, ids)
+// What an import or a cleanup request to the storage proxy carries, for the revisions in state
+// with the request desired_state.
+func (q *Queries) ListRequests(ctx context.Context, db DBTX, arg ListRequestsParams) ([]ListRequestsRow, error) {
+	rows, err := db.Query(ctx, listRequests, arg.Ids, arg.State, arg.DesiredState)
 	if err != nil {
 		return nil, err
 	}
@@ -303,6 +311,21 @@ type MoveRevisionParams struct {
 
 func (q *Queries) MoveRevision(ctx context.Context, db DBTX, arg MoveRevisionParams) error {
 	_, err := db.Exec(ctx, moveRevision, arg.ToState, arg.ClearDesired, arg.ID)
+	return err
+}
+
+const setImportID = `-- name: SetImportID :exec
+UPDATE artifact_revisions SET import_id = $1 WHERE id = $2 AND import_id IS NULL
+`
+
+type SetImportIDParams struct {
+	ImportID uuid.NullUUID
+	ID       uuid.UUID
+}
+
+// Gives a revision that has none the id of the storage operation of its cleanup.
+func (q *Queries) SetImportID(ctx context.Context, db DBTX, arg SetImportIDParams) error {
+	_, err := db.Exec(ctx, setImportID, arg.ImportID, arg.ID)
 	return err
 }
 

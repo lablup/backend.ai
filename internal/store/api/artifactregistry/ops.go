@@ -33,6 +33,9 @@ func (createWrite) Requirement() rbac.Requirement {
 	return rbac.GlobalRequirement{Op: artifactregistry.CreateOperation()}
 }
 
+// References is the READ of the credential the registry names.
+func (w createWrite) References() []rbac.Requirement { return credentialReferences(w.in.CredentialID) }
+
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (artifactregistry.Registry, error) {
 	in := w.in
 	if err := in.Validate(); err != nil {
@@ -70,13 +73,113 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.ArtifactRegistryID) (q
 
 // Update changes the fields a user edits: a field left out stays. The type does not change.
 func (s *Store) Update(ctx context.Context, id entity.ArtifactRegistryID, in artifactregistry.UpdateInput) (artifactregistry.Registry, error) {
-	return standard.Update(ctx, s.std, s.rows, artifactregistry.UpdateItem{ID: id, Input: in})
+	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
+}
+
+// updateWrite is the write of Update. It is the standard update with the READ of the new
+// credential in References.
+type updateWrite struct {
+	s  *Store
+	id entity.ArtifactRegistryID
+	in artifactregistry.UpdateInput
+}
+
+func (w updateWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: artifactregistry.UpdateOperation(), ID: w.id.Runtime()}
+}
+
+func (w updateWrite) References() []rbac.Requirement {
+	cred, ok := w.in.CredentialID.Get()
+	if !ok {
+		return nil
+	}
+	return credentialReferences(&cred)
+}
+
+func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (artifactregistry.Registry, error) {
+	in := w.in
+	if err := in.Validate(); err != nil {
+		return artifactregistry.Registry{}, err
+	}
+	if in.IsEmpty() {
+		return w.s.rows.Read(ctx, tx, w.id, errcode.Update)
+	}
+	u, err := row.Update(ctx, tx, w.s.rows.UpdateRow(w.id, in))
+	if err != nil {
+		return artifactregistry.Registry{}, err
+	}
+	if u.Change == row.Missing {
+		return artifactregistry.Registry{}, errcode.NewEntity(artifactregistry.Type(), errcode.Update, errcode.NotFound)
+	}
+	return u.Value, nil
+}
+
+// credentialReferences is the READ of a credential a write names, none for no credential.
+func credentialReferences(id *entity.CredentialID) []rbac.Requirement {
+	if id == nil {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SingleRequirement{Op: artifactregistry.ReadCredentialOperation(), ID: id.Runtime()}}
 }
 
 // PartialBulkUpdate updates each registry of items. An item that fails is in Failed and does
-// not undo the others.
+// not undo the others. A bulk write has no References, so an item that sets a credential runs
+// as an Update of its own, and the other items run as one bulk write. An error of an item that
+// is not an entity error is returned as the error of the call; the items done before it stay
+// committed.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactregistry.UpdateItem) (query.Partial[entity.ArtifactRegistryID, artifactregistry.Registry], error) {
-	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	var plain, withCredential []artifactregistry.UpdateItem
+	for _, it := range items {
+		if it.Input.CredentialID.IsOmitted() {
+			plain = append(plain, it)
+		} else {
+			withCredential = append(withCredential, it)
+		}
+	}
+	if len(withCredential) == 0 {
+		return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	}
+	ids := make([]entity.ArtifactRegistryID, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	if err := artifactregistry.ValidateBulkIDs(errcode.Update, ids); err != nil {
+		return query.Partial[entity.ArtifactRegistryID, artifactregistry.Registry]{}, err
+	}
+	done := make(map[entity.ArtifactRegistryID]artifactregistry.Registry, len(items))
+	failed := make(map[entity.ArtifactRegistryID]query.Failure[entity.ArtifactRegistryID], len(items))
+	if len(plain) > 0 {
+		res, err := standard.PartialBulkUpdate(ctx, s.std, s.rows, plain)
+		if err != nil {
+			return query.Partial[entity.ArtifactRegistryID, artifactregistry.Registry]{}, err
+		}
+		for _, v := range res.Successes {
+			done[v.ID] = v
+		}
+		for _, f := range res.Failed {
+			failed[f.ID] = f
+		}
+	}
+	for _, it := range withCredential {
+		v, err := s.Update(ctx, it.ID, it.Input)
+		if err != nil {
+			if _, ok := err.(*errcode.Error); !ok {
+				return query.Partial[entity.ArtifactRegistryID, artifactregistry.Registry]{}, err
+			}
+			failed[it.ID] = query.Failure[entity.ArtifactRegistryID]{ID: it.ID, Err: err}
+			continue
+		}
+		done[it.ID] = v
+	}
+	var out query.Partial[entity.ArtifactRegistryID, artifactregistry.Registry]
+	for _, it := range items {
+		if v, ok := done[it.ID]; ok {
+			out.Successes = append(out.Successes, v)
+		} else if f, ok := failed[it.ID]; ok {
+			out.Failed = append(out.Failed, f)
+		}
+	}
+	return out, nil
 }
 
 // Purge deletes a registry in the request, with its scans. A registry that has artifacts is a

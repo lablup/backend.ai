@@ -255,7 +255,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: s.metrics, artifactRegistryExt: regs.artifactRegistry, artifactStorage: s.artifactStorage,
+		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

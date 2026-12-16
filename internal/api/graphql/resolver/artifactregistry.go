@@ -38,7 +38,8 @@ func (*artifactRegistryResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen
 // its Relay id.
 const artifactRegistryTypeName = "ArtifactRegistry"
 
-// artifactRegistryScanTypeName is the GraphQL type name of a scan of an artifact registry.
+// artifactRegistryScanTypeName is the GraphQL type name of a scan of an artifact registry. Its
+// Relay id is the pair of the registry and the scan.
 const artifactRegistryScanTypeName = "ArtifactRegistryScan"
 
 func artifactRegistryID(id uuid.UUID) entity.ArtifactRegistryID {
@@ -63,7 +64,7 @@ func artifactRegistryNode(v artifactregistry.Registry) *gen.ArtifactRegistry {
 
 func artifactRegistryScanNode(v artifactregistry.Scan) *gen.ArtifactRegistryScan {
 	out := &gen.ArtifactRegistryScan{
-		ID:                 compat.EncodeRelayID(artifactRegistryScanTypeName, v.ID.UUID()),
+		ID:                 compat.EncodePairID(artifactRegistryScanTypeName, v.RegistryID.UUID(), v.ID.UUID()),
 		FieldID:            v.ID.UUID(),
 		ArtifactRegistryID: v.RegistryID.UUID(),
 		Limit:              v.Options.Limit,
@@ -295,13 +296,15 @@ func (r *Resolver) artifactRegistryNodes(ctx context.Context, keys []nodeKey) ([
 	return out, nil
 }
 
-// artifactRegistryScanNodes is the batch function of the ArtifactRegistryScan loader.
+// artifactRegistryScanNodes is the batch function of the ArtifactRegistryScan loader: one bulk
+// get of the scans of the pairs of keys. A scan that is missing, unreadable or under another
+// registry than the pair names, and a key that is not of a pair, is a nil node and no error.
 func (r *Resolver) artifactRegistryScanNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
 	var want []entity.ArtifactRegistryScanID
 	for _, k := range keys {
-		if k.isRow() {
-			want = append(want, artifactRegistryScanID(k.First))
+		if !k.isRow() {
+			want = append(want, artifactRegistryScanID(k.Second))
 		}
 	}
 	if len(want) == 0 || r.ArtifactRegistries == nil {
@@ -311,13 +314,13 @@ func (r *Resolver) artifactRegistryScanNodes(ctx context.Context, keys []nodeKey
 	if err != nil {
 		return nil, []error{err}
 	}
-	found := make(map[uuid.UUID]*gen.ArtifactRegistryScan, len(res.Successes))
+	found := make(map[uuid.UUID]artifactregistry.Scan, len(res.Successes))
 	for _, v := range res.Successes {
-		found[v.ID.UUID()] = artifactRegistryScanNode(v)
+		found[v.ID.UUID()] = v
 	}
 	for i, k := range keys {
-		if v, ok := found[k.First]; ok && k.isRow() {
-			out[i] = v
+		if v, ok := found[k.Second]; ok && !k.isRow() && v.RegistryID.UUID() == k.First {
+			out[i] = artifactRegistryScanNode(v)
 		}
 	}
 	return out, nil

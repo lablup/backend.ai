@@ -26,8 +26,13 @@ import (
 type scanSearch struct {
 	spec     *search.Spec
 	searcher *search.Searcher[artifactregistry.Scan]
-	orders   search.OrderMap[artifactregistry.OrderField]
+	orders   search.OrderMap[scanOrder]
 }
+
+// scanOrder is the order key of the scans of a registry: the newest first.
+type scanOrder int
+
+const scanOrderCreatedAt scanOrder = iota
 
 func newScanSearch() (scanSearch, error) {
 	spec, err := search.NewSpec(search.SpecOptions{
@@ -42,11 +47,8 @@ func newScanSearch() (scanSearch, error) {
 	return scanSearch{
 		spec:     spec,
 		searcher: search.New(spec, scanScanner{}),
-		orders: search.OrderMap[artifactregistry.OrderField]{
-			artifactregistry.OrderCreatedAt: search.Col(schema.ArtifactRegistryScansCreatedAt),
-			artifactregistry.OrderUpdatedAt: search.Col(schema.ArtifactRegistryScansCreatedAt),
-			artifactregistry.OrderName:      search.Col(schema.ArtifactRegistryScansCreatedAt),
-			artifactregistry.OrderType:      search.Col(schema.ArtifactRegistryScansCreatedAt),
+		orders: search.OrderMap[scanOrder]{
+			scanOrderCreatedAt: search.Col(schema.ArtifactRegistryScansCreatedAt),
 		},
 	}, nil
 }
@@ -249,8 +251,8 @@ func (r scanList) Read(ctx context.Context, tx pgx.Tx, id entity.ArtifactRegistr
 	if f := r.in.Filter.CreatedAt; f != nil {
 		cs = append(cs, search.Time(schema.ArtifactRegistryScansCreatedAt, *f))
 	}
-	order, err := search.Resolve(r.s.scans.spec, r.s.scans.orders, []query.Order[artifactregistry.OrderField]{
-		{Field: artifactregistry.OrderCreatedAt, Direction: query.Desc},
+	order, err := search.Resolve(r.s.scans.spec, r.s.scans.orders, []query.Order[scanOrder]{
+		{Field: scanOrderCreatedAt, Direction: query.Desc},
 	})
 	if err != nil {
 		return artifactregistry.ScanList{}, err

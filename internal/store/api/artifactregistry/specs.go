@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/artifactregistry/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/row"
@@ -25,8 +24,8 @@ type credentialCheck struct {
 }
 
 // checkCredential checks a credential a write names against the entity extension of the
-// registry type: the acting user may read the credential, and the credential type is one the
-// entity extension takes.
+// registry type: the credential type is one the entity extension takes. The READ of the
+// credential is a reference of the write.
 func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, c credentialCheck) error {
 	op, typ, id := c.op, c.typ, c.id
 	ext, ok := s.exts.Get(entityext.Name(typ))
@@ -35,10 +34,6 @@ func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, c credentialChec
 	}
 	if id == nil {
 		return artifactregistry.CheckCredential(op, typ, ext.Spec, nil)
-	}
-	read := rbac.SingleOp{Operation: artifactregistry.ReadCredentialOperation().Operation}
-	if err := s.gate.Single(ctx, tx, read, id.Runtime()); err != nil {
-		return err
 	}
 	ct, err := s.q.GetCredentialType(ctx, tx, *id)
 	if err != nil {

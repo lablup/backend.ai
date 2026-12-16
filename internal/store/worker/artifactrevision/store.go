@@ -135,18 +135,22 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, rule artifactrevision.Rule
 	}
 	var moved []uuid.UUID
 	var states []history.StateChange
+	var failures []history.Failure
 	for _, l := range locked {
 		if !holds(rule, l) {
 			continue
 		}
 		change := history.StateChange{Target: target(l.ID), From: lifecycle.State(t.From), To: lifecycle.State(t.To), Phase: t.Phase}
-		if err := s.write(ctx, tx, rule, move{locked: l, change: &change}); err != nil {
-			return nil, err
+		if err := s.writeIsolated(ctx, tx, rule, move{locked: l, change: &change}); err != nil {
+			failures = append(failures, history.Failure{
+				Target: target(l.ID), State: lifecycle.State(t.From), Phase: t.Phase, Message: err.Error(),
+			})
+			continue
 		}
 		moved = append(moved, l.ID)
 		states = append(states, change)
 	}
-	if err := s.history.Record(ctx, tx, history.Changes{States: states}); err != nil {
+	if err := s.history.Record(ctx, tx, history.Changes{States: states, Failures: failures}); err != nil {
 		return nil, err
 	}
 	return moved, nil
@@ -164,6 +168,20 @@ func holds(rule artifactrevision.Rule, l sqlgen.LockForApplyRow) bool {
 type move struct {
 	locked sqlgen.LockForApplyRow
 	change *history.StateChange
+}
+
+// writeIsolated runs write in a savepoint, so a revision that cannot be written leaves the
+// others of the batch as they are.
+func (s *Store) writeIsolated(ctx context.Context, tx pgx.Tx, rule artifactrevision.Rule, m move) error {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin the savepoint: %w", err)
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
+	if err := s.write(ctx, sp, rule, m); err != nil {
+		return err
+	}
+	return sp.Commit(ctx)
 }
 
 func (s *Store) write(ctx context.Context, tx pgx.Tx, rule artifactrevision.Rule, m move) error {
@@ -200,10 +218,18 @@ func (s *Store) write(ctx context.Context, tx pgx.Tx, rule artifactrevision.Rule
 	if rule.Registers == artifactrevision.NoObject {
 		return nil
 	}
+	importID := l.ImportID.UUID
 	if !l.ImportID.Valid {
-		return fmt.Errorf("the revision %s has no import id", l.ID)
+		id, err := uuid.NewV7()
+		if err != nil {
+			return fmt.Errorf("make the import id of the revision %s: %w", l.ID, err)
+		}
+		if err := s.q.SetImportID(ctx, tx, sqlgen.SetImportIDParams{ID: l.ID, ImportID: uuid.NullUUID{UUID: id, Valid: true}}); err != nil {
+			return fmt.Errorf("set the import id of the revision %s: %w", l.ID, err)
+		}
+		importID = id
 	}
-	_, err := s.objects.Register(ctx, tx, key(l.ImportID.UUID, rule.Registers), target(l.ID))
+	_, err := s.objects.Register(ctx, tx, key(importID, rule.Registers), target(l.ID))
 	return err
 }
 
@@ -219,7 +245,9 @@ func report(observed []byte) artifactrevision.ImportReport {
 
 // ImportRequests returns what the Storage Proxy needs to start the import of each revision of ids.
 func (s *Store) ImportRequests(ctx context.Context, ids []uuid.UUID) ([]artifactrevision.ImportRequest, error) {
-	rows, err := s.q.ListRequests(ctx, s.pool, ids)
+	rows, err := s.q.ListRequests(ctx, s.pool, sqlgen.ListRequestsParams{
+		Ids: ids, State: string(artifactrevision.StatePulling), DesiredState: string(artifactrevision.DesiredAvailable),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("read the import requests: %w", err)
 	}
@@ -256,14 +284,16 @@ func (s *Store) ImportRequests(ctx context.Context, ids []uuid.UUID) ([]artifact
 // CleanupRequests returns what the Storage Proxy needs to stop the import of each revision of
 // ids and remove its files.
 func (s *Store) CleanupRequests(ctx context.Context, ids []uuid.UUID) ([]artifactrevision.CleanupRequest, error) {
-	rows, err := s.q.ListRequests(ctx, s.pool, ids)
+	rows, err := s.q.ListRequests(ctx, s.pool, sqlgen.ListRequestsParams{
+		Ids: ids, State: string(artifactrevision.StateCleaning), DesiredState: string(artifactrevision.DesiredScanned),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("read the cleanup requests: %w", err)
 	}
 	out := make([]artifactrevision.CleanupRequest, 0, len(rows))
 	for _, r := range rows {
 		req := artifactrevision.CleanupRequest{
-			ImportID: r.ImportID.UUID, RevisionID: r.ID, KeepFiles: r.TargetVfolderID != nil,
+			ImportID: r.ImportID.UUID, RevisionID: r.ID, KeepFiles: r.TargetVfolderID != nil || r.StorageNamespaceID == nil,
 			Key: r.ArtifactName + "/" + r.Version + "/",
 		}
 		if r.StoragePrefix.Valid {

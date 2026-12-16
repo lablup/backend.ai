@@ -98,8 +98,13 @@ SET state = 'scanned',
     updated_at = now()
 WHERE id = @id;
 
+-- name: SetImportID :exec
+-- Gives a revision that has none the id of the storage operation of its cleanup.
+UPDATE artifact_revisions SET import_id = @import_id WHERE id = @id AND import_id IS NULL;
+
 -- name: ListRequests :many
--- What an import or a cleanup request to the storage proxy carries.
+-- What an import or a cleanup request to the storage proxy carries, for the revisions in state
+-- with the request desired_state.
 SELECT r.id, r.import_id, r.version, r.remote_revision_id, r.target_vfolder_id, r.storage_prefix, r.storage_namespace_id,
     a.name AS artifact_name, a.type AS artifact_type,
     g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id
@@ -107,5 +112,6 @@ FROM artifact_revisions r
 JOIN artifacts a ON a.id = r.artifact_id
 JOIN artifact_registries g ON g.id = a.registry_id
 WHERE r.id = ANY(@ids::uuid[]) AND r.import_id IS NOT NULL
+    AND r.state = @state::text AND r.desired_state = @desired_state::text
 ORDER BY r.id;
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/artifact"
 	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -19,40 +18,24 @@ import (
 
 // Registry is the resolver for the registry field.
 func (r *artifactResolver) Registry(ctx context.Context, obj *gen.Artifact) (*gen.ArtifactRegistry, error) {
-	v, err := r.ArtifactRegistries.Get(ctx, artifactRegistryID(obj.RegistryID))
+	n, err := r.loadersOf(ctx).nodes[artifactRegistryTypeName].Load(ctx, nodeKey{First: obj.RegistryID})
 	if err != nil {
 		return nil, err
 	}
-	return artifactRegistryNode(v), nil
+	v, _ := n.(*gen.ArtifactRegistry)
+	return v, nil
 }
 
 // Revisions is the resolver for the revisions field.
 func (r *artifactResolver) Revisions(ctx context.Context, obj *gen.Artifact, filter *gen.ArtifactRevisionFilter, orderBy []*gen.ArtifactRevisionOrderBy, limit *int, offset *int) (*gen.ArtifactRevisionPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in := artifactrevision.ArtifactListInput{
-		Artifacts: []entity.ArtifactID{artifactID(obj.EntityID)}, Order: artifactRevisionOrders(orderBy), Page: page, Skip: pageSkip(ctx),
-	}
+	args := revisionArgs{Order: artifactRevisionOrders(orderBy), Skip: pageSkip(ctx)}
 	if filter != nil {
-		in.Filter = nestedArtifactRevisionFilter(*filter)
+		args.Filter = nestedArtifactRevisionFilter(*filter)
 	}
-	res, err := r.ArtifactRevisions.ListByArtifact(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range res.Failed {
-		return nil, f.Err
-	}
-	out := &gen.ArtifactRevisionPage{Items: []*gen.ArtifactRevision{}}
-	for _, l := range res.Successes {
-		out.TotalCount = l.Page.Total
-		for _, v := range l.Page.Items {
-			out.Items = append(out.Items, artifactRevisionNode(v))
-		}
-	}
-	return out, nil
+	return listPageOf(ctx, r.loadersOf(ctx).artifacts.revisions, obj.EntityID, struct {
+		Filter  *gen.ArtifactRevisionFilter
+		OrderBy []*gen.ArtifactRevisionOrderBy
+	}{filter, orderBy}, args, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -62,11 +45,12 @@ func (r *artifactResolver) EntityLabels(ctx context.Context, obj *gen.Artifact, 
 
 // Artifact is the resolver for the artifact field.
 func (r *artifactRevisionResolver) Artifact(ctx context.Context, obj *gen.ArtifactRevision) (*gen.Artifact, error) {
-	v, err := r.ArtifactOps.Get(ctx, artifactID(obj.ArtifactID))
+	n, err := r.loadersOf(ctx).nodes[artifactTypeName].Load(ctx, nodeKey{First: obj.ArtifactID})
 	if err != nil {
 		return nil, err
 	}
-	return artifactNode(v), nil
+	v, _ := n.(*gen.Artifact)
+	return v, nil
 }
 
 // UpdateArtifact is the resolver for the updateArtifact field.

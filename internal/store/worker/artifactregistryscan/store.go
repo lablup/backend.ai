@@ -149,7 +149,8 @@ func (s *Store) Begin(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 }
 
 // Finish applies the report of each running scan of ids whose observation is succeeded: the
-// artifacts and the revisions are added or updated, and the scan is settled as succeeded.
+// artifacts and the revisions are added or updated, and the scan is settled as succeeded. A
+// report that cannot be applied settles its scan as failed (fail_scan) and leaves the others.
 func (s *Store) Finish(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
 	var done []uuid.UUID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -157,30 +158,63 @@ func (s *Store) Finish(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error
 		if err != nil {
 			return fmt.Errorf("lock the running scans: %w", err)
 		}
+		var failed []history.StateChange
+		var succeeded []uuid.UUID
 		for _, l := range locked {
 			if l.ObservedState.String != artifactregistry.ObservedScanSucceeded {
 				continue
 			}
-			var report artifactregistry.ScanReport
-			if len(l.Observed) > 0 {
-				if err := json.Unmarshal(l.Observed, &report); err != nil {
-					return fmt.Errorf("read the report of the scan %s: %w", l.ID, err)
+			if err := s.applyIsolated(ctx, tx, l); err != nil {
+				if err := s.q.SettleScan(ctx, tx, sqlgen.SettleScanParams{ID: l.ID, State: string(artifactregistry.ScanFailed)}); err != nil {
+					return fmt.Errorf("settle the scan %s: %w", l.ID, err)
 				}
-			}
-			if err := s.apply(ctx, tx, l.ArtifactRegistryID, report); err != nil {
-				return err
-			}
-			if err := s.q.SettleScan(ctx, tx, sqlgen.SettleScanParams{ID: l.ID, State: string(artifactregistry.ScanSucceeded)}); err != nil {
-				return fmt.Errorf("settle the scan %s: %w", l.ID, err)
+				failed = append(failed, failedScan(l.ID, "the report could not be applied: "+err.Error()))
+			} else {
+				succeeded = append(succeeded, l.ID)
 			}
 			done = append(done, l.ID)
 		}
-		return s.history.Record(ctx, tx, history.Changes{States: changes(done, artifactregistry.ScanRunning, artifactregistry.ScanSucceeded, "")})
+		states := changes(succeeded, artifactregistry.ScanRunning, artifactregistry.ScanSucceeded, "")
+		return s.history.Record(ctx, tx, history.Changes{States: append(states, failed...)})
 	})
 	if err != nil {
 		return nil, err
 	}
 	return done, nil
+}
+
+// applyIsolated applies the report of a locked scan and settles it as succeeded in a
+// savepoint, so a report that fails leaves the transaction as it was.
+func (s *Store) applyIsolated(ctx context.Context, tx pgx.Tx, l sqlgen.LockRunningScansRow) error {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
+	if err := s.applyReport(ctx, sp, l); err != nil {
+		return err
+	}
+	return sp.Commit(ctx)
+}
+
+func (s *Store) applyReport(ctx context.Context, tx pgx.Tx, l sqlgen.LockRunningScansRow) error {
+	var report artifactregistry.ScanReport
+	if len(l.Observed) > 0 {
+		if err := json.Unmarshal(l.Observed, &report); err != nil {
+			return fmt.Errorf("read the report: %w", err)
+		}
+	}
+	if err := s.apply(ctx, tx, l.ArtifactRegistryID, report); err != nil {
+		return err
+	}
+	return s.q.SettleScan(ctx, tx, sqlgen.SettleScanParams{ID: l.ID, State: string(artifactregistry.ScanSucceeded)})
+}
+
+func failedScan(id uuid.UUID, reason string) history.StateChange {
+	return history.StateChange{
+		Target: target(id), From: lifecycle.State(artifactregistry.ScanRunning), To: lifecycle.State(artifactregistry.ScanFailed),
+		Result: history.ResultFailure, Phase: artifactregistry.PhaseFailScan, Message: reason,
+	}
 }
 
 // Fail settles the running scans of ids as failed when their observation is failed, or when
@@ -202,10 +236,7 @@ func (s *Store) Fail(ctx context.Context, ids []uuid.UUID, timeout time.Duration
 				return fmt.Errorf("settle the scan %s: %w", l.ID, err)
 			}
 			done = append(done, l.ID)
-			states = append(states, history.StateChange{
-				Target: target(l.ID), From: lifecycle.State(artifactregistry.ScanRunning), To: lifecycle.State(artifactregistry.ScanFailed),
-				Result: history.ResultFailure, Phase: artifactregistry.PhaseFailScan, Message: reason,
-			})
+			states = append(states, failedScan(l.ID, reason))
 		}
 		return s.history.Record(ctx, tx, history.Changes{States: states})
 	})

@@ -66,15 +66,62 @@ func (s *Store) Reject(ctx context.Context, id entity.ArtifactRevisionID) (artif
 }
 
 // PartialBulkImport imports each revision of items. An item that fails is in Failed and does
-// not undo the others.
+// not undo the others. A bulk write has no References, so an item with a target vfolder runs as
+// an Import of its own, and the other items run as one bulk write. An error that is not an
+// entity error is returned as the error of the call; the items done before it stay committed.
 func (s *Store) PartialBulkImport(ctx context.Context, items []artifactrevision.ImportItem) (query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision], error) {
 	ids := make([]entity.ArtifactRevisionID, len(items))
-	reqs := make(map[entity.ArtifactRevisionID]request, len(items))
 	for i, it := range items {
 		ids[i] = it.ID
+	}
+	if err := artifactrevision.ValidateBulkIDs(errcode.Update, ids); err != nil {
+		return query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision]{}, err
+	}
+	var plainIDs []entity.ArtifactRevisionID
+	var withVFolder []artifactrevision.ImportItem
+	reqs := make(map[entity.ArtifactRevisionID]request, len(items))
+	for _, it := range items {
+		if it.Input.TargetVFolderID != nil {
+			withVFolder = append(withVFolder, it)
+			continue
+		}
+		plainIDs = append(plainIDs, it.ID)
 		reqs[it.ID] = request{action: artifactrevision.ActionImport, id: it.ID, in: it.Input}
 	}
-	return s.bulk(ctx, artifactrevision.PartialBulkImportOperation(), ids, reqs)
+	done := make(map[entity.ArtifactRevisionID]artifactrevision.Revision, len(items))
+	failed := make(map[entity.ArtifactRevisionID]query.Failure[entity.ArtifactRevisionID], len(items))
+	if len(plainIDs) > 0 {
+		res, err := s.bulk(ctx, artifactrevision.PartialBulkImportOperation(), plainIDs, reqs)
+		if err != nil {
+			return query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision]{}, err
+		}
+		for _, v := range res.Successes {
+			done[v.ID] = v
+		}
+		for _, f := range res.Failed {
+			failed[f.ID] = f
+		}
+	}
+	for _, it := range withVFolder {
+		v, err := s.Import(ctx, it.ID, it.Input)
+		if err != nil {
+			if _, ok := err.(*errcode.Error); !ok {
+				return query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision]{}, err
+			}
+			failed[it.ID] = query.Failure[entity.ArtifactRevisionID]{ID: it.ID, Err: err}
+			continue
+		}
+		done[it.ID] = v
+	}
+	var out query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision]
+	for _, it := range items {
+		if v, ok := done[it.ID]; ok {
+			out.Successes = append(out.Successes, v)
+		} else if f, ok := failed[it.ID]; ok {
+			out.Failed = append(out.Failed, f)
+		}
+	}
+	return out, nil
 }
 
 // PartialBulkCleanup requests the cleanup of each revision of ids.
@@ -125,6 +172,14 @@ type singleWrite struct {
 }
 
 func (w singleWrite) Requirement() rbac.Requirement { return rbac.FieldOwnerRequirement{Op: w.op} }
+
+// References is the UPDATE of the vfolder an import names.
+func (w singleWrite) References() []rbac.Requirement {
+	if w.req.action != artifactrevision.ActionImport || w.req.in.TargetVFolderID == nil {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SingleRequirement{Op: artifactrevision.UpdateVFolderOperation(), ID: w.req.in.TargetVFolderID.Runtime()}}
+}
 
 func (w singleWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
 	return w.s.owners(ctx, tx, []entity.ArtifactRevisionID{w.req.id})
@@ -207,9 +262,9 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, req request) (applied, err
 		}
 		return s.setDesired(ctx, tx, cur, artifactrevision.DesiredScanned)
 	case artifactrevision.ActionApprove:
-		return s.decide(ctx, tx, cur, artifactrevision.StateAvailable)
+		return s.decide(ctx, tx, cur, decision{to: artifactrevision.StateAvailable, phase: "approve"})
 	case artifactrevision.ActionReject:
-		return s.decide(ctx, tx, cur, artifactrevision.StateRejected)
+		return s.decide(ctx, tx, cur, decision{to: artifactrevision.StateRejected, phase: "reject"})
 	}
 	return applied{}, errcode.NewField(artifactrevision.OwnerType(), "revision", op, errcode.Internal).WithMsg("unknown action")
 }
@@ -234,9 +289,6 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 		p.StoragePrefix = pgtype.Text{String: *in.StoragePrefix, Valid: true}
 	}
 	if in.TargetVFolderID != nil {
-		if err := s.gate.Single(ctx, tx, artifactrevision.ReadVFolderOperation(), in.TargetVFolderID.Runtime()); err != nil {
-			return applied{}, err
-		}
 		p.TargetVfolderID = in.TargetVFolderID
 	} else {
 		ns, found, err := db.Optional(s.q.GetConfiguredStorageNamespace(ctx, tx, s.storage))
@@ -283,8 +335,15 @@ func (s *Store) setDesired(ctx context.Context, tx pgx.Tx, cur artifactrevision.
 	return applied{value: toRevision(sqlgen.GetArtifactRevisionRow(got)), changed: true}, err
 }
 
-// decide moves a revision that waits for approval to the state to.
-func (s *Store) decide(ctx context.Context, tx pgx.Tx, cur artifactrevision.Revision, to artifactrevision.State) (applied, error) {
+// decision is the state an approval ends in and the phase it is recorded as.
+type decision struct {
+	to    artifactrevision.State
+	phase string
+}
+
+// decide moves a revision that waits for approval to the state of d.
+func (s *Store) decide(ctx context.Context, tx pgx.Tx, cur artifactrevision.Revision, d decision) (applied, error) {
+	to, phase := d.to, d.phase
 	if err := artifactrevision.CheckApproval(cur); err != nil {
 		return applied{}, err
 	}
@@ -293,7 +352,7 @@ func (s *Store) decide(ctx context.Context, tx pgx.Tx, cur artifactrevision.Revi
 		return applied{}, db.TranslateError(err, artifactrevision.Type(), errcode.Update)
 	}
 	err = s.history.RecordState(ctx, tx, history.StateChange{
-		Target: artifactrevision.Target(cur.ID), From: lifecycle.State(cur.State), To: lifecycle.State(to), Phase: "decide",
+		Target: artifactrevision.Target(cur.ID), From: lifecycle.State(cur.State), To: lifecycle.State(to), Phase: phase,
 	})
 	return applied{value: toRevision(sqlgen.GetArtifactRevisionRow(got)), changed: false}, err
 }

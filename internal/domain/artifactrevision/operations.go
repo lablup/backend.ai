@@ -65,8 +65,8 @@ func RejectOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "reject_artifact_revision", errcode.Update)}
 }
 
-// ReadVFolderOperation is the UPDATE of the vfolder an import names: the files go into it.
-func ReadVFolderOperation() rbac.SingleOp {
+// UpdateVFolderOperation is the UPDATE of the vfolder an import names: the files go into it.
+func UpdateVFolderOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{
 		EntityType:    entity.VFolderKind{}.Type(),
 		Permission:    rbac.PermissionUpdate,

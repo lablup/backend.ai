@@ -182,9 +182,10 @@ func CheckCleanup(cur Revision) error {
 	return conflict(errcode.Update, "the revision in "+string(cur.State)+" has no files to clean up")
 }
 
-// CheckApproval is the rule of an approve and a reject: the revision needs an approval.
+// CheckApproval is the rule of an approve and a reject: the revision needs an approval and has
+// no request.
 func CheckApproval(cur Revision) error {
-	if cur.State != StateNeedsApproval {
+	if cur.State != StateNeedsApproval || cur.DesiredState != NoRequest {
 		return conflict(errcode.Update, "the revision does not need an approval")
 	}
 	return nil

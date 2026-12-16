@@ -29,8 +29,8 @@ func (*artifactRevisionResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen
 	nodes[artifactRevisionTypeName] = dataloadgen.NewLoader(r.artifactRevisionNodes, opts...)
 }
 
-// artifactRevisionTypeName is the GraphQL type name of an artifact revision, the type name of
-// its Relay id.
+// artifactRevisionTypeName is the GraphQL type name of an artifact revision. Its Relay id is the
+// pair of the artifact and the revision.
 const artifactRevisionTypeName = "ArtifactRevision"
 
 func artifactRevisionID(id uuid.UUID) entity.ArtifactRevisionID {
@@ -39,7 +39,7 @@ func artifactRevisionID(id uuid.UUID) entity.ArtifactRevisionID {
 
 func artifactRevisionNode(v artifactrevision.Revision) *gen.ArtifactRevision {
 	out := &gen.ArtifactRevision{
-		ID: compat.EncodeRelayID(artifactRevisionTypeName, v.ID.UUID()), FieldID: v.ID.UUID(), ArtifactID: v.ArtifactID.UUID(),
+		ID: compat.EncodePairID(artifactRevisionTypeName, v.ArtifactID.UUID(), v.ID.UUID()), FieldID: v.ID.UUID(), ArtifactID: v.ArtifactID.UUID(),
 		Version: v.Version, Readme: v.Readme, SizeBytes: v.SizeBytes, Digest: v.Digest, StoragePrefix: v.StoragePrefix,
 		State:           gen.ArtifactRevisionState(strings.ToUpper(string(v.State))),
 		SourceCreatedAt: v.SourceCreatedAt, SourceUpdatedAt: v.SourceUpdatedAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
@@ -175,14 +175,16 @@ func artifactRevisionPayload(res query.Partial[entity.ArtifactRevisionID, artifa
 	return out
 }
 
-// artifactRevisionNodes is the batch function of the ArtifactRevision loader: one bulk get,
-// one node per key. A revision that is missing or unreadable is a nil node and no error.
+// artifactRevisionNodes is the batch function of the ArtifactRevision loader: one bulk get of
+// the revisions of the pairs of keys, one node per key. A revision that is missing, unreadable
+// or under another artifact than the pair names, and a key that is not of a pair, is a nil node
+// and no error.
 func (r *Resolver) artifactRevisionNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
 	var want []entity.ArtifactRevisionID
 	for _, k := range keys {
-		if k.isRow() {
-			want = append(want, artifactRevisionID(k.First))
+		if !k.isRow() {
+			want = append(want, artifactRevisionID(k.Second))
 		}
 	}
 	if len(want) == 0 || r.ArtifactRevisions == nil {
@@ -192,13 +194,13 @@ func (r *Resolver) artifactRevisionNodes(ctx context.Context, keys []nodeKey) ([
 	if err != nil {
 		return nil, []error{err}
 	}
-	found := make(map[uuid.UUID]*gen.ArtifactRevision, len(res.Successes))
+	found := make(map[uuid.UUID]artifactrevision.Revision, len(res.Successes))
 	for _, v := range res.Successes {
-		found[v.ID.UUID()] = artifactRevisionNode(v)
+		found[v.ID.UUID()] = v
 	}
 	for i, k := range keys {
-		if v, ok := found[k.First]; ok && k.isRow() {
-			out[i] = v
+		if v, ok := found[k.Second]; ok && !k.isRow() && v.ArtifactID.UUID() == k.First {
+			out[i] = artifactRevisionNode(v)
 		}
 	}
 	return out, nil
