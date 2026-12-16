@@ -599,7 +599,7 @@ sql:
   # modelcard
   - {<<: *store, queries: internal/store/api/modelcard/queries.sql, gen: {go: {<<: *go, out: internal/store/api/modelcard/internal/sqlgen}}}
   # network
-  # - {<<: *store, queries: internal/store/api/network/queries.sql, gen: {go: {<<: *go, out: internal/store/api/network/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/network/queries.sql, gen: {go: {<<: *go, out: internal/store/api/network/internal/sqlgen}}}
   # notificationchannel
   # - {<<: *store, queries: internal/store/api/notificationchannel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/notificationchannel/internal/sqlgen}}}
   # notificationrule

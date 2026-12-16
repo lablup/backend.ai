@@ -130,6 +130,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The ecr credential of the seed is `aws_key` only, and the local namespace of the seed is the empty string, as the spec says. Migration 0029 also makes a basic credential for an ecr row that has a password, and carries the `project` of a local row over | `seeds/templates/credential/aws-ecr.yaml`, `migrations/0029_container_registry_split.sql` |
 | `total_resource_slots` and `allowed_vfolder_hosts` move to the resource policy later. They stay in the DB and are not exposed in the API | `migrations/0001_initial_schema.sql` (`domains`) |
 | The comment of the `0003` migration is wrong about why `allowed_docker_registries` and `dotfiles` were dropped. The migration is not edited and this row is the record | `migrations/0003_domain_drop_legacy_columns.sql` |
+| An entity that needs a server setting takes it as a manager flag (env `BACKEND_AI_*`) and passes it through `Options` and `storeDeps` to the `Deps` of its store (`-artifact-storage`, `-metric-store-url`, `-network-driver`). An empty value rejects only the requests that need the setting: the create of a network is a 400 with no driver, and reads and purges work as before | `internal/manager/app/main.go`, `internal/manager/app/network.go`, `internal/store/api/network/ops.go` |
 
 ## Secret encryption config
 

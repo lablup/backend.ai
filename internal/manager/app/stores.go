@@ -65,6 +65,8 @@ type storeDeps struct {
 	// artifactStorage is the name of the storage an artifact revision is imported to when the
 	// request names no vfolder.
 	artifactStorage string
+	// networkDriver is the name of the network driver a network is created with.
+	networkDriver string
 	// domain, history and entityExt are set by newStores before the slots are built.
 	domain    *domainstore.Store
 	history   *historystore.Store

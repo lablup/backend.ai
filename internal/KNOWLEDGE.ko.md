@@ -87,6 +87,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | seed 의 ecr credential 은 명세대로 `aws_key` 하나이고 seed 의 local namespace 는 빈 문자열이다. migration 0029 는 password 가 있는 ecr row 에 basic credential 도 만들고 local row 의 `project` 를 그대로 작성한다 | `seeds/templates/credential/aws-ecr.yaml`, `migrations/0029_container_registry_split.sql` |
 | `total_resource_slots` 와 `allowed_vfolder_hosts` 는 나중에 resource policy 로 옮긴다. DB 에는 두고 API 로 노출하지 않는다 | `migrations/0001_initial_schema.sql`(`domains`) |
 | `0003` migration 의 주석이 적은 `allowed_docker_registries`, `dotfiles` 제거 이유는 틀렸다. migration 은 수정하지 않고 이 행이 기록이다 | `migrations/0003_domain_drop_legacy_columns.sql` |
+| 서버 설정값이 필요한 entity 는 manager flag(env `BACKEND_AI_*`)로 받아 `Options`, `storeDeps` 를 거쳐 store 의 `Deps` 로 전달한다(`-artifact-storage`, `-metric-store-url`, `-network-driver`). 값이 비면 그 설정이 필요한 요청만 거부한다: network 의 생성은 driver 가 없으면 400 이고, 조회와 purge 는 그대로 동작한다 | `internal/manager/app/main.go`, `internal/manager/app/network.go`, `internal/store/api/network/ops.go` |
 
 ## secret 암호화 설정
 
