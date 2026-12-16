@@ -1,0 +1,137 @@
+package replicamachine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/reconcile"
+)
+
+// Row is the state of one replica. A replica has no request, so its Desired is empty.
+type Row = deployment.ReplicaRow
+
+// Store is the store of the replica Machine (`store/worker/deployment`).
+type Store interface {
+	CurrentReplicas(ctx context.Context, ids []deployment.ReplicaID) ([]Row, error)
+	ReplicaCandidates(ctx context.Context, step deployment.ReplicaStep, b deployment.Backoff, limit int) ([]deployment.ReplicaID, error)
+	MoveReplicas(ctx context.Context, step deployment.ReplicaStep, ids []deployment.ReplicaID) ([]deployment.ReplicaID, error)
+
+	TerminateCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
+	TerminateSessions(ctx context.Context, ids []deployment.ReplicaID) ([]deployment.ReplicaID, error)
+}
+
+type transition = worker.Transition[deployment.ReplicaState, lifecycle.DesiredState]
+
+// Machine is the Machine of the replica. Build it with New.
+type Machine struct {
+	store   Store
+	steps   []reconcile.Step[deployment.ReplicaState, lifecycle.DesiredState]
+	actions []reconcile.Action[deployment.ReplicaState, lifecycle.DesiredState]
+}
+
+// transitions returns the transitions of the replica, in priority order within each state.
+// The force of a deployment ends its replicas in the transaction of the deployment, so a
+// replica has no step for it.
+func transitions() []transition {
+	t := func(phase string, from, to deployment.ReplicaState) transition {
+		return transition{Phase: phase, From: from, Desired: lifecycle.NoRequest, To: to}
+	}
+	return []transition{
+		t(deployment.PhaseBeginRunning, deployment.ReplicaCreating, deployment.ReplicaRunning),
+		t(deployment.PhaseFailCreating, deployment.ReplicaCreating, deployment.ReplicaTerminated),
+		t(deployment.PhaseBeginTerminating, deployment.ReplicaCreating, deployment.ReplicaTerminating),
+
+		t(deployment.PhaseBeginTerminating, deployment.ReplicaRunning, deployment.ReplicaTerminating),
+
+		t(deployment.PhaseFinishTerminating, deployment.ReplicaTerminating, deployment.ReplicaTerminated),
+	}
+}
+
+// New returns the Machine on store.
+func New(store Store) (*Machine, error) {
+	if store == nil {
+		return nil, errors.New("replica machine: store is required")
+	}
+	m := &Machine{store: store}
+	for _, t := range transitions() {
+		m.steps = append(m.steps, move{store: store, t: t})
+	}
+	m.actions = []reconcile.Action[deployment.ReplicaState, lifecycle.DesiredState]{terminateSession{store: store}}
+	return m, nil
+}
+
+// Type returns the replica.
+func (m *Machine) Type() entity.Type { return deployment.ReplicaKind{}.Type() }
+
+// Current reads the rows of the replicas of ids.
+func (m *Machine) Current(ctx context.Context, ids []entity.RuntimeID) ([]Row, error) {
+	list, err := replicaIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	return m.store.CurrentReplicas(ctx, list)
+}
+
+// Steps returns the transitions of the replica.
+func (m *Machine) Steps() []reconcile.Step[deployment.ReplicaState, lifecycle.DesiredState] {
+	return m.steps
+}
+
+// Actions returns the Actions of the replica.
+func (m *Machine) Actions() []reconcile.Action[deployment.ReplicaState, lifecycle.DesiredState] {
+	return m.actions
+}
+
+func replicaIDs(ids []entity.RuntimeID) ([]deployment.ReplicaID, error) {
+	out := make([]deployment.ReplicaID, 0, len(ids))
+	for _, r := range ids {
+		id, err := entity.As[deployment.ReplicaKind](r)
+		if err != nil {
+			return nil, fmt.Errorf("replica machine: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func rowIDs(rows []Row) ([]deployment.ReplicaID, error) {
+	ids := make([]entity.RuntimeID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	return replicaIDs(ids)
+}
+
+func runtimeIDs(ids []deployment.ReplicaID) []entity.RuntimeID {
+	out := make([]entity.RuntimeID, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.Runtime())
+	}
+	return out
+}
+
+func backoff(b reconcile.Backoff) deployment.Backoff {
+	return deployment.Backoff{Base: b.Base, Max: b.Max}
+}
+
+// results gives each row of rows the kind for the id it has in done, and Stale otherwise.
+func results(rows []Row, done []deployment.ReplicaID, kind reconcile.ResultKind) []reconcile.Result {
+	set := make(map[entity.RuntimeID]struct{}, len(done))
+	for _, id := range done {
+		set[id.Runtime()] = struct{}{}
+	}
+	out := make([]reconcile.Result, 0, len(rows))
+	for _, r := range rows {
+		k := reconcile.Stale
+		if _, ok := set[r.ID]; ok {
+			k = kind
+		}
+		out = append(out, reconcile.Result{Kind: k})
+	}
+	return out
+}

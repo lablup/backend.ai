@@ -54,6 +54,7 @@ func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
 		}
 		if s.Built {
 			want = append(want, s.Type)
+			want = append(want, s.Fields...)
 		} else if slices.Contains(registered, s.Type) {
 			t.Fatalf("the slot of %s is unbuilt but its Machine is registered", table)
 		}

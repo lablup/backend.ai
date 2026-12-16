@@ -650,7 +650,7 @@ sql:
   # worker credential
   # - {<<: *store, queries: internal/store/worker/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/credential/internal/sqlgen}}}
   # worker deployment
-  # - {<<: *store, queries: internal/store/worker/deployment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/deployment/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/deployment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/deployment/internal/sqlgen}}}
   # worker image
   # - {<<: *store, queries: internal/store/worker/image/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/image/internal/sqlgen}}}
   # worker network
