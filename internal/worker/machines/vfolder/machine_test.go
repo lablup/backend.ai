@@ -20,12 +20,13 @@ func newID() entity.VFolderID { return entity.NewID[entity.VFolderKind](uuid.Mus
 
 // fakeStore keeps the statuses and the failures the Machine writes.
 type fakeStore struct {
-	work     []vfolder.Work
-	observed map[entity.VFolderID]vfolder.Status
-	op       vfolder.Operation
-	failures []vfolder.Failure
-	moved    []entity.VFolderID
-	purge    vfolder.PurgeResult
+	work       []vfolder.Work
+	observed   map[entity.VFolderID]vfolder.Status
+	op         vfolder.Operation
+	registered []entity.VFolderID
+	failures   []vfolder.Failure
+	moved      []entity.VFolderID
+	purge      vfolder.PurgeResult
 }
 
 func (f *fakeStore) Current(context.Context, []entity.VFolderID) ([]vfoldermachine.Row, error) {
@@ -66,6 +67,11 @@ func (f *fakeStore) PurgeCandidates(context.Context, time.Duration, time.Duratio
 
 func (f *fakeStore) Load(context.Context, []entity.VFolderID) ([]vfolder.Work, error) {
 	return f.work, nil
+}
+
+func (f *fakeStore) Register(_ context.Context, _ vfolder.Operation, ids []entity.VFolderID) error {
+	f.registered = append(f.registered, ids...)
+	return nil
 }
 
 func (f *fakeStore) Observe(_ context.Context, op vfolder.Operation, statuses map[entity.VFolderID]vfolder.Status) error {
@@ -168,6 +174,9 @@ func TestCreateFolderReportsTheStatusOfTheStorageProxy(t *testing.T) {
 			}
 			if got := kinds(res); !slices.Equal(got, []reconcile.ResultKind{reconcile.Applied}) {
 				t.Errorf("results = %v, want applied", got)
+			}
+			if len(s.registered) != 1 || s.registered[0] != id {
+				t.Errorf("registered = %v, want the vfolder before the request", s.registered)
 			}
 			if st := s.observed[id]; st.State != tc.want || s.op != vfolder.OperationCreateFolder {
 				t.Errorf("observed = %+v (%s), want %s", st, s.op, tc.want)
@@ -306,5 +315,19 @@ func TestPurgeAnswersEachOutcome(t *testing.T) {
 	want := []reconcile.ResultKind{reconcile.Done, reconcile.Wait, reconcile.Retry, reconcile.Stale}
 	if got := kinds(res); !slices.Equal(got, want) {
 		t.Errorf("results = %v, want %v", got, want)
+	}
+}
+
+func TestFakeAnswersAgainAfterAFailedStatus(t *testing.T) {
+	id := newID()
+	fake := vfoldermachine.NewFake()
+	fake.Reply = func(string) vfolder.Status { return vfolder.Status{State: vfolder.ObservedFailed, Code: "busy"} }
+	req := vfolder.FolderRequest{OperationID: vfolder.OperationID(vfolder.OperationDeleteFolder, id)}
+	if st, err := fake.DeleteFolder(t.Context(), req); err != nil || st.State != vfolder.ObservedFailed {
+		t.Fatalf("first request = %+v, %v, want failed", st, err)
+	}
+	fake.Reply = nil
+	if st, err := fake.DeleteFolder(t.Context(), req); err != nil || st.State != vfolder.ObservedSucceeded {
+		t.Errorf("request after a failure = %+v, %v, want succeeded", st, err)
 	}
 }

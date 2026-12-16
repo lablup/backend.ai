@@ -176,6 +176,20 @@ func (s *Store) Load(ctx context.Context, ids []entity.VFolderID) ([]vfolder.Wor
 	return out, nil
 }
 
+// Register registers the operation of each vfolder, in one transaction, when it is not
+// registered. The request to the Storage Proxy follows the commit.
+func (s *Store) Register(ctx context.Context, op vfolder.Operation, ids []entity.VFolderID) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, id := range ids {
+			key := runtimeobject.ObjectKey{Kind: vfolder.ObjectKind, ID: vfolder.OperationID(op, id)}
+			if _, err := s.objects.Register(ctx, tx, key, id.Runtime()); err != nil {
+				return fmt.Errorf("register the operation %s: %w", key.ID, err)
+			}
+		}
+		return nil
+	})
+}
+
 // Observe registers the operation of each status and records the status as its report, in one
 // transaction.
 func (s *Store) Observe(ctx context.Context, op vfolder.Operation, statuses map[entity.VFolderID]vfolder.Status) error {

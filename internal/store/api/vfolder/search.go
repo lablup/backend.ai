@@ -122,7 +122,7 @@ func (r mySearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return query.Result[vfolder.VFolder]{}, err
 	}
-	shared, err := r.s.q.SharedVFolders(ctx, tx, uuid.NullUUID{UUID: r.actor.ID.UUID(), Valid: true})
+	shared, err := r.s.q.SharedVFolders(ctx, tx, sqlgen.SharedVFoldersParams{ReadBit: int32(rbac.PermissionRead), UserID: uuid.NullUUID{UUID: r.actor.ID.UUID(), Valid: true}})
 	if err != nil {
 		return query.Result[vfolder.VFolder]{}, db.TranslateError(err, vfolder.Type(), errcode.Search)
 	}

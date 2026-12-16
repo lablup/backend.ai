@@ -15,7 +15,8 @@ type request func(ctx context.Context, w vfolder.Work) (vfolder.Status, error)
 
 // requester runs the request of an Action for its rows and records what the Storage Proxy
 // answers: the status as the report of the operation, and an error as a failure row that Retry
-// backs off. A status failed that the vfolder does not take as final (retryFailed) is a failure
+// backs off. The operation is registered, and the registration committed, before the request.
+// A status failed that the vfolder does not take as final (retryFailed) is a failure
 // row too.
 type requester struct {
 	store       Store
@@ -38,6 +39,13 @@ func (q requester) run(ctx context.Context, rows []Row, req request) ([]reconcil
 	byID := make(map[entity.VFolderID]vfolder.Work, len(works))
 	for _, w := range works {
 		byID[w.ID] = w
+	}
+	registered := make([]entity.VFolderID, 0, len(works))
+	for _, w := range works {
+		registered = append(registered, w.ID)
+	}
+	if err := store.Register(ctx, q.op, registered); err != nil {
+		return nil, err
 	}
 	statuses := make(map[entity.VFolderID]vfolder.Status)
 	var failures []vfolder.Failure

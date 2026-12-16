@@ -8,7 +8,8 @@ import (
 )
 
 // Fake is a StorageProxy that keeps the operations in memory and reports each with the Reply of
-// its OperationID, succeeded when Reply is nil. Build it with NewFake.
+// its OperationID, succeeded when Reply is nil. A request repeated after a failed status is
+// answered again. Build it with NewFake.
 type Fake struct {
 	// Reply returns the status of a request by its OperationID.
 	Reply func(operationID string) vfolder.Status
@@ -25,7 +26,7 @@ func NewFake() *Fake {
 func (f *Fake) answer(id string) vfolder.Status {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if st, ok := f.done[id]; ok {
+	if st, ok := f.done[id]; ok && st.State != vfolder.ObservedFailed {
 		return st
 	}
 	st := vfolder.Status{ID: id, State: vfolder.ObservedSucceeded}

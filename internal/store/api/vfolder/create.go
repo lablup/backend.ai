@@ -103,7 +103,7 @@ func (s *Store) PartialBulkCreate(ctx context.Context, items []vfolder.CreateInp
 }
 
 // Clone makes a personal vfolder of the acting user that the worker fills from the source. The
-// gate is the CREATE in the personal project of the user and the READ of the source. The source
+// gate is the CREATE in the personal project of the user and, as a reference, the READ of the source. The source
 // has to be ready, cloneable and on a volume.
 func (s *Store) Clone(ctx context.Context, in vfolder.CloneInput) (vfolder.VFolder, error) {
 	if err := in.Validate(); err != nil {
@@ -142,9 +142,6 @@ func (w createWrite) Requirement() rbac.Requirement {
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (vfolder.VFolder, error) {
 	p := w.p
 	if p.source != nil {
-		if err := w.s.gate.Single(ctx, tx, vfolder.CloneSourceOperation(), p.source.Runtime()); err != nil {
-			return vfolder.VFolder{}, err
-		}
 		src, err := w.s.cloneSource(ctx, tx, *p.source)
 		if err != nil {
 			return vfolder.VFolder{}, err
@@ -160,6 +157,14 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		return vfolder.VFolder{}, err
 	}
 	return items[0], nil
+}
+
+// References is the READ of the source of a clone.
+func (w createWrite) References() []rbac.Requirement {
+	if w.p.source == nil {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SingleRequirement{Op: vfolder.CloneSourceOperation(), ID: w.p.source.Runtime()}}
 }
 
 func (createWrite) AuditTargets(v vfolder.VFolder) []entity.RuntimeID {
@@ -275,8 +280,8 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, p createParams, _ requ
 	case proj.State != projectStateReady:
 		return placement{}, errcode.NewEntity(vfolder.Type(), errcode.Create, errcode.Conflict).WithMsg("the project is not ready")
 	}
-	if _, err := s.q.LockDomainForCreate(ctx, tx, proj.DomainID); err != nil {
-		return placement{}, db.TranslateError(err, vfolder.Type(), errcode.Create)
+	if err := s.lockDomainIfLimited(ctx, tx, proj.DomainID); err != nil {
+		return placement{}, err
 	}
 	where := placement{domain: proj.DomainID, project: p.project, usage: vfolder.UsageGeneral, modelStore: proj.Type == projectTypeModelStore}
 	if proj.Type == projectTypePersonal {
@@ -292,6 +297,22 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, p createParams, _ requ
 		where.usage = vfolder.UsageModel
 	}
 	return s.placeVolume(ctx, tx, p, where)
+}
+
+// lockDomainIfLimited holds the domain row when a storage policy limits the vfolders of the
+// domain, so the creates the limit counts run one after the other.
+func (s *Store) lockDomainIfLimited(ctx context.Context, tx pgx.Tx, domain entity.DomainID) error {
+	limited, err := s.q.DomainHasCountLimit(ctx, tx, domain)
+	if err != nil {
+		return db.TranslateError(err, vfolder.Type(), errcode.Create)
+	}
+	if !limited {
+		return nil
+	}
+	if _, err := s.q.LockDomainForCreate(ctx, tx, domain); err != nil {
+		return db.TranslateError(err, vfolder.Type(), errcode.Create)
+	}
+	return nil
 }
 
 // placeVolume sets the volume and its storage group: the volume of the input, else the default
@@ -326,12 +347,8 @@ func (s *Store) placeVolume(ctx context.Context, tx pgx.Tx, p createParams, wher
 	return where, nil
 }
 
-// checkVolume refuses a user no storage policy lets create a vfolder on the volume. A
-// superadmin holds every permission.
+// checkVolume refuses an actor no storage policy lets create a vfolder on the volume.
 func (s *Store) checkVolume(ctx context.Context, tx pgx.Tx, where placement, actor requestctx.ActorUser) error {
-	if actor.Role == rbac.Superadmin {
-		return nil
-	}
 	allowed, err := s.q.VolumeAllows(ctx, tx, sqlgen.VolumeAllowsParams{
 		Permission: permissionCreate, OwnerUserID: where.ownerArg(), ActorID: actor.ID,
 		ProjectID: where.project, DomainID: where.domain, GroupID: where.group,

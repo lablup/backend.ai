@@ -33,7 +33,7 @@ RETURNING id, project_id, user_id, vfolder_id, mount_destination, subpath, mount
 UPDATE vfolder_auto_mounts
 SET state = 'ready', deleted_at = NULL, updated_at = now()
 WHERE vfolder_auto_mounts.id = @id AND state = 'deleted'
-  AND EXISTS (SELECT 1 FROM vfolders v WHERE v.id = vfolder_auto_mounts.vfolder_id AND v.state = 'ready')
+  AND EXISTS (SELECT 1 FROM vfolders v WHERE v.id = vfolder_auto_mounts.vfolder_id AND v.state = 'ready' FOR SHARE)
 RETURNING id, project_id, user_id, vfolder_id, mount_destination, subpath, mount_permission, state, created_at, updated_at, deleted_at;
 
 -- name: DeleteVFolderAutoMount :execrows

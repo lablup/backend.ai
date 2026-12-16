@@ -48,17 +48,16 @@ ORDER BY v.id
 LIMIT @lim;
 
 -- name: DeleteFolderCandidates :many
--- A purging vfolder on a volume whose delete operation is not running or done, and that no kernel mounts and no clone in progress copies, or whose purge is forced.
+-- A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies and that no kernel mounts unless the purge is forced.
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
-    AND (v.force_requested_at IS NOT NULL OR NOT (EXISTS (
+    AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
-            JOIN kernel_groups g ON g.id = m.kernel_group_id
-            JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
-            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')))
+            JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -141,17 +140,16 @@ ORDER BY v.id
 LIMIT @lim;
 
 -- name: PurgeCandidates :many
--- A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no kernel mounts and no clone in progress copies, or whose purge is forced.
+-- A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no clone in progress copies and that no kernel mounts unless the purge is forced.
 SELECT v.id
 FROM vfolders v
 WHERE v.desired_state = 'purged' AND v.state = 'purging'
     AND (v.unmanaged_path IS NOT NULL OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state = 'succeeded'))
-    AND (v.force_requested_at IS NOT NULL OR NOT (EXISTS (
+    AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
-            JOIN kernel_groups g ON g.id = m.kernel_group_id
-            JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
-            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')))
+            JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -197,18 +195,17 @@ ORDER BY v.id
 FOR UPDATE;
 
 -- name: Blocked :many
--- The locked vfolders that wait: a kernel mounts one, a clone in progress copies one (unless the purge is forced), or the delete operation has not succeeded.
+-- The locked vfolders that wait: a clone in progress copies one, a kernel mounts one (unless the purge is forced), or the delete operation has not succeeded.
 SELECT v.id
 FROM vfolders v
 WHERE v.id = ANY(@ids::uuid[])
     AND (
         (v.unmanaged_path IS NULL AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state = 'succeeded'))
-        OR NOT (v.force_requested_at IS NOT NULL OR NOT (EXISTS (
+        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+        OR (v.force_requested_at IS NULL AND EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
-            JOIN kernel_groups g ON g.id = m.kernel_group_id
-            JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
-            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled'))
-        OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')))
+            JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
     );
 
 -- name: WithModelCard :many

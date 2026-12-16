@@ -28,6 +28,7 @@ type Store interface {
 	BeginPurgeCandidates(ctx context.Context, from lifecycle.State, b vfolder.Backoff, limit int) ([]entity.VFolderID, error)
 	PurgeCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
 	Load(ctx context.Context, ids []entity.VFolderID) ([]vfolder.Work, error)
+	Register(ctx context.Context, op vfolder.Operation, ids []entity.VFolderID) error
 	Observe(ctx context.Context, op vfolder.Operation, statuses map[entity.VFolderID]vfolder.Status) error
 	RecordFailures(ctx context.Context, state lifecycle.State, phase string, failures []vfolder.Failure) error
 	FinishCreate(ctx context.Context, ids []entity.VFolderID) ([]entity.VFolderID, error)

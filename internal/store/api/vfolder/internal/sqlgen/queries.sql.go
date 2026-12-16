@@ -267,6 +267,73 @@ func (q *Queries) DeletedFromState(ctx context.Context, db DBTX, id uuid.UUID) (
 	return from_state, err
 }
 
+const domainHasCountLimit = `-- name: DomainHasCountLimit :one
+SELECT (
+    EXISTS (SELECT 1 FROM domains d JOIN storage_policies sp ON sp.id = d.storage_policy_id WHERE d.id = $1 AND sp.max_vfolder_count IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM domain_storage_group_assignments a JOIN storage_policies sp ON sp.id = a.storage_policy_id WHERE a.domain_id = $1 AND sp.max_vfolder_count IS NOT NULL)
+)::bool AS limited
+`
+
+// Whether the storage policy of the domain, or one of the policies it connects on a storage group, limits the number of vfolders.
+func (q *Queries) DomainHasCountLimit(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {
+	row := db.QueryRow(ctx, domainHasCountLimit, id)
+	var limited bool
+	err := row.Scan(&limited)
+	return limited, err
+}
+
+const forcePurgeVFolder = `-- name: ForcePurgeVFolder :one
+UPDATE vfolders
+SET force_requested_at = now(), updated_at = now()
+WHERE id = $1 AND desired_state = 'purged' AND force_requested_at IS NULL
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
+`
+
+type ForcePurgeVFolderRow struct {
+	ID                     entity.VFolderID
+	Name                   string
+	ProjectID              entity.ProjectID
+	StorageVolumeID        *entity.StorageVolumeID
+	UnmanagedPath          pgtype.Text
+	QuotaScopeID           string
+	UsageMode              string
+	DefaultMountPermission string
+	Cloneable              bool
+	CreatorID              *entity.UserID
+	SourceVfolderID        *entity.VFolderID
+	State                  string
+	DesiredState           string
+	ForceRequestedAt       pgtype.Timestamptz
+	DeletedAt              pgtype.Timestamptz
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
+func (q *Queries) ForcePurgeVFolder(ctx context.Context, db DBTX, id entity.VFolderID) (ForcePurgeVFolderRow, error) {
+	row := db.QueryRow(ctx, forcePurgeVFolder, id)
+	var i ForcePurgeVFolderRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ProjectID,
+		&i.StorageVolumeID,
+		&i.UnmanagedPath,
+		&i.QuotaScopeID,
+		&i.UsageMode,
+		&i.DefaultMountPermission,
+		&i.Cloneable,
+		&i.CreatorID,
+		&i.SourceVfolderID,
+		&i.State,
+		&i.DesiredState,
+		&i.ForceRequestedAt,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getVFolder = `-- name: GetVFolder :one
 SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
 FROM vfolders
@@ -556,8 +623,7 @@ const mountedByUnfinishedKernel = `-- name: MountedByUnfinishedKernel :one
 SELECT EXISTS (
     SELECT 1
     FROM kernel_group_vfolder_mounts m
-    JOIN kernel_groups g ON g.id = m.kernel_group_id
-    JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
+    JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
     WHERE m.vfolder_id = $1 AND k.state NOT IN ('terminated', 'cancelled')
 )::bool AS mounted
 `
@@ -778,12 +844,18 @@ const sharedVFolders = `-- name: SharedVFolders :many
 SELECT sh.target_entity_id
 FROM entity_shares sh
 WHERE sh.target_entity_type = 'vfolder' AND sh.status = 'accepted'
-    AND sh.recipient_entity_type = 'user' AND sh.recipient_entity_id = $1
+    AND (sh.permission_cap IS NULL OR (sh.permission_cap::int & $1::int) <> 0)
+    AND sh.recipient_entity_type = 'user' AND sh.recipient_entity_id = $2
 `
 
-// The vfolders shared with the user and accepted.
-func (q *Queries) SharedVFolders(ctx context.Context, db DBTX, userID uuid.NullUUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, sharedVFolders, userID)
+type SharedVFoldersParams struct {
+	ReadBit int32
+	UserID  uuid.NullUUID
+}
+
+// The vfolders shared with the user and accepted, whose permission cap holds the READ bit (no cap holds every bit).
+func (q *Queries) SharedVFolders(ctx context.Context, db DBTX, arg SharedVFoldersParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, sharedVFolders, arg.ReadBit, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

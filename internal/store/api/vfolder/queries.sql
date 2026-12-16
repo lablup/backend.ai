@@ -21,6 +21,13 @@ FROM projects p
 WHERE p.id = @id
 FOR NO KEY UPDATE;
 
+-- name: DomainHasCountLimit :one
+-- Whether the storage policy of the domain, or one of the policies it connects on a storage group, limits the number of vfolders.
+SELECT (
+    EXISTS (SELECT 1 FROM domains d JOIN storage_policies sp ON sp.id = d.storage_policy_id WHERE d.id = @id AND sp.max_vfolder_count IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM domain_storage_group_assignments a JOIN storage_policies sp ON sp.id = a.storage_policy_id WHERE a.domain_id = @id AND sp.max_vfolder_count IS NOT NULL)
+)::bool AS limited;
+
 -- name: LockDomainForCreate :one
 SELECT d.id
 FROM domains d
@@ -149,8 +156,7 @@ WHERE v.id = @id;
 SELECT EXISTS (
     SELECT 1
     FROM kernel_group_vfolder_mounts m
-    JOIN kernel_groups g ON g.id = m.kernel_group_id
-    JOIN kernels k ON k.session_id = g.session_id AND k.cluster_role = g.role
+    JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
     WHERE m.vfolder_id = @id AND k.state NOT IN ('terminated', 'cancelled')
 )::bool AS mounted;
 
@@ -197,6 +203,12 @@ SET desired_state = 'purged',
 WHERE id = @id AND state = 'deleted' AND desired_state IS NULL
 RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
 
+-- name: ForcePurgeVFolder :one
+UPDATE vfolders
+SET force_requested_at = now(), updated_at = now()
+WHERE id = @id AND desired_state = 'purged' AND force_requested_at IS NULL
+RETURNING id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at;
+
 -- name: UsedByActiveDeployment :one
 SELECT EXISTS (
     SELECT 1
@@ -224,8 +236,9 @@ WHERE p.domain_id = ANY(@domain_ids::uuid[])
 ORDER BY p.id;
 
 -- name: SharedVFolders :many
--- The vfolders shared with the user and accepted.
+-- The vfolders shared with the user and accepted, whose permission cap holds the READ bit (no cap holds every bit).
 SELECT sh.target_entity_id
 FROM entity_shares sh
 WHERE sh.target_entity_type = 'vfolder' AND sh.status = 'accepted'
+    AND (sh.permission_cap IS NULL OR (sh.permission_cap::int & @read_bit::int) <> 0)
     AND sh.recipient_entity_type = 'user' AND sh.recipient_entity_id = @user_id;

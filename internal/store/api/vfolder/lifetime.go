@@ -49,7 +49,7 @@ func (s *Store) Restore(ctx context.Context, id entity.VFolderID) (vfolder.VFold
 // Purge requests the permanent deletion of a soft deleted vfolder: desired_state becomes
 // purged, and the worker deletes the row. An active deployment that uses the vfolder, and a
 // model card that names it, are a conflict unless the options say otherwise. Repeating the
-// request returns the same vfolder.
+// request returns the same vfolder, with force added when the options ask for it.
 func (s *Store) Purge(ctx context.Context, id entity.VFolderID, opts vfolder.PurgeOptions) (vfolder.VFolder, error) {
 	v, err := pipeline.Write(ctx, s.std.Pipeline, moveWrite{s: s, id: id, req: request{move: movePurge, purge: opts}})
 	if err != nil {
@@ -237,7 +237,7 @@ func (s *Store) restore(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder) (vf
 
 func (s *Store) requestPurge(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder, opts vfolder.PurgeOptions) (vfolder.VFolder, error) {
 	if cur.DesiredState == lifecycle.DesiredPurged {
-		return cur, nil
+		return s.forcePurge(ctx, tx, cur, opts)
 	}
 	if cur.State != lifecycle.StateDeleted {
 		return vfolder.VFolder{}, vfolder.ErrNotDeleted()
@@ -255,6 +255,22 @@ func (s *Store) requestPurge(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder
 	err = s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: cur.ID.Runtime(), From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 	if err != nil {
 		return vfolder.VFolder{}, err
+	}
+	return toVFolder(sqlgen.GetVFolderRow(r)), nil
+}
+
+// forcePurge adds force to a purge that is already requested. A request without force, and a
+// purge that is already forced, return the vfolder as it is.
+func (s *Store) forcePurge(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder, opts vfolder.PurgeOptions) (vfolder.VFolder, error) {
+	if !opts.Force || cur.ForceRequestedAt != nil {
+		return cur, nil
+	}
+	r, found, err := db.Optional(s.q.ForcePurgeVFolder(ctx, tx, cur.ID))
+	switch {
+	case err != nil:
+		return vfolder.VFolder{}, db.TranslateError(err, vfolder.Type(), errcode.Purge)
+	case !found:
+		return cur, nil
 	}
 	return toVFolder(sqlgen.GetVFolderRow(r)), nil
 }
