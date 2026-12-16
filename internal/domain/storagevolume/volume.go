@@ -67,6 +67,9 @@ func (in UpdateInput) IsEmpty() bool {
 	return in.StatusStaleAfterSeconds.IsOmitted() && in.UsageExposure.IsOmitted() && in.StorageGroupID.IsOmitted()
 }
 
+// SetsStorageGroup reports whether the input sets or clears the storage group.
+func (in UpdateInput) SetsStorageGroup() bool { return !in.StorageGroupID.IsOmitted() }
+
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
 	if in.StatusStaleAfterSeconds.IsNull() || in.UsageExposure.IsNull() {
