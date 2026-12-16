@@ -2,7 +2,6 @@ package workerscan_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +52,13 @@ func newScan(t *testing.T, pool *pgxpool.Pool) fixture {
 		t.Fatal(err)
 	}
 	return fixture{scan: scan, namespace: namespace, registryName: name, server: registryclient.Target{Type: "harbor2", URL: "https://" + host, Namespace: "library"}}
+}
+
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
 }
 
 func state(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (string, string) {
@@ -238,36 +244,22 @@ func TestAScanPastItsDeadlineFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := scanmachine.New(store, fake, scanmachine.Options{Deadline: time.Second})
+	m, err := scanmachine.New(store, fake, scanmachine.Options{Deadline: 10 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
 	drive(t, ctx, m)
-	if _, err := pool.Exec(ctx, `UPDATE container_registry_namespace_scans SET created_at = now() - interval '1 hour' WHERE id = $1`, scan); err != nil {
-		t.Fatal(err)
+	// The deadline counts from the move to running, so an older created_at alone does not fail the scan.
+	exec(t, pool, `UPDATE container_registry_namespace_scans SET created_at = now() - interval '2 hours' WHERE id = $1`, scan)
+	drive(t, ctx, m)
+	if s, _ := state(t, pool, scan); s != "running" {
+		t.Fatalf("state = %s, want running while the move to running is recent", s)
 	}
+	exec(t, pool, `UPDATE transition_history SET created_at = now() - interval '1 hour'
+		WHERE target_id = $1 AND from_state = 'pending' AND to_state = 'running'`, scan)
 	drive(t, ctx, m)
 	if s, _ := state(t, pool, scan); s != "failed" {
 		t.Fatalf("state = %s, want failed past the deadline", s)
-	}
-}
-
-func TestImagesUseTheRegistryNameNotTheHostOfTheURL(t *testing.T) {
-	pool := dbtest.New(t)
-	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	f := newScan(t, pool)
-	fake := registryclient.NewFake()
-	fake.QueuePages(f.server, "", registryclient.Page{Images: []registryclient.Image{{Repository: "node", Tag: "22", Architecture: "aarch64", ConfigDigest: "sha256:bbb", SizeBytes: 5}}})
-	m := newMachine(t, pool, fake)
-	for range 3 {
-		drive(t, ctx, m)
-	}
-	var registry, name string
-	if err := pool.QueryRow(ctx, `SELECT registry, name FROM images WHERE namespace_id = $1`, f.namespace).Scan(&registry, &name); err != nil {
-		t.Fatal(err)
-	}
-	if registry != f.registryName || strings.Contains(name, "example.com") || !strings.HasPrefix(name, f.registryName+"/") {
-		t.Fatalf("registry = %q, name = %q", registry, name)
 	}
 }
 

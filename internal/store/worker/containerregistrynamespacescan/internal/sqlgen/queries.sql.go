@@ -147,25 +147,26 @@ SELECT s.id
 FROM container_registry_namespace_scans s
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
     AND (
-        COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + $1::float8 * interval '1 second' < now()
+        COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state' AND h.created_at >= s.created_at AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + $2::float8 * interval '1 second' < now()
         OR EXISTS (
             SELECT 1
             FROM (
                 SELECT h.result, h.error_code
                 FROM transition_history h
-                WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+                WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state'
                     AND COALESCE(h.phase, '') = 'scan_page'
                 ORDER BY h.created_at DESC, h.id DESC
                 LIMIT 1
             ) l
-            WHERE l.result = 'failure' AND l.error_code = ANY($2::text[])
+            WHERE l.result = 'failure' AND l.error_code = ANY($3::text[])
         )
     )
 ORDER BY s.id
-LIMIT $3
+LIMIT $4
 `
 
 type FailScanCandidatesParams struct {
+	TargetType      string
 	DeadlineSeconds float64
 	StopCodes       []string
 	Lim             int32
@@ -174,7 +175,12 @@ type FailScanCandidatesParams struct {
 // A running scan that has pages left and past its deadline, or whose last scan_page row is a
 // failure with a code that no retry helps.
 func (q *Queries) FailScanCandidates(ctx context.Context, db DBTX, arg FailScanCandidatesParams) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, failScanCandidates, arg.DeadlineSeconds, arg.StopCodes, arg.Lim)
+	rows, err := db.Query(ctx, failScanCandidates,
+		arg.TargetType,
+		arg.DeadlineSeconds,
+		arg.StopCodes,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -253,15 +259,20 @@ const lastScanPageFailed = `-- name: LastScanPageFailed :one
 SELECT COALESCE((
     SELECT h.result = 'failure'
     FROM transition_history h
-    WHERE h.target_id = $1 AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+    WHERE h.target_id = $1 AND h.target_type = $2::text AND h.category = 'state'
         AND COALESCE(h.phase, '') = 'scan_page'
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 1
 ), false)::boolean AS failed
 `
 
-func (q *Queries) LastScanPageFailed(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
-	row := db.QueryRow(ctx, lastScanPageFailed, id)
+type LastScanPageFailedParams struct {
+	ID         uuid.UUID
+	TargetType string
+}
+
+func (q *Queries) LastScanPageFailed(ctx context.Context, db DBTX, arg LastScanPageFailedParams) (bool, error) {
+	row := db.QueryRow(ctx, lastScanPageFailed, arg.ID, arg.TargetType)
 	var failed bool
 	err := row.Scan(&failed)
 	return failed, err
@@ -271,27 +282,35 @@ const lockRunningScan = `-- name: LockRunningScan :one
 SELECT s.id
 FROM container_registry_namespace_scans s
 JOIN container_registry_namespaces n ON n.id = s.namespace_id
+JOIN container_registries r ON r.id = n.registry_id
 WHERE s.id = $1 AND s.state = 'running' AND s.desired_state = 'succeeded'
+    AND s.cursor IS NOT DISTINCT FROM $2::text
     AND n.state = 'ready' AND n.desired_state IS NULL
+    AND r.state = 'ready' AND r.desired_state IS NULL
 FOR UPDATE OF s
 FOR SHARE OF n
 `
 
+type LockRunningScanParams struct {
+	ID             uuid.UUID
+	ExpectedCursor pgtype.Text
+}
+
 // The scan and its namespace are locked for the write of a page. A purging namespace gets no
 // new image.
-func (q *Queries) LockRunningScan(ctx context.Context, db DBTX, id uuid.UUID) (uuid.UUID, error) {
-	row := db.QueryRow(ctx, lockRunningScan, id)
-	var id_2 uuid.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
+func (q *Queries) LockRunningScan(ctx context.Context, db DBTX, arg LockRunningScanParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, lockRunningScan, arg.ID, arg.ExpectedCursor)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockRunningScans = `-- name: LockRunningScans :many
-SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) AS started_at,
+SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state' AND h.created_at >= s.created_at AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) AS started_at,
     COALESCE((
         SELECT h.error_code
         FROM transition_history h
-        WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+        WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state'
             AND COALESCE(h.phase, '') = 'scan_page' AND h.result = 'failure'
         ORDER BY h.created_at DESC, h.id DESC
         LIMIT 1
@@ -299,15 +318,20 @@ SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE 
     COALESCE((
         SELECT h.message
         FROM transition_history h
-        WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+        WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state'
             AND COALESCE(h.phase, '') = 'scan_page' AND h.result = 'failure'
         ORDER BY h.created_at DESC, h.id DESC
         LIMIT 1
     ), '')::text AS last_message
 FROM container_registry_namespace_scans s
-WHERE s.id = ANY($1::uuid[]) AND s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
+WHERE s.id = ANY($2::uuid[]) AND s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
 FOR UPDATE OF s
 `
+
+type LockRunningScansParams struct {
+	TargetType string
+	Ids        []uuid.UUID
+}
 
 type LockRunningScansRow struct {
 	ID          uuid.UUID
@@ -318,8 +342,8 @@ type LockRunningScansRow struct {
 
 // It locks the running scans that have pages left and returns the last scan_page failure of
 // each, for FailScan to decide on.
-func (q *Queries) LockRunningScans(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LockRunningScansRow, error) {
-	rows, err := db.Query(ctx, lockRunningScans, ids)
+func (q *Queries) LockRunningScans(ctx context.Context, db DBTX, arg LockRunningScansParams) ([]LockRunningScansRow, error) {
+	rows, err := db.Query(ctx, lockRunningScans, arg.TargetType, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -374,31 +398,34 @@ const scanPageCandidates = `-- name: ScanPageCandidates :many
 SELECT s.id
 FROM container_registry_namespace_scans s
 JOIN container_registry_namespaces n ON n.id = s.namespace_id
+JOIN container_registries r ON r.id = n.registry_id
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
     AND n.state = 'ready' AND n.desired_state IS NULL
-    AND COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + $1::float8 * interval '1 second' >= now()
-    AND NOT (s.id = ANY($2::uuid[]))
+    AND r.state = 'ready' AND r.desired_state IS NULL
+    AND COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state' AND h.created_at >= s.created_at AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + $2::float8 * interval '1 second' >= now()
+    AND NOT (s.id = ANY($3::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
             SELECT h.from_state, h.to_state, h.result, h.error_code, h.attempts, h.updated_at
             FROM transition_history h
-            WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+            WHERE h.target_id = s.id AND h.target_type = $1::text AND h.category = 'state'
                 AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'scan_page')
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
             AND (
-                l.error_code = ANY($3::text[])
-                OR l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+                l.error_code = ANY($4::text[])
+                OR l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
             )
     )
 ORDER BY s.id
-LIMIT $7
+LIMIT $8
 `
 
 type ScanPageCandidatesParams struct {
+	TargetType      string
 	DeadlineSeconds float64
 	Skip            []uuid.UUID
 	StopCodes       []string
@@ -413,6 +440,7 @@ type ScanPageCandidatesParams struct {
 // scan_page failure is not within the backoff.
 func (q *Queries) ScanPageCandidates(ctx context.Context, db DBTX, arg ScanPageCandidatesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, scanPageCandidates,
+		arg.TargetType,
 		arg.DeadlineSeconds,
 		arg.Skip,
 		arg.StopCodes,

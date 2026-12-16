@@ -55,6 +55,9 @@ func New(pool *pgxpool.Pool) (*Store, error) {
 	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
 }
 
+// targetType is the target type of the history rows of a scan.
+func targetType() string { return string(registrynamespace.ScanType()) }
+
 func target(id ID) entity.RuntimeID {
 	return entity.RuntimeID{Type: registrynamespace.ScanType(), UUID: id.UUID()}
 }
@@ -163,7 +166,7 @@ func (s *Store) move(ctx context.Context, m move) ([]ID, error) {
 // deadline or have a stop as their last scan_page failure.
 func (s *Store) FailScanCandidates(ctx context.Context, deadline time.Duration, limit int) ([]ID, error) {
 	ids, err := s.q.FailScanCandidates(ctx, s.pool, sqlgen.FailScanCandidatesParams{
-		DeadlineSeconds: deadline.Seconds(), StopCodes: registryclient.StopCodes(), Lim: lim(limit),
+		TargetType: targetType(), DeadlineSeconds: deadline.Seconds(), StopCodes: registryclient.StopCodes(), Lim: lim(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("find the scans to fail: %w", err)
@@ -176,7 +179,7 @@ func (s *Store) FailScanCandidates(ctx context.Context, deadline time.Duration, 
 func (s *Store) FailScan(ctx context.Context, ids []ID, deadline time.Duration) ([]ID, error) {
 	var moved []ID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		locked, err := s.q.LockRunningScans(ctx, tx, uuids(ids))
+		locked, err := s.q.LockRunningScans(ctx, tx, sqlgen.LockRunningScansParams{TargetType: targetType(), Ids: uuids(ids)})
 		if err != nil {
 			return fmt.Errorf("lock the running scans: %w", err)
 		}
@@ -237,7 +240,7 @@ func reasonOf(l sqlgen.LockRunningScansRow) (code, message string) {
 // within the backoff.
 func (s *Store) ScanPageCandidates(ctx context.Context, in registryclient.ScanPageQuery) ([]ID, error) {
 	ids, err := s.q.ScanPageCandidates(ctx, s.pool, sqlgen.ScanPageCandidatesParams{
-		DeadlineSeconds: in.Deadline.Seconds(), Skip: uuids(in.Skip), StopCodes: registryclient.StopCodes(),
+		TargetType: targetType(), DeadlineSeconds: in.Deadline.Seconds(), Skip: uuids(in.Skip), StopCodes: registryclient.StopCodes(),
 		BaseSeconds: in.Base.Seconds(), MaxSeconds: in.Max.Seconds(), MaxExponent: maxExponent, Lim: lim(in.Limit),
 	})
 	if err != nil {
@@ -280,7 +283,8 @@ func (s *Store) WritePage(ctx context.Context, in registryclient.ScanPage) (bool
 	var written bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		id := in.Target.ID
-		if _, found, err := db.Optional(s.q.LockRunningScan(ctx, tx, id.UUID())); err != nil {
+		expected := pgtype.Text{String: in.Target.Cursor, Valid: in.Target.Cursor != ""}
+		if _, found, err := db.Optional(s.q.LockRunningScan(ctx, tx, sqlgen.LockRunningScanParams{ID: id.UUID(), ExpectedCursor: expected})); err != nil {
 			return fmt.Errorf("lock the scan %s: %w", id, err)
 		} else if !found {
 			return nil
@@ -290,7 +294,7 @@ func (s *Store) WritePage(ctx context.Context, in registryclient.ScanPage) (bool
 			return err
 		}
 		if _, err := s.q.AdvanceScan(ctx, tx, sqlgen.AdvanceScanParams{
-			ID: id.UUID(), Cursor: in.Page.Next, ExpectedCursor: pgtype.Text{String: in.Target.Cursor, Valid: in.Target.Cursor != ""}, Scanned: lim(counts.written),
+			ID: id.UUID(), Cursor: in.Page.Next, ExpectedCursor: expected, Scanned: lim(counts.written),
 			Skipped: lim(in.Page.Skipped + counts.foreign), Failed: lim(in.Page.Failed),
 		}); err != nil {
 			return fmt.Errorf("advance the scan %s: %w", id, err)
@@ -336,7 +340,7 @@ func (s *Store) writeImages(ctx context.Context, tx pgx.Tx, in registryclient.Sc
 
 // recordCompletion writes the success row of the phase scan_page after a failure of it.
 func (s *Store) recordCompletion(ctx context.Context, tx pgx.Tx, id ID) error {
-	failed, err := s.q.LastScanPageFailed(ctx, tx, id.UUID())
+	failed, err := s.q.LastScanPageFailed(ctx, tx, sqlgen.LastScanPageFailedParams{ID: id.UUID(), TargetType: targetType()})
 	if err != nil {
 		return fmt.Errorf("read the last scan_page row of the scan %s: %w", id, err)
 	}

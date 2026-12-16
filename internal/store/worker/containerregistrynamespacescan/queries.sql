@@ -45,13 +45,13 @@ SELECT s.id
 FROM container_registry_namespace_scans s
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
     AND (
-        COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + sqlc.arg(deadline_seconds)::float8 * interval '1 second' < now()
+        COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state' AND h.created_at >= s.created_at AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + sqlc.arg(deadline_seconds)::float8 * interval '1 second' < now()
         OR EXISTS (
             SELECT 1
             FROM (
                 SELECT h.result, h.error_code
                 FROM transition_history h
-                WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+                WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state'
                     AND COALESCE(h.phase, '') = 'scan_page'
                 ORDER BY h.created_at DESC, h.id DESC
                 LIMIT 1
@@ -65,11 +65,11 @@ LIMIT @lim;
 -- name: LockRunningScans :many
 -- It locks the running scans that have pages left and returns the last scan_page failure of
 -- each, for FailScan to decide on.
-SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) AS started_at,
+SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state' AND h.created_at >= s.created_at AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) AS started_at,
     COALESCE((
         SELECT h.error_code
         FROM transition_history h
-        WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+        WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state'
             AND COALESCE(h.phase, '') = 'scan_page' AND h.result = 'failure'
         ORDER BY h.created_at DESC, h.id DESC
         LIMIT 1
@@ -77,7 +77,7 @@ SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE 
     COALESCE((
         SELECT h.message
         FROM transition_history h
-        WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+        WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state'
             AND COALESCE(h.phase, '') = 'scan_page' AND h.result = 'failure'
         ORDER BY h.created_at DESC, h.id DESC
         LIMIT 1
@@ -99,16 +99,18 @@ RETURNING id;
 SELECT s.id
 FROM container_registry_namespace_scans s
 JOIN container_registry_namespaces n ON n.id = s.namespace_id
+JOIN container_registries r ON r.id = n.registry_id
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
     AND n.state = 'ready' AND n.desired_state IS NULL
-    AND COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + sqlc.arg(deadline_seconds)::float8 * interval '1 second' >= now()
+    AND r.state = 'ready' AND r.desired_state IS NULL
+    AND COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state' AND h.created_at >= s.created_at AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + sqlc.arg(deadline_seconds)::float8 * interval '1 second' >= now()
     AND NOT (s.id = ANY(@skip::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
             SELECT h.from_state, h.to_state, h.result, h.error_code, h.attempts, h.updated_at
             FROM transition_history h
-            WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+            WHERE h.target_id = s.id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state'
                 AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'scan_page')
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
@@ -136,8 +138,11 @@ WHERE s.id = ANY(@ids::uuid[]) AND s.state = 'running' AND s.desired_state = 'su
 SELECT s.id
 FROM container_registry_namespace_scans s
 JOIN container_registry_namespaces n ON n.id = s.namespace_id
+JOIN container_registries r ON r.id = n.registry_id
 WHERE s.id = @id AND s.state = 'running' AND s.desired_state = 'succeeded'
+    AND s.cursor IS NOT DISTINCT FROM sqlc.narg(expected_cursor)::text
     AND n.state = 'ready' AND n.desired_state IS NULL
+    AND r.state = 'ready' AND r.desired_state IS NULL
 FOR UPDATE OF s
 FOR SHARE OF n;
 
@@ -164,7 +169,7 @@ RETURNING id;
 SELECT COALESCE((
     SELECT h.result = 'failure'
     FROM transition_history h
-    WHERE h.target_id = @id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state'
+    WHERE h.target_id = @id AND h.target_type = sqlc.arg(target_type)::text AND h.category = 'state'
         AND COALESCE(h.phase, '') = 'scan_page'
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 1

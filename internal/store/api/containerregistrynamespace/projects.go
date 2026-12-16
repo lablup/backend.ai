@@ -132,6 +132,11 @@ func (s *Store) linkProject(ctx context.Context, tx pgx.Tx, code errcode.Operati
 }
 
 func (s *Store) setProjectDefault(ctx context.Context, tx pgx.Tx, code errcode.Operation, item registrynamespace.ProjectRelation) (registrynamespace.ProjectRelation, error) {
+	if item.IsDefault {
+		if err := s.lockProjectDefault(ctx, tx, code, item); err != nil {
+			return item, err
+		}
+	}
 	_, found, err := db.Optional(s.q.GetProjectRegistryRelation(ctx, tx, sqlgen.GetProjectRegistryRelationParams{ProjectID: item.ProjectID, NamespaceID: item.NamespaceID}))
 	if err != nil {
 		return item, db.TranslateError(err, registrynamespace.ProjectType(), code)
@@ -140,9 +145,6 @@ func (s *Store) setProjectDefault(ctx context.Context, tx pgx.Tx, code errcode.O
 		return item, registrynamespace.NotRelated(code)
 	}
 	if item.IsDefault {
-		if err := s.lockProjectDefault(ctx, tx, code, item); err != nil {
-			return item, err
-		}
 		if _, err := s.q.ClearProjectDefaults(ctx, tx, sqlgen.ClearProjectDefaultsParams{ProjectID: item.ProjectID, NamespaceID: item.NamespaceID}); err != nil {
 			return item, db.TranslateError(err, registrynamespace.ProjectType(), code)
 		}
@@ -150,8 +152,7 @@ func (s *Store) setProjectDefault(ctx context.Context, tx pgx.Tx, code errcode.O
 	if _, err := s.q.SetProjectRegistryDefault(ctx, tx, sqlgen.SetProjectRegistryDefaultParams{
 		IsDefault: item.IsDefault, ProjectID: item.ProjectID, NamespaceID: item.NamespaceID,
 	}); err != nil {
-		err = db.TranslateError(err, registrynamespace.ProjectType(), code)
-		return item, err
+		return item, db.TranslateError(err, registrynamespace.ProjectType(), code)
 	}
 	return item, nil
 }
