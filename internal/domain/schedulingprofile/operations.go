@@ -6,7 +6,8 @@ import (
 )
 
 // The operations of a scheduling profile the gate decides and the audit record names. A
-// create, an update, a weight replacement and a purge are decided on the global singleton.
+// create and a weight replacement are decided on the global singleton; an update and a purge on
+// the id of the profile.
 
 // CreateOperation is the create.
 func CreateOperation() rbac.GlobalOp {
@@ -34,8 +35,8 @@ func AggregateOperation() rbac.GlobalOp {
 }
 
 // UpdateOperation is the update of one scheduling profile.
-func UpdateOperation() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "update_scheduling_profile", errcode.Update)}
+func UpdateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_scheduling_profile", errcode.Update)}
 }
 
 // ReplaceWeightsOperation is the replacement of the slot weights of the fair share.
@@ -44,8 +45,18 @@ func ReplaceWeightsOperation() rbac.GlobalOp {
 }
 
 // PurgeOperation is the purge of one scheduling profile.
-func PurgeOperation() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: operation(rbac.PermissionHardDelete, "purge_scheduling_profile", errcode.Purge)}
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_scheduling_profile", errcode.Purge)}
+}
+
+// PartialBulkUpdateOperation is the partial bulk update.
+func PartialBulkUpdateOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_scheduling_profiles", errcode.Update)}
+}
+
+// PartialBulkPurgeOperation is the partial bulk purge.
+func PartialBulkPurgeOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_scheduling_profiles", errcode.Purge)}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

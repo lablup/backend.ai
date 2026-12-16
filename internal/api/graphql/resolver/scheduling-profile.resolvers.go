@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
@@ -49,6 +50,36 @@ func (r *mutationResolver) PurgeSchedulingProfile(ctx context.Context, id uuid.U
 		return nil, err
 	}
 	return schedulingProfileNode(p), nil
+}
+
+// PartialBulkUpdateSchedulingProfile is the resolver for the partialBulkUpdateSchedulingProfile field.
+func (r *mutationResolver) PartialBulkUpdateSchedulingProfile(ctx context.Context, input gen.PartialBulkUpdateSchedulingProfileInput) (*gen.PartialBulkSchedulingProfilePayload, error) {
+	items := make([]schedulingprofile.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := schedulingProfileUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = schedulingprofile.UpdateItem{ID: schedulingProfileID(it.ID), Input: in}
+	}
+	res, err := r.SchedulingProfiles.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfilePayload(res), nil
+}
+
+// PartialBulkPurgeSchedulingProfile is the resolver for the partialBulkPurgeSchedulingProfile field.
+func (r *mutationResolver) PartialBulkPurgeSchedulingProfile(ctx context.Context, input gen.PartialBulkPurgeSchedulingProfileInput) (*gen.PartialBulkSchedulingProfilePayload, error) {
+	ids := make([]entity.SchedulingProfileID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = schedulingProfileID(id)
+	}
+	res, err := r.SchedulingProfiles.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfilePayload(res), nil
 }
 
 // ReplaceSchedulingProfileFairShareWeights is the resolver for the replaceSchedulingProfileFairShareWeights field.

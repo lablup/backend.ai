@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
@@ -249,6 +250,11 @@ func (s *Store) ProjectAssignmentLists(ctx context.Context, ids []entity.Project
 	return pipeline.ReadNested(ctx, s.std.Pipeline, &projectLists{s: s, ids: ids})
 }
 
+// DomainAssignmentLists is UserAssignmentLists for domains.
+func (s *Store) DomainAssignmentLists(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, storagegroup.DomainAssignmentList], error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, &domainLists{s: s, ids: ids})
+}
+
 // userLists is the read of UserAssignmentLists. Targets reads the rows and Read keeps the ones
 // whose storage group is readable.
 type userLists struct {
@@ -355,6 +361,62 @@ func (l *projectLists) Read(ctx context.Context, tx pgx.Tx, parents []entity.Pro
 			continue
 		}
 		out[i].Items = append(out[i].Items, storagegroup.ProjectAssignment{ProjectID: r.ProjectID, Assignment: storagegroup.Assignment{
+			StorageGroupID: r.StorageGroupID, StoragePolicyID: r.StoragePolicyID, StorageProfileID: r.StorageProfileID,
+			CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
+		}})
+	}
+	return out, nil
+}
+
+// domainLists is the read of DomainAssignmentLists.
+type domainLists struct {
+	s    *Store
+	ids  []entity.DomainID
+	rows []sqlgen.DomainStorageGroupAssignment
+}
+
+func (domainLists) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: domain.BulkGetOperation()}
+}
+
+func (domainLists) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (l *domainLists) Parents() []entity.DomainID { return l.ids }
+
+func (l *domainLists) Targets(ctx context.Context, tx pgx.Tx, parents []entity.DomainID) ([]entity.RuntimeID, error) {
+	rows, err := l.s.q.ListDomainStorageGroupAssignmentsOf(ctx, tx, uuidsOf(parents))
+	if err != nil {
+		return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
+	}
+	l.rows = rows
+	out := make([]entity.RuntimeID, len(rows))
+	for i, r := range rows {
+		out[i] = r.StorageGroupID.Runtime()
+	}
+	return out, nil
+}
+
+func (l *domainLists) Read(ctx context.Context, tx pgx.Tx, parents []entity.DomainID, readable pipeline.Readable) ([]storagegroup.DomainAssignmentList, error) {
+	if l.rows == nil && readable.All {
+		rows, err := l.s.q.ListDomainStorageGroupAssignmentsOf(ctx, tx, uuidsOf(parents))
+		if err != nil {
+			return nil, db.TranslateError(err, storagegroup.Type(), errcode.Read)
+		}
+		l.rows = rows
+	}
+	ok := readableGroups(readable)
+	out := make([]storagegroup.DomainAssignmentList, len(parents))
+	at := make(map[entity.DomainID]int, len(parents))
+	for i, p := range parents {
+		at[p] = i
+		out[i] = storagegroup.DomainAssignmentList{DomainID: p, Items: []storagegroup.DomainAssignment{}}
+	}
+	for _, r := range l.rows {
+		i, found := at[r.DomainID]
+		if !found || !ok(r.StorageGroupID) {
+			continue
+		}
+		out[i].Items = append(out[i].Items, storagegroup.DomainAssignment{DomainID: r.DomainID, Assignment: storagegroup.Assignment{
 			StorageGroupID: r.StorageGroupID, StoragePolicyID: r.StoragePolicyID, StorageProfileID: r.StorageProfileID,
 			CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 		}})

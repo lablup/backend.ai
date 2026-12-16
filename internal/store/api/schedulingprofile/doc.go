@@ -1,10 +1,14 @@
 // Package schedulingprofilestore is the store of the scheduling profile API (REST tag
 // scheduling-profiles, GraphQL SchedulingProfile).
 //
-//   - Create, Update, ReplaceWeights and Purge are pipeline writes decided on the global
-//     singleton (rbac.GlobalRequirement): only a superadmin passes them. Create makes the row
-//     and its permission graph node with row.Create. An update and a purge lock the row
-//     first, so a purge does not run against an update of the same row.
+//   - Create and ReplaceWeights are pipeline writes decided on the global singleton
+//     (rbac.GlobalRequirement): only a superadmin passes them. Create makes the row and its
+//     permission graph node with row.Create. ReplaceWeights locks the row first.
+//   - Update, PartialBulkUpdate, Purge and PartialBulkPurge are one line each that calls
+//     internal/store/api/standard with profileRows (SingleRequirement on the id). An update
+//     locks the row, and checks the input against the registered kinds and the profile it
+//     changes, in the transaction. A purge deletes the row and its graph node in the request;
+//     a resource group that names it, or the default profile, is a conflict.
 //   - Get and BulkGet are the standard reads (SingleRequirement READ). GlobalSearch and
 //     GlobalAggregate are decided by GlobalRequirement READ and read from the standby when
 //     the standby replayed the write positions of the request.

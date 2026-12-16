@@ -18,6 +18,8 @@ type Filter struct {
 
 	// ContainerRegistries is the condition on the relations under the domain.
 	ContainerRegistries *RegistryRelationFilter
+	// Labels is the condition on the labels of the domain.
+	Labels *query.EntityLabelRelationFilter
 
 	And []Filter
 	Or  []Filter

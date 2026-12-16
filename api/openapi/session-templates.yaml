@@ -257,10 +257,11 @@ components:
           format: date-time
           nullable: true
           type: string
-        designated_agents:
-          description: The agents the template names.
+        designated_agent_ids:
+          description: UUIDs of the agents the template names.
           items:
-            $ref: '#/components/schemas/Agent'
+            format: uuid
+            type: string
           type: array
         domain_id:
           description: UUID of the domain.
@@ -312,7 +313,7 @@ components:
       - state
       - created_at
       - updated_at
-      - designated_agents
+      - designated_agent_ids
       - kernel_groups
       - user_id
       - domain_id

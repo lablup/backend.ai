@@ -37,4 +37,8 @@ extend type Query {
   Added in 27.01.0. Read the merged settings of the caller: the fragments of the public scope, of the domain of the caller and of the caller, merged by the rank of the allow list items. Objects merge key by key and arrays and single values are replaced by the later one, a stored `null` included. A name with no definition or no fragment gives `{}`. The caller needs to be logged in.
   """
   myAppConfigs(input: GetAppConfigsInput!): AppConfigList!
+  """
+  Added in 27.01.0. Read the merged settings of the public scope. It reads the public fragments only and leaves no audit log. Merged as `myAppConfigs` merges, with the public scope alone. A name with no definition or no fragment gives `{}`.
+  """
+  publicAppConfigs(input: GetAppConfigsInput!): AppConfigList!
 }

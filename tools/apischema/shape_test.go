@@ -432,6 +432,30 @@ func TestToOneReferenceIsAnID(t *testing.T) {
 	}
 }
 
+func TestListOfNodesBesideItsIDs(t *testing.T) {
+	gql := gqlShapesOf(t, `
+scalar UUID
+interface Node { id: ID! }
+type Agent implements Node { id: ID! }
+type Session implements Node {
+  id: ID!
+  designatedAgents: [Agent!]!
+  designatedAgentIds: [UUID!]!
+  dependencies: [Session!]!
+  dependencyIds: [UUID!]!
+  peers: [Agent!]!
+}`)
+	ids := "designated_agent_ids: {type: array, items: {type: string, format: uuid}}\n    dependency_ids: {type: array, items: {type: string, format: uuid}}\n    "
+	peers := "peers: {type: array, items: {$ref: '#/components/schemas/Agent'}}"
+	rest := func(props string) map[string]*shapeType {
+		return restShapesOf(t, "Session:\n  type: object\n  required: [designated_agent_ids, dependency_ids, peers]\n  properties:\n    "+props+"\n")
+	}
+	wantProblem(t, pairProblems(gql, rest(ids+peers)), "")
+	nested := "designated_agents: {type: array, items: {$ref: '#/components/schemas/Agent'}}\n    "
+	wantProblem(t, pairProblems(gql, rest(nested+ids+peers)), "Session.designated_agents: REST only")
+	wantProblem(t, pairProblems(gql, rest(peers)), "Session.designated_agent_ids: missing")
+}
+
 func TestOneIDPerReference(t *testing.T) {
 	gql := gqlShapesOf(t, `
 scalar UUID

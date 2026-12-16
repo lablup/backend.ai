@@ -60,8 +60,11 @@ components:
               validate: omitnil,min=1,dive
           container_registries:
             $ref: '#/components/schemas/DomainContainerRegistryRelationFilter'
+          labels:
+            $ref: '#/components/schemas/EntityLabelRelationFilter'
+            description: The labels of the domain.
         type: object
-      description: 'Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.'
+      description: 'Filter for the top-level domain search: the properties of DomainFilter, container_registries, labels, and AND, OR, NOT.'
     AdminSearchDomainContainerRegistriesInput:
       allOf:
       - $ref: '#/components/schemas/PageInput'
@@ -307,8 +310,18 @@ components:
         name:
           description: Domain name, unique across the system.
           type: string
+        resource_policy_id:
+          description: UUID of the resource policy, the limit over all resource groups. null is no limit.
+          format: uuid
+          nullable: true
+          type: string
         state:
           $ref: '#/components/schemas/DomainState'
+        storage_group_assignments:
+          description: The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+          items:
+            $ref: '#/components/schemas/DomainStorageGroupAssignment'
+          type: array
         updated_at:
           description: Time the domain was last updated.
           format: date-time
@@ -320,6 +333,7 @@ components:
       - state
       - created_at
       - updated_at
+      - storage_group_assignments
       type: object
     DomainContainerRegistry:
       description: A relation between one domain and one container registry. The pair of both ends identifies it.

@@ -1434,15 +1434,17 @@ components:
           description: Time the session was created.
           format: date-time
           type: string
-        dependencies:
-          description: The sessions this session waits for.
+        dependency_ids:
+          description: UUIDs of the sessions this session waits for.
           items:
-            $ref: '#/components/schemas/Session'
+            format: uuid
+            type: string
           type: array
-        designated_agents:
-          description: The agents the session names.
+        designated_agent_ids:
+          description: UUIDs of the agents the session names.
           items:
-            $ref: '#/components/schemas/Agent'
+            format: uuid
+            type: string
           type: array
         desired_state:
           $ref: '#/components/schemas/SessionDesiredState'
@@ -1555,8 +1557,8 @@ components:
         - created_at
         - updated_at
         - resource_allocation
-        - designated_agents
-        - dependencies
+        - designated_agent_ids
+        - dependency_ids
         - domain_id
         - project_id
         - resource_group_id

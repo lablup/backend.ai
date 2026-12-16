@@ -17,30 +17,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for AgentStatus.
-const (
-	Alive      AgentStatus = "alive"
-	Lost       AgentStatus = "lost"
-	Restarting AgentStatus = "restarting"
-	Terminated AgentStatus = "terminated"
-)
-
-// Valid indicates whether the value is a known member of the AgentStatus enum.
-func (e AgentStatus) Valid() bool {
-	switch e {
-	case Alive:
-		return true
-	case Lost:
-		return true
-	case Restarting:
-		return true
-	case Terminated:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ClusterMode.
 const (
 	MultiNode  ClusterMode = "multi_node"
@@ -206,99 +182,6 @@ type AdminSessionTemplateFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	UserId *UUIDFilter `json:"user_id,omitempty"`
 }
-
-// Agent A node that runs kernels. One resource group owns it.
-type Agent struct {
-	// Addr Address the node reports. `null` when the node has none.
-	Addr *string `json:"addr"`
-
-	// Architecture CPU architecture of the node: `x86_64` or `aarch64`.
-	Architecture string `json:"architecture"`
-
-	// ComputePlugins The compute plugins the agent reports.
-	ComputePlugins []AgentComputePlugin `json:"compute_plugins"`
-
-	// CreatedAt Time the agent was created.
-	CreatedAt time.Time `json:"created_at"`
-
-	// FirstContactAt Time of the first report.
-	FirstContactAt *time.Time `json:"first_contact_at"`
-
-	// Id UUID of the agent.
-	Id openapi_types.UUID `json:"id"`
-
-	// Name Name of the agent, unique across the system. Do not read a kind or a cluster out of it.
-	Name string `json:"name"`
-
-	// PublicHost Public host of the node.
-	PublicHost *string `json:"public_host"`
-
-	// Region Region the node reports. `null` when the node has none.
-	Region *string `json:"region"`
-
-	// ResourceGroupId UUID of the resource group the agent belongs to.
-	ResourceGroupId openapi_types.UUID `json:"resource_group_id"`
-
-	// Resources The resource slots of the agent.
-	Resources []AgentResource `json:"resources"`
-
-	// Schedulable Whether new sessions may be placed on the agent. An administrator sets it.
-	Schedulable bool `json:"schedulable"`
-
-	// Status The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.
-	Status AgentStatus `json:"status"`
-
-	// UpdatedAt Time the agent was last updated.
-	UpdatedAt time.Time `json:"updated_at"`
-
-	// Version Version of the program that runs kernels on the node.
-	Version string `json:"version"`
-}
-
-// AgentComputePlugin A compute plugin an agent reports and its value.
-type AgentComputePlugin struct {
-	// PluginName Name of the compute plugin.
-	PluginName string `json:"plugin_name"`
-
-	// Value The value the agent reports for the plugin, as a JSON string.
-	Value string `json:"value"`
-}
-
-// AgentResource The capacity and the occupied quantity of one resource slot of an agent.
-type AgentResource struct {
-	// AgentId UUID of the agent.
-	AgentId openapi_types.UUID `json:"agent_id"`
-
-	// Capacity Decimal (fixed-point), written as a string.
-	Capacity Decimal `json:"capacity"`
-
-	// CreatedAt Time the row was created.
-	CreatedAt time.Time `json:"created_at"`
-
-	// Free Decimal (fixed-point), written as a string.
-	Free Decimal `json:"free"`
-
-	// Id UUID of the agent resource.
-	Id openapi_types.UUID `json:"id"`
-
-	// Prereserved Decimal (fixed-point), written as a string.
-	Prereserved Decimal `json:"prereserved"`
-
-	// Reserved Decimal (fixed-point), written as a string.
-	Reserved Decimal `json:"reserved"`
-
-	// SlotName Name of the resource slot.
-	SlotName string `json:"slot_name"`
-
-	// UpdatedAt Time the row was last updated.
-	UpdatedAt time.Time `json:"updated_at"`
-
-	// Used Decimal (fixed-point), written as a string.
-	Used Decimal `json:"used"`
-}
-
-// AgentStatus The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.
-type AgentStatus string
 
 // BinarySizeInfo Binary size with both raw bytes and human-readable format.
 type BinarySizeInfo struct {
@@ -601,8 +484,8 @@ type SessionTemplate struct {
 	// DeletedAt Time the template was soft deleted.
 	DeletedAt *time.Time `json:"deleted_at"`
 
-	// DesignatedAgents The agents the template names.
-	DesignatedAgents []Agent `json:"designated_agents"`
+	// DesignatedAgentIds UUIDs of the agents the template names.
+	DesignatedAgentIds []openapi_types.UUID `json:"designated_agent_ids"`
 
 	// DomainId UUID of the domain.
 	DomainId openapi_types.UUID `json:"domain_id"`

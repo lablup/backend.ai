@@ -72,7 +72,14 @@ type updateSpec struct {
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[schedulingprofile.Profile], error) {
+	cur, err := u.s.lock(ctx, tx, u.id, errcode.Update)
+	if err != nil {
+		return row.Updated[schedulingprofile.Profile]{}, err
+	}
 	in := u.in
+	if err := in.Validate(u.s.kinds, cur); err != nil {
+		return row.Updated[schedulingprofile.Profile]{}, err
+	}
 	p := sqlgen.UpdateSchedulingProfileParams{
 		ID:                                       u.id,
 		Name:                                     text(in.Name),

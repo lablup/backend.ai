@@ -1219,8 +1219,11 @@ components:
               type: array
             container_registries:
               $ref: '#/components/schemas/DomainContainerRegistryRelationFilter'
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+              description: The labels of the domain.
           type: object
-      description: 'Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.'
+      description: 'Filter for the top-level domain search: the properties of DomainFilter, container_registries, labels, and AND, OR, NOT.'
     AdminDomainResourceGroupFilter:
       allOf:
         - $ref: '#/components/schemas/DomainResourceGroupFilter'
@@ -10636,8 +10639,18 @@ components:
         name:
           description: Domain name, unique across the system.
           type: string
+        resource_policy_id:
+          description: UUID of the resource policy, the limit over all resource groups. null is no limit.
+          format: uuid
+          nullable: true
+          type: string
         state:
           $ref: '#/components/schemas/DomainState'
+        storage_group_assignments:
+          description: The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+          items:
+            $ref: '#/components/schemas/DomainStorageGroupAssignment'
+          type: array
         updated_at:
           description: Time the domain was last updated.
           format: date-time
@@ -10649,6 +10662,7 @@ components:
         - state
         - created_at
         - updated_at
+        - storage_group_assignments
       type: object
     DomainAggregate:
       description: The answer of the domain aggregate.
@@ -17553,11 +17567,39 @@ components:
       required:
         - ids
       type: object
+    PartialBulkPurgeSchedulingProfileInput:
+      description: Input for purge several scheduling profiles, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - ids
+      type: object
     PartialBulkPurgeSessionGroupInput:
       description: Input for delete several session groups, each answered for separately.
       properties:
         ids:
           description: UUIDs of the session groups to purge. At least one and at most 100, and a session group at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - ids
+      type: object
+    PartialBulkPurgeSessionProfileInput:
+      description: Input for purge several session profiles, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
           items:
             format: uuid
             type: string
@@ -18111,6 +18153,23 @@ components:
         - successes
         - failed
       type: object
+    PartialBulkSchedulingProfilePayload:
+      description: 'Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The scheduling profiles processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/SchedulingProfile'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
     PartialBulkSessionGroupPayload:
       description: 'Result of a partial bulk operation on session groups. A session group that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.'
       properties:
@@ -18140,6 +18199,23 @@ components:
           description: The sessions processed, as they stand after the request.
           items:
             $ref: '#/components/schemas/Session'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
+    PartialBulkSessionProfilePayload:
+      description: 'Result of a partial bulk operation on session profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.'
+      properties:
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The session profiles processed, as they stand after the request.
+          items:
+            $ref: '#/components/schemas/SessionProfile'
           type: array
       required:
         - successes
@@ -19408,6 +19484,58 @@ components:
           type: string
         input:
           $ref: '#/components/schemas/UpdateRuntimeVariantPresetInput'
+      required:
+        - id
+        - input
+      type: object
+    PartialBulkUpdateSchedulingProfileInput:
+      description: Input for updating several scheduling profiles, each answered for separately.
+      properties:
+        items:
+          description: The scheduling profiles to update. At least one and at most 100, and a scheduling profile at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateSchedulingProfileItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - items
+      type: object
+    PartialBulkUpdateSchedulingProfileItemInput:
+      description: One scheduling profile of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the scheduling profile to update.
+          format: uuid
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateSchedulingProfileInput'
+      required:
+        - id
+        - input
+      type: object
+    PartialBulkUpdateSessionProfileInput:
+      description: Input for updating several session profiles, each answered for separately.
+      properties:
+        items:
+          description: The session profiles to update. At least one and at most 100, and a session profile at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateSessionProfileItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - items
+      type: object
+    PartialBulkUpdateSessionProfileItemInput:
+      description: One session profile of a partial bulk update with its fields.
+      properties:
+        id:
+          description: UUID of the session profile to update.
+          format: uuid
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateSessionProfileInput'
       required:
         - id
         - input
@@ -27017,15 +27145,17 @@ components:
           description: Time the session was created.
           format: date-time
           type: string
-        dependencies:
-          description: The sessions this session waits for.
+        dependency_ids:
+          description: UUIDs of the sessions this session waits for.
           items:
-            $ref: '#/components/schemas/Session'
+            format: uuid
+            type: string
           type: array
-        designated_agents:
-          description: The agents the session names.
+        designated_agent_ids:
+          description: UUIDs of the agents the session names.
           items:
-            $ref: '#/components/schemas/Agent'
+            format: uuid
+            type: string
           type: array
         desired_state:
           $ref: '#/components/schemas/SessionDesiredState'
@@ -27138,8 +27268,8 @@ components:
         - created_at
         - updated_at
         - resource_allocation
-        - designated_agents
-        - dependencies
+        - designated_agent_ids
+        - dependency_ids
         - domain_id
         - project_id
         - resource_group_id
@@ -28090,10 +28220,11 @@ components:
           format: date-time
           nullable: true
           type: string
-        designated_agents:
-          description: The agents the template names.
+        designated_agent_ids:
+          description: UUIDs of the agents the template names.
           items:
-            $ref: '#/components/schemas/Agent'
+            format: uuid
+            type: string
           type: array
         domain_id:
           description: UUID of the domain.
@@ -28145,7 +28276,7 @@ components:
         - state
         - created_at
         - updated_at
-        - designated_agents
+        - designated_agent_ids
         - kernel_groups
         - user_id
         - domain_id
@@ -51472,6 +51603,56 @@ paths:
       summary: Aggregate scheduling profiles in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
       tags:
         - scheduling-profiles
+  /v2/scheduling-profiles/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeSchedulingProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeSchedulingProfileInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSchedulingProfilePayload'
+          description: The scheduling profiles removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+      summary: Purge several scheduling profiles. Each item is answered for separately.
+      tags:
+        - scheduling-profiles
+  /v2/scheduling-profiles/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateSchedulingProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateSchedulingProfileInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSchedulingProfilePayload'
+          description: The scheduling profiles updated and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a scheduling profile is named twice.
+      summary: Update several scheduling profiles. Each item is answered for separately.
+      tags:
+        - scheduling-profiles
   /v2/scheduling-profiles/schedulers:
     get:
       operationId: listSchedulerKinds
@@ -51934,6 +52115,56 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The caller is not a superadmin or a monitor.
       summary: Aggregate session profiles in total (a superadmin or a monitor, as the search).
+      tags:
+        - session-profiles
+  /v2/session-profiles/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeSessionProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeSessionProfileInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSessionProfilePayload'
+          description: The session profiles removed and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or an item is named twice.
+      summary: Purge several session profiles. Each item is answered for separately.
+      tags:
+        - session-profiles
+  /v2/session-profiles/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateSessionProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateSessionProfileInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkSessionProfilePayload'
+          description: The session profiles updated and the items that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a session profile is named twice.
+      summary: Update several session profiles. Each item is answered for separately.
       tags:
         - session-profiles
   /v2/session-profiles/scoped/search:

@@ -183,9 +183,13 @@ type SessionTemplate implements Node {
   """
   resourceGroup: ResourceGroup
   """
-  The agents the template names.
+  The agents the template names. An agent the caller may not read is left out.
   """
   designatedAgents: [Agent!]!
+  """
+  Added in 27.01.0. UUIDs of the agents the template names, as `designatedAgents` lists them.
+  """
+  designatedAgentIds: [UUID!]!
   """
   The kernel groups of the template.
   """

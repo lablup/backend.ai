@@ -1052,16 +1052,21 @@ type ComplexityRoot struct {
 	}
 
 	Domain struct {
-		ContainerRegistries func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
-		CreatedAt           func(childComplexity int) int
-		Description         func(childComplexity int) int
-		DesiredState        func(childComplexity int) int
-		EntityID            func(childComplexity int) int
-		ID                  func(childComplexity int) int
-		IsDefault           func(childComplexity int) int
-		Name                func(childComplexity int) int
-		State               func(childComplexity int) int
-		UpdatedAt           func(childComplexity int) int
+		ContainerRegistries     func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
+		CreatedAt               func(childComplexity int) int
+		Description             func(childComplexity int) int
+		DesiredState            func(childComplexity int) int
+		EntityID                func(childComplexity int) int
+		EntityLabels            func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
+		ID                      func(childComplexity int) int
+		IdleCheckers            func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
+		IsDefault               func(childComplexity int) int
+		Name                    func(childComplexity int) int
+		ResourcePolicy          func(childComplexity int) int
+		ResourcePolicyID        func(childComplexity int) int
+		State                   func(childComplexity int) int
+		StorageGroupAssignments func(childComplexity int) int
+		UpdatedAt               func(childComplexity int) int
 	}
 
 	DomainAggregate struct {
@@ -1950,7 +1955,9 @@ type ComplexityRoot struct {
 		PartialBulkPurgeRuntimeVariant               func(childComplexity int, input PartialBulkPurgeRuntimeVariantInput) int
 		PartialBulkPurgeRuntimeVariantPreset         func(childComplexity int, input PartialBulkPurgeRuntimeVariantPresetInput) int
 		PartialBulkPurgeSSHKey                       func(childComplexity int, input PartialBulkPurgeSSHKeyInput) int
+		PartialBulkPurgeSchedulingProfile            func(childComplexity int, input PartialBulkPurgeSchedulingProfileInput) int
 		PartialBulkPurgeSessionGroup                 func(childComplexity int, input PartialBulkPurgeSessionGroupInput) int
+		PartialBulkPurgeSessionProfile               func(childComplexity int, input PartialBulkPurgeSessionProfileInput) int
 		PartialBulkPurgeSessionTemplate              func(childComplexity int, input PartialBulkPurgeSessionTemplateInput) int
 		PartialBulkPurgeStorageGroup                 func(childComplexity int, input PartialBulkPurgeStorageGroupInput) int
 		PartialBulkPurgeStorageNamespace             func(childComplexity int, input PartialBulkPurgeStorageNamespaceInput) int
@@ -2016,6 +2023,8 @@ type ComplexityRoot struct {
 		PartialBulkUpdateRolePreset                  func(childComplexity int, input PartialBulkUpdateRolePresetInput) int
 		PartialBulkUpdateRuntimeVariant              func(childComplexity int, input PartialBulkUpdateRuntimeVariantInput) int
 		PartialBulkUpdateRuntimeVariantPreset        func(childComplexity int, input PartialBulkUpdateRuntimeVariantPresetInput) int
+		PartialBulkUpdateSchedulingProfile           func(childComplexity int, input PartialBulkUpdateSchedulingProfileInput) int
+		PartialBulkUpdateSessionProfile              func(childComplexity int, input PartialBulkUpdateSessionProfileInput) int
 		PartialBulkUpdateStorageGroup                func(childComplexity int, input PartialBulkUpdateStorageGroupInput) int
 		PartialBulkUpdateStoragePolicy               func(childComplexity int, input PartialBulkUpdateStoragePolicyInput) int
 		PartialBulkUpdateStorageProfile              func(childComplexity int, input PartialBulkUpdateStorageProfileInput) int
@@ -2654,12 +2663,22 @@ type ComplexityRoot struct {
 		Successes func(childComplexity int) int
 	}
 
+	PartialBulkSchedulingProfilePayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
 	PartialBulkSessionGroupPayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
 
 	PartialBulkSessionPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkSessionProfilePayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -3205,6 +3224,7 @@ type ComplexityRoot struct {
 		NotificationRuleTypes                    func(childComplexity int) int
 		PermissionMatrix                         func(childComplexity int) int
 		Project                                  func(childComplexity int, id uuid.UUID) int
+		PublicAppConfigs                         func(childComplexity int, input GetAppConfigsInput) int
 		PublicDeploymentRevisionPresets          func(childComplexity int, filter *DeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		PublicImages                             func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		PublicLoginClientTypes                   func(childComplexity int, filter *LoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
@@ -3972,6 +3992,8 @@ type ComplexityRoot struct {
 		ClusterSize          func(childComplexity int) int
 		CreatedAt            func(childComplexity int) int
 		Dependencies         func(childComplexity int) int
+		DependencyIds        func(childComplexity int) int
+		DesignatedAgentIds   func(childComplexity int) int
 		DesignatedAgents     func(childComplexity int) int
 		DesiredState         func(childComplexity int) int
 		Domain               func(childComplexity int) int
@@ -4140,23 +4162,24 @@ type ComplexityRoot struct {
 	}
 
 	SessionTemplate struct {
-		ClusterMode      func(childComplexity int) int
-		CreatedAt        func(childComplexity int) int
-		DeletedAt        func(childComplexity int) int
-		DesignatedAgents func(childComplexity int) int
-		Domain           func(childComplexity int) int
-		EntityID         func(childComplexity int) int
-		EntityLabels     func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
-		ID               func(childComplexity int) int
-		KernelGroups     func(childComplexity int) int
-		Name             func(childComplexity int) int
-		Project          func(childComplexity int) int
-		ResourceGroup    func(childComplexity int) int
-		SessionType      func(childComplexity int) int
-		State            func(childComplexity int) int
-		Tag              func(childComplexity int) int
-		UpdatedAt        func(childComplexity int) int
-		User             func(childComplexity int) int
+		ClusterMode        func(childComplexity int) int
+		CreatedAt          func(childComplexity int) int
+		DeletedAt          func(childComplexity int) int
+		DesignatedAgentIds func(childComplexity int) int
+		DesignatedAgents   func(childComplexity int) int
+		Domain             func(childComplexity int) int
+		EntityID           func(childComplexity int) int
+		EntityLabels       func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
+		ID                 func(childComplexity int) int
+		KernelGroups       func(childComplexity int) int
+		Name               func(childComplexity int) int
+		Project            func(childComplexity int) int
+		ResourceGroup      func(childComplexity int) int
+		SessionType        func(childComplexity int) int
+		State              func(childComplexity int) int
+		Tag                func(childComplexity int) int
+		UpdatedAt          func(childComplexity int) int
+		User               func(childComplexity int) int
 	}
 
 	SessionTemplateEnviron struct {
@@ -8674,12 +8697,34 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Domain.EntityID(childComplexity), true
+	case "Domain.entityLabels":
+		if e.ComplexityRoot.Domain.EntityLabels == nil {
+			break
+		}
+
+		args, err := ec.field_Domain_entityLabels_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Domain.EntityLabels(childComplexity, args["filter"].(*EntityLabelFilter), args["orderBy"].([]*EntityLabelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Domain.id":
 		if e.ComplexityRoot.Domain.ID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Domain.ID(childComplexity), true
+	case "Domain.idleCheckers":
+		if e.ComplexityRoot.Domain.IdleCheckers == nil {
+			break
+		}
+
+		args, err := ec.field_Domain_idleCheckers_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Domain.IdleCheckers(childComplexity, args["filter"].(*IdleCheckerBindingFilter), args["orderBy"].([]*IdleCheckerBindingOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Domain.isDefault":
 		if e.ComplexityRoot.Domain.IsDefault == nil {
 			break
@@ -8692,12 +8737,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Domain.Name(childComplexity), true
+	case "Domain.resourcePolicy":
+		if e.ComplexityRoot.Domain.ResourcePolicy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.ResourcePolicy(childComplexity), true
+	case "Domain.resourcePolicyId":
+		if e.ComplexityRoot.Domain.ResourcePolicyID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.ResourcePolicyID(childComplexity), true
 	case "Domain.state":
 		if e.ComplexityRoot.Domain.State == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Domain.State(childComplexity), true
+	case "Domain.storageGroupAssignments":
+		if e.ComplexityRoot.Domain.StorageGroupAssignments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.StorageGroupAssignments(childComplexity), true
 	case "Domain.updatedAt":
 		if e.ComplexityRoot.Domain.UpdatedAt == nil {
 			break
@@ -13527,6 +13590,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeSSHKey(childComplexity, args["input"].(PartialBulkPurgeSSHKeyInput)), true
+	case "Mutation.partialBulkPurgeSchedulingProfile":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeSchedulingProfile == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeSchedulingProfile_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeSchedulingProfile(childComplexity, args["input"].(PartialBulkPurgeSchedulingProfileInput)), true
 	case "Mutation.partialBulkPurgeSessionGroup":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeSessionGroup == nil {
 			break
@@ -13538,6 +13612,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeSessionGroup(childComplexity, args["input"].(PartialBulkPurgeSessionGroupInput)), true
+	case "Mutation.partialBulkPurgeSessionProfile":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeSessionProfile == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeSessionProfile_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeSessionProfile(childComplexity, args["input"].(PartialBulkPurgeSessionProfileInput)), true
 	case "Mutation.partialBulkPurgeSessionTemplate":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeSessionTemplate == nil {
 			break
@@ -14253,6 +14338,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkUpdateRuntimeVariantPreset(childComplexity, args["input"].(PartialBulkUpdateRuntimeVariantPresetInput)), true
+	case "Mutation.partialBulkUpdateSchedulingProfile":
+		if e.ComplexityRoot.Mutation.PartialBulkUpdateSchedulingProfile == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUpdateSchedulingProfile_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUpdateSchedulingProfile(childComplexity, args["input"].(PartialBulkUpdateSchedulingProfileInput)), true
+	case "Mutation.partialBulkUpdateSessionProfile":
+		if e.ComplexityRoot.Mutation.PartialBulkUpdateSessionProfile == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUpdateSessionProfile_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUpdateSessionProfile(childComplexity, args["input"].(PartialBulkUpdateSessionProfileInput)), true
 	case "Mutation.partialBulkUpdateStorageGroup":
 		if e.ComplexityRoot.Mutation.PartialBulkUpdateStorageGroup == nil {
 			break
@@ -17554,6 +17661,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PartialBulkSSHKeyPayload.Successes(childComplexity), true
 
+	case "PartialBulkSchedulingProfilePayload.failed":
+		if e.ComplexityRoot.PartialBulkSchedulingProfilePayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkSchedulingProfilePayload.Failed(childComplexity), true
+	case "PartialBulkSchedulingProfilePayload.successes":
+		if e.ComplexityRoot.PartialBulkSchedulingProfilePayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkSchedulingProfilePayload.Successes(childComplexity), true
+
 	case "PartialBulkSessionGroupPayload.failed":
 		if e.ComplexityRoot.PartialBulkSessionGroupPayload.Failed == nil {
 			break
@@ -17579,6 +17699,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkSessionPayload.Successes(childComplexity), true
+
+	case "PartialBulkSessionProfilePayload.failed":
+		if e.ComplexityRoot.PartialBulkSessionProfilePayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkSessionProfilePayload.Failed(childComplexity), true
+	case "PartialBulkSessionProfilePayload.successes":
+		if e.ComplexityRoot.PartialBulkSessionProfilePayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkSessionProfilePayload.Successes(childComplexity), true
 
 	case "PartialBulkSessionTemplatePayload.failed":
 		if e.ComplexityRoot.PartialBulkSessionTemplatePayload.Failed == nil {
@@ -20783,6 +20916,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Project(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.publicAppConfigs":
+		if e.ComplexityRoot.Query.PublicAppConfigs == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicAppConfigs_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PublicAppConfigs(childComplexity, args["input"].(GetAppConfigsInput)), true
 	case "Query.publicDeploymentRevisionPresets":
 		if e.ComplexityRoot.Query.PublicDeploymentRevisionPresets == nil {
 			break
@@ -24494,6 +24638,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.Dependencies(childComplexity), true
+	case "Session.dependencyIds":
+		if e.ComplexityRoot.Session.DependencyIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.DependencyIds(childComplexity), true
+	case "Session.designatedAgentIds":
+		if e.ComplexityRoot.Session.DesignatedAgentIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.DesignatedAgentIds(childComplexity), true
 	case "Session.designatedAgents":
 		if e.ComplexityRoot.Session.DesignatedAgents == nil {
 			break
@@ -25220,6 +25376,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionTemplate.DeletedAt(childComplexity), true
+	case "SessionTemplate.designatedAgentIds":
+		if e.ComplexityRoot.SessionTemplate.DesignatedAgentIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionTemplate.DesignatedAgentIds(childComplexity), true
 	case "SessionTemplate.designatedAgents":
 		if e.ComplexityRoot.SessionTemplate.DesignatedAgents == nil {
 			break
@@ -28350,7 +28512,9 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkPurgeRuntimeVariantInput", ec.unmarshalInputPartialBulkPurgeRuntimeVariantInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeRuntimeVariantPresetInput", ec.unmarshalInputPartialBulkPurgeRuntimeVariantPresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeSSHKeyInput", ec.unmarshalInputPartialBulkPurgeSSHKeyInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeSchedulingProfileInput", ec.unmarshalInputPartialBulkPurgeSchedulingProfileInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeSessionGroupInput", ec.unmarshalInputPartialBulkPurgeSessionGroupInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeSessionProfileInput", ec.unmarshalInputPartialBulkPurgeSessionProfileInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeSessionTemplateInput", ec.unmarshalInputPartialBulkPurgeSessionTemplateInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeStorageGroupInput", ec.unmarshalInputPartialBulkPurgeStorageGroupInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeStorageNamespaceInput", ec.unmarshalInputPartialBulkPurgeStorageNamespaceInput),
@@ -28444,6 +28608,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkUpdateRuntimeVariantItemInput", ec.unmarshalInputPartialBulkUpdateRuntimeVariantItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateRuntimeVariantPresetInput", ec.unmarshalInputPartialBulkUpdateRuntimeVariantPresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateRuntimeVariantPresetItemInput", ec.unmarshalInputPartialBulkUpdateRuntimeVariantPresetItemInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateSchedulingProfileInput", ec.unmarshalInputPartialBulkUpdateSchedulingProfileInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateSchedulingProfileItemInput", ec.unmarshalInputPartialBulkUpdateSchedulingProfileItemInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateSessionProfileInput", ec.unmarshalInputPartialBulkUpdateSessionProfileInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateSessionProfileItemInput", ec.unmarshalInputPartialBulkUpdateSessionProfileItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateStorageGroupInput", ec.unmarshalInputPartialBulkUpdateStorageGroupInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateStorageGroupItemInput", ec.unmarshalInputPartialBulkUpdateStorageGroupItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateStoragePolicyInput", ec.unmarshalInputPartialBulkUpdateStoragePolicyInput),
@@ -30433,6 +30601,10 @@ extend type Query {
   Added in 27.01.0. Read the merged settings of the caller: the fragments of the public scope, of the domain of the caller and of the caller, merged by the rank of the allow list items. Objects merge key by key and arrays and single values are replaced by the later one, a stored ` + "`" + `null` + "`" + ` included. A name with no definition or no fragment gives ` + "`" + `{}` + "`" + `. The caller needs to be logged in.
   """
   myAppConfigs(input: GetAppConfigsInput!): AppConfigList!
+  """
+  Added in 27.01.0. Read the merged settings of the public scope. It reads the public fragments only and leaves no audit log. Merged as ` + "`" + `myAppConfigs` + "`" + ` merges, with the public scope alone. A name with no definition or no fragment gives ` + "`" + `{}` + "`" + `.
+  """
+  publicAppConfigs(input: GetAppConfigsInput!): AppConfigList!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/artifact.graphqls", Input: `"""
@@ -37643,9 +37815,29 @@ type Domain implements Node {
   """
   updatedAt: DateTime!
   """
+  UUID of the resource policy, the limit over all resource groups. ` + "`" + `null` + "`" + ` is no limit.
+  """
+  resourcePolicyId: UUID
+  """
+  The resource policy of the domain. ` + "`" + `null` + "`" + ` when the domain has none or the caller may not read it.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+  """
+  storageGroupAssignments: [DomainStorageGroupAssignment!]!
+  """
   Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. ` + "`" + `filter` + "`" + ` selects relations; with no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
   """
   containerRegistries(filter: DomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
+  """
+  Added in 27.01.0. The idle checkers bound to the domain. ` + "`" + `filter` + "`" + ` selects bindings; with no ` + "`" + `limit` + "`" + ` the page has 10 bindings.
+  """
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  """
+  Added in 27.01.0. The labels of the domain. ` + "`" + `filter` + "`" + ` selects labels; with no ` + "`" + `limit` + "`" + ` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -37727,7 +37919,7 @@ input DomainFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search: the fields of ` + "`" + `DomainFilter` + "`" + `, ` + "`" + `containerRegistries` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+Added in 27.01.0. Filter for the top-level domain search: the fields of ` + "`" + `DomainFilter` + "`" + `, ` + "`" + `containerRegistries` + "`" + `, ` + "`" + `labels` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
 """
 input AdminDomainFilter {
   name: StringFilter = null
@@ -37744,6 +37936,10 @@ input AdminDomainFilter {
   The relations to container registries. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
   """
   containerRegistries: DomainContainerRegistryRelationFilter = null
+  """
+  The labels of the domain.
+  """
+  labels: EntityLabelRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """
@@ -53621,6 +53817,54 @@ type SchedulingProfileAggregate {
   groups: [SchedulingProfileAggregateGroup!]!
 }
 
+"""
+Added in 27.01.0. One scheduling profile of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateSchedulingProfileItemInput {
+  """
+  UUID of the scheduling profile to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the scheduling profile.
+  """
+  input: UpdateSchedulingProfileInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several scheduling profiles, each answered for separately.
+"""
+input PartialBulkUpdateSchedulingProfileInput {
+  """
+  The scheduling profiles to update. At least one and at most 100, and a scheduling profile at most once.
+  """
+  items: [PartialBulkUpdateSchedulingProfileItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for purge several scheduling profiles, each answered for separately.
+"""
+input PartialBulkPurgeSchedulingProfileInput {
+  """
+  UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkSchedulingProfilePayload {
+  """
+  The scheduling profiles processed, as they stand after the request.
+  """
+  successes: [SchedulingProfile!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get a scheduling profile by its UUID.
@@ -53657,6 +53901,14 @@ extend type Mutation {
   Added in 27.01.0. Delete a scheduling profile for good. The row is removed inside the request and the answer is its value just before. A resource group still uses the scheduling profile.
   """
   purgeSchedulingProfile(id: UUID!): SchedulingProfile!
+  """
+  Added in 27.01.0. Update several scheduling profiles. Each item is answered for separately.
+  """
+  partialBulkUpdateSchedulingProfile(input: PartialBulkUpdateSchedulingProfileInput!): PartialBulkSchedulingProfilePayload!
+  """
+  Added in 27.01.0. Delete several scheduling profiles for good. Each item is answered for separately.
+  """
+  partialBulkPurgeSchedulingProfile(input: PartialBulkPurgeSchedulingProfileInput!): PartialBulkSchedulingProfilePayload!
   """
   Added in 27.01.0. Replace the slot weights of the fair share of a scheduling profile (superadmin only).
   """
@@ -54420,6 +54672,54 @@ type SessionProfileAggregate {
   total: SessionProfileAggregateValues!
 }
 
+"""
+Added in 27.01.0. One session profile of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateSessionProfileItemInput {
+  """
+  UUID of the session profile to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the session profile.
+  """
+  input: UpdateSessionProfileInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several session profiles, each answered for separately.
+"""
+input PartialBulkUpdateSessionProfileInput {
+  """
+  The session profiles to update. At least one and at most 100, and a session profile at most once.
+  """
+  items: [PartialBulkUpdateSessionProfileItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for purge several session profiles, each answered for separately.
+"""
+input PartialBulkPurgeSessionProfileInput {
+  """
+  UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on session profiles. An item that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkSessionProfilePayload {
+  """
+  The session profiles processed, as they stand after the request.
+  """
+  successes: [SessionProfile!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get a session profile by its UUID.
@@ -54452,6 +54752,14 @@ extend type Mutation {
   Added in 27.01.0. Delete a session profile for good. The row is removed inside the request and the answer is its value just before. A user, a project, a domain or a resource group still uses the session profile.
   """
   purgeSessionProfile(id: UUID!): SessionProfile!
+  """
+  Added in 27.01.0. Update several session profiles. Each item is answered for separately.
+  """
+  partialBulkUpdateSessionProfile(input: PartialBulkUpdateSessionProfileInput!): PartialBulkSessionProfilePayload!
+  """
+  Added in 27.01.0. Delete several session profiles for good. Each item is answered for separately.
+  """
+  partialBulkPurgeSessionProfile(input: PartialBulkPurgeSessionProfileInput!): PartialBulkSessionProfilePayload!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/session-template.graphqls", Input: `"""
@@ -54639,9 +54947,13 @@ type SessionTemplate implements Node {
   """
   resourceGroup: ResourceGroup
   """
-  The agents the template names.
+  The agents the template names. An agent the caller may not read is left out.
   """
   designatedAgents: [Agent!]!
+  """
+  Added in 27.01.0. UUIDs of the agents the template names, as ` + "`" + `designatedAgents` + "`" + ` lists them.
+  """
+  designatedAgentIds: [UUID!]!
   """
   The kernel groups of the template.
   """
@@ -55420,13 +55732,21 @@ type Session implements Node {
   """
   replica: Replica
   """
-  The agents the session names.
+  The agents the session names. An agent the caller may not read is left out.
   """
   designatedAgents: [Agent!]!
   """
-  The sessions this session waits for.
+  Added in 27.01.0. UUIDs of the agents the session names, as ` + "`" + `designatedAgents` + "`" + ` lists them.
+  """
+  designatedAgentIds: [UUID!]!
+  """
+  The sessions this session waits for. A session the caller may not read is left out.
   """
   dependencies: [Session!]!
+  """
+  Added in 27.01.0. UUIDs of the sessions this session waits for, as ` + "`" + `dependencies` + "`" + ` lists them.
+  """
+  dependencyIds: [UUID!]!
   """
   The kernel group with the role ` + "`" + `main` + "`" + `.
   """
@@ -63398,8 +63718,18 @@ func (ec *executionContext) childFields_Domain(ctx context.Context, field graphq
 		return ec.fieldContext_Domain_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Domain_updatedAt(ctx, field)
+	case "resourcePolicyId":
+		return ec.fieldContext_Domain_resourcePolicyId(ctx, field)
+	case "resourcePolicy":
+		return ec.fieldContext_Domain_resourcePolicy(ctx, field)
+	case "storageGroupAssignments":
+		return ec.fieldContext_Domain_storageGroupAssignments(ctx, field)
 	case "containerRegistries":
 		return ec.fieldContext_Domain_containerRegistries(ctx, field)
+	case "idleCheckers":
+		return ec.fieldContext_Domain_idleCheckers(ctx, field)
+	case "entityLabels":
+		return ec.fieldContext_Domain_entityLabels(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
 }
@@ -65724,6 +66054,16 @@ func (ec *executionContext) childFields_PartialBulkSSHKeyPayload(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkSSHKeyPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_PartialBulkSchedulingProfilePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkSchedulingProfilePayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkSchedulingProfilePayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkSchedulingProfilePayload", field.Name)
+}
+
 func (ec *executionContext) childFields_PartialBulkSessionGroupPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "successes":
@@ -65742,6 +66082,16 @@ func (ec *executionContext) childFields_PartialBulkSessionPayload(ctx context.Co
 		return ec.fieldContext_PartialBulkSessionPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkSessionPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkSessionProfilePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkSessionProfilePayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkSessionProfilePayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkSessionProfilePayload", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkSessionTemplatePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -67862,8 +68212,12 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_replica(ctx, field)
 	case "designatedAgents":
 		return ec.fieldContext_Session_designatedAgents(ctx, field)
+	case "designatedAgentIds":
+		return ec.fieldContext_Session_designatedAgentIds(ctx, field)
 	case "dependencies":
 		return ec.fieldContext_Session_dependencies(ctx, field)
+	case "dependencyIds":
+		return ec.fieldContext_Session_dependencyIds(ctx, field)
 	case "mainKernelGroup":
 		return ec.fieldContext_Session_mainKernelGroup(ctx, field)
 	case "kernelGroups":
@@ -68178,6 +68532,8 @@ func (ec *executionContext) childFields_SessionTemplate(ctx context.Context, fie
 		return ec.fieldContext_SessionTemplate_resourceGroup(ctx, field)
 	case "designatedAgents":
 		return ec.fieldContext_SessionTemplate_designatedAgents(ctx, field)
+	case "designatedAgentIds":
+		return ec.fieldContext_SessionTemplate_designatedAgentIds(ctx, field)
 	case "kernelGroups":
 		return ec.fieldContext_SessionTemplate_kernelGroups(ctx, field)
 	case "entityLabels":

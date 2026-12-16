@@ -85,6 +85,50 @@ func (h *Handler) PurgeSessionProfile(ctx context.Context, req gen.PurgeSessionP
 	return gen.PurgeSessionProfile200JSONResponse(response(p)), nil
 }
 
+// PartialBulkUpdateSessionProfile updates each profile of the items.
+func (h *Handler) PartialBulkUpdateSessionProfile(ctx context.Context, req gen.PartialBulkUpdateSessionProfileRequestObject) (gen.PartialBulkUpdateSessionProfileResponseObject, error) {
+	items := make([]sessionprofile.UpdateItem, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		in, err := updateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = sessionprofile.UpdateItem{ID: profileID(it.Id), Input: in}
+	}
+	res, err := h.ops.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateSessionProfile200JSONResponse(payload(res)), nil
+}
+
+// PartialBulkPurgeSessionProfile deletes each profile of the ids.
+func (h *Handler) PartialBulkPurgeSessionProfile(ctx context.Context, req gen.PartialBulkPurgeSessionProfileRequestObject) (gen.PartialBulkPurgeSessionProfileResponseObject, error) {
+	ids := make([]entity.SessionProfileID, len(req.Body.Ids))
+	for i, id := range req.Body.Ids {
+		ids[i] = profileID(id)
+	}
+	res, err := h.ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkPurgeSessionProfile200JSONResponse(payload(res)), nil
+}
+
+func payload(res query.Partial[entity.SessionProfileID, sessionprofile.Profile]) gen.PartialBulkSessionProfilePayload {
+	out := gen.PartialBulkSessionProfilePayload{
+		Successes: make([]gen.SessionProfile, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, response(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: sessionprofileapi.FailureMessage(f.Err)})
+	}
+	return out
+}
+
 // AdminSearchSessionProfiles reads one page of session profiles.
 func (h *Handler) AdminSearchSessionProfiles(ctx context.Context, req gen.AdminSearchSessionProfilesRequestObject) (gen.AdminSearchSessionProfilesResponseObject, error) {
 	var in sessionprofile.SearchInput

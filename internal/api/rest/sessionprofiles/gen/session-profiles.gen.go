@@ -285,6 +285,45 @@ type PageInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkPurgeSessionProfileInput Input for purge several session profiles, each answered for separately.
+type PartialBulkPurgeSessionProfileInput struct {
+	// Ids UUIDs of the session profiles to purge. At least one and at most 100, and a session profile at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkSessionProfilePayload Result of a partial bulk operation on session profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+type PartialBulkSessionProfilePayload struct {
+	// Failed The items not processed, each with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The session profiles processed, as they stand after the request.
+	Successes []SessionProfile `json:"successes"`
+}
+
+// PartialBulkUpdateSessionProfileInput Input for updating several session profiles, each answered for separately.
+type PartialBulkUpdateSessionProfileInput struct {
+	// Items The session profiles to update. At least one and at most 100, and a session profile at most once.
+	Items []PartialBulkUpdateSessionProfileItemInput `json:"items" validate:"min=1,max=100,unique=Id,dive"`
+}
+
+// PartialBulkUpdateSessionProfileItemInput One session profile of a partial bulk update with its fields.
+type PartialBulkUpdateSessionProfileItemInput struct {
+	// Id UUID of the session profile to update.
+	Id openapi_types.UUID `json:"id" validate:"required"`
+
+	// Input A field left out stays as it is, and a value sent as null is cleared where the field allows it. The lists of gids, slots and mounts replace the lists of the profile, and the kernel values are saved in the same transaction. A session already running does not change.
+	Input *UpdateSessionProfileInput `json:"input" validate:"required"`
+}
+
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
 	// Data Extra data of a problem.
@@ -732,6 +771,12 @@ type AdminCreateSessionProfileJSONRequestBody = CreateSessionProfileInput
 // AdminAggregateSessionProfilesJSONRequestBody defines body for AdminAggregateSessionProfiles for application/json ContentType.
 type AdminAggregateSessionProfilesJSONRequestBody = AdminAggregateSessionProfilesInput
 
+// PartialBulkPurgeSessionProfileJSONRequestBody defines body for PartialBulkPurgeSessionProfile for application/json ContentType.
+type PartialBulkPurgeSessionProfileJSONRequestBody = PartialBulkPurgeSessionProfileInput
+
+// PartialBulkUpdateSessionProfileJSONRequestBody defines body for PartialBulkUpdateSessionProfile for application/json ContentType.
+type PartialBulkUpdateSessionProfileJSONRequestBody = PartialBulkUpdateSessionProfileInput
+
 // ScopedSearchSessionProfilesJSONRequestBody defines body for ScopedSearchSessionProfiles for application/json ContentType.
 type ScopedSearchSessionProfilesJSONRequestBody = ScopedSearchSessionProfilesInput
 
@@ -749,6 +794,12 @@ type ServerInterface interface {
 	// AdminAggregateSessionProfiles Aggregate session profiles in total (a superadmin or a monitor, as the search).
 	// (POST /v2/session-profiles/aggregate)
 	AdminAggregateSessionProfiles(w http.ResponseWriter, r *http.Request)
+	// PartialBulkPurgeSessionProfile Purge several session profiles. Each item is answered for separately.
+	// (POST /v2/session-profiles/partial-bulk-purge)
+	PartialBulkPurgeSessionProfile(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUpdateSessionProfile Update several session profiles. Each item is answered for separately.
+	// (POST /v2/session-profiles/partial-bulk-update)
+	PartialBulkUpdateSessionProfile(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchSessionProfiles Search the session profiles the named users, projects or domains reaches, combined with OR. With no limit the page has 10 session profiles.
 	// (POST /v2/session-profiles/scoped/search)
 	ScopedSearchSessionProfiles(w http.ResponseWriter, r *http.Request)
@@ -794,6 +845,34 @@ func (siw *ServerInterfaceWrapper) AdminAggregateSessionProfiles(w http.Response
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminAggregateSessionProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkPurgeSessionProfile operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkPurgeSessionProfile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkPurgeSessionProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUpdateSessionProfile operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUpdateSessionProfile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUpdateSessionProfile(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1034,6 +1113,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/session-profiles/{session_profile_id}", wrapper.UpdateSessionProfile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-profiles/{session_profile_id}/purge", wrapper.PurgeSessionProfile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-profiles/aggregate", wrapper.AdminAggregateSessionProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-profiles/partial-bulk-purge", wrapper.PartialBulkPurgeSessionProfile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-profiles/partial-bulk-update", wrapper.PartialBulkUpdateSessionProfile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-profiles/scoped/search", wrapper.ScopedSearchSessionProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-profiles/search", wrapper.AdminSearchSessionProfiles)
 
@@ -1150,6 +1231,78 @@ func (response AdminAggregateSessionProfiles403ApplicationProblemPlusJSONRespons
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeSessionProfileRequestObject struct {
+	Body *PartialBulkPurgeSessionProfileJSONRequestBody
+}
+
+type PartialBulkPurgeSessionProfileResponseObject interface {
+	VisitPartialBulkPurgeSessionProfileResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkPurgeSessionProfile200JSONResponse PartialBulkSessionProfilePayload
+
+func (response PartialBulkPurgeSessionProfile200JSONResponse) VisitPartialBulkPurgeSessionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeSessionProfile400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkPurgeSessionProfile400ApplicationProblemPlusJSONResponse) VisitPartialBulkPurgeSessionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateSessionProfileRequestObject struct {
+	Body *PartialBulkUpdateSessionProfileJSONRequestBody
+}
+
+type PartialBulkUpdateSessionProfileResponseObject interface {
+	VisitPartialBulkUpdateSessionProfileResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUpdateSessionProfile200JSONResponse PartialBulkSessionProfilePayload
+
+func (response PartialBulkUpdateSessionProfile200JSONResponse) VisitPartialBulkUpdateSessionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateSessionProfile400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUpdateSessionProfile400ApplicationProblemPlusJSONResponse) VisitPartialBulkUpdateSessionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1441,6 +1594,12 @@ type StrictServerInterface interface {
 	// AdminAggregateSessionProfiles Aggregate session profiles in total (a superadmin or a monitor, as the search).
 	// (POST /v2/session-profiles/aggregate)
 	AdminAggregateSessionProfiles(ctx context.Context, request AdminAggregateSessionProfilesRequestObject) (AdminAggregateSessionProfilesResponseObject, error)
+	// PartialBulkPurgeSessionProfile Purge several session profiles. Each item is answered for separately.
+	// (POST /v2/session-profiles/partial-bulk-purge)
+	PartialBulkPurgeSessionProfile(ctx context.Context, request PartialBulkPurgeSessionProfileRequestObject) (PartialBulkPurgeSessionProfileResponseObject, error)
+	// PartialBulkUpdateSessionProfile Update several session profiles. Each item is answered for separately.
+	// (POST /v2/session-profiles/partial-bulk-update)
+	PartialBulkUpdateSessionProfile(ctx context.Context, request PartialBulkUpdateSessionProfileRequestObject) (PartialBulkUpdateSessionProfileResponseObject, error)
 	// ScopedSearchSessionProfiles Search the session profiles the named users, projects or domains reaches, combined with OR. With no limit the page has 10 session profiles.
 	// (POST /v2/session-profiles/scoped/search)
 	ScopedSearchSessionProfiles(ctx context.Context, request ScopedSearchSessionProfilesRequestObject) (ScopedSearchSessionProfilesResponseObject, error)
@@ -1555,6 +1714,68 @@ func (sh *strictHandler) AdminAggregateSessionProfiles(w http.ResponseWriter, r 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminAggregateSessionProfilesResponseObject); ok {
 		if err := validResponse.VisitAdminAggregateSessionProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkPurgeSessionProfile operation middleware
+func (sh *strictHandler) PartialBulkPurgeSessionProfile(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkPurgeSessionProfileRequestObject
+
+	var body PartialBulkPurgeSessionProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkPurgeSessionProfile(ctx, request.(PartialBulkPurgeSessionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkPurgeSessionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkPurgeSessionProfileResponseObject); ok {
+		if err := validResponse.VisitPartialBulkPurgeSessionProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUpdateSessionProfile operation middleware
+func (sh *strictHandler) PartialBulkUpdateSessionProfile(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUpdateSessionProfileRequestObject
+
+	var body PartialBulkUpdateSessionProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUpdateSessionProfile(ctx, request.(PartialBulkUpdateSessionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUpdateSessionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUpdateSessionProfileResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUpdateSessionProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -58,46 +58,20 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.SchedulingProfileID) (
 
 // Update changes the fields a user edits: a field left out stays. A change of the scheduler or
 // the agent selector checks the settings of the profile against the new kind when the input
-// sends none. The weights of the slots are changed by ReplaceWeights. The gate is the global
-// update, which only a superadmin passes.
+// sends none. The weights of the slots are changed by ReplaceWeights. The gate is the update of
+// the id.
 func (s *Store) Update(ctx context.Context, id entity.SchedulingProfileID, in schedulingprofile.UpdateInput) (schedulingprofile.Profile, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
+	return standard.Update(ctx, s.std, s.rows, updateItem{id: id, in: profileUpdate{in: in}})
 }
 
-// updateWrite is the write of Update.
-type updateWrite struct {
-	s  *Store
-	id entity.SchedulingProfileID
-	in schedulingprofile.UpdateInput
-}
-
-func (updateWrite) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: schedulingprofile.UpdateOperation()}
-}
-
-func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (schedulingprofile.Profile, error) {
-	cur, err := w.s.lock(ctx, tx, w.id, errcode.Update)
-	if err != nil {
-		return schedulingprofile.Profile{}, err
+// PartialBulkUpdate updates each profile of items. An item that fails is in Failed and does not
+// undo the others.
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []schedulingprofile.UpdateItem) (query.Partial[entity.SchedulingProfileID, schedulingprofile.Profile], error) {
+	list := make([]updateItem, len(items))
+	for i, it := range items {
+		list[i] = updateItem{id: it.ID, in: profileUpdate{in: it.Input}}
 	}
-	if err := w.in.Validate(w.s.kinds, cur); err != nil {
-		return schedulingprofile.Profile{}, err
-	}
-	if w.in.IsEmpty() {
-		return cur, nil
-	}
-	u, err := row.Update(ctx, tx, updateSpec(w))
-	if err != nil {
-		return schedulingprofile.Profile{}, err
-	}
-	if u.Change == row.Missing {
-		return schedulingprofile.Profile{}, errcode.NewEntity(schedulingprofile.Type(), errcode.Update, errcode.NotFound)
-	}
-	return u.Value, nil
-}
-
-func (w updateWrite) AuditTargets(schedulingprofile.Profile) []entity.RuntimeID {
-	return []entity.RuntimeID{w.id.Runtime()}
+	return standard.PartialBulkUpdate(ctx, s.std, s.rows, list)
 }
 
 // lock locks the row of id and reads it. A row that does not exist is NotFound with op.
@@ -180,34 +154,11 @@ func (s *Store) checkSlots(ctx context.Context, tx pgx.Tx, names []string) error
 // Purge deletes a scheduling profile at once and returns it as it was. A resource group that
 // names it is a conflict.
 func (s *Store) Purge(ctx context.Context, id entity.SchedulingProfileID) (schedulingprofile.Profile, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, purgeWrite{s: s, id: id})
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
 
-// purgeWrite is the write of Purge.
-type purgeWrite struct {
-	s  *Store
-	id entity.SchedulingProfileID
-}
-
-func (purgeWrite) Requirement() rbac.Requirement {
-	return rbac.GlobalRequirement{Op: schedulingprofile.PurgeOperation()}
-}
-
-func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (schedulingprofile.Profile, error) {
-	cur, err := w.s.lock(ctx, tx, w.id, errcode.Purge)
-	if err != nil {
-		return schedulingprofile.Profile{}, err
-	}
-	deleted, err := row.Purge(ctx, w.s.std.Graph, tx, purgeSpec{q: w.s.q, id: w.id})
-	if err != nil {
-		return schedulingprofile.Profile{}, err
-	}
-	if !deleted {
-		return schedulingprofile.Profile{}, errcode.NewEntity(schedulingprofile.Type(), errcode.Purge, errcode.NotFound)
-	}
-	return cur, nil
-}
-
-func (w purgeWrite) AuditTargets(schedulingprofile.Profile) []entity.RuntimeID {
-	return []entity.RuntimeID{w.id.Runtime()}
+// PartialBulkPurge deletes each profile of ids. An item that fails is in Failed and does not
+// undo the others.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.SchedulingProfileID) (query.Partial[entity.SchedulingProfileID, schedulingprofile.Profile], error) {
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
 }

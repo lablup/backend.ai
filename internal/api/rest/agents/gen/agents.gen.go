@@ -1464,11 +1464,11 @@ type Session struct {
 	// CreatedAt Time the session was created.
 	CreatedAt time.Time `json:"created_at"`
 
-	// Dependencies The sessions this session waits for.
-	Dependencies []Session `json:"dependencies"`
+	// DependencyIds UUIDs of the sessions this session waits for.
+	DependencyIds []openapi_types.UUID `json:"dependency_ids"`
 
-	// DesignatedAgents The agents the session names.
-	DesignatedAgents []Agent `json:"designated_agents"`
+	// DesignatedAgentIds UUIDs of the agents the session names.
+	DesignatedAgentIds []openapi_types.UUID `json:"designated_agent_ids"`
 
 	// DesiredState The request the worker handles for a session: `RUNNING`, `STOPPED` or `TERMINATED`.
 	DesiredState SessionDesiredState `json:"desired_state"`

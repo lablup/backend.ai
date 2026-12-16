@@ -588,6 +588,54 @@ type SchedulingProfileAggregate {
   groups: [SchedulingProfileAggregateGroup!]!
 }
 
+"""
+Added in 27.01.0. One scheduling profile of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateSchedulingProfileItemInput {
+  """
+  UUID of the scheduling profile to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the scheduling profile.
+  """
+  input: UpdateSchedulingProfileInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several scheduling profiles, each answered for separately.
+"""
+input PartialBulkUpdateSchedulingProfileInput {
+  """
+  The scheduling profiles to update. At least one and at most 100, and a scheduling profile at most once.
+  """
+  items: [PartialBulkUpdateSchedulingProfileItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for purge several scheduling profiles, each answered for separately.
+"""
+input PartialBulkPurgeSchedulingProfileInput {
+  """
+  UUIDs of the scheduling profiles to purge. At least one and at most 100, and a scheduling profile at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on scheduling profiles. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
+"""
+type PartialBulkSchedulingProfilePayload {
+  """
+  The scheduling profiles processed, as they stand after the request.
+  """
+  successes: [SchedulingProfile!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get a scheduling profile by its UUID.
@@ -624,6 +672,14 @@ extend type Mutation {
   Added in 27.01.0. Delete a scheduling profile for good. The row is removed inside the request and the answer is its value just before. A resource group still uses the scheduling profile.
   """
   purgeSchedulingProfile(id: UUID!): SchedulingProfile!
+  """
+  Added in 27.01.0. Update several scheduling profiles. Each item is answered for separately.
+  """
+  partialBulkUpdateSchedulingProfile(input: PartialBulkUpdateSchedulingProfileInput!): PartialBulkSchedulingProfilePayload!
+  """
+  Added in 27.01.0. Delete several scheduling profiles for good. Each item is answered for separately.
+  """
+  partialBulkPurgeSchedulingProfile(input: PartialBulkPurgeSchedulingProfileInput!): PartialBulkSchedulingProfilePayload!
   """
   Added in 27.01.0. Replace the slot weights of the fair share of a scheduling profile (superadmin only).
   """

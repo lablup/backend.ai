@@ -62,7 +62,7 @@ func (s *sessionSlot) build(d storeDeps) error {
 }
 
 func (s *sessionSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, Agents: s.agents, IdleCheckers: s.idleCheckers}, v)
+	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, IdleCheckers: s.idleCheckers}, v)
 }
 
 func (s *sessionSlot) connect(r *resolver.Resolver) error {

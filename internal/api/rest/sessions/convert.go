@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
-	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -27,13 +27,13 @@ func failureMessage(err error) string {
 }
 
 // Responses converts sessions as the handlers of the tag do: the details, the sessions they
-// depend on and the agents they are designated to are read once for all of them. Another tag that
+// depend on and the agents they are designated to are named by id. Another tag that
 // lists sessions uses it.
 func Responses(ctx context.Context, st Stores, ss []session.Session) ([]gen.Session, error) {
 	if len(ss) == 0 {
 		return []gen.Session{}, nil
 	}
-	return (&Handler{ops: st.Sessions, agents: st.Agents, checks: st.IdleCheckers}).responses(ctx, ss)
+	return (&Handler{ops: st.Sessions, checks: st.IdleCheckers}).responses(ctx, ss)
 }
 
 // response converts one session.
@@ -45,7 +45,7 @@ func (h *Handler) response(ctx context.Context, s session.Session) (gen.Session,
 	return out[0], nil
 }
 
-// responses converts sessions with one read of their details and one of the sessions they depend on.
+// responses converts sessions with one read of their details.
 func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Session, error) {
 	ids := make([]entity.SessionID, len(ss))
 	for i, s := range ss {
@@ -55,80 +55,12 @@ func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Se
 	if err != nil {
 		return nil, err
 	}
-	deps, err := h.dependencies(ctx, details)
-	if err != nil {
-		return nil, err
-	}
-	agents, err := h.designatedAgents(ctx, details)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]gen.Session, len(ss))
 	for i, s := range ss {
 		d := details[s.ID]
 		out[i] = sessionResponse(s, d)
-		out[i].DesignatedAgents = make([]gen.Agent, 0, len(d.DesignatedAgents))
-		for _, id := range d.DesignatedAgents {
-			if a, ok := agents[id]; ok {
-				out[i].DesignatedAgents = append(out[i].DesignatedAgents, a)
-			}
-		}
-		out[i].Dependencies = make([]gen.Session, 0, len(d.Dependencies))
-		for _, id := range d.Dependencies {
-			if r, ok := deps[id]; ok {
-				out[i].Dependencies = append(out[i].Dependencies, r)
-			}
-		}
 	}
 	return out, nil
-}
-
-// designatedAgents reads the agents the details name in one read. An agent the caller may not
-// read is left out.
-func (h *Handler) designatedAgents(ctx context.Context, details map[entity.SessionID]session.Detail) (map[entity.AgentID]gen.Agent, error) {
-	var ids []entity.AgentID
-	seen := map[entity.AgentID]bool{}
-	for _, d := range details {
-		for _, id := range d.DesignatedAgents {
-			if !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
-		}
-	}
-	out := make(map[entity.AgentID]gen.Agent, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	got, err := h.agents.BulkGet(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, a := range got.Successes {
-		out[a.ID] = agentResponse(a)
-	}
-	return out, nil
-}
-
-// agentResponse converts an agent a session is designated to.
-func agentResponse(v agent.Agent) gen.Agent {
-	out := gen.Agent{
-		Id: v.ID.UUID(), Name: v.Name, ResourceGroupId: v.ResourceGroupID.UUID(), Schedulable: v.Schedulable,
-		Status: gen.AgentStatus(v.Status), FirstContactAt: v.FirstContactAt, Region: v.Region, Addr: v.Addr, PublicHost: v.PublicHost,
-		Architecture: v.Architecture, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
-		ComputePlugins: make([]gen.AgentComputePlugin, len(v.ComputePlugins)),
-		Resources:      make([]gen.AgentResource, len(v.Resources)),
-	}
-	for i, p := range v.ComputePlugins {
-		out.ComputePlugins[i] = gen.AgentComputePlugin{PluginName: p.Name, Value: p.Value}
-	}
-	for i, r := range v.Resources {
-		out.Resources[i] = gen.AgentResource{
-			Id: r.ID.UUID(), AgentId: r.AgentID.UUID(), SlotName: r.SlotName, Capacity: r.Capacity, Prereserved: r.Prereserved,
-			Reserved: r.Reserved, Used: r.Used, Free: r.Free, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		}
-	}
-	return out
 }
 
 // idleCheckResponse converts an idle check result of a session.
@@ -144,40 +76,6 @@ func idleCheckResponse(c idlechecker.SessionCheck) gen.SessionIdleCheck {
 	return out
 }
 
-// dependencies converts the sessions the details name. A dependency shows no dependencies of its own.
-func (h *Handler) dependencies(ctx context.Context, details map[entity.SessionID]session.Detail) (map[entity.SessionID]gen.Session, error) {
-	var ids []entity.SessionID
-	seen := map[entity.SessionID]bool{}
-	for _, d := range details {
-		for _, id := range d.Dependencies {
-			if !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
-		}
-	}
-	out := make(map[entity.SessionID]gen.Session, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	got, err := h.ops.BulkGet(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	readable := make([]entity.SessionID, len(got.Successes))
-	for i, s := range got.Successes {
-		readable[i] = s.ID
-	}
-	dd, err := sessionapi.DetailsOf(ctx, h.ops, readable)
-	if err != nil {
-		return nil, err
-	}
-	for _, s := range got.Successes {
-		out[s.ID] = sessionResponse(s, dd[s.ID])
-	}
-	return out, nil
-}
-
 func sessionResponse(s session.Session, d session.Detail) gen.Session {
 	out := gen.Session{
 		Id: s.ID.UUID(), Name: s.Name, SessionType: gen.SessionType(s.Kind), Tier: int(s.Tier), Priority: int(s.Priority),
@@ -188,8 +86,8 @@ func sessionResponse(s session.Session, d session.Detail) gen.Session {
 		StartedAt: s.StartedAt, TerminatedAt: s.TerminatedAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		DomainId: d.DomainID.UUID(), MainKernelGroupId: d.MainKernelGroupID.UUID(), ProjectId: s.ProjectID.UUID(),
 		ResourceGroupId:    s.ResourceGroupID.UUID(),
-		Dependencies:       []gen.Session{},
-		DesignatedAgents:   []gen.Agent{},
+		DependencyIds:      idsOf(d.Dependencies),
+		DesignatedAgentIds: idsOf(d.DesignatedAgents),
 		ResourceAllocation: allocationResponse(d.Allocation),
 	}
 	if s.UserID != nil {
@@ -534,4 +432,13 @@ func scopes(s gen.SessionScope) ([]session.Scope, error) {
 		}
 	}
 	return out, nil
+}
+
+// idsOf returns the UUIDs of ids, never nil.
+func idsOf[K entity.Kind](ids []entity.ID[K]) []uuid.UUID {
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = id.UUID()
+	}
+	return out
 }
