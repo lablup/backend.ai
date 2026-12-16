@@ -188,7 +188,8 @@ func TestGlobalSearchReadsTheSlotsAndPagesNewestPeriodFirst(t *testing.T) {
 			t.Fatalf("items = %v total = %d, want %v", ids(res.Items), res.Total, []uuid.UUID{newest, mid, old})
 		}
 		got := res.Items[1]
-		if len(got.Slots) != 2 || got.Slots[0].Name != "cpu" || got.Slots[0].Usage != "6" || got.Slots[1].Name != "mem" || got.Slots[1].Capacity != "4" {
+		// capacity is a numeric with a scale of 6: 4 is read as 4.000000.
+		if len(got.Slots) != 2 || got.Slots[0].Name != "cpu" || got.Slots[0].Usage != "6" || got.Slots[1].Name != "mem" || got.Slots[1].Capacity != "4.000000" {
 			t.Errorf("slots = %+v", got.Slots)
 		}
 		if got.Days() != 2 || !got.PeriodStart.Equal(day(2)) || !got.PeriodEnd.Equal(day(3)) {

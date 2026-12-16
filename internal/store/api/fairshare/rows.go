@@ -190,3 +190,16 @@ func slotsByShare[R any](rows []R, fields func(R) (uuid.UUID, fairshare.Slot)) m
 type narrowing struct {
 	groups, projects, others []uuid.UUID
 }
+
+// nonNil gives the lists as the queries read them: a nil list is sent as NULL, which the
+// empty-list test of the queries does not take as empty.
+func (n narrowing) nonNil() narrowing {
+	return narrowing{groups: orEmpty(n.groups), projects: orEmpty(n.projects), others: orEmpty(n.others)}
+}
+
+func orEmpty(ids []uuid.UUID) []uuid.UUID {
+	if ids == nil {
+		return []uuid.UUID{}
+	}
+	return ids
+}

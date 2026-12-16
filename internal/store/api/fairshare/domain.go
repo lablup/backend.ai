@@ -127,6 +127,7 @@ func (k *domainKind) build(ctx context.Context, tx pgx.Tx, rows []domainRow) ([]
 }
 
 func (k *domainKind) list(ctx context.Context, tx pgx.Tx, n narrowing) ([]fairshare.DomainShare, error) {
+	n = n.nonNil()
 	rows, err := k.b.q.ListDomainShares(ctx, tx, sqlgen.ListDomainSharesParams{ResourceGroupIds: n.groups, DomainIds: n.others})
 	if err != nil {
 		return nil, db.TranslateError(err, k.shareType(), errcode.Read)
