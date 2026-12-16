@@ -74,13 +74,6 @@ func (e *env) addProject(t *testing.T) uuid.UUID {
 	return id
 }
 
-// sessionOf inserts a session of a new replica of the deployment, in the project, and gives it
-// its node in the permission graph under the scopes.
-func (e *env) sessionOf(t *testing.T, dep entity.DeploymentID, project uuid.UUID, scopes ...entity.RuntimeID) entity.SessionID {
-	t.Helper()
-	return e.sessionOfUser(t, sessionSeed{dep: dep, project: project}, scopes...)
-}
-
 // sessionSeed is a session to insert; user is nil for a session of no user.
 type sessionSeed struct {
 	dep     entity.DeploymentID
@@ -88,7 +81,8 @@ type sessionSeed struct {
 	user    *uuid.UUID
 }
 
-// sessionOfUser is sessionOf for a session that may belong to a user.
+// sessionOfUser inserts a session of a new replica of the deployment, in the project, and gives
+// it its node in the permission graph under the scopes.
 func (e *env) sessionOfUser(t *testing.T, g sessionSeed, scopes ...entity.RuntimeID) entity.SessionID {
 	t.Helper()
 	dep, project, user := g.dep, g.project, g.user
@@ -145,8 +139,12 @@ func TestListSessionsLeavesOutTheSessionsTheUserMayNotRead(t *testing.T) {
 	project, otherProject := entity.NewID[entity.ProjectKind](e.project).Runtime(), entity.NewID[entity.ProjectKind](other).Runtime()
 	id := e.insert(t, fixture{name: "shared"})
 	e.provisionIn(t, id.Runtime(), project)
-	mine := e.sessionOf(t, id, e.project, project)
-	e.sessionOf(t, id, other, otherProject)
+	mine := e.sessionOfUser(t, sessionSeed{dep: id, project: e.project}, project)
+	e.sessionOfUser(t, sessionSeed{dep: id, project: other}, otherProject)
+	// A second deployment of the same project, with a session the reader may read, is not listed.
+	second := e.insert(t, fixture{name: "other"})
+	e.provisionIn(t, second.Runtime(), project)
+	e.sessionOfUser(t, sessionSeed{dep: second, project: e.project}, project)
 	reader := e.newUser(t)
 	e.provision(t, entity.NewID[entity.UserKind](reader).Runtime())
 	projectType := entity.ProjectKind{}.Type()

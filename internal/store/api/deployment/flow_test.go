@@ -275,8 +275,8 @@ func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
 	e := newEnv(t)
 	id := e.insert(t, fixture{name: "web"})
 	other := e.insert(t, fixture{name: "other"})
-	want := e.sessionOf(t, id, e.project)
-	e.sessionOf(t, other, e.project)
+	want := e.sessionOfUser(t, sessionSeed{dep: id, project: e.project})
+	e.sessionOfUser(t, sessionSeed{dep: other, project: e.project})
 	res, err := e.store.ListSessions(e.admin, id, session.SearchInput{})
 	if err != nil {
 		t.Fatal(err)
