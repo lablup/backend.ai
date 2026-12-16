@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
 )
 
 // ResourceGroup is the resolver for the resourceGroup field.
@@ -32,32 +34,51 @@ func (r *domainResourceGroupAssignmentResolver) SessionProfile(ctx context.Conte
 
 // AdminCreateResourcePolicy is the resolver for the adminCreateResourcePolicy field.
 func (r *mutationResolver) AdminCreateResourcePolicy(ctx context.Context, input gen.CreateResourcePolicyInput) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("Mutation", "adminCreateResourcePolicy", "ResourcePolicy")
+	v, err := r.ResourcePolicies.Create(ctx, resourcePolicyCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyNode(v), nil
 }
 
 // UpdateResourcePolicy is the resolver for the updateResourcePolicy field.
 func (r *mutationResolver) UpdateResourcePolicy(ctx context.Context, id uuid.UUID, input gen.UpdateResourcePolicyInput) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("Mutation", "updateResourcePolicy", "ResourcePolicy")
+	v, err := r.ResourcePolicies.Update(ctx, resourcePolicyID(id), resourcePolicyUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyNode(v), nil
 }
 
 // PurgeResourcePolicy is the resolver for the purgeResourcePolicy field.
 func (r *mutationResolver) PurgeResourcePolicy(ctx context.Context, id uuid.UUID) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("Mutation", "purgeResourcePolicy", "ResourcePolicy")
+	v, err := r.ResourcePolicies.Purge(ctx, resourcePolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyNode(v), nil
 }
 
 // PartialBulkUpdateResourcePolicy is the resolver for the partialBulkUpdateResourcePolicy field.
 func (r *mutationResolver) PartialBulkUpdateResourcePolicy(ctx context.Context, input gen.PartialBulkUpdateResourcePolicyInput) (*gen.PartialBulkResourcePolicyPayload, error) {
-	var zero *gen.PartialBulkResourcePolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateResourcePolicy", "PartialBulkResourcePolicyPayload")
+	items := make([]resourcepolicy.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = resourcepolicy.UpdateItem{ID: resourcePolicyID(it.ID), Input: resourcePolicyUpdateInput(*it.Input)}
+	}
+	res, err := r.ResourcePolicies.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyPayload(res), nil
 }
 
 // PartialBulkPurgeResourcePolicy is the resolver for the partialBulkPurgeResourcePolicy field.
 func (r *mutationResolver) PartialBulkPurgeResourcePolicy(ctx context.Context, input gen.PartialBulkPurgeResourcePolicyInput) (*gen.PartialBulkResourcePolicyPayload, error) {
-	var zero *gen.PartialBulkResourcePolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeResourcePolicy", "PartialBulkResourcePolicyPayload")
+	res, err := r.ResourcePolicies.PartialBulkPurge(ctx, resourcePolicyIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyPayload(res), nil
 }
 
 // ReplaceUserResourceGroupAssignments is the resolver for the replaceUserResourceGroupAssignments field.
@@ -98,32 +119,76 @@ func (r *projectResourceGroupAssignmentResolver) SessionProfile(ctx context.Cont
 
 // ResourcePolicy is the resolver for the resourcePolicy field.
 func (r *queryResolver) ResourcePolicy(ctx context.Context, id uuid.UUID) (*gen.ResourcePolicy, error) {
-	var zero *gen.ResourcePolicy
-	return zero, notImplemented("Query", "resourcePolicy", "ResourcePolicy")
+	v, err := r.ResourcePolicies.Get(ctx, resourcePolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyNode(v), nil
 }
 
 // AdminResourcePolicies is the resolver for the adminResourcePolicies field.
 func (r *queryResolver) AdminResourcePolicies(ctx context.Context, filter *gen.AdminResourcePolicyFilter, orderBy []*gen.ResourcePolicyOrderBy, limit *int, offset *int) (*gen.ResourcePolicyPage, error) {
-	var zero *gen.ResourcePolicyPage
-	return zero, notImplemented("Query", "adminResourcePolicies", "ResourcePolicyPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourcepolicy.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = resourcePolicyAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = resourcePolicyOrders(orderBy)
+	}
+	res, err := r.ResourcePolicies.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyPage(res), nil
 }
 
 // ScopedResourcePolicies is the resolver for the scopedResourcePolicies field.
 func (r *queryResolver) ScopedResourcePolicies(ctx context.Context, scope gen.ResourcePolicyScope, filter *gen.ScopedResourcePolicyFilter, orderBy []*gen.ResourcePolicyOrderBy, limit *int, offset *int) (*gen.ResourcePolicyPage, error) {
-	var zero *gen.ResourcePolicyPage
-	return zero, notImplemented("Query", "scopedResourcePolicies", "ResourcePolicyPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourcepolicy.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = resourcePolicyScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = resourcePolicyOrders(orderBy)
+	}
+	res, err := r.ResourcePolicies.ScopedSearch(ctx, resourcePolicyScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePolicyPage(res), nil
 }
 
 // AdminResourcePolicyAggregate is the resolver for the adminResourcePolicyAggregate field.
 func (r *queryResolver) AdminResourcePolicyAggregate(ctx context.Context, filter *gen.AdminResourcePolicyFilter) (*gen.ResourcePolicyAggregate, error) {
-	var zero *gen.ResourcePolicyAggregate
-	return zero, notImplemented("Query", "adminResourcePolicyAggregate", "ResourcePolicyAggregate")
+	var in resourcepolicy.AggregateInput
+	if filter != nil {
+		var err error
+		if in.Filter, err = resourcePolicyAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.ResourcePolicies.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ResourcePolicyAggregate{Total: &gen.ResourcePolicyAggregateValues{Count: res.Total.Count}}, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *resourcePolicyResolver) EntityLabels(ctx context.Context, obj *gen.ResourcePolicy, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ResourcePolicy", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, resourcepolicy.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
