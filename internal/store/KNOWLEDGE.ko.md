@@ -274,7 +274,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 후속: `domainId` update 는 400 으로 거부하고, 도메인 create 는 그 도메인의 model-store project 를 만들지 않으므로 그런 도메인의 사용자 create 는 model-store project 에 가입시키지 않는다.
 - 후속: `users.resource_policy` 와 `projects.resource_policy` 는 FK 이고 NOT NULL 이라 store 가 채울 수 없다. 그 column 을 정리하는 migration 이 들어가기 전까지 v2 사용자와 project create 는 실패한다(`users.sudo_session_enabled`, `projects.total_resource_slots`, `projects.allowed_vfolder_hosts` 는 상수로 채운다). 이 column 정리 migration 이 들어간 뒤에 `store/api/user/create_test.go` 의 create 테스트가 `resource_policy` 때문에 건너뛰는 분기를 삭제한다.
 - 한 row 의 실패나 거부가 묶음의 나머지를 되돌리면 안 되는 worker store 쓰기(artifact revision 쓰기, replica 와 그 session 생성, artifact registry scan 보고, session 예약과 이동)는 savepoint 안에서 실행한다. 실패한 row 는 되돌리고 실패 내용은 부모나 failure row 에 기록하며 나머지는 커밋한다.
-- state 의 partial index 를 사용해야 하는 worker store 의 Step 은 쿼리 하나로 candidates(`ids` NULL, 그 phase 의 backoff, limit)와 트랜잭션 안 재확인(batch 의 `ids`, backoff 없음)을 함께 한다. state 를 literal 로 두어 state 의 partial index 를 사용하게 하기 위해서다. 예는 `store/worker/deployment` 이다.
+- `store/worker/deployment` 의 Step 은 candidates(`ids` NULL, 그 phase 의 backoff, limit)와 트랜잭션 안 재확인(batch 의 `ids`, backoff 없음)을 쿼리 하나로 한다. 그 쿼리는 state 와 조건이 literal 이어서 state 의 partial index 를 쓴다.
 - `common/migrate.Open` 은 `Up` 용 연결을 열고 migration 의 NOTICE 를 info 로 남긴다. 내용은 `detail` field 에 둔다. 로그는 `slog.Default()` 로 나간다.
 
 ## state 가 없는 entity 는 바로 purge 한다
