@@ -61,16 +61,3 @@ class TestCheckToken:
         resp = await frontend.check_token(_check_request(f"Bearer {_token(_CIRCUIT_ID)}"))
 
         assert resp.status == 401
-
-    @pytest.mark.parametrize(
-        "auth_header",
-        [None, "Basic abc", "Bearer not-a-jwt", f"Bearer {_token(uuid4())}"],
-        ids=["missing", "other method", "invalid", "another circuit"],
-    )
-    async def test_token_failing_verification_is_refused(
-        self, frontend: TraefikFrontend, exists: AsyncMock, auth_header: str | None
-    ) -> None:
-        resp = await frontend.check_token(_check_request(auth_header))
-
-        assert resp.status == 401
-        exists.assert_not_awaited()

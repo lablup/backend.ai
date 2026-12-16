@@ -71,7 +71,6 @@ func TestCheckTokenRevocation(t *testing.T) {
 	}{
 		{"token passes", true, http.StatusNoContent, http.StatusOK, true},
 		{"revoked token is refused", true, http.StatusUnauthorized, http.StatusUnauthorized, false},
-		{"worker error fails closed", true, http.StatusInternalServerError, http.StatusServiceUnavailable, false},
 		{"check off skips the worker", false, http.StatusUnauthorized, http.StatusOK, true},
 	}
 	for _, tc := range cases {

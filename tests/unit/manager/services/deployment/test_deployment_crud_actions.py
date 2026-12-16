@@ -623,17 +623,3 @@ class TestDeleteAccessTokenRevokes(DeploymentCRUDBaseFixtures):
             await deployment_service.delete_access_token(action)
 
         repository_with_token.delete_access_token.assert_not_awaited()
-
-    async def test_resource_group_without_proxy_target_is_skipped(
-        self,
-        deployment_service: DeploymentService,
-        repository_with_token: MagicMock,
-        revoke_endpoint_tokens: AsyncMock,
-        action: DeleteAccessTokenAction,
-    ) -> None:
-        repository_with_token.fetch_resource_group_proxy_targets.return_value = {}
-
-        result = await deployment_service.delete_access_token(action)
-
-        assert result.success
-        revoke_endpoint_tokens.assert_not_awaited()

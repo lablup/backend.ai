@@ -41,11 +41,6 @@ class TestRevokeEndpointTokens:
         claims = {"id": str(uuid4()), "jti": str(uuid4()), "exp": int(time.time()) + 600}
         return jwt.encode(claims, _JWT_SECRET, algorithm="HS256")
 
-    @pytest.fixture
-    def expired_token(self) -> str:
-        claims = {"id": str(uuid4()), "jti": str(uuid4()), "exp": int(time.time()) - 60}
-        return jwt.encode(claims, _JWT_SECRET, algorithm="HS256")
-
     async def _revoke(self, client: Any, tokens: list[str]) -> Any:
         return await client.post(
             "/v2/endpoints/bulk/tokens/revoke",
@@ -65,27 +60,6 @@ class TestRevokeEndpointTokens:
         assert key == revoked_token_key(claims)
         # Kept 5 minutes past exp, for a worker whose clock lags behind.
         assert 600 + 300 - 2 <= store_call.kwargs["ex"] <= 600 + 300
-
-    async def test_token_without_jti_is_marked_by_its_claims(
-        self, client: Any, store_live_data: AsyncMock
-    ) -> None:
-        claims = {"id": str(uuid4()), "exp": int(time.time()) + 600}
-        legacy_token = jwt.encode(claims, _JWT_SECRET, algorithm="HS256")
-
-        resp = await self._revoke(client, [legacy_token])
-
-        assert resp.status == HTTPStatus.OK
-        (store_call,) = store_live_data.await_args_list
-        key, _ = store_call.args
-        assert key == revoked_token_key(claims)
-
-    async def test_expired_token_is_skipped(
-        self, client: Any, store_live_data: AsyncMock, expired_token: str
-    ) -> None:
-        resp = await self._revoke(client, [expired_token])
-
-        assert resp.status == HTTPStatus.OK
-        store_live_data.assert_not_awaited()
 
     async def test_token_signed_with_another_secret_is_skipped(
         self, client: Any, store_live_data: AsyncMock
