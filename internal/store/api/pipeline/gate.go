@@ -34,6 +34,8 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 		return c.decideAnyOf(ctx, r)
 	case rbac.FieldOwnerRequirement:
 		return Granted{}, c.decideFieldOwner(ctx, r)
+	case rbac.FieldOwnerCandidatesRequirement:
+		return Granted{}, c.decideFieldOwnerCandidates(ctx, r)
 	}
 	return Granted{}, unknownRequirement(req)
 }
@@ -100,6 +102,47 @@ func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequiremen
 	return nil
 }
 
+// decideFieldOwnerCandidates reads the candidate owners of the field rows and passes when the
+// bit is held on any one of them (Gate.Bulk with one allowed id), or else when the global read
+// passes. A refusal and a missing row are the same InvalidInput, except for a caller that
+// passes the global read, who gets the miss as it is.
+func (c *call) decideFieldOwnerCandidates(ctx context.Context, r rbac.FieldOwnerCandidatesRequirement) error {
+	op := r.Op.Operation
+	if c.owners == nil {
+		return auditError("the " + string(op.EntityType) + " operation does not resolve the owner candidates of its field rows")
+	}
+	a, err := userActor(ctx, op)
+	if err != nil {
+		return err
+	}
+	candidates, err := c.owners.FieldOwners(ctx, c.tx)
+	switch {
+	case err == nil:
+		if len(candidates) > 0 {
+			decision, derr := c.env.Gate.Bulk(ctx, c.tx, rbac.BulkOp(r.Op), candidates)
+			if derr != nil {
+				return derr
+			}
+			if len(decision.Allowed) > 0 {
+				return nil
+			}
+		}
+		err = forbidden(op)
+	case !errors.Is(err, errcode.NotFound):
+		return err
+	}
+	switch gerr := c.env.Gate.Global(ctx, c.tx, r.Global); {
+	case gerr == nil:
+		if errors.Is(err, errcode.NotFound) {
+			return err
+		}
+		return nil
+	case !errors.Is(gerr, errcode.Forbidden):
+		return gerr
+	}
+	return unresolvable(a.ActedAs, op, err)
+}
+
 // refusal is an error that answers as the error it wraps but is recorded as a refusal: the
 // answer of a refused owner is the one of a missing row, and the audit entry still says it was
 // refused.
@@ -161,7 +204,7 @@ func validate(req rbac.Requirement) error {
 			return invalidInput(r.Operation(), "no entity is named")
 		}
 		return nil
-	case rbac.SuperadminRequirement, rbac.FieldOwnerRequirement:
+	case rbac.SuperadminRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement:
 		return nil
 	case rbac.AnyOfRequirement:
 		if len(r.Options) == 0 {
@@ -169,7 +212,7 @@ func validate(req rbac.Requirement) error {
 		}
 		for _, option := range r.Options {
 			switch option.(type) {
-			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.AnyOfRequirement:
+			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement, rbac.AnyOfRequirement:
 				return auditError("an option of an any-of requirement is not a field or any-of requirement")
 			}
 			if err := validate(option); err != nil {
@@ -186,7 +229,7 @@ func validate(req rbac.Requirement) error {
 func validateReferences(refs []rbac.Requirement) error {
 	for _, ref := range refs {
 		switch ref.(type) {
-		case rbac.FieldRequirement, rbac.FieldOwnerRequirement:
+		case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement:
 			return auditError("a reference is not a field requirement")
 		}
 		if err := validate(ref); err != nil {
@@ -216,7 +259,7 @@ func shapeOf(req rbac.Requirement) (auditShape, error) {
 		return auditShape{kind: audit.KindScope, scopes: r.Scopes}, nil
 	case rbac.RelationRequirement:
 		return auditShape{kind: audit.KindRelation, scopes: sortedUnique(r.Ends)}, nil
-	case rbac.FieldRequirement:
+	case rbac.FieldRequirement, rbac.FieldOwnerCandidatesRequirement:
 		return auditShape{}, auditError("a field requirement is a read")
 	case rbac.SuperadminRequirement:
 		return auditShape{kind: audit.KindGlobal}, nil
