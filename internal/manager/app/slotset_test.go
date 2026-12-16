@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -167,5 +170,18 @@ func TestHoldsStoreSeparatesSlotsWithAStoreFromEmptySlots(t *testing.T) {
 	}
 	if holdsStore(&emptyOnlySlot{}) {
 		t.Error("a slot that embeds only emptySlot is treated as holding a store")
+	}
+}
+
+// The build of the agent slot reads no other slot: it builds alone, and the other slots it reads
+// at mount are missing from a list that holds the agent slot only.
+func TestAgentSlotBuildsAlone(t *testing.T) {
+	a := &agentSlot{}
+	set := newSlotSet([]slot{a})
+	if err := set.buildAll(storeDeps{slots: set, pools: db.NewPools(nil, nil, nil, ""), gate: &rbacstore.Gate{}, positions: writepos.New()}); err != nil {
+		t.Fatalf("the agent slot alone does not build: %v", err)
+	}
+	if _, err := a.peers(); err == nil {
+		t.Fatal("the agent peers were found in a list that holds the agent slot only")
 	}
 }

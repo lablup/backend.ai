@@ -2,11 +2,14 @@ package agentsrest
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/agents/gen"
+	sessionsrest "github.com/lablup/backend.ai/internal/api/rest/sessions"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -116,136 +119,21 @@ func sessionOrders(keys []gen.SessionOrderBy) ([]query.Order[session.OrderField]
 	return out, nil
 }
 
-// sessionResponses converts sessions with one read of their details and one of the sessions
-// they depend on.
+// sessionResponses converts the sessions as the session handlers do (with the dependencies and
+// the designated agents), then reads the answer into the session type of this tag, which the
+// same schema generates.
 func (h *Handler) sessionResponses(ctx context.Context, ss []session.Session) ([]gen.Session, error) {
-	out := make([]gen.Session, len(ss))
-	if len(ss) == 0 {
-		return out, nil
-	}
-	ids := make([]entity.SessionID, len(ss))
-	for i, s := range ss {
-		ids[i] = s.ID
-	}
-	details, err := sessionapi.DetailsOf(ctx, h.sessions, ids)
+	converted, err := sessionsrest.Responses(ctx, sessionsrest.Stores{Sessions: h.sessions, Agents: h.ops}, ss)
 	if err != nil {
 		return nil, err
 	}
-	deps, err := h.dependencyResponses(ctx, details)
+	raw, err := json.Marshal(converted)
 	if err != nil {
-		return nil, err
+		return nil, errcode.NewEntity(agent.Type(), errcode.Search, errcode.Internal).WithMsg("write the sessions: " + err.Error())
 	}
-	for i, s := range ss {
-		d := details[s.ID]
-		out[i] = sessionResponse(s, d)
-		out[i].Dependencies = make([]gen.Session, 0, len(d.Dependencies))
-		for _, id := range d.Dependencies {
-			if r, ok := deps[id]; ok {
-				out[i].Dependencies = append(out[i].Dependencies, r)
-			}
-		}
+	var out []gen.Session
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, errcode.NewEntity(agent.Type(), errcode.Search, errcode.Internal).WithMsg("read the sessions: " + err.Error())
 	}
 	return out, nil
-}
-
-// dependencyResponses converts the sessions the details name. A dependency shows no dependencies
-// of its own.
-func (h *Handler) dependencyResponses(ctx context.Context, details map[entity.SessionID]session.Detail) (map[entity.SessionID]gen.Session, error) {
-	var ids []entity.SessionID
-	seen := map[entity.SessionID]bool{}
-	for _, d := range details {
-		for _, id := range d.Dependencies {
-			if !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
-		}
-	}
-	out := make(map[entity.SessionID]gen.Session, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	got, err := h.sessions.BulkGet(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	readable := make([]entity.SessionID, len(got.Successes))
-	for i, s := range got.Successes {
-		readable[i] = s.ID
-	}
-	dd, err := sessionapi.DetailsOf(ctx, h.sessions, readable)
-	if err != nil {
-		return nil, err
-	}
-	for _, s := range got.Successes {
-		out[s.ID] = sessionResponse(s, dd[s.ID])
-	}
-	return out, nil
-}
-
-func sessionResponse(s session.Session, d session.Detail) gen.Session {
-	out := gen.Session{
-		Id: s.ID.UUID(), Name: s.Name, SessionType: gen.SessionType(s.Kind), Tier: int(s.Tier), Priority: int(s.Priority),
-		IsPreemptible: s.IsPreemptible, ClusterMode: sessionClusterMode(s.ClusterMode), ClusterSize: int(s.ClusterSize),
-		Tag: s.Tag, CallbackUrl: s.CallbackURL, UseSudo: s.UseSudo,
-		AgentSelectionPolicy: gen.AgentSelectionPolicy(s.AgentSelectionPolicy),
-		DesiredState:         gen.SessionDesiredState(s.DesiredState), State: gen.SessionState(s.State), Result: gen.SessionResult(s.Result),
-		StartedAt: s.StartedAt, TerminatedAt: s.TerminatedAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
-		DomainId: d.DomainID.UUID(), MainKernelGroupId: d.MainKernelGroupID.UUID(), ProjectId: s.ProjectID.UUID(),
-		ResourceGroupId:    s.ResourceGroupID.UUID(),
-		Dependencies:       []gen.Session{},
-		DesignatedAgents:   []gen.Agent{},
-		ResourceAllocation: sessionAllocation(d.Allocation),
-	}
-	if s.UserID != nil {
-		id := s.UserID.UUID()
-		out.UserId = &id
-	}
-	if s.NetworkID != nil {
-		id := s.NetworkID.UUID()
-		out.NetworkId = &id
-	}
-	if s.NetworkType != nil {
-		t := gen.SessionNetworkType(*s.NetworkType)
-		out.NetworkType = &t
-	}
-	if s.SessionGroupID != nil {
-		id := s.SessionGroupID.UUID()
-		out.SessionGroupId = &id
-	}
-	out.ReplicaId = s.ReplicaID
-	if s.Interpolation != nil {
-		in := &gen.ServiceArgumentInterpolation{Delimiters: make([]gen.ServiceArgumentInterpolationDelimiter, len(s.Interpolation.Delimiters))}
-		for i, d := range s.Interpolation.Delimiters {
-			in.Delimiters[i] = gen.ServiceArgumentInterpolationDelimiter{Start: d.Start, End: d.End}
-		}
-		out.Interpolation = in
-	}
-	if s.Batch != nil {
-		b := &gen.SessionBatch{RequestedStartsAt: s.Batch.RequestedStartsAt}
-		if s.Batch.TimeoutSec != nil {
-			t := int(*s.Batch.TimeoutSec)
-			b.BatchTimeoutSec = &t
-		}
-		out.Batch = b
-	}
-	return out
-}
-
-func sessionClusterMode(m session.ClusterMode) gen.ClusterMode {
-	if m == session.MultiNode {
-		return gen.MultiNode
-	}
-	return gen.SingleNode
-}
-
-func sessionAllocation(totals []session.SlotTotal) gen.SessionResourceAllocation {
-	out := gen.SessionResourceAllocation{Requested: []gen.ResourceSlotQuantity{}, Used: []gen.ResourceSlotQuantity{}}
-	for _, t := range totals {
-		out.Requested = append(out.Requested, gen.ResourceSlotQuantity{SlotName: t.SlotName, Quantity: t.Requested})
-		if t.Used != "" {
-			out.Used = append(out.Used, gen.ResourceSlotQuantity{SlotName: t.SlotName, Quantity: t.Used})
-		}
-	}
-	return out
 }

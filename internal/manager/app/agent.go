@@ -14,30 +14,17 @@ import (
 )
 
 // agentSlot is the slot of the Agent (REST tag agents): the agent store, which holds the agent
-// resources too, and the agent Ops of the GraphQL resolver. The images of an agent are read
-// through the image store.
+// resources too, and the agent Ops of the GraphQL resolver. The images, kernels and sessions of an
+// agent are read through the image, kernel and session slots, which mount reads once every slot
+// is built: the build of the agent slot depends on no other slot.
 type agentSlot struct {
 	emptySlot
 
-	store    *agentstore.Store
-	images   *imageSlot
-	kernels  *kernelSlot
-	sessions *sessionSlot
+	store *agentstore.Store
+	deps  storeDeps
 }
 
 func (s *agentSlot) build(d storeDeps) error {
-	images, err := slotOf[*imageSlot](d)
-	if err != nil {
-		return err
-	}
-	kernels, err := slotOf[*kernelSlot](d)
-	if err != nil {
-		return err
-	}
-	sessions, err := slotOf[*sessionSlot](d)
-	if err != nil {
-		return err
-	}
 	store, err := agentstore.New(agentstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -50,12 +37,41 @@ func (s *agentSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.store, s.images, s.kernels, s.sessions = store, images, kernels, sessions
+	s.store, s.deps = store, d
 	return nil
 }
 
+// agentPeers are the slots the REST tag of the agents reads next to the agent store.
+type agentPeers struct {
+	images   *imageSlot
+	kernels  *kernelSlot
+	sessions *sessionSlot
+}
+
+func (s *agentSlot) peers() (agentPeers, error) {
+	images, err := slotOf[*imageSlot](s.deps)
+	if err != nil {
+		return agentPeers{}, err
+	}
+	kernels, err := slotOf[*kernelSlot](s.deps)
+	if err != nil {
+		return agentPeers{}, err
+	}
+	sessions, err := slotOf[*sessionSlot](s.deps)
+	if err != nil {
+		return agentPeers{}, err
+	}
+	return agentPeers{images: images, kernels: kernels, sessions: sessions}, nil
+}
+
 func (s *agentSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	agentsrest.Mount(mux, baseURL, agentsrest.Stores{Agents: s.store, Images: s.images.store, Kernels: s.kernels.store, Sessions: s.sessions.ops}, v)
+	p, err := s.peers()
+	if err != nil {
+		// Every slot is built before mount runs, so a slot that is missing is a slot list that
+		// leaves out an entity the agent tag needs.
+		panic("mount the agent tag: " + err.Error())
+	}
+	agentsrest.Mount(mux, baseURL, agentsrest.Stores{Agents: s.store, Images: p.images.store, Kernels: p.kernels.store, Sessions: p.sessions.ops}, v)
 }
 
 func (s *agentSlot) connect(r *resolver.Resolver) error {
