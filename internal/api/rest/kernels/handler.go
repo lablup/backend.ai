@@ -22,10 +22,18 @@ type Handler struct {
 	kernels kernelapi.Ops
 }
 
+// Stores are the stores the handlers of the tag call.
+type Stores struct {
+	// Sessions reads one kernel under the READ of its session: the session Ops.
+	Sessions sessionapi.Ops
+	// Kernels searches the kernels: the kernel Ops.
+	Kernels kernelapi.Ops
+}
+
 // Mount registers the routes of the tag on mux below baseURL. It is the line the routes of
 // the manager app add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops sessionapi.Ops, kernels kernelapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops, kernels: kernels}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Sessions, kernels: stores.Kernels}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

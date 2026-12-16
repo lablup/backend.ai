@@ -134,24 +134,24 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 		return fail(err)
 	}
 	var out resourceallocation.EffectiveLimits
-	if out.User, err = s.scopeUsage(ctx, tx, slots, &userPolicy, func() ([]occupiedRow, error) {
+	if out.User, err = s.scopeUsage(ctx, tx, slots, scopeQuery{&userPolicy, func() ([]occupiedRow, error) {
 		rows, err := s.q.OccupiedByUser(ctx, tx, in.UserID)
 		return occupied(rows, err, func(r sqlgen.OccupiedByUserRow) occupiedRow { return occupiedRow(r) })
-	}); err != nil {
+	}}); err != nil {
 		return fail(err)
 	}
-	project1, err := s.scopeUsage(ctx, tx, slots, project.ResourcePolicyID, func() ([]occupiedRow, error) {
+	project1, err := s.scopeUsage(ctx, tx, slots, scopeQuery{project.ResourcePolicyID, func() ([]occupiedRow, error) {
 		rows, err := s.q.OccupiedByProject(ctx, tx, in.ProjectID)
 		return occupied(rows, err, func(r sqlgen.OccupiedByProjectRow) occupiedRow { return occupiedRow(r) })
-	})
+	}})
 	if err != nil {
 		return fail(err)
 	}
 	out.Project = &project1
-	if out.Domain, err = s.scopeUsage(ctx, tx, slots, domainPolicy, func() ([]occupiedRow, error) {
+	if out.Domain, err = s.scopeUsage(ctx, tx, slots, scopeQuery{domainPolicy, func() ([]occupiedRow, error) {
 		rows, err := s.q.OccupiedByDomain(ctx, tx, project.DomainID)
 		return occupied(rows, err, func(r sqlgen.OccupiedByDomainRow) occupiedRow { return occupiedRow(r) })
-	}); err != nil {
+	}}); err != nil {
 		return fail(err)
 	}
 	group, err := s.groupUsage(ctx, tx, slots, in.ResourceGroupID)
@@ -193,10 +193,18 @@ func unlimited(slots []string) []resourceallocation.Limit {
 	return out
 }
 
+// scopeQuery is what scopeUsage reads for one scope: its resource policy and the query of the
+// quantities its sessions occupy.
+type scopeQuery struct {
+	policy   *entity.ResourcePolicyID
+	occupied func() ([]occupiedRow, error)
+}
+
 // scopeUsage reads the limits of the policy for each slot, the quantities the scope occupies,
 // and what is left. A scope with no policy has no limit. A slot the policy does not list has
 // the limit of default_for_unspecified: 0 for LIMITED, none for UNLIMITED.
-func (s *Store) scopeUsage(ctx context.Context, tx pgx.Tx, slots []string, policy *entity.ResourcePolicyID, read func() ([]occupiedRow, error)) (resourceallocation.ScopeUsage, error) {
+func (s *Store) scopeUsage(ctx context.Context, tx pgx.Tx, slots []string, q scopeQuery) (resourceallocation.ScopeUsage, error) {
+	policy, read := q.policy, q.occupied
 	limits := unlimited(slots)
 	if policy != nil {
 		def, err := s.q.GetPolicyDefault(ctx, tx, *policy)

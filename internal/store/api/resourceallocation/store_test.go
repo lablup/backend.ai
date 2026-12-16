@@ -65,7 +65,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	e := &env{pool: pool, groupA: uuid.Must(uuid.NewV7())}
-	suffix := uuid.NewString()
+	suffix := uuid.Must(uuid.NewV7()).String()
 	e.cpuName, e.memName = "ratest-cpu-"+suffix, "ratest-mem-"+suffix
 	sessions := [2]uuid.UUID{uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}
 	groups := [2]uuid.UUID{e.groupA, uuid.Must(uuid.NewV7())}

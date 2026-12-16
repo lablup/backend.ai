@@ -33,7 +33,7 @@ func (s *kernelSlot) build(d storeDeps) error {
 }
 
 func (s *kernelSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	kernelsrest.Mount(mux, baseURL, s.sessions.store, s.store, v)
+	kernelsrest.Mount(mux, baseURL, kernelsrest.Stores{Sessions: s.sessions.store, Kernels: s.store}, v)
 }
 
 func (s *kernelSlot) connect(r *resolver.Resolver) error {
