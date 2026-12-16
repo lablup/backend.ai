@@ -138,19 +138,6 @@ func TestGlobalAccess(t *testing.T) {
 	}
 }
 
-func TestDeploymentAccessIsForASessionPreset(t *testing.T) {
-	dep := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
-	a, err := presetOf(targetOf(metricpreset.TargetSession)).DeploymentAccess(dep)
-	if err != nil || a.Requirement != nil || len(a.Matchers) != 1 || a.Matchers[0] != (metricpreset.Matcher{Name: metricpreset.LabelDeployment, Value: dep.String()}) {
-		t.Fatalf("access = %+v, %v", a, err)
-	}
-	for _, p := range []metricpreset.MetricPreset{presetOf(targetOf(metricpreset.TargetAgent)), presetOf(nil)} {
-		if _, err := p.DeploymentAccess(dep); !hasKind(err, errcode.InvalidInput) {
-			t.Errorf("err = %v, want InvalidInput", err)
-		}
-	}
-}
-
 func hasKind(err error, k errcode.Kind) bool {
 	got, ok := errcode.KindOf(err)
 	return ok && got == k
@@ -308,5 +295,38 @@ func TestPlanPutsTheConditionsOfTheAccessInTheLabels(t *testing.T) {
 	p.QueryTemplate = `m{${{ labels }} ,kind="cuda"}`
 	if pl = plan(t, p, metricpreset.Access{}, metricpreset.ExecuteInput{}); pl.Expr != `m{kind="cuda"}` {
 		t.Errorf("expr = %s", pl.Expr)
+	}
+}
+
+// A range query holds at most 11000 points per series: the server refuses a longer one before
+// the metric store does.
+func TestARangeOverTheLimitOfPointsIsRefused(t *testing.T) {
+	p := presetOf(targetOf(metricpreset.TargetSession))
+	end := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name  string
+		start time.Time
+		step  string
+		ok    bool
+	}{
+		{"11000 points", end.Add(-10999 * time.Second), "1s", true},
+		{"11001 points", end.Add(-11000 * time.Second), "1s", false},
+		{"a month at 60s", end.Add(-30 * 24 * time.Hour), "60s", false},
+		{"a month at 5m", end.Add(-30 * 24 * time.Hour), "5m", true},
+		{"a compound step", end.Add(-24 * time.Hour), "1m30s", true},
+		{"a step of zero", end.Add(-time.Hour), "0s", false},
+		{"a step in milliseconds", end.Add(-2 * time.Minute), "10ms", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := metricpreset.ExecuteInput{TimeRange: &metricpreset.TimeRange{Start: c.start, End: end, Step: c.step}}
+			_, err := p.PlanRun(metricpreset.Access{}, in, "5m")
+			if c.ok && err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if !c.ok && !hasKind(err, errcode.InvalidInput) {
+				t.Fatalf("err = %v, want InvalidInput", err)
+			}
+		})
 	}
 }

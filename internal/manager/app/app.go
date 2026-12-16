@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -52,6 +53,9 @@ type Options struct {
 	// SecretEncryption configures the encryption of the secret columns. The zero value
 	// stores plaintext.
 	SecretEncryption secretcol.Config
+	// MetricStoreURL is the address of the Prometheus query API a metric preset runs against,
+	// such as http://prometheus:9090. Empty means a metric preset run fails as not configured.
+	MetricStoreURL string
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -65,6 +69,7 @@ type Completed struct {
 	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
 	secrets           *secret.Pool
+	metricStoreURL    string
 }
 
 // Complete fills the defaults and validates the options.
@@ -102,6 +107,11 @@ func (o Options) Complete() (Completed, error) {
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
+	if o.MetricStoreURL != "" {
+		if _, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL}); err != nil {
+			return Completed{}, err
+		}
+	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -120,6 +130,7 @@ func (o Options) Complete() (Completed, error) {
 		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
 		secrets:           secrets,
+		metricStoreURL:    o.MetricStoreURL,
 	}, nil
 }
 
@@ -149,8 +160,10 @@ type Server struct {
 	nodeWait time.Duration
 	// secrets encrypts and decrypts the secret columns of the stores.
 	secrets *secret.Pool
-	http    *http.Server
-	addr    string
+	// metricStoreURL is the address of the metric store; empty means not configured.
+	metricStoreURL string
+	http           *http.Server
+	addr           string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -177,6 +190,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		auth:              c.authenticator,
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
+		metricStoreURL:    c.metricStoreURL,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -230,7 +244,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets,
+		secrets: s.secrets, metricStoreURL: s.metricStoreURL,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

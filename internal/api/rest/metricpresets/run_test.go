@@ -24,12 +24,18 @@ type captureRunner struct {
 	preview metricpreset.PreviewInput
 	admin   bool
 	err     error
+	// stamp is the timestamp of the point of the answer; zero means 1.5.
+	stamp float64
 }
 
 func (c *captureRunner) answer() (metricpreset.Result, error) {
+	stamp := 1.5
+	if c.stamp != 0 {
+		stamp = c.stamp
+	}
 	return metricpreset.Result{Status: "success", ResultType: "vector", Result: []metricpreset.Series{{
 		Metric: []metricpreset.LabelFilter{{Key: "backendai_project_id", Value: "p"}},
-		Values: []metricpreset.Point{{Timestamp: 1.5, Value: "0.5"}},
+		Values: []metricpreset.Point{{Timestamp: stamp, Value: "0.5"}},
 	}}}, c.err
 }
 
@@ -161,5 +167,29 @@ func TestARefusalOfTheRunnerIsItsStatus(t *testing.T) {
 		if rec.Code != c.want {
 			t.Errorf("%s: status = %d, want %d", c.kind, rec.Code, c.want)
 		}
+	}
+}
+
+// A Unix timestamp with a fraction keeps the milliseconds in the JSON number.
+func TestATimestampKeepsItsPrecision(t *testing.T) {
+	run := &captureRunner{}
+	id := uuid.Must(uuid.NewV7()).String()
+	run.stamp = 1767225600.123
+	rec := post(mounted(t, run), "/api/v2/metric-presets/"+id+"/execute", `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Result []struct {
+			Values []struct {
+				Timestamp float64 `json:"timestamp"`
+			} `json:"values"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if ts := got.Result[0].Values[0].Timestamp; ts != 1767225600.123 {
+		t.Errorf("timestamp = %v, want 1767225600.123", ts)
 	}
 }

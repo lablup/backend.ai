@@ -133,25 +133,6 @@ func (s *Service) AdminPreview(ctx context.Context, in metricpreset.PreviewInput
 	return s.run(ctx, pl)
 }
 
-// RunForDeployment runs the preset of an auto scaling rule for one deployment: every series
-// condition gets the label of the deployment. No user starts it, so it is not decided. A preset
-// that is not a session preset is InvalidInput.
-func (s *Service) RunForDeployment(ctx context.Context, id entity.MetricPresetID, deployment entity.DeploymentID, in metricpreset.ExecuteInput) (metricpreset.Result, error) {
-	p, err := s.store.Preset(ctx, id)
-	if err != nil {
-		return metricpreset.Result{}, err
-	}
-	a, err := p.DeploymentAccess(deployment)
-	if err != nil {
-		return metricpreset.Result{}, err
-	}
-	pl, err := p.PlanRun(a, in, s.window)
-	if err != nil {
-		return metricpreset.Result{}, err
-	}
-	return s.run(ctx, pl)
-}
-
 // run adds the conditions to the query and calls the metric store with the parsed query.
 func (s *Service) run(ctx context.Context, pl metricpreset.Plan) (metricpreset.Result, error) {
 	expr, err := Restrict(pl.Expr, pl.Matchers)

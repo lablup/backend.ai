@@ -102,7 +102,7 @@ func resultResponse(r metricpreset.Result) gen.MetricPresetResult {
 			series.Metric[j] = gen.MetricPresetLabel{Key: l.Key, Value: l.Value}
 		}
 		for j, p := range s.Values {
-			series.Values[j] = gen.MetricPresetValue{Timestamp: float32(p.Timestamp), Value: p.Value}
+			series.Values[j] = gen.MetricPresetValue{Timestamp: p.Timestamp, Value: p.Value}
 		}
 		out.Result[i] = series
 	}

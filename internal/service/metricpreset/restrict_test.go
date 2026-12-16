@@ -42,6 +42,8 @@ func TestRestrictReachesEverySelector(t *testing.T) {
 		"scalar and vector":      `scalar(sum(a)) * on() group_left() b`,
 		"another project's id":   `a{backendai_project_id="other"}`,
 		"regex on the same name": `a{backendai_project_id=~".+"}`,
+		"at modifier":            `a @ end()`,
+		"parameter of topk":      `topk(scalar(b), a)`,
 	}
 	for name, expr := range cases {
 		t.Run(name, func(t *testing.T) {

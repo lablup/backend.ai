@@ -241,25 +241,6 @@ func TestExecuteOfAPresetThatDoesNotExistIsNotFound(t *testing.T) {
 	wantKind(t, err, errcode.NotFound)
 }
 
-// The auto scaling of a deployment runs the preset of its rule for the deployment, with no user.
-func TestRunForDeployment(t *testing.T) {
-	p := preset(target(metricpreset.TargetSession), `avg(backendai_container_utilization{${{labels}},container_metric_name="cuda_util"})`)
-	agent := preset(target(metricpreset.TargetAgent), `up{${{labels}}}`)
-	w := newWorld(t, p, agent)
-	dep := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
-	if _, err := w.svc.RunForDeployment(t.Context(), p.ID, dep, metricpreset.ExecuteInput{}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(onlyCall(t, w).Expr, `backendai_deployment_id="`+dep.String()+`"`) {
-		t.Errorf("expr = %s", onlyCall(t, w).Expr)
-	}
-	if len(w.store.Authorized()) != 0 {
-		t.Errorf("a run no user starts was decided: %+v", w.store.Authorized())
-	}
-	_, err := w.svc.RunForDeployment(t.Context(), agent.ID, dep, metricpreset.ExecuteInput{})
-	wantKind(t, err, errcode.InvalidInput)
-}
-
 func TestAdminPreview(t *testing.T) {
 	w := newWorld(t)
 	in := metricpreset.PreviewInput{QueryTemplate: `up{${{labels}}}`}

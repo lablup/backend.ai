@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -89,8 +90,7 @@ type Matcher struct {
 }
 
 // Access is what a run needs: the requirement the acting user must pass and the conditions the
-// server adds to every series selector of the query. A run that no user starts (the auto scaling
-// of a deployment) has no requirement.
+// server adds to every series selector of the query.
 type Access struct {
 	Requirement rbac.Requirement
 	Matchers    []Matcher
@@ -242,15 +242,6 @@ func PreviewAccess() Access {
 	return Access{Requirement: rbac.GlobalRequirement{Op: CreateOperation()}}
 }
 
-// DeploymentAccess is the run of the preset of an auto scaling rule for one deployment. No user
-// starts it, so it has no requirement. A preset that is not a session preset is InvalidInput.
-func (p MetricPreset) DeploymentAccess(deployment entity.DeploymentID) (Access, error) {
-	if p.TargetType == nil || *p.TargetType != TargetSession {
-		return Access{}, invalidRun("the preset of an auto scaling rule is a session preset")
-	}
-	return Access{Matchers: []Matcher{{Name: LabelDeployment, Value: deployment.String()}}}, nil
-}
-
 // source is the part of a preset a run reads: the template and what a request may name.
 type source struct {
 	template     string
@@ -357,7 +348,49 @@ func (r TimeRange) validate() error {
 	if err := checkTimeWindow(errcode.Read, r.Step); err != nil {
 		return invalidRun(fmt.Sprintf("the step %q is not a Prometheus duration such as 60s", r.Step))
 	}
+	step := durationSeconds(r.Step)
+	if step <= 0 {
+		return invalidRun("the step must be longer than zero")
+	}
+	if points := r.End.Sub(r.Start).Seconds()/step + 1; points > MaxRangePoints {
+		return invalidRun(fmt.Sprintf("the time range has %.0f points, over the %d a query holds; use a longer step", points, MaxRangePoints))
+	}
 	return nil
+}
+
+// MaxRangePoints is the most points a series of a range query holds: the limit of Prometheus.
+const MaxRangePoints = 11000
+
+// durationSeconds is the length in seconds of a duration that matches windowPattern.
+func durationSeconds(d string) float64 {
+	total := 0.0
+	for _, m := range regexp.MustCompile(`([0-9]+)(ms|s|m|h|d|w|y)`).FindAllStringSubmatch(d, -1) {
+		n, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			return 0
+		}
+		total += n * unitSeconds(m[2])
+	}
+	return total
+}
+
+func unitSeconds(unit string) float64 {
+	switch unit {
+	case "ms":
+		return 0.001
+	case "s":
+		return 1
+	case "m":
+		return 60
+	case "h":
+		return 3600
+	case "d":
+		return 86400
+	case "w":
+		return 7 * 86400
+	default:
+		return 365 * 86400
+	}
 }
 
 // fillPattern is a `${{ }}` placeholder and the comma that may follow it.

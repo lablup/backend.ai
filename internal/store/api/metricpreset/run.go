@@ -14,9 +14,9 @@ import (
 )
 
 // Preset reads a metric preset to start a run. It makes no decision: every preset is readable in
-// the public scope, and the run is decided by Authorize on the target type this read returns. A
-// preset that does not exist is NotFound. The auto scaling of a deployment, which has no acting
-// user, reads its rule's preset with it too.
+// the public scope, and the run is decided by Authorize on the target type this read returns, so
+// the read is public although an acting user starts the run. A preset that does not exist is
+// NotFound.
 func (s *Store) Preset(ctx context.Context, id entity.MetricPresetID) (metricpreset.MetricPreset, error) {
 	return pipeline.ReadPublic(ctx, s.std.Pipeline, presetRead{s: s, id: id})
 }

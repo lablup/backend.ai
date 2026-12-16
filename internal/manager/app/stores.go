@@ -59,6 +59,9 @@ type storeDeps struct {
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).
 	secrets *secret.Pool
+	// metricStoreURL is the address of the metric store of the metric preset runs; empty means
+	// not configured.
+	metricStoreURL string
 	// domain, history and entityExt are set by newStores before the slots are built.
 	domain    *domainstore.Store
 	history   *historystore.Store

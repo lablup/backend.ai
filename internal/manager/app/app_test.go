@@ -52,6 +52,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 		{name: "negative shutdown timeout", opts: app.Options{Postgres: pg, ShutdownTimeout: -time.Second}},
 		{name: "negative read header timeout", opts: app.Options{Postgres: pg, ReadHeaderTimeout: -time.Second}},
 		{name: "node wait over 100ms", opts: app.Options{Postgres: pg, NodeWait: 101 * time.Millisecond}},
+		{name: "metric store url without a scheme", opts: app.Options{Postgres: pg, MetricStoreURL: "prometheus:9090"}},
 		{name: "negative node wait", opts: app.Options{Postgres: pg, NodeWait: -time.Millisecond}},
 	}
 	for _, tt := range tests {
@@ -60,6 +61,17 @@ func TestOptionsCompleteErrors(t *testing.T) {
 				t.Error("Complete() error = nil, want an error")
 			}
 		})
+	}
+}
+
+func TestMetricStoreURLIsOptional(t *testing.T) {
+	pg := db.Options{URL: unreachableURL}
+	if _, err := (app.Options{Postgres: pg, MetricStoreURL: "http://prometheus:9090"}).Complete(); err != nil {
+		t.Errorf("Complete() with a metric store url: %v", err)
+	}
+	o, err := app.ParseOptions([]string{"-metric-store-url", "http://prometheus:9090"})
+	if err != nil || o.MetricStoreURL != "http://prometheus:9090" {
+		t.Errorf("flag = %+v, %v", o, err)
 	}
 }
 

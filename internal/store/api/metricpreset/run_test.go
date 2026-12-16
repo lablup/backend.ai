@@ -85,6 +85,94 @@ func (e *env) holder(t *testing.T, scope entity.RuntimeID, types ...entity.Type)
 	return ctx
 }
 
+// share makes the user hold a share of the entity with the cap of READ, as a share of a session
+// or a deployment to a user does, and gives the user a role of its own scope with READ on the
+// type of the entity.
+func (e *env) share(t *testing.T, target entity.RuntimeID) (sharedTo, notShared context.Context) {
+	t.Helper()
+	sharedTo, user := userCtxWithID(rbac.User)
+	scope := entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: user.UUID()}
+	e.provision(t, scope)
+	e.grantRead(t, scope, user, target.Type)
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: scope, Entity: target}, rbac.PermissionRead); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Another user holds the same role over its own scope and no share.
+	notShared, other := userCtxWithID(rbac.User)
+	otherScope := entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: other.UUID()}
+	e.provision(t, otherScope)
+	e.grantRead(t, otherScope, other, target.Type)
+	return sharedTo, notShared
+}
+
+func (e *env) provision(t *testing.T, id entity.RuntimeID) {
+	t.Helper()
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// grantRead gives the user a role in the scope with READ on the entity type.
+func (e *env) grantRead(t *testing.T, scope entity.RuntimeID, user entity.UserID, typ entity.Type) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
+		t.Fatal(err)
+	}
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`, "reader-"+user.UUID().String(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(typ), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A session or a deployment shared to a user is read by its id: the user that holds the share
+// passes, and a user with the same role and no share is refused.
+func TestAuthorizeASharedSessionAndDeployment(t *testing.T) {
+	e := newEnv(t)
+	p := e.preset(t, ptrTo(metricpreset.TargetSession))
+	for name, c := range map[string]struct {
+		kind metricpreset.ScopeKind
+		typ  entity.Type
+	}{
+		"session":    {metricpreset.ScopeSession, entity.SessionKind{}.Type()},
+		"deployment": {metricpreset.ScopeDeployment, entity.DeploymentKind{}.Type()},
+	} {
+		target := e.scopeNode(t, c.typ)
+		sharedTo, notShared := e.share(t, target)
+		a, err := p.ScopedAccess(metricpreset.Scope{Kind: c.kind, ID: target.UUID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.store.Authorize(sharedTo, p, a); err != nil {
+			t.Errorf("%s: the user it is shared to = %v", name, err)
+		}
+		if err := e.store.Authorize(notShared, p, a); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("%s: a user it is not shared to = %v, want Forbidden", name, err)
+		}
+	}
+}
+
 func wantRefused(t *testing.T, err error) {
 	t.Helper()
 	if !errors.Is(err, errcode.Forbidden) {
