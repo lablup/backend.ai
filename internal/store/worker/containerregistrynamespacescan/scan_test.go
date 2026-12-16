@@ -2,6 +2,7 @@ package workerscan_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,17 +26,19 @@ func tail() string {
 // fixture is a scan, its namespace and the target of its server.
 type fixture struct {
 	scan, namespace uuid.UUID
+	registryName    string
 	server          registryclient.Target
 }
 
-// newScan inserts a ready server and namespace and a pending scan of the whole namespace.
+// newScan inserts a ready server whose registry_name differs from the host of its URL and namespace and a pending scan of the whole namespace.
 func newScan(t *testing.T, pool *pgxpool.Pool) fixture {
 	t.Helper()
-	name := "cr" + tail() + ".example.com"
+	host := "cr" + tail() + ".example.com"
+	name := "reg-" + tail()
 	var registry uuid.UUID
 	if err := pool.QueryRow(t.Context(),
 		`INSERT INTO container_registries (registry_name, url, type, settings, ssl_verify) VALUES ($1, $2, 'harbor2', '{}', true) RETURNING id`,
-		name, "https://"+name).Scan(&registry); err != nil {
+		name, "https://"+host).Scan(&registry); err != nil {
 		t.Fatal(err)
 	}
 	var namespace, scan uuid.UUID
@@ -49,7 +52,7 @@ func newScan(t *testing.T, pool *pgxpool.Pool) fixture {
 		namespace).Scan(&scan); err != nil {
 		t.Fatal(err)
 	}
-	return fixture{scan: scan, namespace: namespace, server: registryclient.Target{Type: "harbor2", URL: "https://" + name, Namespace: "library"}}
+	return fixture{scan: scan, namespace: namespace, registryName: name, server: registryclient.Target{Type: "harbor2", URL: "https://" + host, Namespace: "library"}}
 }
 
 func state(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (string, string) {
@@ -152,6 +155,13 @@ func TestAScanReadsEveryPageAndSucceeds(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM images WHERE namespace_id = $1`, namespace).Scan(&images); err != nil || images != 3 {
 		t.Fatalf("images = %d, %v, want 3", images, err)
 	}
+	var registry, name string
+	if err := pool.QueryRow(ctx, `SELECT registry, name FROM images WHERE namespace_id = $1 AND tag = '3.12'`, namespace).Scan(&registry, &name); err != nil {
+		t.Fatal(err)
+	}
+	if registry != f.registryName || name != f.registryName+"/library/python:3.12" {
+		t.Fatalf("registry = %q, name = %q, want the registry name %q", registry, name, f.registryName)
+	}
 	var phases int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM transition_history WHERE target_id = $1`, scan).Scan(&phases); err != nil || phases < 3 {
 		t.Fatalf("history rows = %d, %v", phases, err)
@@ -239,5 +249,43 @@ func TestAScanPastItsDeadlineFails(t *testing.T) {
 	drive(t, ctx, m)
 	if s, _ := state(t, pool, scan); s != "failed" {
 		t.Fatalf("state = %s, want failed past the deadline", s)
+	}
+}
+
+func TestImagesUseTheRegistryNameNotTheHostOfTheURL(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	f := newScan(t, pool)
+	fake := registryclient.NewFake()
+	fake.QueuePages(f.server, "", registryclient.Page{Images: []registryclient.Image{{Repository: "node", Tag: "22", Architecture: "aarch64", ConfigDigest: "sha256:bbb", SizeBytes: 5}}})
+	m := newMachine(t, pool, fake)
+	for range 3 {
+		drive(t, ctx, m)
+	}
+	var registry, name string
+	if err := pool.QueryRow(ctx, `SELECT registry, name FROM images WHERE namespace_id = $1`, f.namespace).Scan(&registry, &name); err != nil {
+		t.Fatal(err)
+	}
+	if registry != f.registryName || strings.Contains(name, "example.com") || !strings.HasPrefix(name, f.registryName+"/") {
+		t.Fatalf("registry = %q, name = %q", registry, name)
+	}
+}
+
+func TestAScanOfANamespaceBeingPurgedReadsNoMorePages(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	f := newScan(t, pool)
+	fake := registryclient.NewFake()
+	fake.QueuePages(f.server, "", registryclient.Page{Images: []registryclient.Image{{Repository: "node", Tag: "22", Architecture: "x86_64", ConfigDigest: "sha256:ccc", SizeBytes: 5}}, Next: "p2"})
+	m := newMachine(t, pool, fake)
+	drive(t, ctx, m)
+	if _, err := pool.Exec(ctx, `UPDATE container_registry_namespaces SET desired_state = 'purged' WHERE id = $1`, f.namespace); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		drive(t, ctx, m)
+	}
+	if n := len(fake.Requests); n != 1 {
+		t.Fatalf("pages read = %d, want 1", n)
 	}
 }

@@ -54,6 +54,13 @@ SELECT is_default
 FROM project_container_registry_relations
 WHERE project_id = @project_id AND namespace_id = @namespace_id;
 
+-- name: LockProjectForDefault :one
+-- Two changes of the default of a project wait for each other.
+SELECT id
+FROM projects
+WHERE id = @id
+FOR NO KEY UPDATE;
+
 -- name: ProjectHasOtherDefault :one
 SELECT EXISTS (
     SELECT 1

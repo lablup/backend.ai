@@ -7,7 +7,7 @@
 //   - FinishScan moves the running scans whose cursor is the empty string, the last page read,
 //     to succeeded and clears desired_state. A scan that has not begun has a NULL cursor.
 //   - FailScan moves the running scans that have pages left to failed and clears desired_state,
-//     when the scan is past its deadline (counted from created_at) or its last scan_page
+//     when the scan is past its deadline (counted from the move to running) or its last scan_page
 //     failure has the code of a registryclient.Stop. The reason is in the history row.
 //   - ScanPageCandidates returns the running scans with pages left, leaving out a scan past its
 //     deadline, one with a stop, and one whose last scan_page failure is within the backoff.

@@ -353,6 +353,21 @@ func (q *Queries) ListRelatedProjectNamespaces(ctx context.Context, db DBTX, arg
 	return items, nil
 }
 
+const lockProjectForDefault = `-- name: LockProjectForDefault :one
+SELECT id
+FROM projects
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+// Two changes of the default of a project wait for each other.
+func (q *Queries) LockProjectForDefault(ctx context.Context, db DBTX, id entity.ProjectID) (entity.ProjectID, error) {
+	row := db.QueryRow(ctx, lockProjectForDefault, id)
+	var id_2 entity.ProjectID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const projectHasOtherDefault = `-- name: ProjectHasOtherDefault :one
 SELECT EXISTS (
     SELECT 1

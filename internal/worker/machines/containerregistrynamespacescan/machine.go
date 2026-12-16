@@ -13,7 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
 
-// DefaultDeadline is how long a scan may run, counted from its creation.
+// DefaultDeadline is how long a scan may run, counted from the move to running.
 const DefaultDeadline = time.Hour
 
 // Row is the state and the desired state of one scan.
@@ -45,7 +45,7 @@ type Store interface {
 
 // Options tune the Machine.
 type Options struct {
-	// Deadline is how long a scan may run, counted from its creation. Zero is DefaultDeadline.
+	// Deadline is how long a scan may run, counted from the move to running. Zero is DefaultDeadline.
 	Deadline time.Duration
 }
 

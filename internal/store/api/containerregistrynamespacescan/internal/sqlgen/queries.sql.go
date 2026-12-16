@@ -168,13 +168,18 @@ func (q *Queries) InsertScan(ctx context.Context, db DBTX, arg InsertScanParams)
 
 const scanTypeEnabled = `-- name: ScanTypeEnabled :one
 SELECT NOT EXISTS (
-    SELECT 1 FROM entity_extensions WHERE kind = 'container_registry' AND name = $1 AND NOT enabled
+    SELECT 1 FROM entity_extensions WHERE kind = $1::text AND name = $2 AND NOT enabled
 )::boolean AS enabled
 `
 
+type ScanTypeEnabledParams struct {
+	Kind string
+	Name string
+}
+
 // A type with no row of entity_extensions is turned on.
-func (q *Queries) ScanTypeEnabled(ctx context.Context, db DBTX, name string) (pgtype.Bool, error) {
-	row := db.QueryRow(ctx, scanTypeEnabled, name)
+func (q *Queries) ScanTypeEnabled(ctx context.Context, db DBTX, arg ScanTypeEnabledParams) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, scanTypeEnabled, arg.Kind, arg.Name)
 	var enabled pgtype.Bool
 	err := row.Scan(&enabled)
 	return enabled, err

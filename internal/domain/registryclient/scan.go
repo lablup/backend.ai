@@ -15,6 +15,8 @@ type ScanTarget struct {
 	// Cursor is empty for the first page.
 	Cursor string
 	Server Target
+	// RegistryName is the name of the registry server, the registry of the images it holds.
+	RegistryName string
 }
 
 // ScanPage is one page the registry returned for a scan.

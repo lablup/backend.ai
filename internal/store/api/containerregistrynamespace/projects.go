@@ -140,6 +140,9 @@ func (s *Store) setProjectDefault(ctx context.Context, tx pgx.Tx, code errcode.O
 		return item, registrynamespace.NotRelated(code)
 	}
 	if item.IsDefault {
+		if err := s.lockProjectDefault(ctx, tx, code, item); err != nil {
+			return item, err
+		}
 		if _, err := s.q.ClearProjectDefaults(ctx, tx, sqlgen.ClearProjectDefaultsParams{ProjectID: item.ProjectID, NamespaceID: item.NamespaceID}); err != nil {
 			return item, db.TranslateError(err, registrynamespace.ProjectType(), code)
 		}
@@ -147,13 +150,26 @@ func (s *Store) setProjectDefault(ctx context.Context, tx pgx.Tx, code errcode.O
 	if _, err := s.q.SetProjectRegistryDefault(ctx, tx, sqlgen.SetProjectRegistryDefaultParams{
 		IsDefault: item.IsDefault, ProjectID: item.ProjectID, NamespaceID: item.NamespaceID,
 	}); err != nil {
-		return item, db.TranslateError(err, registrynamespace.ProjectType(), code)
+		err = db.TranslateError(err, registrynamespace.ProjectType(), code)
+		return item, err
 	}
 	return item, nil
 }
 
+// lockProjectDefault locks the project row, so two changes of its default registry run one
+// after the other.
+func (s *Store) lockProjectDefault(ctx context.Context, tx pgx.Tx, code errcode.Operation, item registrynamespace.ProjectRelation) error {
+	if _, err := s.q.LockProjectForDefault(ctx, tx, item.ProjectID); err != nil {
+		return db.TranslateError(err, registrynamespace.ProjectType(), code)
+	}
+	return nil
+}
+
 // checkDefaultFree returns a conflict when the project has a default other than the namespace.
 func (s *Store) checkDefaultFree(ctx context.Context, tx pgx.Tx, code errcode.Operation, item registrynamespace.ProjectRelation) error {
+	if err := s.lockProjectDefault(ctx, tx, code, item); err != nil {
+		return err
+	}
 	taken, err := s.q.ProjectHasOtherDefault(ctx, tx, sqlgen.ProjectHasOtherDefaultParams{ProjectID: item.ProjectID, NamespaceID: item.NamespaceID})
 	if err != nil {
 		return db.TranslateError(err, registrynamespace.ProjectType(), code)

@@ -45,7 +45,7 @@ SELECT s.id
 FROM container_registry_namespace_scans s
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
     AND (
-        s.created_at + sqlc.arg(deadline_seconds)::float8 * interval '1 second' < now()
+        COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + sqlc.arg(deadline_seconds)::float8 * interval '1 second' < now()
         OR EXISTS (
             SELECT 1
             FROM (
@@ -65,7 +65,7 @@ LIMIT @lim;
 -- name: LockRunningScans :many
 -- It locks the running scans that have pages left and returns the last scan_page failure of
 -- each, for FailScan to decide on.
-SELECT s.id, s.created_at,
+SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) AS started_at,
     COALESCE((
         SELECT h.error_code
         FROM transition_history h
@@ -93,12 +93,15 @@ WHERE id = ANY(@ids::uuid[]) AND state = 'running' AND desired_state = 'succeede
 RETURNING id;
 
 -- name: ScanPageCandidates :many
--- A running scan with pages left that has no stop and is not past its deadline, and whose last
+-- A running scan with pages left whose namespace is ready, that has no stop and is not past its
+-- deadline, counted from the move to running, and whose last
 -- scan_page failure is not within the backoff.
 SELECT s.id
 FROM container_registry_namespace_scans s
+JOIN container_registry_namespaces n ON n.id = s.namespace_id
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
-    AND s.created_at + sqlc.arg(deadline_seconds)::float8 * interval '1 second' >= now()
+    AND n.state = 'ready' AND n.desired_state IS NULL
+    AND COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + sqlc.arg(deadline_seconds)::float8 * interval '1 second' >= now()
     AND NOT (s.id = ANY(@skip::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -121,7 +124,7 @@ LIMIT @lim;
 
 -- name: ScanTargets :many
 SELECT s.id, s.namespace_id, s.reference, s.cursor, n.namespace, n.settings AS namespace_settings,
-    r.type, r.url, r.ssl_verify, r.settings AS server_settings
+    r.registry_name, r.type, r.url, r.ssl_verify, r.settings AS server_settings
 FROM container_registry_namespace_scans s
 JOIN container_registry_namespaces n ON n.id = s.namespace_id
 JOIN container_registries r ON r.id = n.registry_id
@@ -144,7 +147,7 @@ INSERT INTO images (name, registry, project, image, tag, namespace_id, architect
 VALUES (@name, @registry, @project, @image, @tag, @namespace_id, @architecture, left(@config_digest::text, 72), @size_bytes, 'COMPUTE', @labels::json)
 ON CONFLICT (registry, project, name, tag, architecture) DO UPDATE
 SET config_digest = EXCLUDED.config_digest, size_bytes = EXCLUDED.size_bytes, labels = EXCLUDED.labels, updated_at = now()
-WHERE images.namespace_id = EXCLUDED.namespace_id
+WHERE images.namespace_id = EXCLUDED.namespace_id AND images.desired_state IS NULL
 RETURNING id;
 
 -- name: AdvanceScan :one
@@ -154,7 +157,7 @@ SET cursor = @cursor::text,
     skipped_count = skipped_count + @skipped::int,
     failed_count = failed_count + @failed::int,
     updated_at = now()
-WHERE id = @id
+WHERE id = @id AND cursor IS NOT DISTINCT FROM sqlc.narg(expected_cursor)::text
 RETURNING id;
 
 -- name: LastScanPageFailed :one

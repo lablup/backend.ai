@@ -20,16 +20,17 @@ SET cursor = $1::text,
     skipped_count = skipped_count + $3::int,
     failed_count = failed_count + $4::int,
     updated_at = now()
-WHERE id = $5
+WHERE id = $5 AND cursor IS NOT DISTINCT FROM $6::text
 RETURNING id
 `
 
 type AdvanceScanParams struct {
-	Cursor  string
-	Scanned int32
-	Skipped int32
-	Failed  int32
-	ID      uuid.UUID
+	Cursor         string
+	Scanned        int32
+	Skipped        int32
+	Failed         int32
+	ID             uuid.UUID
+	ExpectedCursor pgtype.Text
 }
 
 func (q *Queries) AdvanceScan(ctx context.Context, db DBTX, arg AdvanceScanParams) (uuid.UUID, error) {
@@ -39,6 +40,7 @@ func (q *Queries) AdvanceScan(ctx context.Context, db DBTX, arg AdvanceScanParam
 		arg.Skipped,
 		arg.Failed,
 		arg.ID,
+		arg.ExpectedCursor,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -145,7 +147,7 @@ SELECT s.id
 FROM container_registry_namespace_scans s
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
     AND (
-        s.created_at + $1::float8 * interval '1 second' < now()
+        COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + $1::float8 * interval '1 second' < now()
         OR EXISTS (
             SELECT 1
             FROM (
@@ -285,7 +287,7 @@ func (q *Queries) LockRunningScan(ctx context.Context, db DBTX, id uuid.UUID) (u
 }
 
 const lockRunningScans = `-- name: LockRunningScans :many
-SELECT s.id, s.created_at,
+SELECT s.id, COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) AS started_at,
     COALESCE((
         SELECT h.error_code
         FROM transition_history h
@@ -309,7 +311,7 @@ FOR UPDATE OF s
 
 type LockRunningScansRow struct {
 	ID          uuid.UUID
-	CreatedAt   pgtype.Timestamptz
+	StartedAt   pgtype.Timestamptz
 	LastCode    string
 	LastMessage string
 }
@@ -327,7 +329,7 @@ func (q *Queries) LockRunningScans(ctx context.Context, db DBTX, ids []uuid.UUID
 		var i LockRunningScansRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.CreatedAt,
+			&i.StartedAt,
 			&i.LastCode,
 			&i.LastMessage,
 		); err != nil {
@@ -371,8 +373,10 @@ func (q *Queries) MarkScansFailed(ctx context.Context, db DBTX, ids []uuid.UUID)
 const scanPageCandidates = `-- name: ScanPageCandidates :many
 SELECT s.id
 FROM container_registry_namespace_scans s
+JOIN container_registry_namespaces n ON n.id = s.namespace_id
 WHERE s.state = 'running' AND s.desired_state = 'succeeded' AND s.cursor IS DISTINCT FROM ''
-    AND s.created_at + $1::float8 * interval '1 second' >= now()
+    AND n.state = 'ready' AND n.desired_state IS NULL
+    AND COALESCE((SELECT max(h.created_at) FROM transition_history h WHERE h.target_id = s.id AND h.target_type = 'container_registry_namespace_scan' AND h.category = 'state' AND h.from_state = 'pending' AND h.to_state = 'running'), s.created_at) + $1::float8 * interval '1 second' >= now()
     AND NOT (s.id = ANY($2::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -404,7 +408,8 @@ type ScanPageCandidatesParams struct {
 	Lim             int32
 }
 
-// A running scan with pages left that has no stop and is not past its deadline, and whose last
+// A running scan with pages left whose namespace is ready, that has no stop and is not past its
+// deadline, counted from the move to running, and whose last
 // scan_page failure is not within the backoff.
 func (q *Queries) ScanPageCandidates(ctx context.Context, db DBTX, arg ScanPageCandidatesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, scanPageCandidates,
@@ -436,7 +441,7 @@ func (q *Queries) ScanPageCandidates(ctx context.Context, db DBTX, arg ScanPageC
 
 const scanTargets = `-- name: ScanTargets :many
 SELECT s.id, s.namespace_id, s.reference, s.cursor, n.namespace, n.settings AS namespace_settings,
-    r.type, r.url, r.ssl_verify, r.settings AS server_settings
+    r.registry_name, r.type, r.url, r.ssl_verify, r.settings AS server_settings
 FROM container_registry_namespace_scans s
 JOIN container_registry_namespaces n ON n.id = s.namespace_id
 JOIN container_registries r ON r.id = n.registry_id
@@ -450,6 +455,7 @@ type ScanTargetsRow struct {
 	Cursor            pgtype.Text
 	Namespace         string
 	NamespaceSettings []byte
+	RegistryName      string
 	Type              string
 	Url               string
 	SslVerify         bool
@@ -472,6 +478,7 @@ func (q *Queries) ScanTargets(ctx context.Context, db DBTX, ids []uuid.UUID) ([]
 			&i.Cursor,
 			&i.Namespace,
 			&i.NamespaceSettings,
+			&i.RegistryName,
 			&i.Type,
 			&i.Url,
 			&i.SslVerify,
@@ -492,7 +499,7 @@ INSERT INTO images (name, registry, project, image, tag, namespace_id, architect
 VALUES ($1, $2, $3, $4, $5, $6, $7, left($8::text, 72), $9, 'COMPUTE', $10::json)
 ON CONFLICT (registry, project, name, tag, architecture) DO UPDATE
 SET config_digest = EXCLUDED.config_digest, size_bytes = EXCLUDED.size_bytes, labels = EXCLUDED.labels, updated_at = now()
-WHERE images.namespace_id = EXCLUDED.namespace_id
+WHERE images.namespace_id = EXCLUDED.namespace_id AND images.desired_state IS NULL
 RETURNING id
 `
 

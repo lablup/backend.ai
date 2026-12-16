@@ -21,7 +21,7 @@ FOR SHARE OF n, r;
 -- name: ScanTypeEnabled :one
 -- A type with no row of entity_extensions is turned on.
 SELECT NOT EXISTS (
-    SELECT 1 FROM entity_extensions WHERE kind = 'container_registry' AND name = @name AND NOT enabled
+    SELECT 1 FROM entity_extensions WHERE kind = @kind::text AND name = @name AND NOT enabled
 )::boolean AS enabled;
 
 -- name: GetOpenWholeScan :one

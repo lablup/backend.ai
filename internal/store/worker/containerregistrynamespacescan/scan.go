@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"path"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -213,7 +211,7 @@ func (s *Store) FailScan(ctx context.Context, ids []ID, deadline time.Duration) 
 
 // isDue reports whether a locked scan is past the deadline or has a stop.
 func isDue(l sqlgen.LockRunningScansRow, deadline time.Duration) bool {
-	return isStop(l.LastCode) || time.Since(l.CreatedAt.Time) > deadline
+	return isStop(l.LastCode) || time.Since(l.StartedAt.Time) > deadline
 }
 
 func isStop(code string) bool {
@@ -265,7 +263,7 @@ func (s *Store) Targets(ctx context.Context, ids []ID) ([]registryclient.ScanTar
 			return nil, fmt.Errorf("settings of the server of the namespace %s: %w", r.NamespaceID, err)
 		}
 		out = append(out, registryclient.ScanTarget{
-			ID: scanID(r.ID), NamespaceID: r.NamespaceID, Reference: r.Reference.String, Cursor: r.Cursor.String,
+			ID: scanID(r.ID), NamespaceID: r.NamespaceID, Reference: r.Reference.String, Cursor: r.Cursor.String, RegistryName: r.RegistryName,
 			Server: registryclient.Target{
 				Type: r.Type, URL: r.Url, SSLVerify: r.SslVerify, Namespace: r.Namespace,
 				ServerSettings: serverSettings, NamespaceSettings: nsSettings,
@@ -292,7 +290,7 @@ func (s *Store) WritePage(ctx context.Context, in registryclient.ScanPage) (bool
 			return err
 		}
 		if _, err := s.q.AdvanceScan(ctx, tx, sqlgen.AdvanceScanParams{
-			ID: id.UUID(), Cursor: in.Page.Next, Scanned: lim(counts.written),
+			ID: id.UUID(), Cursor: in.Page.Next, ExpectedCursor: pgtype.Text{String: in.Target.Cursor, Valid: in.Target.Cursor != ""}, Scanned: lim(counts.written),
 			Skipped: lim(in.Page.Skipped + counts.foreign), Failed: lim(in.Page.Failed),
 		}); err != nil {
 			return fmt.Errorf("advance the scan %s: %w", id, err)
@@ -349,9 +347,9 @@ func (s *Store) recordCompletion(ctx context.Context, tx pgx.Tx, id ID) error {
 	return s.history.RecordState(ctx, tx, history.StateChange{Target: target(id), From: running, To: running, Phase: scanPhase})
 }
 
-// imageParams maps an image of a registry to the row of images: the registry is the host of the
+// imageParams maps an image of a registry to the row of images: the registry is the name of the
 // server, the project the namespace, the image `<namespace>/<repository>` and the name the
-// canonical `<host>/<image>:<tag>`.
+// canonical `<registry name>/<image>:<tag>`.
 func imageParams(t registryclient.ScanTarget, img registryclient.Image) (sqlgen.UpsertImageParams, error) {
 	labels := img.Labels
 	if labels == nil {
@@ -361,7 +359,7 @@ func imageParams(t registryclient.ScanTarget, img registryclient.Image) (sqlgen.
 	if err != nil {
 		return sqlgen.UpsertImageParams{}, fmt.Errorf("labels of the image %s:%s: %w", img.Repository, img.Tag, err)
 	}
-	host := hostOf(t.Server.URL)
+	host := t.RegistryName
 	name := path.Join(t.Server.Namespace, img.Repository)
 	p := sqlgen.UpsertImageParams{
 		Name:         host + "/" + name + ":" + img.Tag,
@@ -378,15 +376,6 @@ func imageParams(t registryclient.ScanTarget, img registryclient.Image) (sqlgen.
 		p.Project = pgtype.Text{String: t.Server.Namespace, Valid: true}
 	}
 	return p, nil
-}
-
-// hostOf returns the host of the URL of a server, or the URL itself when it has none.
-func hostOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return strings.TrimSuffix(raw, "/")
-	}
-	return u.Host
 }
 
 // RecordFailures writes the failure rows of the phase scan_page of the scans.

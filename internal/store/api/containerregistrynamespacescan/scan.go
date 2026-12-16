@@ -157,7 +157,7 @@ func (s *Store) checkScannable(ctx context.Context, tx pgx.Tx, code errcode.Oper
 	if !registrynamespace.SupportsScan(t.Type) {
 		return registrynamespace.ScanOff(code, t.Type)
 	}
-	enabled, err := s.q.ScanTypeEnabled(ctx, tx, t.Type)
+	enabled, err := s.q.ScanTypeEnabled(ctx, tx, sqlgen.ScanTypeEnabledParams{Kind: string(entity.ContainerRegistryKind{}.Type()), Name: t.Type})
 	if err != nil {
 		return db.TranslateError(err, registrynamespace.ScanType(), code)
 	}
@@ -167,6 +167,10 @@ func (s *Store) checkScannable(ctx context.Context, tx pgx.Tx, code errcode.Oper
 	return nil
 }
 
+// maxInsertAttempts bounds the tries of insert: a whole scan that conflicts with an unfinished
+// one and finds none, as that one ended in between, tries again.
+const maxInsertAttempts = 3
+
 // insert writes a scan row and its first history row. A whole scan that conflicts with an
 // unfinished one returns that one.
 func (s *Store) insert(ctx context.Context, tx pgx.Tx, id entity.ContainerRegistryNamespaceID, reference *string) (registrynamespace.Scan, error) {
@@ -174,22 +178,27 @@ func (s *Store) insert(ctx context.Context, tx pgx.Tx, id entity.ContainerRegist
 	if reference != nil {
 		ref = pgtype.Text{String: *reference, Valid: true}
 	}
-	created, found, err := db.Optional(s.q.InsertScan(ctx, tx, sqlgen.InsertScanParams{NamespaceID: id, Reference: ref}))
-	if err != nil {
-		return registrynamespace.Scan{}, db.TranslateError(err, registrynamespace.ScanType(), errcode.Create)
-	}
-	if !found {
-		open, err := s.q.GetOpenWholeScan(ctx, tx, id)
+	for range maxInsertAttempts {
+		created, found, err := db.Optional(s.q.InsertScan(ctx, tx, sqlgen.InsertScanParams{NamespaceID: id, Reference: ref}))
 		if err != nil {
 			return registrynamespace.Scan{}, db.TranslateError(err, registrynamespace.ScanType(), errcode.Create)
 		}
-		return toScan(scanRow(open)), nil
+		if found {
+			v := toScan(scanRow(created))
+			if err := s.history.RecordState(ctx, tx, historyOf(v)); err != nil {
+				return registrynamespace.Scan{}, err
+			}
+			return v, nil
+		}
+		open, found, err := db.Optional(s.q.GetOpenWholeScan(ctx, tx, id))
+		if err != nil {
+			return registrynamespace.Scan{}, db.TranslateError(err, registrynamespace.ScanType(), errcode.Create)
+		}
+		if found {
+			return toScan(scanRow(open)), nil
+		}
 	}
-	v := toScan(scanRow(created))
-	if err := s.history.RecordState(ctx, tx, historyOf(v)); err != nil {
-		return registrynamespace.Scan{}, err
-	}
-	return v, nil
+	return registrynamespace.Scan{}, errcode.NewEntity(registrynamespace.ScanType(), errcode.Create, errcode.Conflict).WithMsg("the scan of the namespace changed while it was requested")
 }
 
 // ListByNamespace reads one page of the scans under each namespace of in in one statement,
