@@ -47,12 +47,11 @@ type env struct {
 	admin context.Context
 
 	// The rows the deployments of the tests belong to.
-	domain       uuid.UUID
-	user         uuid.UUID
-	project      uuid.UUID
-	group        uuid.UUID
-	variant      uuid.UUID
-	sessionGroup uuid.UUID
+	domain  uuid.UUID
+	user    uuid.UUID
+	project uuid.UUID
+	group   uuid.UUID
+	variant uuid.UUID
 }
 
 func suffix() string {
@@ -136,7 +135,6 @@ func newEnv(t *testing.T) *env {
 	profile := e.scan(t, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+suffix())
 	e.group = e.scan(t, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
 	e.variant = e.scan(t, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ($1, '{}') RETURNING id`, "rv"+suffix())
-	e.sessionGroup = e.scan(t, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, e.project, e.user)
 	e.provision(t, entity.NewID[entity.ProjectKind](e.project).Runtime())
 	e.provision(t, entity.NewID[entity.UserKind](e.user).Runtime())
 	r := requestctx.WithRequestID(context.Background(), "request-1")
@@ -182,12 +180,14 @@ func (e *env) revision(t *testing.T, deploymentID entity.DeploymentID, number in
 		VALUES ($1, $2, $3, 0) RETURNING id`, deploymentID.UUID(), number, e.variant)
 }
 
-// replicaGroup adds a replica group of a deployment with a current revision.
+// replicaGroup adds a replica group of a deployment with a current revision and a session
+// group of its own: the session group of a replica group is unique.
 func (e *env) replicaGroup(t *testing.T, deploymentID entity.DeploymentID, current uuid.UUID) uuid.UUID {
 	t.Helper()
+	sessionGroup := e.scan(t, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, e.project, e.user)
 	return e.scan(t, `INSERT INTO replica_groups
 		(deployment_id, current_revision_id, session_group_id, state, state_changed_at)
-		VALUES ($1, $2, $3, 'ready', now()) RETURNING id`, deploymentID.UUID(), current, e.sessionGroup)
+		VALUES ($1, $2, $3, 'ready', now()) RETURNING id`, deploymentID.UUID(), current, sessionGroup)
 }
 
 func wantKind(t *testing.T, err error, kind errcode.Kind) {

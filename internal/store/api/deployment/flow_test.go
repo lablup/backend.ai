@@ -29,7 +29,7 @@ func (e *env) image(t *testing.T) entity.ImageID {
 func (e *env) modelFolder(t *testing.T) entity.VFolderID {
 	t.Helper()
 	id := e.scan(t, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
-		VALUES ('model', $1, '/mnt/model', 'user:x', 'model', false, 'rw', 'ready') RETURNING id`, e.project)
+		VALUES ('model'||$2::text, $1, '/mnt/model', 'user:x', 'model', false, 'rw', 'ready') RETURNING id`, e.project, suffix())
 	return entity.NewID[entity.VFolderKind](id)
 }
 
@@ -275,20 +275,13 @@ func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
 	e := newEnv(t)
 	id := e.insert(t, fixture{name: "web"})
 	other := e.insert(t, fixture{name: "other"})
-	newSession := func(dep entity.DeploymentID) uuid.UUID {
-		revision := e.revision(t, dep, 1)
-		group := e.replicaGroup(t, dep, revision)
-		replica := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic) VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, dep.UUID(), group, revision)
-		return e.scan(t, `INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id)
-			VALUES (gen_random_uuid()::text, 'interactive', 0, 1, $1, $2, 'running', 'strict', '{}', 'running', now(), now(), $3) RETURNING id`, e.group, e.project, replica)
-	}
-	want := newSession(id)
-	newSession(other)
+	want := e.sessionOf(t, id, e.project)
+	e.sessionOf(t, other, e.project)
 	res, err := e.store.ListSessions(e.admin, id, session.SearchInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID.UUID() != want {
+	if res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != want {
 		t.Fatalf("sessions = %+v, want only the session of the replica of the deployment", res)
 	}
 }
