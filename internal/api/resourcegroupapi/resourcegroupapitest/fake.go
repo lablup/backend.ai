@@ -4,6 +4,7 @@ package resourcegroupapitest
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,9 +28,11 @@ type Fake struct {
 	AggregateRes query.AggregateResult
 	PurgeErr     error
 	// Scoped and ScopedIn are the scopes and the input of the last ScopedSearch.
-	Scoped     []resourcegroup.Scope
-	ScopedIn   resourcegroup.SearchInput
+	Scoped   []resourcegroup.Scope
+	ScopedIn resourcegroup.SearchInput
+	// InfoCalls counts the calls of Info, which fields of one request may make together.
 	InfoCalls  int
+	infoMu     sync.Mutex
 	InfoErr    error
 	InfoFailed map[entity.ResourceGroupID]error
 
@@ -118,6 +121,8 @@ func (f *Fake) GlobalAggregate(_ context.Context, in resourcegroup.AggregateInpu
 }
 
 func (f *Fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error) {
+	f.infoMu.Lock()
+	defer f.infoMu.Unlock()
 	f.InfoCalls++
 	if f.InfoErr != nil {
 		return query.Partial[entity.ResourceGroupID, resourcegroup.Info]{}, f.InfoErr
