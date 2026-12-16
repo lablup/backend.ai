@@ -1,0 +1,204 @@
+package workerdeployment
+
+import (
+	"context"
+	"errors"
+	"math"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
+)
+
+// maxExponent caps the exponent of the backoff, so a target that failed many times does not
+// overflow the computation; 2^30 times any base is past every maximum.
+const maxExponent = 30
+
+// Sessions makes and ends the sessions of the replicas. The functions run in the transaction
+// of the caller.
+type Sessions interface {
+	// Create makes the session of a replica. A request the rules of the session creation
+	// refuse returns a SessionResult with Rejected set and no error.
+	Create(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (deployment.SessionResult, error)
+	// Terminate requests the termination of the sessions; force ends them without waiting
+	// for the agents.
+	Terminate(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, force bool) error
+}
+
+// Metrics reads the value of a metric preset for a deployment.
+type Metrics interface {
+	// Value returns the first value of the preset for the deployment; false when there is
+	// none.
+	Value(ctx context.Context, preset entity.MetricPresetID, id entity.DeploymentID) (float64, bool, error)
+}
+
+// Routes writes and removes the access path of a deployment.
+type Routes interface {
+	// Put registers the route and returns the address of the deployment.
+	Put(ctx context.Context, route deployment.Route) (string, error)
+	// Delete removes the route of the deployment.
+	Delete(ctx context.Context, id entity.DeploymentID) error
+}
+
+// Collaborators are the objects the store calls outside the database. Sessions is required;
+// the Actions that need Metrics or Routes are served only when they are set.
+type Collaborators struct {
+	Sessions Sessions
+	Metrics  Metrics
+	Routes   Routes
+}
+
+// Store runs the transitions of the deployments, the replica groups and the replicas. Build it
+// with New.
+type Store struct {
+	pool    *pgxpool.Pool
+	q       *sqlgen.Queries
+	graph   *graph.Writer
+	objects *runtimeobject.Writer
+	history *history.Writer
+	wake    *wakeup.Notifier
+	collab  Collaborators
+}
+
+// New returns a Store on the primary pool.
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators) (*Store, error) {
+	switch {
+	case pool == nil:
+		return nil, errors.New("worker deployment store: pool is required")
+	case wake == nil:
+		return nil, errors.New("worker deployment store: wake-up notifier is required")
+	case collab.Sessions == nil:
+		return nil, errors.New("worker deployment store: the sessions collaborator is required")
+	}
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), wake: wake, collab: collab}, nil
+}
+
+// HasMetrics reports whether the auto scaling Action has a metric source.
+func (s *Store) HasMetrics() bool { return s.collab.Metrics != nil }
+
+// HasRoutes reports whether the route Actions have a route writer.
+func (s *Store) HasRoutes() bool { return s.collab.Routes != nil }
+
+// scan is the arguments of the scan of a candidate query: the ids to check (all when nil),
+// the targets to skip, the backoff and the limit. The check inside a transaction has no
+// backoff.
+type scan struct {
+	ids  []uuid.UUID
+	skip []uuid.UUID
+	base float64
+	max  float64
+	lim  int32
+}
+
+func candidates(ids []uuid.UUID, skip []uuid.UUID, b deployment.Backoff, limit int) scan {
+	return scan{ids: ids, skip: skip, base: b.Base.Seconds(), max: b.Max.Seconds(), lim: lim(limit)}
+}
+
+func check(ids []uuid.UUID) scan {
+	return scan{ids: ids, lim: lim(len(ids))}
+}
+
+// lim returns limit as the LIMIT argument, at most math.MaxInt32.
+func lim(limit int) int32 {
+	return int32(min(limit, math.MaxInt32))
+}
+
+func uuidsOf[K entity.Kind](ids []entity.ID[K]) []uuid.UUID {
+	if ids == nil {
+		return nil
+	}
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.UUID())
+	}
+	return out
+}
+
+func idsOf[K entity.Kind](ids []uuid.UUID) []entity.ID[K] {
+	out := make([]entity.ID[K], 0, len(ids))
+	for _, id := range ids {
+		out = append(out, entity.NewID[K](id))
+	}
+	return out
+}
+
+func deploymentUUIDs(ids []entity.DeploymentID) []uuid.UUID { return uuidsOf(ids) }
+
+func groupUUIDs(ids []deployment.ReplicaGroupID) []uuid.UUID { return uuidsOf(ids) }
+
+func replicaUUIDs(ids []deployment.ReplicaID) []uuid.UUID { return uuidsOf(ids) }
+
+func groupIDs(ids []uuid.UUID) []deployment.ReplicaGroupID {
+	return idsOf[deployment.ReplicaGroupKind](ids)
+}
+
+func replicaIDs(ids []uuid.UUID) []deployment.ReplicaID { return idsOf[deployment.ReplicaKind](ids) }
+
+func deploymentType() entity.Type { return entity.DeploymentKind{}.Type() }
+
+func groupType() entity.Type { return deployment.ReplicaGroupKind{}.Type() }
+
+func replicaType() entity.Type { return deployment.ReplicaKind{}.Type() }
+
+// notify marks the Machines of types after the commit: a write of one type is read by the
+// Steps of the others.
+func (s *Store) notify(types ...entity.Type) {
+	for _, t := range types {
+		s.wake.Notify(t)
+	}
+}
+
+func stateChange(target entity.RuntimeID, from, to string) history.StateChange {
+	return history.StateChange{Target: target, From: lifecycle.State(from), To: lifecycle.State(to)}
+}
+
+// withFailure marks a state change as a failure with its code and message.
+func withFailure(c history.StateChange, code, message string) history.StateChange {
+	c.Result = history.ResultFailure
+	c.ErrorCode = code
+	c.Message = message
+	return c
+}
+
+// phaseKey is the state a phase ran in and its name: the key of its failure rows.
+type phaseKey struct {
+	state string
+	phase string
+}
+
+func failure(target entity.RuntimeID, key phaseKey, code, message string) history.Failure {
+	return history.Failure{Target: target, State: lifecycle.State(key.state), Phase: key.phase, ErrorCode: code, Message: message}
+}
+
+// completion is the success row of a phase that ends the count of its failures: from_state
+// equal to to_state.
+func completion(target entity.RuntimeID, key phaseKey) history.StateChange {
+	c := stateChange(target, key.state, key.state)
+	c.Phase = key.phase
+	return c
+}
+
+func groupRuntimes(ids []uuid.UUID) []entity.RuntimeID {
+	out := make([]entity.RuntimeID, 0, len(ids))
+	for _, id := range groupIDs(ids) {
+		out = append(out, id.Runtime())
+	}
+	return out
+}
+
+func replicaRuntimes(ids []uuid.UUID) []entity.RuntimeID {
+	out := make([]entity.RuntimeID, 0, len(ids))
+	for _, id := range replicaIDs(ids) {
+		out = append(out, id.Runtime())
+	}
+	return out
+}
