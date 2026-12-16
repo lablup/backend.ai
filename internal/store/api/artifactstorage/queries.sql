@@ -27,6 +27,9 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
 WHERE id = @id
 RETURNING id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at;
 
+-- name: ArtifactStorageHasNamespaces :one
+SELECT EXISTS (SELECT 1 FROM storage_namespaces WHERE artifact_storage_id = @id)::boolean;
+
 -- name: PurgeArtifactStorage :execrows
 DELETE FROM artifact_storages
 WHERE id = @id;

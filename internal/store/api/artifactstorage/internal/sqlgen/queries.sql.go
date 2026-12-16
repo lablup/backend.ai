@@ -12,6 +12,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const artifactStorageHasNamespaces = `-- name: ArtifactStorageHasNamespaces :one
+SELECT EXISTS (SELECT 1 FROM storage_namespaces WHERE artifact_storage_id = $1)::boolean
+`
+
+func (q *Queries) ArtifactStorageHasNamespaces(ctx context.Context, db DBTX, id entity.ArtifactStorageID) (bool, error) {
+	row := db.QueryRow(ctx, artifactStorageHasNamespaces, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createArtifactStorage = `-- name: CreateArtifactStorage :one
 INSERT INTO artifact_storages (name, type, settings, storage_proxy_name, credential_id)
 VALUES ($1, $2, $3::jsonb, $4, $5)

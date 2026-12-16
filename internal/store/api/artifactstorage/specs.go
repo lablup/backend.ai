@@ -129,8 +129,8 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[artifact
 
 func (updateSpec) Guards() []row.Guard { return nil }
 
-// purgeSpec is the row.Purger of a storage. A namespace that names the storage makes the
-// delete fail on the foreign key, which db.TranslateError turns into a conflict.
+// purgeSpec is the row.Purger of a storage. A namespace that names the storage is a conflict;
+// the foreign key stays as the guard of a namespace that is added after the check.
 type purgeSpec struct {
 	q  *sqlgen.Queries
 	id entity.ArtifactStorageID
@@ -148,4 +148,20 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (purgeSpec) Conflicts() []row.Conflict { return nil }
+func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{hasNamespaces(p)} }
+
+// hasNamespaces holds while a namespace names the storage.
+type hasNamespaces struct {
+	q  *sqlgen.Queries
+	id entity.ArtifactStorageID
+}
+
+func (c hasNamespaces) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	has, err := c.q.ArtifactStorageHasNamespaces(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, artifactstorage.Type(), errcode.Purge)
+	}
+	return has, nil
+}
+
+func (hasNamespaces) Err() error { return artifactstorage.HasNamespaces() }

@@ -46,6 +46,22 @@ func TestRegistryTakesNoSecretInSettings(t *testing.T) {
 	}
 }
 
+func TestRegistryRejectsUnknownKeyInSettings(t *testing.T) {
+	r, err := artifactstorage.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, settings := range []string{
+		`{"endpoint":"https://s3.example.com","secret_key":"v"}`,
+		`{"endpoint":"https://s3.example.com","access_key":"v"}`,
+	} {
+		_, err := r.Validate(errcode.Create, artifactstorage.ObjectStorage, json.RawMessage(settings), nil)
+		if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+			t.Errorf("Validate(%s) = %v, want invalid input (400)", settings, err)
+		}
+	}
+}
+
 func TestRegistryCredentialTypes(t *testing.T) {
 	r, err := artifactstorage.NewRegistry()
 	if err != nil {
