@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // roleGrant is a role of a scope that holds the permission on every entity of the type. A zero
@@ -54,6 +55,25 @@ func (e *env) userWithRole(t *testing.T, userID uuid.UUID, g roleGrant) context.
 	return requestctx.WithActor(c, requestctx.UserActor(u, u))
 }
 
+// provision gives each entity its node in the permission graph, as the create of the entity
+// does.
+func (e *env) provision(t *testing.T, ids ...entity.RuntimeID) {
+	t.Helper()
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	for _, id := range ids {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // addDomain inserts a domain.
 func (e *env) addDomain(t *testing.T) entity.DomainID {
 	t.Helper()
@@ -61,7 +81,9 @@ func (e *env) addDomain(t *testing.T) entity.DomainID {
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	return entity.NewID[entity.DomainKind](id)
+	d := entity.NewID[entity.DomainKind](id)
+	e.provision(t, d.Runtime())
+	return d
 }
 
 // addProject inserts a project of a new domain.
@@ -78,14 +100,18 @@ func (e *env) addProject(t *testing.T) entity.ProjectID {
 		VALUES ($1, 'p-'||gen_random_uuid()::text, 'general', 'ready', '{}', '{}', $2) RETURNING id`, domain.UUID(), policy).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	return entity.NewID[entity.ProjectKind](id)
+	p := entity.NewID[entity.ProjectKind](id)
+	e.provision(t, p.Runtime())
+	return p
 }
 
 // addUserID inserts a user and returns its id.
 func (e *env) addUserID(t *testing.T) entity.UserID {
 	t.Helper()
-	_, user := e.addUser(t)
-	return entity.NewID[entity.UserKind](user)
+	domain, user := e.addUser(t)
+	u := entity.NewID[entity.UserKind](user)
+	e.provision(t, entity.NewID[entity.DomainKind](domain).Runtime(), u.Runtime())
+	return u
 }
 
 func domainPair(d entity.DomainID, rg resourcegroup.ResourceGroup) resourcegroup.DomainRelation {
@@ -380,6 +406,8 @@ func TestUserOfTheDomainReadsTheLinkedGroupAndAnAssignmentShowsNone(t *testing.T
 	linked, other := e.create(t, "linked"), e.create(t, "other")
 	domainID, userID := e.addUser(t)
 	d := entity.NewID[entity.DomainKind](domainID)
+	u := entity.NewID[entity.UserKind](userID)
+	e.provision(t, d.Runtime(), u.Runtime())
 	user := e.userWithRole(t, userID, roleGrant{ScopeType: entity.DomainKind{}.Type(), ScopeID: domainID, On: resourcegroup.Type(), Perm: rbac.PermissionRead})
 	if _, err := e.store.Domains().Link(e.admin, domainPair(d, linked)); err != nil {
 		t.Fatal(err)
@@ -389,7 +417,6 @@ func TestUserOfTheDomainReadsTheLinkedGroupAndAnAssignmentShowsNone(t *testing.T
 		t.Fatalf("the user of the domain: %+v, %v, want only %s (not %s)", res.Items, err, linked.ID, other.ID)
 	}
 	policy, _ := e.addPolicy(t)
-	u := entity.NewID[entity.UserKind](userID)
 	if _, err := e.store.UserAssignments().Replace(e.admin, resourcegroup.ReplaceAssignmentsInput[entity.UserKind]{ScopeID: u, Items: []resourcegroup.AssignmentItem{
 		{ResourceGroupID: other.ID, ResourcePolicyID: &policy},
 	}}); err != nil {
