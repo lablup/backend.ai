@@ -337,6 +337,33 @@ func (q *Queries) ForcePurgeVFolder(ctx context.Context, db DBTX, id entity.VFol
 	return i, err
 }
 
+const getFileTarget = `-- name: GetFileTarget :one
+SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name
+FROM vfolders v
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+WHERE v.id = $1
+`
+
+type GetFileTargetRow struct {
+	State        string
+	DesiredState string
+	QuotaScopeID string
+	VolumeName   string
+}
+
+// The state of a vfolder and the volume its files are on. A vfolder with no volume has an empty volume name.
+func (q *Queries) GetFileTarget(ctx context.Context, db DBTX, id entity.VFolderID) (GetFileTargetRow, error) {
+	row := db.QueryRow(ctx, getFileTarget, id)
+	var i GetFileTargetRow
+	err := row.Scan(
+		&i.State,
+		&i.DesiredState,
+		&i.QuotaScopeID,
+		&i.VolumeName,
+	)
+	return i, err
+}
+
 const getVFolder = `-- name: GetVFolder :one
 SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
 FROM vfolders

@@ -49,6 +49,13 @@ type Ops interface {
 	ListMountPolicies(ctx context.Context, id entity.VFolderID, page query.Page) (query.Result[vfolder.MountPolicy], error)
 }
 
+// FileTokenOps issues the file token of a vfolder.
+type FileTokenOps interface {
+	// Issue signs a token for the operations of the input on the vfolder. It needs the READ of
+	// the vfolder for an operation that reads files and the UPDATE for one that changes them.
+	Issue(ctx context.Context, id entity.VFolderID, in vfolder.FileTokenInput) (vfolder.FileToken, error)
+}
+
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(vfolder.Type(), op, errcode.InvalidInput).WithMsg(msg)

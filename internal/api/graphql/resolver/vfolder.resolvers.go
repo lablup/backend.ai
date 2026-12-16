@@ -182,8 +182,11 @@ func (r *mutationResolver) PurgeVFolderMountPolicy(ctx context.Context, vfolderI
 
 // IssueVFolderFileToken is the resolver for the issueVFolderFileToken field.
 func (r *mutationResolver) IssueVFolderFileToken(ctx context.Context, id uuid.UUID, input gen.IssueVFolderFileTokenInput) (*gen.VFolderFileToken, error) {
-	var zero *gen.VFolderFileToken
-	return zero, notImplemented("Mutation", "issueVFolderFileToken", "VFolderFileToken")
+	t, err := r.VFolderFileTokens.Issue(ctx, vfolderID(id), vfolder.FileTokenInput{Operations: input.Operations, PathPrefix: input.PathPrefix})
+	if err != nil {
+		return nil, err
+	}
+	return &gen.VFolderFileToken{Token: t.Token, URL: t.URL, ExpiresAt: t.ExpiresAt}, nil
 }
 
 // AdminVFolderAggregate is the resolver for the adminVFolderAggregate field.

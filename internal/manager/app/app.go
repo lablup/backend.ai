@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
+	filetokenservice "github.com/lablup/backend.ai/internal/service/vfolderfiletoken"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -63,6 +64,9 @@ type Options struct {
 	// Temporary: the config file of BEP-1088 will hold it. Empty means the creation of a
 	// network is invalid.
 	NetworkDriver string
+	// StorageProxies names the Storage Proxies and their file token keys. Empty means the
+	// issue of a file token is not implemented.
+	StorageProxies filetokenservice.Config
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -79,6 +83,7 @@ type Completed struct {
 	metrics           metricpresetservice.MetricStore
 	artifactStorage   string
 	networkDriver     string
+	storageProxies    *filetokenservice.Registry
 }
 
 // Complete fills the defaults and validates the options.
@@ -124,6 +129,10 @@ func (o Options) Complete() (Completed, error) {
 		}
 		metrics = prometheus
 	}
+	proxies, err := filetokenservice.NewRegistry(o.StorageProxies)
+	if err != nil {
+		return Completed{}, err
+	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -145,6 +154,7 @@ func (o Options) Complete() (Completed, error) {
 		metrics:           metrics,
 		artifactStorage:   o.ArtifactStorage,
 		networkDriver:     o.NetworkDriver,
+		storageProxies:    proxies,
 	}, nil
 }
 
@@ -182,6 +192,8 @@ type Server struct {
 	addr            string
 	// networkDriver is the name of the network driver a network is created with.
 	networkDriver string
+	// storageProxies are the Storage Proxies a file token is issued for.
+	storageProxies *filetokenservice.Registry
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -211,6 +223,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		metrics:           c.metrics,
 		artifactStorage:   c.artifactStorage,
 		networkDriver:     c.networkDriver,
+		storageProxies:    c.storageProxies,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -265,6 +278,7 @@ func (s *Server) Start(ctx context.Context) error {
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage, networkDriver: s.networkDriver,
+		storageProxies: s.storageProxies,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

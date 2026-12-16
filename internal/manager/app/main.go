@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"syscall"
 
+	filetokenservice "github.com/lablup/backend.ai/internal/service/vfolderfiletoken"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
@@ -102,6 +103,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address of the metric preset runs (env BACKEND_AI_METRIC_STORE_URL)")
+	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies and their file token keys (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
@@ -112,6 +114,13 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 			return Options{}, err
 		}
 		o.SecretEncryption = c
+	}
+	if *proxiesFile != "" {
+		c, err := filetokenservice.ReadConfig(*proxiesFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.StorageProxies = c
 	}
 	return o, nil
 }

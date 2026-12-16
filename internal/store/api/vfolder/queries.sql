@@ -252,3 +252,10 @@ SELECT DISTINCT kernel_groups.session_id
 FROM kernel_group_vfolder_mounts
 JOIN kernel_groups ON kernel_groups.id = kernel_group_vfolder_mounts.kernel_group_id
 WHERE kernel_group_vfolder_mounts.vfolder_id = @vfolder_id;
+
+-- name: GetFileTarget :one
+-- The state of a vfolder and the volume its files are on. A vfolder with no volume has an empty volume name.
+SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name
+FROM vfolders v
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+WHERE v.id = @id;
