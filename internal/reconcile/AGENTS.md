@@ -15,6 +15,13 @@ In this order:
 
 A job with no Machine (a periodic job) is registered with `Worker.RegisterRoutine(name, routine)` where `worker/app` builds the Worker; it runs on the server that holds the lease `name`.
 
+| Job | Lease | Package | Store |
+|---|---|---|---|
+| Retention sweep | `retention` | `worker/retention` (`retentionjob`) | `store/worker/retention` |
+| Notification sender | `notification` | `worker/notification` (`notificationjob`) | `store/worker/notification` |
+
+A job package defines the interface of its store (and of its sender) and implements `Name` and `Run` without importing `internal/routine`. `worker/app/jobs.go` registers the jobs, and the options of a job are fields of `worker/app` `Options`.
+
 ## Change the contract
 
 - When you change the contract in `doc.go`, change the contract section of `KNOWLEDGE.ko.md` and `KNOWLEDGE.md` in the same change. `go run ./tools/doclint check --base origin/v2` (pre-push and CI) and `--staged` (pre-commit) fail when a source of a `KNOWLEDGE.md` changes without it.

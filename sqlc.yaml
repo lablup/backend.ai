@@ -499,6 +499,18 @@ sql:
         <<: *go
         out: internal/store/worker/user/internal/sqlgen
   - <<: *store
+    queries: internal/store/worker/notification/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/notification/internal/sqlgen
+  - <<: *store
+    queries: internal/store/worker/retention/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/retention/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/runtimeobject/queries.sql
     gen:
       go:

@@ -42,6 +42,8 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `worker/lease` (package `leasestore`) | `reconcile.LeaseStore`. The times come from the database clock | `leases` |
 | `worker/listen` (package `listenstore`) | `Listener`, a routine the worker app starts. It sends the notifications on `Notifications` (`reconcile.Deps.Notifications`), connects again after a loss and pings an idle connection | none (a LISTEN connection on `wakeup.Channel`) |
 | `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition. A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | `transition_history` |
+| `worker/retention` (package `workerretention`) | the store of `worker/retention`: the enabled policies, one batch delete of a category in one transaction, `last_swept_at`. A category it does not sweep is reported, not deleted | `retention_policies` and the tables of the swept categories |
+| `worker/notification` (package `workernotification`) | the store of `worker/notification`: the read of `transition_history` for the rules, the deliveries and the result of an attempt | `notification_rules`, `notification_deliveries` |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 
 ## common
