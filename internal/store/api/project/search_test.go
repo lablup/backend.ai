@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -92,5 +93,30 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	spec, orders := projectstore.SpecOf(s)
 	// The order by name has no (name, id) index yet.
 	delete(orders, project.OrderName)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+func TestDeploymentOrdersUseAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := projectstore.New(projectstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     audit.New(),
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    wake{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, orders := projectstore.DeploymentSpecOf(s)
+	// The descending order by terminated_at (terminated_at DESC NULLS LAST, id DESC) has no
+	// index: the (terminated_at, id) index serves the ascending order only.
+	delete(orders, deployment.OrderTerminatedAt)
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

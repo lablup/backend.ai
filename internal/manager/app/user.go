@@ -17,9 +17,16 @@ import (
 type userSlot struct {
 	emptySlot
 	store *userstore.Store
+	// storage reads the storage group assignments the response of the REST tag lists.
+	storage *storageGroupSlot
 }
 
 func (s *userSlot) build(d storeDeps) error {
+	storage, err := slotOf[*storageGroupSlot](d)
+	if err != nil {
+		return err
+	}
+	s.storage = storage
 	st, err := userstore.New(userstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -38,7 +45,7 @@ func (s *userSlot) build(d storeDeps) error {
 }
 
 func (s *userSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	usersrest.Mount(mux, baseURL, s.store, v)
+	usersrest.Mount(mux, baseURL, usersrest.Stores{Ops: s.store, Storage: s.storage.store}, v)
 }
 
 func (s *userSlot) connect(r *resolver.Resolver) error {

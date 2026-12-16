@@ -14,6 +14,16 @@
 //   - Join and Leave are pipeline.Join and pipeline.Leave on a MembershipChange. Admit reads
 //     the project, applies project.CheckJoin or project.CheckLeave and leaves out the users
 //     of another domain.
+//   - An update that changes the resource policy or the storage policy replaces the READ share
+//     of the old policy with the share of the new one.
+//   - ScopedSearch and MySearch read the projects of the domains, the users, the resource
+//     groups and the container registry namespaces of the scopes. GlobalCursorSearch and
+//     GlobalAggregate read the projects of every domain.
+//   - SearchDeployments and SearchNetworks read the rows of those tables in the project with a
+//     spec and a scanner of this store. A network search with no condition on the state
+//     returns the ready networks.
+//   - ResourceGroupAssignmentLists reads the resource group assignments of the projects
+//     (pipeline.ReadNested).
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package projectstore

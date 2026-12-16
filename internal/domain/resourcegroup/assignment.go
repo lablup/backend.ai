@@ -104,3 +104,15 @@ func ReplaceSessionProfileOperation[K ScopeKind]() rbac.SuperadminOp {
 		CodeOperation: errcode.Update,
 	}}
 }
+
+// UserAssignmentList is the assignments of one user, by resource group.
+type UserAssignmentList struct {
+	UserID entity.UserID
+	Items  []UserAssignment
+}
+
+// ProjectAssignmentList is the assignments of one project, by resource group.
+type ProjectAssignmentList struct {
+	ProjectID entity.ProjectID
+	Items     []ProjectAssignment
+}

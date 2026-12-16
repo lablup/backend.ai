@@ -80,3 +80,22 @@ SELECT id, name, description, integration_name, type, domain_id, creator_id, res
 FROM projects
 WHERE id = @id
 FOR SHARE;
+
+-- name: ListProjectsOfUsers :many
+SELECT DISTINCT pv.entity_id AS project_id
+FROM virtual_entities uv
+JOIN entity_memberships m ON m.member_entity_id = uv.id
+JOIN virtual_entities pv ON pv.id = m.virtual_entity_id
+WHERE uv.entity_type = 'user' AND uv.entity_id = ANY(@user_ids::uuid[]) AND pv.entity_type = 'project';
+
+-- name: ListProjectResourceGroupAssignmentsOf :many
+SELECT project_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+FROM project_resource_group_assignments
+WHERE project_id = ANY(@ids::uuid[])
+ORDER BY project_id, resource_group_id;
+
+-- name: ListCurrentRevisionsOfDeployments :many
+SELECT d.id, rg.current_revision_id
+FROM deployments d
+JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY(@ids::uuid[]) AND rg.current_revision_id IS NOT NULL;

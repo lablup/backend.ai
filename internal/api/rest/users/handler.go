@@ -21,20 +21,35 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 	"github.com/lablup/backend.ai/internal/domain/user"
 )
 
 // Handler implements the generated strict server interface of the tag. An operation whose
 // store does not exist yet answers not-implemented.
 type Handler struct {
-	ops userapi.Ops
+	ops     userapi.Ops
+	storage StorageAssignments
+}
+
+// Stores are what the routes of the tag read: the Ops of the entity and the storage group
+// assignments.
+type Stores struct {
+	Ops     userapi.Ops
+	Storage StorageAssignments
+}
+
+// StorageAssignments reads the storage group assignments of each user, for the field of the
+// response that lists them.
+type StorageAssignments interface {
+	UserAssignmentLists(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, storagegroup.UserAssignmentList], error)
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops userapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -55,7 +70,11 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateUser201JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateUser201JSONResponse(out), nil
 }
 
 // GetUser reads one user.
@@ -64,7 +83,11 @@ func (h *Handler) GetUser(ctx context.Context, req gen.GetUserRequestObject) (ge
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetUser200JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, true)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetUser200JSONResponse(out), nil
 }
 
 // AdminSearchUsers reads one page of users.
@@ -91,9 +114,9 @@ func (h *Handler) AdminSearchUsers(ctx context.Context, req gen.AdminSearchUsers
 	if err != nil {
 		return nil, err
 	}
-	out := gen.UserPage{Items: make([]gen.User, 0, len(res.Items)), TotalCount: res.Total}
-	for _, u := range res.Items {
-		out.Items = append(out.Items, response(u))
+	out, err := h.page(ctx, res)
+	if err != nil {
+		return nil, err
 	}
 	return gen.AdminSearchUsers200JSONResponse(out), nil
 }
@@ -108,7 +131,11 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	return gen.UpdateUser200JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateUser200JSONResponse(out), nil
 }
 
 // DeleteUser soft deletes a user.
@@ -117,7 +144,11 @@ func (h *Handler) DeleteUser(ctx context.Context, req gen.DeleteUserRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	return gen.DeleteUser200JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteUser200JSONResponse(out), nil
 }
 
 // RestoreUser restores a soft deleted user.
@@ -126,7 +157,11 @@ func (h *Handler) RestoreUser(ctx context.Context, req gen.RestoreUserRequestObj
 	if err != nil {
 		return nil, err
 	}
-	return gen.RestoreUser200JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RestoreUser200JSONResponse(out), nil
 }
 
 // PurgeUser requests the permanent deletion of a soft deleted user.
@@ -135,7 +170,11 @@ func (h *Handler) PurgeUser(ctx context.Context, req gen.PurgeUserRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	return gen.PurgeUser202JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeUser202JSONResponse(out), nil
 }
 
 // PartialBulkUpdateUser updates each user of the items.
@@ -152,7 +191,11 @@ func (h *Handler) PartialBulkUpdateUser(ctx context.Context, req gen.PartialBulk
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkUpdateUser200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateUser200JSONResponse(out), nil
 }
 
 // PartialBulkDeleteUser soft deletes each user of the ids.
@@ -161,7 +204,11 @@ func (h *Handler) PartialBulkDeleteUser(ctx context.Context, req gen.PartialBulk
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkDeleteUser200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkDeleteUser200JSONResponse(out), nil
 }
 
 // PartialBulkRestoreUser restores each user of the ids.
@@ -170,7 +217,11 @@ func (h *Handler) PartialBulkRestoreUser(ctx context.Context, req gen.PartialBul
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkRestoreUser200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkRestoreUser200JSONResponse(out), nil
 }
 
 // PartialBulkPurgeUser requests the permanent deletion of each user of the ids.
@@ -179,7 +230,11 @@ func (h *Handler) PartialBulkPurgeUser(ctx context.Context, req gen.PartialBulkP
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkPurgeUser202JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkPurgeUser202JSONResponse(out), nil
 }
 
 func userID(id openapi_types.UUID) entity.UserID { return entity.NewID[entity.UserKind](id) }
@@ -202,26 +257,77 @@ func (h *Handler) GetMyUser(ctx context.Context, _ gen.GetMyUserRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetMyUser200JSONResponse(response(u)), nil
+	out, err := h.respond(ctx, u, true)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetMyUser200JSONResponse(out), nil
 }
 
 func notImplemented(op errcode.Operation) error {
 	return errcode.NewEntity(user.Type(), op, errcode.NotImplemented)
 }
 
-// AdminAggregateUsers is not implemented: the user store has no aggregate yet.
-func (h *Handler) AdminAggregateUsers(context.Context, gen.AdminAggregateUsersRequestObject) (gen.AdminAggregateUsersResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+// AdminAggregateUsers computes the values of the users in total and for each group.
+func (h *Handler) AdminAggregateUsers(ctx context.Context, req gen.AdminAggregateUsersRequestObject) (gen.AdminAggregateUsersResponseObject, error) {
+	var in user.AggregateInput
+	if b := req.Body; b != nil {
+		in.Limit = b.Limit
+		var err error
+		if b.Filter != nil {
+			if in.Filter, err = globalFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+		if in.GroupBy, err = aggregateGroups(b.GroupBy); err != nil {
+			return nil, err
+		}
+		if b.OrderBy != nil {
+			if in.Order, err = aggregateOrders(*b.OrderBy); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.ops.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminAggregateUsers200JSONResponse(aggregateResult(in.GroupBy, res)), nil
 }
 
-// UpdateMyUser is not implemented: the user store has no update of the acting user yet.
-func (h *Handler) UpdateMyUser(context.Context, gen.UpdateMyUserRequestObject) (gen.UpdateMyUserResponseObject, error) {
-	return nil, notImplemented(errcode.Update)
+// UpdateMyUser changes the fields of the user the request runs as.
+func (h *Handler) UpdateMyUser(ctx context.Context, req gen.UpdateMyUserRequestObject) (gen.UpdateMyUserResponseObject, error) {
+	b := req.Body
+	in := user.MyUpdateInput{FullName: b.FullName, Force: b.Force != nil && *b.Force}
+	switch {
+	case b.AllowedClientIps.IsNull():
+		in.AllowedClientIPs = patch.Null[[]netip.Prefix]()
+	case !b.AllowedClientIps.IsOmitted():
+		v, _ := b.AllowedClientIps.Get()
+		ips, err := prefixes(v, errcode.Update)
+		if err != nil {
+			return nil, err
+		}
+		in.AllowedClientIPs = patch.Set(ips)
+	}
+	u, err := h.ops.UpdateMy(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.respond(ctx, u, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateMyUser200JSONResponse(out), nil
 }
 
-// GetMyClientIp is not implemented.
-func (h *Handler) GetMyClientIp(context.Context, gen.GetMyClientIpRequestObject) (gen.GetMyClientIpResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+// GetMyClientIp reads the client IP of the request.
+func (h *Handler) GetMyClientIp(ctx context.Context, _ gen.GetMyClientIpRequestObject) (gen.GetMyClientIpResponseObject, error) {
+	ip, ok := requestctx.ClientIPFrom(ctx)
+	if !ok {
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Internal).WithMsg("the address of the request is unknown")
+	}
+	return gen.GetMyClientIp200JSONResponse(gen.MyClientIp{ClientIp: ip.String()}), nil
 }
 
 // PartialBulkCreateUser is not implemented: the user store has no partial bulk create yet.
@@ -229,14 +335,90 @@ func (h *Handler) PartialBulkCreateUser(context.Context, gen.PartialBulkCreateUs
 	return nil, notImplemented(errcode.Create)
 }
 
-// ScopedSearchUsers is not implemented: the user search has no project or role scope yet.
-func (h *Handler) ScopedSearchUsers(context.Context, gen.ScopedSearchUsersRequestObject) (gen.ScopedSearchUsersResponseObject, error) {
-	return nil, notImplemented(errcode.Search)
+// ScopedSearchUsers reads one page of the users of the scopes.
+func (h *Handler) ScopedSearchUsers(ctx context.Context, req gen.ScopedSearchUsersRequestObject) (gen.ScopedSearchUsersResponseObject, error) {
+	b := req.Body
+	page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := user.SearchInput{Page: page}
+	if b.Filter != nil {
+		if in.Filter, err = scopedFilter(*b.Filter); err != nil {
+			return nil, err
+		}
+	}
+	if b.OrderBy != nil {
+		if in.Order, err = orders(*b.OrderBy); err != nil {
+			return nil, err
+		}
+	}
+	res, err := h.ops.ScopedSearch(ctx, scopes(b.Scope), in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.page(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedSearchUsers200JSONResponse(out), nil
 }
 
-// AdminSearchUsersCursor is not implemented: the user store has no cursor search yet.
-func (h *Handler) AdminSearchUsersCursor(context.Context, gen.AdminSearchUsersCursorRequestObject) (gen.AdminSearchUsersCursorResponseObject, error) {
-	return nil, notImplemented(errcode.Search)
+// AdminSearchUsersCursor reads the users after a cursor.
+func (h *Handler) AdminSearchUsersCursor(ctx context.Context, req gen.AdminSearchUsersCursorRequestObject) (gen.AdminSearchUsersCursorResponseObject, error) {
+	var in user.CursorInput
+	if b := req.Body; b != nil {
+		in.First, in.After = b.Limit, b.After
+		if b.Filter != nil {
+			f, err := globalFilter(*b.Filter)
+			if err != nil {
+				return nil, err
+			}
+			in.Filter = f
+		}
+	}
+	page, err := h.ops.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	users := make([]user.User, len(page.Items))
+	for i, it := range page.Items {
+		users[i] = it.User
+	}
+	nodes, err := h.responses(ctx, users, true)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.UserConnection{Edges: make([]gen.UserEdge, len(page.Items)), PageInfo: gen.PageInfo{HasNextPage: page.HasNext}}
+	for i, it := range page.Items {
+		out.Edges[i] = gen.UserEdge{Cursor: it.Cursor, Node: nodes[i]}
+	}
+	if n := len(page.Items); n > 0 {
+		out.PageInfo.StartCursor = &page.Items[0].Cursor
+		out.PageInfo.EndCursor = &page.Items[n-1].Cursor
+	}
+	return gen.AdminSearchUsersCursor200JSONResponse(out), nil
+}
+
+// scopes converts the scope of a scoped search.
+func scopes(s gen.UserScope) []user.Scope {
+	var out []user.Scope
+	if s.DomainIds != nil {
+		for _, id := range *s.DomainIds {
+			out = append(out, user.DomainScope(entity.NewID[entity.DomainKind](id)))
+		}
+	}
+	if s.ProjectIds != nil {
+		for _, id := range *s.ProjectIds {
+			out = append(out, user.ProjectScope(entity.NewID[entity.ProjectKind](id)))
+		}
+	}
+	if s.RoleIds != nil {
+		for _, id := range *s.RoleIds {
+			out = append(out, user.RoleScope(entity.NewID[entity.RoleKind](id)))
+		}
+	}
+	return out
 }
 
 func createInput(b gen.CreateUserInput) (user.CreateInput, error) {
@@ -472,18 +654,109 @@ func response(u user.User) gen.User {
 	return out
 }
 
-func payload(res query.Partial[entity.UserID, user.User]) gen.PartialBulkUserPayload {
-	out := gen.PartialBulkUserPayload{
-		Successes: make([]gen.User, 0, len(res.Successes)),
-		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+func (h *Handler) payload(ctx context.Context, res query.Partial[entity.UserID, user.User]) (gen.PartialBulkUserPayload, error) {
+	succ, err := h.responses(ctx, res.Successes, false)
+	if err != nil {
+		return gen.PartialBulkUserPayload{}, err
 	}
-	for _, u := range res.Successes {
-		out.Successes = append(out.Successes, response(u))
-	}
+	out := gen.PartialBulkUserPayload{Successes: succ, Failed: make([]gen.PartialBulkFailure, 0, len(res.Failed))}
 	for _, f := range res.Failed {
 		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: userapi.FailureMessage(f.Err)})
 	}
-	return out
+	return out, nil
+}
+
+// page converts one page of a search.
+func (h *Handler) page(ctx context.Context, res query.Result[user.User]) (gen.UserPage, error) {
+	items, err := h.responses(ctx, res.Items, true)
+	if err != nil {
+		return gen.UserPage{}, err
+	}
+	return gen.UserPage{Items: items, TotalCount: res.Total}, nil
+}
+
+// respond converts one user with its assignments. strict is as in responses.
+func (h *Handler) respond(ctx context.Context, u user.User, strict bool) (gen.User, error) {
+	out, err := h.responses(ctx, []user.User{u}, strict)
+	if err != nil {
+		return gen.User{}, err
+	}
+	return out[0], nil
+}
+
+// responses converts the users with their resource group and storage group assignments, read
+// with one query each for all the users. A user whose assignments are not readable is an
+// error when strict (a read) and has empty lists otherwise (a write has done its work).
+func (h *Handler) responses(ctx context.Context, users []user.User, strict bool) ([]gen.User, error) {
+	out := make([]gen.User, len(users))
+	if len(users) == 0 {
+		return out, nil
+	}
+	ids := make([]entity.UserID, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	resource, err := h.ops.ResourceGroupAssignmentLists(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	storage, err := h.storage.UserAssignmentLists(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	if strict {
+		for _, f := range resource.Failed {
+			return nil, f.Err
+		}
+		for _, f := range storage.Failed {
+			return nil, f.Err
+		}
+	}
+	resourceOf := make(map[entity.UserID][]gen.UserResourceGroupAssignment, len(ids))
+	for _, l := range resource.Successes {
+		items := make([]gen.UserResourceGroupAssignment, len(l.Items))
+		for i, a := range l.Items {
+			items[i] = gen.UserResourceGroupAssignment{
+				UserId: a.ScopeID.UUID(), ResourceGroupId: a.ResourceGroupID.UUID(),
+				ResourcePolicyId: uuidOf(a.ResourcePolicyID), SessionProfileId: uuidOf(a.SessionProfileID),
+				CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+			}
+		}
+		resourceOf[l.UserID] = items
+	}
+	storageOf := make(map[entity.UserID][]gen.UserStorageGroupAssignment, len(ids))
+	for _, l := range storage.Successes {
+		items := make([]gen.UserStorageGroupAssignment, len(l.Items))
+		for i, a := range l.Items {
+			items[i] = gen.UserStorageGroupAssignment{
+				UserId: a.UserID.UUID(), StorageGroupId: a.StorageGroupID.UUID(),
+				StoragePolicyId: uuidOf(a.StoragePolicyID), StorageProfileId: uuidOf(a.StorageProfileID),
+				CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+			}
+		}
+		storageOf[l.UserID] = items
+	}
+	for i, u := range users {
+		out[i] = response(u)
+		out[i].ResourceGroupAssignments = nonNil(resourceOf[u.ID])
+		out[i].StorageGroupAssignments = nonNil(storageOf[u.ID])
+	}
+	return out, nil
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func uuidOf[K entity.Kind](id *entity.ID[K]) *openapi_types.UUID {
+	if id == nil {
+		return nil
+	}
+	v := id.UUID()
+	return &v
 }
 
 // orders converts the order keys. The request validation guarantees one property per key.
@@ -576,4 +849,55 @@ func baseFilter(f gen.AdminUserFilter) (user.Filter, error) {
 	out.CreatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt))
 	out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	return out, nil
+}
+
+// scopedFilter converts the filter of the scoped search. It has the fields of the admin
+// filter, so it is copied onto one and converted by globalFilter.
+func scopedFilter(f gen.ScopedUserFilter) (user.Filter, error) {
+	return globalFilter(adminOfScoped(f))
+}
+
+func adminOfScoped(f gen.ScopedUserFilter) gen.AdminUserFilter {
+	out := gen.AdminUserFilter{
+		ContainerMainGid:   f.ContainerMainGid,
+		ContainerUid:       f.ContainerUid,
+		CreatedAt:          f.CreatedAt,
+		Description:        f.Description,
+		DesiredState:       f.DesiredState,
+		Domain:             f.Domain,
+		DomainId:           f.DomainId,
+		Email:              f.Email,
+		EmailVerified:      f.EmailVerified,
+		FullName:           f.FullName,
+		Id:                 f.Id,
+		IntegrationName:    f.IntegrationName,
+		IsActive:           f.IsActive,
+		Labels:             f.Labels,
+		NeedPasswordChange: f.NeedPasswordChange,
+		Projects:           f.Projects,
+		ResourcePolicyId:   f.ResourcePolicyId,
+		Role:               f.Role,
+		Roles:              f.Roles,
+		SessionProfileId:   f.SessionProfileId,
+		State:              f.State,
+		StoragePolicyId:    f.StoragePolicyId,
+		StorageProfileId:   f.StorageProfileId,
+		TotpActivated:      f.TotpActivated,
+		TotpActivatedAt:    f.TotpActivatedAt,
+		UpdatedAt:          f.UpdatedAt,
+		Username:           f.Username,
+	}
+	out.AND, out.OR, out.NOT = adminOfScopedList(f.AND), adminOfScopedList(f.OR), adminOfScopedList(f.NOT)
+	return out
+}
+
+func adminOfScopedList(list *[]gen.ScopedUserFilter) *[]gen.AdminUserFilter {
+	if list == nil {
+		return nil
+	}
+	out := make([]gen.AdminUserFilter, len(*list))
+	for i, f := range *list {
+		out[i] = adminOfScoped(f)
+	}
+	return &out
 }

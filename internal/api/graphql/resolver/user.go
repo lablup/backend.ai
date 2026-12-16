@@ -84,28 +84,26 @@ func intPtr(p *int32) *int {
 
 func userNode(u user.User) *gen.User {
 	out := &gen.User{
-		ID:                       compat.EncodeID(userTypeName, u.ID),
-		EntityID:                 u.ID.UUID(),
-		Username:                 u.Username,
-		Email:                    u.Email,
-		FullName:                 u.FullName,
-		Description:              u.Description,
-		IntegrationName:          u.IntegrationName,
-		Role:                     gen.UserRole(strings.ToUpper(string(u.Role))),
-		DomainID:                 u.DomainID.UUID(),
-		ResourcePolicyID:         u.ResourcePolicyID.UUID(),
-		StoragePolicyID:          u.StoragePolicyID.UUID(),
-		StorageProfileID:         uuidPtr(u.StorageProfileID),
-		SessionProfileID:         uuidPtr(u.SessionProfileID),
-		IsActive:                 u.IsActive,
-		EmailVerified:            u.EmailVerified,
-		Totp:                     &gen.UserTotp{Activated: u.TOTP.Activated, ActivatedAt: u.TOTP.ActivatedAt},
-		Container:                &gen.UserContainer{UID: intPtr(u.ContainerUID), MainGid: intPtr(u.ContainerMainGID)},
-		State:                    gen.UserState(strings.ToUpper(string(u.State))),
-		CreatedAt:                u.CreatedAt,
-		UpdatedAt:                u.UpdatedAt,
-		ResourceGroupAssignments: []*gen.UserResourceGroupAssignment{},
-		StorageGroupAssignments:  []*gen.UserStorageGroupAssignment{},
+		ID:               compat.EncodeID(userTypeName, u.ID),
+		EntityID:         u.ID.UUID(),
+		Username:         u.Username,
+		Email:            u.Email,
+		FullName:         u.FullName,
+		Description:      u.Description,
+		IntegrationName:  u.IntegrationName,
+		Role:             gen.UserRole(strings.ToUpper(string(u.Role))),
+		DomainID:         u.DomainID.UUID(),
+		ResourcePolicyID: u.ResourcePolicyID.UUID(),
+		StoragePolicyID:  u.StoragePolicyID.UUID(),
+		StorageProfileID: uuidPtr(u.StorageProfileID),
+		SessionProfileID: uuidPtr(u.SessionProfileID),
+		IsActive:         u.IsActive,
+		EmailVerified:    u.EmailVerified,
+		Totp:             &gen.UserTotp{Activated: u.TOTP.Activated, ActivatedAt: u.TOTP.ActivatedAt},
+		Container:        &gen.UserContainer{UID: intPtr(u.ContainerUID), MainGid: intPtr(u.ContainerMainGID)},
+		State:            gen.UserState(strings.ToUpper(string(u.State))),
+		CreatedAt:        u.CreatedAt,
+		UpdatedAt:        u.UpdatedAt,
 	}
 	if u.Password != nil {
 		out.Password = &gen.UserPassword{ChangeRequired: u.Password.ChangeRequired, ChangedAt: u.Password.ChangedAt}
@@ -306,16 +304,20 @@ func userOrders(keys []*gen.UserOrderBy) []query.Order[user.OrderField] {
 	return out
 }
 
-// globalUserFilter converts the filter of the admin search. The filters on the relations of a
-// user, on the container account and on the TOTP state have no counterpart in user.Filter,
-// so a request that sets one is rejected rather than ignored.
-func globalUserFilter(f gen.AdminUserFilter) (user.Filter, error) {
-	if f.Domain != nil || f.Projects != nil || f.Roles != nil || f.Labels != nil || f.ContainerUID != nil ||
-		f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
-		return user.Filter{}, userapi.InvalidFilter("the filters on domain, projects, roles, labels, the container account, the TOTP state and needPasswordChange are not supported")
-	}
+// userFilterFields are the fields the admin, the scoped and the nested user filters share.
+type userFilterFields struct {
+	EntityID, DomainID, ResourcePolicyID, StoragePolicyID, StorageProfileID, SessionProfileID *gen.UUIDFilter
+	Username, Email, FullName, Description, IntegrationName                                   *gen.StringFilter
+	Role                                                                                      *gen.UserRoleEnumFilter
+	State                                                                                     *gen.UserStateEnumFilter
+	DesiredState                                                                              *gen.UserDesiredStateEnumFilter
+	IsActive, EmailVerified                                                                   *bool
+	CreatedAt, UpdatedAt                                                                      *gen.DateTimeFilter
+}
+
+// userFieldsFilter converts the shared fields of a user filter.
+func userFieldsFilter(f userFilterFields) user.Filter {
 	var out user.Filter
-	var err error
 	out.Username, out.Email, out.FullName = stringFilter(f.Username), stringFilter(f.Email), stringFilter(f.FullName)
 	out.Description, out.IntegrationName = stringFilter(f.Description), stringFilter(f.IntegrationName)
 	out.EntityID, out.DomainID = uuidFilter(f.EntityID), uuidFilter(f.DomainID)
@@ -332,6 +334,28 @@ func globalUserFilter(f gen.AdminUserFilter) (user.Filter, error) {
 		out.DesiredState = enumFilter[gen.UserDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
 	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
+	return out
+}
+
+// errUnsupportedUserFilter is the error of a user filter on a field that user.Filter has no
+// counterpart for: the relations of a user, the container account and the TOTP state. A
+// request that sets one is rejected rather than ignored.
+func errUnsupportedUserFilter() error {
+	return userapi.InvalidFilter("the filters on domain, projects, roles, labels, the container account, the TOTP state and needPasswordChange are not supported")
+}
+
+// globalUserFilter converts the filter of the admin search.
+func globalUserFilter(f gen.AdminUserFilter) (user.Filter, error) {
+	if f.Domain != nil || f.Projects != nil || f.Roles != nil || f.Labels != nil || f.ContainerUID != nil ||
+		f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
+		return user.Filter{}, errUnsupportedUserFilter()
+	}
+	out := userFieldsFilter(userFilterFields{
+		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID,
+		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
+		f.IsActive, f.EmailVerified, f.CreatedAt, f.UpdatedAt,
+	})
+	var err error
 	if out.And, err = nestedUserFilters(f.And); err != nil {
 		return user.Filter{}, err
 	}
@@ -357,6 +381,167 @@ func nestedUserFilters(list []*gen.AdminUserFilter) ([]user.Filter, error) {
 		out[i] = c
 	}
 	return out, nil
+}
+
+// scopedUserFilter converts the filter of the scoped search.
+func scopedUserFilter(f gen.ScopedUserFilter) (user.Filter, error) {
+	if f.Domain != nil || f.Projects != nil || f.Roles != nil || f.Labels != nil || f.ContainerUID != nil ||
+		f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
+		return user.Filter{}, errUnsupportedUserFilter()
+	}
+	out := userFieldsFilter(userFilterFields{
+		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID,
+		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
+		f.IsActive, f.EmailVerified, f.CreatedAt, f.UpdatedAt,
+	})
+	for _, n := range []struct {
+		dst  *[]user.Filter
+		list []*gen.ScopedUserFilter
+	}{{&out.And, f.And}, {&out.Or, f.Or}, {&out.Not, f.Not}} {
+		for _, c := range n.list {
+			conv, err := scopedUserFilter(*c)
+			if err != nil {
+				return user.Filter{}, err
+			}
+			*n.dst = append(*n.dst, conv)
+		}
+	}
+	return out, nil
+}
+
+// baseUserFilter converts the filter of the users under a parent (Project.users).
+func baseUserFilter(f gen.UserFilter) (user.Filter, error) {
+	if f.ContainerUID != nil || f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
+		return user.Filter{}, errUnsupportedUserFilter()
+	}
+	return userFieldsFilter(userFilterFields{
+		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID,
+		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
+		f.IsActive, f.EmailVerified, f.CreatedAt, f.UpdatedAt,
+	}), nil
+}
+
+// userScopes turns a scope argument into the scopes of a search.
+func userScopes(s gen.UserScope) []user.Scope {
+	var out []user.Scope
+	for _, id := range s.DomainIds {
+		out = append(out, user.DomainScope(entity.NewID[entity.DomainKind](id)))
+	}
+	for _, id := range s.ProjectIds {
+		out = append(out, user.ProjectScope(projectID(id)))
+	}
+	for _, id := range s.RoleIds {
+		out = append(out, user.RoleScope(entity.NewID[entity.RoleKind](id)))
+	}
+	return out
+}
+
+// userGroups returns the group fields a request sets, in the fixed order of the fields.
+func userGroups(g *gen.UserGroupBy) ([]query.Group[user.GroupField], error) {
+	if g == nil {
+		return nil, nil
+	}
+	var out []query.Group[user.GroupField]
+	add := func(f user.GroupField) { out = append(out, query.Group[user.GroupField]{Field: f}) }
+	if g.DomainID != nil {
+		add(user.GroupDomain)
+	}
+	for _, e := range []struct {
+		field user.GroupField
+		group *gen.EnumGroup
+	}{{user.GroupRole, g.Role}, {user.GroupState, g.State}} {
+		if e.group == nil {
+			continue
+		}
+		if e.group.IncludeEmpty != nil && *e.group.IncludeEmpty {
+			return nil, userapi.InvalidFilter("includeEmpty of a group is not supported")
+		}
+		add(e.field)
+	}
+	if g.IsActive != nil {
+		add(user.GroupIsActive)
+	}
+	if g.CreatedAt != nil {
+		interval, tz := aggregateInterval(g.CreatedAt.Interval), g.CreatedAt.Timezone
+		out = append(out, query.Group[user.GroupField]{Field: user.GroupCreatedAt, Interval: &interval, Timezone: &tz})
+	}
+	return out, nil
+}
+
+func userAggregateOrders(keys []*gen.UserAggregateOrderBy) []query.Order[user.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
+	out := make([]query.Order[user.AggregatePart], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			part user.AggregatePart
+			dir  *gen.OrderDirection
+		}{
+			{user.PartDomain, k.DomainID}, {user.PartRole, k.Role}, {user.PartState, k.State},
+			{user.PartIsActive, k.IsActive}, {user.PartCreatedAt, k.CreatedAt}, {user.PartCount, k.Count},
+		} {
+			if e.dir != nil {
+				out = append(out, query.Order[user.AggregatePart]{Field: e.part, Direction: orderDirection(*e.dir)})
+			}
+		}
+	}
+	return out
+}
+
+func userAggregate(groups []query.Group[user.GroupField], res query.AggregateResult) *gen.UserAggregate {
+	out := &gen.UserAggregate{Total: &gen.UserAggregateValues{Count: res.Total.Count}, Groups: make([]*gen.UserAggregateGroup, 0, len(res.Groups))}
+	for _, g := range res.Groups {
+		key := &gen.UserGroupKey{}
+		for i, f := range groups {
+			k := g.Keys[i]
+			switch f.Field {
+			case user.GroupDomain:
+				key.DomainID = k.UUID
+			case user.GroupRole:
+				if k.Text != nil {
+					s := gen.UserRole(strings.ToUpper(*k.Text))
+					key.Role = &s
+				}
+			case user.GroupState:
+				if k.Text != nil {
+					s := gen.UserState(strings.ToUpper(*k.Text))
+					key.State = &s
+				}
+			case user.GroupIsActive:
+				key.IsActive = k.Bool
+			case user.GroupCreatedAt:
+				key.CreatedAt = k.Time
+			}
+		}
+		out.Groups = append(out.Groups, &gen.UserAggregateGroup{Key: key, Count: g.Values.Count})
+	}
+	return out
+}
+
+func userConnection(p user.CursorPage, skip query.Skip) *gen.UserConnection {
+	out := &gen.UserConnection{Edges: make([]*gen.UserEdge, 0, len(p.Items)), PageInfo: &gen.PageInfo{HasNextPage: p.HasNext}}
+	for _, it := range p.Items {
+		edge := &gen.UserEdge{Cursor: it.Cursor}
+		if !skip.Items {
+			edge.Node = userNode(it.User)
+		}
+		out.Edges = append(out.Edges, edge)
+	}
+	if n := len(p.Items); n > 0 {
+		out.PageInfo.StartCursor = &p.Items[0].Cursor
+		out.PageInfo.EndCursor = &p.Items[n-1].Cursor
+	}
+	return out
+}
+
+// userPage converts the result of a user search to a page.
+func userPage(res query.Result[user.User]) *gen.UserPage {
+	out := &gen.UserPage{Items: make([]*gen.User, 0, len(res.Items)), TotalCount: res.Total}
+	for _, u := range res.Items {
+		out.Items = append(out.Items, userNode(u))
+	}
+	return out
 }
 
 // userNodes is the batch function of the User loader: it reads the users of keys in one bulk

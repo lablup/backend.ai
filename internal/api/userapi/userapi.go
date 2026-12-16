@@ -1,12 +1,15 @@
 package userapi
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	"github.com/lablup/backend.ai/internal/domain/user"
 )
 
@@ -19,6 +22,13 @@ type Ops interface {
 	capability.SoftDeleter[entity.UserID, user.User]
 	capability.Purger[entity.UserID, user.User]
 	capability.GlobalOffsetSearcher[user.SearchInput, user.User]
+	capability.ScopedOffsetSearcher[user.Scope, user.SearchInput, user.User]
+	capability.GlobalCursorSearcher[user.CursorInput, user.CursorPage]
+	capability.GlobalAggregator[user.AggregateInput]
+	// UpdateMy changes the full name and the allowed client IPs of the acting user.
+	UpdateMy(ctx context.Context, in user.MyUpdateInput) (user.User, error)
+	// ResourceGroupAssignmentLists reads the resource group assignments of each user.
+	ResourceGroupAssignmentLists(ctx context.Context, ids []entity.UserID) (query.Partial[entity.UserID, resourcegroup.UserAssignmentList], error)
 }
 
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.

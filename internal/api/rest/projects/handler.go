@@ -21,19 +21,34 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 )
 
 // Handler implements the generated strict server interface of the tag. An operation whose
 // store does not exist yet answers not-implemented.
 type Handler struct {
-	ops projectapi.Ops
+	ops     projectapi.Ops
+	storage StorageAssignments
+}
+
+// Stores are what the routes of the tag read: the Ops of the entity and the storage group
+// assignments.
+type Stores struct {
+	Ops     projectapi.Ops
+	Storage StorageAssignments
+}
+
+// StorageAssignments reads the storage group assignments of each project, for the field of the
+// response that lists them.
+type StorageAssignments interface {
+	ProjectAssignmentLists(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, storagegroup.ProjectAssignmentList], error)
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops projectapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -60,7 +75,11 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateProject201JSONResponse(response(p)), nil
+	out, err := h.respond(ctx, p, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateProject201JSONResponse(out), nil
 }
 
 // GetProject reads one project.
@@ -69,7 +88,11 @@ func (h *Handler) GetProject(ctx context.Context, req gen.GetProjectRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetProject200JSONResponse(response(p)), nil
+	out, err := h.respond(ctx, p, true)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetProject200JSONResponse(out), nil
 }
 
 // AdminSearchProjects reads one page of projects.
@@ -96,9 +119,9 @@ func (h *Handler) AdminSearchProjects(ctx context.Context, req gen.AdminSearchPr
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ProjectPage{Items: make([]gen.Project, 0, len(res.Items)), TotalCount: res.Total}
-	for _, p := range res.Items {
-		out.Items = append(out.Items, response(p))
+	out, err := h.page(ctx, res)
+	if err != nil {
+		return nil, err
 	}
 	return gen.AdminSearchProjects200JSONResponse(out), nil
 }
@@ -113,7 +136,11 @@ func (h *Handler) UpdateProject(ctx context.Context, req gen.UpdateProjectReques
 	if err != nil {
 		return nil, err
 	}
-	return gen.UpdateProject200JSONResponse(response(p)), nil
+	out, err := h.respond(ctx, p, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateProject200JSONResponse(out), nil
 }
 
 // DeleteProject soft deletes a project.
@@ -122,7 +149,11 @@ func (h *Handler) DeleteProject(ctx context.Context, req gen.DeleteProjectReques
 	if err != nil {
 		return nil, err
 	}
-	return gen.DeleteProject200JSONResponse(response(p)), nil
+	out, err := h.respond(ctx, p, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteProject200JSONResponse(out), nil
 }
 
 // RestoreProject restores a soft deleted project.
@@ -131,7 +162,11 @@ func (h *Handler) RestoreProject(ctx context.Context, req gen.RestoreProjectRequ
 	if err != nil {
 		return nil, err
 	}
-	return gen.RestoreProject200JSONResponse(response(p)), nil
+	out, err := h.respond(ctx, p, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RestoreProject200JSONResponse(out), nil
 }
 
 // PurgeProject requests the permanent deletion of a soft deleted project.
@@ -140,7 +175,11 @@ func (h *Handler) PurgeProject(ctx context.Context, req gen.PurgeProjectRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.PurgeProject202JSONResponse(response(p)), nil
+	out, err := h.respond(ctx, p, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeProject202JSONResponse(out), nil
 }
 
 // PartialBulkUpdateProject updates each project of the items.
@@ -157,7 +196,11 @@ func (h *Handler) PartialBulkUpdateProject(ctx context.Context, req gen.PartialB
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkUpdateProject200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateProject200JSONResponse(out), nil
 }
 
 // PartialBulkDeleteProject soft deletes each project of the ids.
@@ -166,7 +209,11 @@ func (h *Handler) PartialBulkDeleteProject(ctx context.Context, req gen.PartialB
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkDeleteProject200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkDeleteProject200JSONResponse(out), nil
 }
 
 // PartialBulkRestoreProject restores each project of the ids.
@@ -175,7 +222,11 @@ func (h *Handler) PartialBulkRestoreProject(ctx context.Context, req gen.Partial
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkRestoreProject200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkRestoreProject200JSONResponse(out), nil
 }
 
 // PartialBulkPurgeProject requests the permanent deletion of each project of the ids.
@@ -184,7 +235,11 @@ func (h *Handler) PartialBulkPurgeProject(ctx context.Context, req gen.PartialBu
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkPurgeProject202JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkPurgeProject202JSONResponse(out), nil
 }
 
 // JoinProjectUsers puts the users on the project.
@@ -210,19 +265,91 @@ func notImplemented(op errcode.Operation) error {
 	return errcode.NewEntity(project.Type(), op, errcode.NotImplemented)
 }
 
-// AdminAggregateProjects is not implemented: the project store has no aggregate yet.
-func (h *Handler) AdminAggregateProjects(context.Context, gen.AdminAggregateProjectsRequestObject) (gen.AdminAggregateProjectsResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+// AdminAggregateProjects computes the values of the projects in total and for each group.
+func (h *Handler) AdminAggregateProjects(ctx context.Context, req gen.AdminAggregateProjectsRequestObject) (gen.AdminAggregateProjectsResponseObject, error) {
+	var in project.AggregateInput
+	if b := req.Body; b != nil {
+		in.Limit = b.Limit
+		var err error
+		if b.Filter != nil {
+			if in.Filter, err = globalFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+		if in.GroupBy, err = aggregateGroups(b.GroupBy); err != nil {
+			return nil, err
+		}
+		if b.OrderBy != nil {
+			if in.Order, err = aggregateOrders(*b.OrderBy); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.ops.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminAggregateProjects200JSONResponse(aggregateResult(in.GroupBy, res)), nil
 }
 
-// MySearchProjects is not implemented: the project search has no user scope yet.
-func (h *Handler) MySearchProjects(context.Context, gen.MySearchProjectsRequestObject) (gen.MySearchProjectsResponseObject, error) {
-	return nil, notImplemented(errcode.Search)
+// MySearchProjects reads one page of the projects of the user the request runs as.
+func (h *Handler) MySearchProjects(ctx context.Context, req gen.MySearchProjectsRequestObject) (gen.MySearchProjectsResponseObject, error) {
+	var in project.SearchInput
+	if b := req.Body; b != nil {
+		page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+		if err != nil {
+			return nil, err
+		}
+		in.Page = page
+		if b.Filter != nil {
+			if in.Filter, err = scopedFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+		if b.OrderBy != nil {
+			if in.Order, err = orders(*b.OrderBy); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.ops.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.page(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.MySearchProjects200JSONResponse(out), nil
 }
 
-// ScopedSearchProjects is not implemented: the project search has no scope yet.
-func (h *Handler) ScopedSearchProjects(context.Context, gen.ScopedSearchProjectsRequestObject) (gen.ScopedSearchProjectsResponseObject, error) {
-	return nil, notImplemented(errcode.Search)
+// ScopedSearchProjects reads one page of the projects of the scopes.
+func (h *Handler) ScopedSearchProjects(ctx context.Context, req gen.ScopedSearchProjectsRequestObject) (gen.ScopedSearchProjectsResponseObject, error) {
+	b := req.Body
+	page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := project.SearchInput{Page: page}
+	if b.Filter != nil {
+		if in.Filter, err = scopedFilter(*b.Filter); err != nil {
+			return nil, err
+		}
+	}
+	if b.OrderBy != nil {
+		if in.Order, err = orders(*b.OrderBy); err != nil {
+			return nil, err
+		}
+	}
+	res, err := h.ops.ScopedSearch(ctx, scopes(b.Scope), in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.page(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedSearchProjects200JSONResponse(out), nil
 }
 
 // PartialBulkCreateProject is not implemented: the project store has no partial bulk create yet.
@@ -230,9 +357,66 @@ func (h *Handler) PartialBulkCreateProject(context.Context, gen.PartialBulkCreat
 	return nil, notImplemented(errcode.Create)
 }
 
-// AdminSearchProjectsCursor is not implemented: the project store has no cursor search yet.
-func (h *Handler) AdminSearchProjectsCursor(context.Context, gen.AdminSearchProjectsCursorRequestObject) (gen.AdminSearchProjectsCursorResponseObject, error) {
-	return nil, notImplemented(errcode.Search)
+// AdminSearchProjectsCursor reads the projects after a cursor.
+func (h *Handler) AdminSearchProjectsCursor(ctx context.Context, req gen.AdminSearchProjectsCursorRequestObject) (gen.AdminSearchProjectsCursorResponseObject, error) {
+	var in project.CursorInput
+	if b := req.Body; b != nil {
+		in.First, in.After = b.Limit, b.After
+		if b.Filter != nil {
+			f, err := globalFilter(*b.Filter)
+			if err != nil {
+				return nil, err
+			}
+			in.Filter = f
+		}
+	}
+	page, err := h.ops.GlobalCursorSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	projects := make([]project.Project, len(page.Items))
+	for i, it := range page.Items {
+		projects[i] = it.Project
+	}
+	nodes, err := h.responses(ctx, projects, true)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ProjectConnection{Edges: make([]gen.ProjectEdge, len(page.Items)), PageInfo: gen.PageInfo{HasNextPage: page.HasNext}}
+	for i, it := range page.Items {
+		out.Edges[i] = gen.ProjectEdge{Cursor: it.Cursor, Node: nodes[i]}
+	}
+	if n := len(page.Items); n > 0 {
+		out.PageInfo.StartCursor = &page.Items[0].Cursor
+		out.PageInfo.EndCursor = &page.Items[n-1].Cursor
+	}
+	return gen.AdminSearchProjectsCursor200JSONResponse(out), nil
+}
+
+// scopes converts the scope of a scoped search.
+func scopes(s gen.ProjectScope) []project.Scope {
+	var out []project.Scope
+	if s.DomainIds != nil {
+		for _, id := range *s.DomainIds {
+			out = append(out, project.DomainScope(entity.NewID[entity.DomainKind](id)))
+		}
+	}
+	if s.UserIds != nil {
+		for _, id := range *s.UserIds {
+			out = append(out, project.UserScope(entity.NewID[entity.UserKind](id)))
+		}
+	}
+	if s.ResourceGroupIds != nil {
+		for _, id := range *s.ResourceGroupIds {
+			out = append(out, project.ResourceGroupScope(entity.NewID[entity.ResourceGroupKind](id)))
+		}
+	}
+	if s.ContainerRegistryNamespaceIds != nil {
+		for _, id := range *s.ContainerRegistryNamespaceIds {
+			out = append(out, project.NamespaceScope(entity.NewID[entity.ContainerRegistryNamespaceKind](id)))
+		}
+	}
+	return out
 }
 
 func projectID(id openapi_types.UUID) entity.ProjectID { return entity.NewID[entity.ProjectKind](id) }
@@ -342,18 +526,101 @@ func response(p project.Project) gen.Project {
 	return out
 }
 
-func payload(res query.Partial[entity.ProjectID, project.Project]) gen.PartialBulkProjectPayload {
-	out := gen.PartialBulkProjectPayload{
-		Successes: make([]gen.Project, 0, len(res.Successes)),
-		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+func (h *Handler) payload(ctx context.Context, res query.Partial[entity.ProjectID, project.Project]) (gen.PartialBulkProjectPayload, error) {
+	succ, err := h.responses(ctx, res.Successes, false)
+	if err != nil {
+		return gen.PartialBulkProjectPayload{}, err
 	}
-	for _, p := range res.Successes {
-		out.Successes = append(out.Successes, response(p))
-	}
+	out := gen.PartialBulkProjectPayload{Successes: succ, Failed: make([]gen.PartialBulkFailure, 0, len(res.Failed))}
 	for _, f := range res.Failed {
 		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: projectapi.FailureMessage(f.Err)})
 	}
-	return out
+	return out, nil
+}
+
+// page converts one page of a search.
+func (h *Handler) page(ctx context.Context, res query.Result[project.Project]) (gen.ProjectPage, error) {
+	items, err := h.responses(ctx, res.Items, true)
+	if err != nil {
+		return gen.ProjectPage{}, err
+	}
+	return gen.ProjectPage{Items: items, TotalCount: res.Total}, nil
+}
+
+// respond converts one project with its assignments. strict is as in responses.
+func (h *Handler) respond(ctx context.Context, p project.Project, strict bool) (gen.Project, error) {
+	out, err := h.responses(ctx, []project.Project{p}, strict)
+	if err != nil {
+		return gen.Project{}, err
+	}
+	return out[0], nil
+}
+
+// responses converts the projects with their resource group and storage group assignments,
+// read with one query each for all the projects. A project whose assignments are not readable
+// is an error when strict (a read) and has empty lists otherwise (a write has done its work).
+func (h *Handler) responses(ctx context.Context, projects []project.Project, strict bool) ([]gen.Project, error) {
+	out := make([]gen.Project, len(projects))
+	if len(projects) == 0 {
+		return out, nil
+	}
+	ids := make([]entity.ProjectID, len(projects))
+	for i, p := range projects {
+		ids[i] = p.ID
+	}
+	resource, err := h.ops.ResourceGroupAssignmentLists(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	storage, err := h.storage.ProjectAssignmentLists(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	if strict {
+		for _, f := range resource.Failed {
+			return nil, f.Err
+		}
+		for _, f := range storage.Failed {
+			return nil, f.Err
+		}
+	}
+	resourceOf := make(map[entity.ProjectID][]gen.ProjectResourceGroupAssignment, len(ids))
+	for _, l := range resource.Successes {
+		items := make([]gen.ProjectResourceGroupAssignment, len(l.Items))
+		for i, a := range l.Items {
+			items[i] = gen.ProjectResourceGroupAssignment{
+				ProjectId: a.ScopeID.UUID(), ResourceGroupId: a.ResourceGroupID.UUID(),
+				ResourcePolicyId: optID(a.ResourcePolicyID), SessionProfileId: optID(a.SessionProfileID),
+				CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+			}
+		}
+		resourceOf[l.ProjectID] = items
+	}
+	storageOf := make(map[entity.ProjectID][]gen.ProjectStorageGroupAssignment, len(ids))
+	for _, l := range storage.Successes {
+		items := make([]gen.ProjectStorageGroupAssignment, len(l.Items))
+		for i, a := range l.Items {
+			items[i] = gen.ProjectStorageGroupAssignment{
+				ProjectId: a.ProjectID.UUID(), StorageGroupId: a.StorageGroupID.UUID(),
+				StoragePolicyId: optID(a.StoragePolicyID), StorageProfileId: optID(a.StorageProfileID),
+				CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+			}
+		}
+		storageOf[l.ProjectID] = items
+	}
+	for i, p := range projects {
+		out[i] = response(p)
+		out[i].ResourceGroupAssignments = nonNil(resourceOf[p.ID])
+		out[i].StorageGroupAssignments = nonNil(storageOf[p.ID])
+	}
+	return out, nil
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 // orders converts the order keys. The request validation guarantees one property per key.
@@ -465,4 +732,47 @@ func kindNames(f *query.EnumFilter[project.Kind]) {
 	for i := range f.NotIn {
 		f.NotIn[i] = fix(f.NotIn[i])
 	}
+}
+
+// scopedFilter converts the filter of the scoped and the my search. It has the fields of the
+// admin filter, so it is copied onto one and converted by globalFilter.
+func scopedFilter(f gen.ScopedProjectFilter) (project.Filter, error) {
+	return globalFilter(adminOfScoped(f))
+}
+
+func adminOfScoped(f gen.ScopedProjectFilter) gen.AdminProjectFilter {
+	out := gen.AdminProjectFilter{
+		ContainerRegistries: f.ContainerRegistries,
+		CreatedAt:           f.CreatedAt,
+		CreatorId:           f.CreatorId,
+		Description:         f.Description,
+		DesiredState:        f.DesiredState,
+		Domain:              f.Domain,
+		DomainId:            f.DomainId,
+		Id:                  f.Id,
+		IntegrationName:     f.IntegrationName,
+		Labels:              f.Labels,
+		Name:                f.Name,
+		ResourcePolicyId:    f.ResourcePolicyId,
+		SessionProfileId:    f.SessionProfileId,
+		State:               f.State,
+		StoragePolicyId:     f.StoragePolicyId,
+		StorageProfileId:    f.StorageProfileId,
+		Type:                f.Type,
+		UpdatedAt:           f.UpdatedAt,
+		Users:               f.Users,
+	}
+	out.AND, out.OR, out.NOT = adminOfScopedList(f.AND), adminOfScopedList(f.OR), adminOfScopedList(f.NOT)
+	return out
+}
+
+func adminOfScopedList(list *[]gen.ScopedProjectFilter) *[]gen.AdminProjectFilter {
+	if list == nil {
+		return nil
+	}
+	out := make([]gen.AdminProjectFilter, len(*list))
+	for i, f := range *list {
+		out[i] = adminOfScoped(f)
+	}
+	return &out
 }

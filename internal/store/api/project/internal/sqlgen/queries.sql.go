@@ -215,6 +215,100 @@ func (q *Queries) GetProjectShared(ctx context.Context, db DBTX, id entity.Proje
 	return i, err
 }
 
+const listCurrentRevisionsOfDeployments = `-- name: ListCurrentRevisionsOfDeployments :many
+SELECT d.id, rg.current_revision_id
+FROM deployments d
+JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY($1::uuid[]) AND rg.current_revision_id IS NOT NULL
+`
+
+type ListCurrentRevisionsOfDeploymentsRow struct {
+	ID                entity.DeploymentID
+	CurrentRevisionID uuid.NullUUID
+}
+
+func (q *Queries) ListCurrentRevisionsOfDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListCurrentRevisionsOfDeploymentsRow, error) {
+	rows, err := db.Query(ctx, listCurrentRevisionsOfDeployments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCurrentRevisionsOfDeploymentsRow{}
+	for rows.Next() {
+		var i ListCurrentRevisionsOfDeploymentsRow
+		if err := rows.Scan(&i.ID, &i.CurrentRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectResourceGroupAssignmentsOf = `-- name: ListProjectResourceGroupAssignmentsOf :many
+SELECT project_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+FROM project_resource_group_assignments
+WHERE project_id = ANY($1::uuid[])
+ORDER BY project_id, resource_group_id
+`
+
+func (q *Queries) ListProjectResourceGroupAssignmentsOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ProjectResourceGroupAssignment, error) {
+	rows, err := db.Query(ctx, listProjectResourceGroupAssignmentsOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProjectResourceGroupAssignment{}
+	for rows.Next() {
+		var i ProjectResourceGroupAssignment
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.ResourceGroupID,
+			&i.ResourcePolicyID,
+			&i.SessionProfileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsOfUsers = `-- name: ListProjectsOfUsers :many
+SELECT DISTINCT pv.entity_id AS project_id
+FROM virtual_entities uv
+JOIN entity_memberships m ON m.member_entity_id = uv.id
+JOIN virtual_entities pv ON pv.id = m.virtual_entity_id
+WHERE uv.entity_type = 'user' AND uv.entity_id = ANY($1::uuid[]) AND pv.entity_type = 'project'
+`
+
+func (q *Queries) ListProjectsOfUsers(ctx context.Context, db DBTX, userIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listProjectsOfUsers, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var project_id uuid.UUID
+		if err := rows.Scan(&project_id); err != nil {
+			return nil, err
+		}
+		items = append(items, project_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersOfDomain = `-- name: ListUsersOfDomain :many
 SELECT u.id
 FROM users u

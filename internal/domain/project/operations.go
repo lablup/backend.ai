@@ -85,3 +85,27 @@ func LeaveOperation() rbac.MembershipOp {
 func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_project", errcode.Create)}
 }
+
+// ScopedSearchOperation is the search of the projects of scopes.
+func ScopedSearchOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "scoped_search_projects", errcode.Search)}
+}
+
+// CursorSearchOperation is the global cursor search.
+func CursorSearchOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "cursor_search_projects", errcode.Search)}
+}
+
+// AggregateOperation is the global aggregate.
+func AggregateOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_projects", errcode.Search)}
+}
+
+// SearchDeploymentsOperation is the search of the deployments of a project: READ of the
+// deployment type in the project.
+func SearchDeploymentsOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: rbac.Operation{
+		EntityType: entity.DeploymentKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "search_project_deployments", CodeOperation: errcode.Search,
+	}}
+}

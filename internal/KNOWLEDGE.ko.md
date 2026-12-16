@@ -71,7 +71,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓰고, `nodes` 는 id 를 1개 이상 100개 이하로 받는다. domain 이후 entity 의 로더는 그 entity 의 파일(`<entity>.go`)의 `addNodeLoaders` 가 추가한다. session 의 kernel group 과 kernel 필드는 부모 session id 하나를 key 로 하는 요청 단위 로더(`requestLoaders.sessions`)를 쓰고 인자는 읽은 목록에 메모리에서 적용한다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go`, `internal/api/graphql/resolver/entities.go` |
 | auto generated file 과 bootstrap script 의 `latestRevision` 은 `requestLoaders.latest` 가 읽는다. 요청의 모든 부모를 BulkGet 하나로, 그 revision 을 `BulkGetRevisions` 하나로 읽는다. 호출자가 읽을 수 없는 부모나 revision 은 그 key 의 에러이고 다른 부모는 답한다. revision 타입의 node loader 는 revision 의 `node(id)` 를 풀고 읽을 수 없는 것은 null 로 답한다 | `internal/api/graphql/resolver/latestrevision.go` |
-| user, project store 에 없는 동작(aggregate, cursor 검색, partial bulk create, scope 검색, 요청한 사용자 자신의 update 와 client 주소)의 REST handler 와 GraphQL resolver 는 `not-implemented` 로 답한다. 검색은 entity 의 relation 에 거는 filter 를 무시하지 않고 거부한다 | `internal/api/rest/users/handler.go`, `internal/api/rest/projects/handler.go` |
+| user, project store 에 없는 동작(partial bulk create 와 `unblockUserLogin`)의 REST handler 와 GraphQL resolver 는 `not-implemented` 로 답한다. 검색은 entity 의 relation 에 거는 filter 를 무시하지 않고 거부한다 | `internal/api/rest/users/handler.go`, `internal/api/rest/projects/handler.go` |
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응
@@ -149,3 +149,10 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | fair share 의 scoped search 는 대상 전체(`ready` 인 domain, 삭제되지 않은 project, user 와 project 의 member 쌍)를 자원 그룹의 저장된 row 와 합쳐 읽는다. 검색 틀은 대상 table 에서 join 하지 못해 filter, 정렬, page 를 Go(`fairshare.Select*`)에서 한다. cross join 이 대상 전체를 읽은 뒤 page 를 자르므로 대상이 늘수록 읽는 양이 늘어난다. member 쌍은 `entity_memberships`, `virtual_entities`, `scope_bindings` 에서 구한다 | `internal/domain/fairshare/select.go` |
 | usage bucket 의 field row 는 자원 그룹으로 가는 FK 가 없다. purge 된 자원 그룹의 row 는 전역 READ 로만 읽고, bulk 와 node 읽기의 gate 는 소유 자원 그룹이다 | `internal/store/api/usagebucket` |
 | 검색 틀의 aggregate 는 Spec table 의 column 만 잰다. 자식 table(slot table 의 사용량)을 재는 usage bucket aggregate 는 `GROUPING SETS` 문장을 직접 만든다 | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
+
+## user 와 project 검색
+
+| 결정 | 정해 둔 곳 |
+|---|---|
+| user 와 project 의 scoped search 는 `search.Searcher.Scoped` 를 사용하지 않는다. 범위(domain, project, role, user, 자원 그룹, namespace)가 하나의 link table 이 아니라 권한 graph 의 node 라서, 범위의 READ 를 확인하고 범위를 조건(`In`, `Exists`)으로 변환해 `Searcher.Global` 에 전달한다. project 의 user 와 user 의 project 는 `entity_memberships` 에서 id 를 먼저 구한다 | `internal/store/api/user/scoped.go`, `internal/store/api/project/scoped.go` |
+| 자원 그룹 assignment 는 user 와 project store 가 `pipeline.ReadNested` 로 읽고, REST 응답과 GraphQL 필드가 같은 읽기를 사용한다. 저장 그룹 assignment 는 storagegroup store 에서 읽는다. REST 의 조회와 검색은 한 부모의 assignment 읽기가 실패하면 오류로 답하고, 쓰기(create, update, delete, restore, purge, bulk, `UpdateMy`) 응답은 그 부모의 assignment 를 빈 목록으로 두고 쓰기 결과를 돌려준다 | `internal/store/api/user/assignments.go`, `internal/store/api/project/assignments.go` |
