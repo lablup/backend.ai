@@ -79,7 +79,28 @@ func ReplaceAssignmentsOperation[K ScopeKind]() rbac.GlobalOp {
 }
 
 // AssignmentNotFound is the miss of the scope, a resource group, a resource policy or a session
-// profile of a replace.
-func AssignmentNotFound(what string, id fmt.Stringer) error {
-	return errcode.NewEntity(Type(), errcode.Update, errcode.NotFound).WithMsg(fmt.Sprintf("%s %s does not exist", what, id))
+// profile of a replace. The error names the entity type of what is missing.
+func AssignmentNotFound(t entity.Type, id fmt.Stringer) error {
+	return errcode.NewEntity(t, errcode.Update, errcode.NotFound).WithMsg(fmt.Sprintf("%s %s does not exist", t, id))
+}
+
+// SetsSessionProfile reports whether an item names a session profile.
+func (in ReplaceAssignmentsInput[K]) SetsSessionProfile() bool {
+	for _, it := range in.Items {
+		if it.SessionProfileID != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// ReplaceSessionProfileOperation is the superadmin gate of a replace that names a session
+// profile.
+func ReplaceSessionProfileOperation[K ScopeKind]() rbac.SuperadminOp {
+	return rbac.SuperadminOp{Operation: rbac.Operation{
+		EntityType:    entity.SessionProfileKind{}.Type(),
+		Permission:    rbac.PermissionUpdate,
+		ActionName:    "replace_" + string(ScopeType[K]()) + "_resource_group_assignments_with_session_profile",
+		CodeOperation: errcode.Update,
+	}}
 }

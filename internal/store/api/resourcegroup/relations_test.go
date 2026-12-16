@@ -1,15 +1,58 @@
 package resourcegroupstore_test
 
 import (
+	"context"
 	"errors"
+	"net/netip"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 )
+
+// roleGrant is a role of a scope that holds the permission on every entity of the type. A zero
+// ScopeID is the global scope.
+type roleGrant struct {
+	ScopeType entity.Type
+	ScopeID   uuid.UUID
+	On        entity.Type
+	Perm      rbac.Permission
+}
+
+// userWithRole returns the context of the user, who is not the superadmin, with the role.
+func (e *env) userWithRole(t *testing.T, userID uuid.UUID, g roleGrant) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	scopeType, scopeID := g.ScopeType, g.ScopeID
+	if scopeID == uuid.Nil {
+		singletons, err := rbacstore.LoadSingletons(ctx, e.pool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scopeType, scopeID = singletons.Global.Type, singletons.Global.UUID
+	}
+	var role uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(scopeType), scopeID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(g.On), int16(g.Perm)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, userID, role); err != nil {
+		t.Fatal(err)
+	}
+	c := requestctx.WithRequestID(context.Background(), "request-3")
+	c = requestctx.WithClientIP(c, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](userID), Role: rbac.User}
+	return requestctx.WithActor(c, requestctx.UserActor(u, u))
+}
 
 // addDomain inserts a domain.
 func (e *env) addDomain(t *testing.T) entity.DomainID {
@@ -327,5 +370,86 @@ func TestReplaceAssignmentsErrors(t *testing.T) {
 	}
 	if _, err := as.Replace(e.admin, resourcegroup.ReplaceAssignmentsInput[entity.DomainKind]{ScopeID: d, Items: []resourcegroup.AssignmentItem{{ResourceGroupID: rg.ID}}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("an item with neither: %v, want InvalidInput", err)
+	}
+}
+
+// A user that is not the superadmin and reads the resource groups of its domain sees the group
+// linked to the domain. An assignment to the user does not make another group visible.
+func TestUserOfTheDomainReadsTheLinkedGroupAndAnAssignmentShowsNone(t *testing.T) {
+	e := newEnv(t)
+	linked, other := e.create(t, "linked"), e.create(t, "other")
+	domainID, userID := e.addUser(t)
+	d := entity.NewID[entity.DomainKind](domainID)
+	user := e.userWithRole(t, userID, roleGrant{ScopeType: entity.DomainKind{}.Type(), ScopeID: domainID, On: resourcegroup.Type(), Perm: rbac.PermissionRead})
+	if _, err := e.store.Domains().Link(e.admin, domainPair(d, linked)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.ScopedSearch(user, []resourcegroup.Scope{resourcegroup.DomainScope(d)}, resourcegroup.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != linked.ID {
+		t.Fatalf("the user of the domain: %+v, %v, want only %s (not %s)", res.Items, err, linked.ID, other.ID)
+	}
+	policy, _ := e.addPolicy(t)
+	u := entity.NewID[entity.UserKind](userID)
+	if _, err := e.store.UserAssignments().Replace(e.admin, resourcegroup.ReplaceAssignmentsInput[entity.UserKind]{ScopeID: u, Items: []resourcegroup.AssignmentItem{
+		{ResourceGroupID: other.ID, ResourcePolicyID: &policy},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	userScoped := e.userWithRole(t, userID, roleGrant{ScopeType: entity.UserKind{}.Type(), ScopeID: userID, On: resourcegroup.Type(), Perm: rbac.PermissionRead})
+	res, err = e.store.ScopedSearch(userScoped, []resourcegroup.Scope{resourcegroup.UserScope(u)}, resourcegroup.SearchInput{})
+	if err != nil || len(res.Items) != 0 {
+		t.Errorf("after the assignment: %+v, %v, want none", res.Items, err)
+	}
+}
+
+// A role with the update bit of the resource policy type on the global singleton replaces the
+// assignments that name a resource policy only. A session profile needs the superadmin.
+func TestReplaceWithASessionProfileNeedsTheSuperadmin(t *testing.T) {
+	e := newEnv(t)
+	rg := e.create(t, "rg")
+	d := e.addDomain(t)
+	_, userID := e.addUser(t)
+	user := e.userWithRole(t, userID, roleGrant{On: entity.ResourcePolicyKind{}.Type(), Perm: rbac.PermissionUpdate})
+	policy, profile := e.addPolicy(t)
+	as := e.store.DomainAssignments()
+	in := func(item resourcegroup.AssignmentItem) resourcegroup.ReplaceAssignmentsInput[entity.DomainKind] {
+		return resourcegroup.ReplaceAssignmentsInput[entity.DomainKind]{ScopeID: d, Items: []resourcegroup.AssignmentItem{item}}
+	}
+	if got, err := as.Replace(user, in(resourcegroup.AssignmentItem{ResourceGroupID: rg.ID, ResourcePolicyID: &policy})); err != nil || len(got) != 1 {
+		t.Errorf("a policy only: %+v, %v, want one assignment", got, err)
+	}
+	if _, err := as.Replace(user, in(resourcegroup.AssignmentItem{ResourceGroupID: rg.ID, SessionProfileID: &profile})); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a session profile: %v, want Forbidden", err)
+	}
+	if _, err := as.Replace(user, in(resourcegroup.AssignmentItem{ResourceGroupID: rg.ID, ResourcePolicyID: &policy, SessionProfileID: &profile})); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a policy and a session profile: %v, want Forbidden", err)
+	}
+	if got, err := as.Replace(e.admin, in(resourcegroup.AssignmentItem{ResourceGroupID: rg.ID, SessionProfileID: &profile})); err != nil || len(got) != 1 {
+		t.Errorf("the superadmin with a session profile: %+v, %v, want one assignment", got, err)
+	}
+}
+
+// Concurrent replaces of one scope run one after another: each leaves the list of its own items.
+func TestConcurrentReplacesOfAScopeAreSerialized(t *testing.T) {
+	e := newEnv(t)
+	rg1, rg2 := e.create(t, "rg1"), e.create(t, "rg2")
+	d := e.addDomain(t)
+	policy, _ := e.addPolicy(t)
+	as := e.store.DomainAssignments()
+	errs := make(chan error, 2)
+	for _, rg := range []resourcegroup.ResourceGroup{rg1, rg2} {
+		go func() {
+			_, err := as.Replace(e.admin, resourcegroup.ReplaceAssignmentsInput[entity.DomainKind]{ScopeID: d, Items: []resourcegroup.AssignmentItem{{ResourceGroupID: rg.ID, ResourcePolicyID: &policy}}})
+			errs <- err
+		}()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Errorf("a concurrent replace: %v", err)
+		}
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM domain_resource_group_assignments WHERE domain_id = $1`, d.UUID()).Scan(&n); err != nil || n != 1 {
+		t.Errorf("rows = %d, %v, want 1", n, err)
 	}
 }

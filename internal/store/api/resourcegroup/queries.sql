@@ -98,7 +98,10 @@ SELECT EXISTS (
 );
 
 -- name: GetDomainLifecycle :one
-SELECT state, desired_state FROM domains WHERE id = @id;
+SELECT state, desired_state FROM domains WHERE id = @id FOR SHARE;
+
+-- name: LockDomainLifecycle :one
+SELECT state, desired_state FROM domains WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListDomainsOfResourceGroups :many
 SELECT DISTINCT domain_id
@@ -123,7 +126,10 @@ SELECT EXISTS (
 );
 
 -- name: GetProjectLifecycle :one
-SELECT state, desired_state FROM projects WHERE id = @id;
+SELECT state, desired_state FROM projects WHERE id = @id FOR SHARE;
+
+-- name: LockProjectLifecycle :one
+SELECT state, desired_state FROM projects WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListProjectsOfResourceGroups :many
 SELECT DISTINCT project_id
@@ -148,7 +154,10 @@ SELECT EXISTS (
 );
 
 -- name: GetUserLifecycle :one
-SELECT state, desired_state FROM users WHERE id = @id;
+SELECT state, desired_state FROM users WHERE id = @id FOR SHARE;
+
+-- name: LockUserLifecycle :one
+SELECT state, desired_state FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListUsersOfResourceGroups :many
 SELECT DISTINCT user_id
@@ -175,7 +184,7 @@ WHERE resource_group_id = @resource_group_id AND storage_volume_id = @storage_vo
 UPDATE resource_group_storage_volume_relations
 SET is_default = COALESCE(sqlc.narg(is_default)::boolean, is_default),
     enabled = COALESCE(sqlc.narg(enabled)::boolean, enabled),
-    updated_at = now()
+    updated_at = CASE WHEN sqlc.narg(is_default)::boolean IS NULL AND sqlc.narg(enabled)::boolean IS NULL THEN updated_at ELSE now() END
 WHERE resource_group_id = @resource_group_id AND storage_volume_id = @storage_volume_id
 RETURNING resource_group_id, storage_volume_id, enabled, is_default;
 

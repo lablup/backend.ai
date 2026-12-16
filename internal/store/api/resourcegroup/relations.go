@@ -165,7 +165,7 @@ func (r *RelationStore[K]) check(ctx context.Context, tx pgx.Tx, code errcode.Op
 		return db.TranslateError(err, resourcegroup.Type(), code)
 	}
 	if !found {
-		return errcode.NewEntity(resourcegroup.Type(), code, errcode.NotFound).WithMsg(fmt.Sprintf("%s %s does not exist", scopeType[K](), item.ScopeID))
+		return errcode.NewEntity(scopeType[K](), code, errcode.NotFound).WithMsg(fmt.Sprintf("%s %s does not exist", scopeType[K](), item.ScopeID))
 	}
 	if cur.desired == lifecycle.DesiredPurged || cur.state == lifecycle.StatePurging {
 		return lifecycle.New(scopeType[K]()).Update()

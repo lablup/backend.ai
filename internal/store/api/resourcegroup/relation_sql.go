@@ -35,6 +35,15 @@ func (s domainSQL) lifecycle(ctx context.Context, tx pgx.Tx, id entity.DomainID)
 	return scopeLifecycle{state: lifecycle.State(row.State), desired: lifecycle.DesiredState(row.DesiredState.String)}, true, nil
 }
 
+// lockLifecycle is lifecycle with the row locked until the transaction ends.
+func (s domainSQL) lockLifecycle(ctx context.Context, tx pgx.Tx, id entity.DomainID) (scopeLifecycle, bool, error) {
+	row, found, err := db.Optional(s.q.LockDomainLifecycle(ctx, tx, id))
+	if err != nil || !found {
+		return scopeLifecycle{}, false, err
+	}
+	return scopeLifecycle{state: lifecycle.State(row.State), desired: lifecycle.DesiredState(row.DesiredState.String)}, true, nil
+}
+
 func (s domainSQL) scopesOf(ctx context.Context, tx pgx.Tx, n scopeNarrowing) ([]entity.DomainID, error) {
 	return s.q.ListDomainsOfResourceGroups(ctx, tx, sqlgen.ListDomainsOfResourceGroupsParams{ResourceGroupIds: n.groups, Included: n.included, Excluded: n.excluded})
 }
@@ -82,6 +91,15 @@ func (s projectSQL) lifecycle(ctx context.Context, tx pgx.Tx, id entity.ProjectI
 	return scopeLifecycle{state: lifecycle.State(row.State), desired: lifecycle.DesiredState(row.DesiredState.String)}, true, nil
 }
 
+// lockLifecycle is lifecycle with the row locked until the transaction ends.
+func (s projectSQL) lockLifecycle(ctx context.Context, tx pgx.Tx, id entity.ProjectID) (scopeLifecycle, bool, error) {
+	row, found, err := db.Optional(s.q.LockProjectLifecycle(ctx, tx, id))
+	if err != nil || !found {
+		return scopeLifecycle{}, false, err
+	}
+	return scopeLifecycle{state: lifecycle.State(row.State), desired: lifecycle.DesiredState(row.DesiredState.String)}, true, nil
+}
+
 func (s projectSQL) scopesOf(ctx context.Context, tx pgx.Tx, n scopeNarrowing) ([]entity.ProjectID, error) {
 	return s.q.ListProjectsOfResourceGroups(ctx, tx, sqlgen.ListProjectsOfResourceGroupsParams{ResourceGroupIds: n.groups, Included: n.included, Excluded: n.excluded})
 }
@@ -123,6 +141,15 @@ func (s userSQL) exists(ctx context.Context, tx pgx.Tx, item resourcegroup.UserR
 
 func (s userSQL) lifecycle(ctx context.Context, tx pgx.Tx, id entity.UserID) (scopeLifecycle, bool, error) {
 	row, found, err := db.Optional(s.q.GetUserLifecycle(ctx, tx, id))
+	if err != nil || !found {
+		return scopeLifecycle{}, false, err
+	}
+	return scopeLifecycle{state: lifecycle.State(row.State), desired: lifecycle.DesiredState(row.DesiredState.String)}, true, nil
+}
+
+// lockLifecycle is lifecycle with the row locked until the transaction ends.
+func (s userSQL) lockLifecycle(ctx context.Context, tx pgx.Tx, id entity.UserID) (scopeLifecycle, bool, error) {
+	row, found, err := db.Optional(s.q.LockUserLifecycle(ctx, tx, id))
 	if err != nil || !found {
 		return scopeLifecycle{}, false, err
 	}

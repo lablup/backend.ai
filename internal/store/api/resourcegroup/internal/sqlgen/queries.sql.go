@@ -325,7 +325,7 @@ func (q *Queries) ExistingStorageVolumes(ctx context.Context, db DBTX, ids []uui
 }
 
 const getDomainLifecycle = `-- name: GetDomainLifecycle :one
-SELECT state, desired_state FROM domains WHERE id = $1
+SELECT state, desired_state FROM domains WHERE id = $1 FOR SHARE
 `
 
 type GetDomainLifecycleRow struct {
@@ -341,7 +341,7 @@ func (q *Queries) GetDomainLifecycle(ctx context.Context, db DBTX, id entity.Dom
 }
 
 const getProjectLifecycle = `-- name: GetProjectLifecycle :one
-SELECT state, desired_state FROM projects WHERE id = $1
+SELECT state, desired_state FROM projects WHERE id = $1 FOR SHARE
 `
 
 type GetProjectLifecycleRow struct {
@@ -428,7 +428,7 @@ func (q *Queries) GetResourceGroupStorageVolumeRelation(ctx context.Context, db 
 }
 
 const getUserLifecycle = `-- name: GetUserLifecycle :one
-SELECT state, desired_state FROM users WHERE id = $1
+SELECT state, desired_state FROM users WHERE id = $1 FOR SHARE
 `
 
 type GetUserLifecycleRow struct {
@@ -806,6 +806,38 @@ func (q *Queries) ListUsersOfResourceGroups(ctx context.Context, db DBTX, arg Li
 	return items, nil
 }
 
+const lockDomainLifecycle = `-- name: LockDomainLifecycle :one
+SELECT state, desired_state FROM domains WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockDomainLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) LockDomainLifecycle(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainLifecycleRow, error) {
+	row := db.QueryRow(ctx, lockDomainLifecycle, id)
+	var i LockDomainLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
+const lockProjectLifecycle = `-- name: LockProjectLifecycle :one
+SELECT state, desired_state FROM projects WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockProjectLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) LockProjectLifecycle(ctx context.Context, db DBTX, id entity.ProjectID) (LockProjectLifecycleRow, error) {
+	row := db.QueryRow(ctx, lockProjectLifecycle, id)
+	var i LockProjectLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
 const lockResourceGroup = `-- name: LockResourceGroup :one
 SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
@@ -845,6 +877,22 @@ func (q *Queries) LockResourceGroup(ctx context.Context, db DBTX, id entity.Reso
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const lockUserLifecycle = `-- name: LockUserLifecycle :one
+SELECT state, desired_state FROM users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockUserLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) LockUserLifecycle(ctx context.Context, db DBTX, id entity.UserID) (LockUserLifecycleRow, error) {
+	row := db.QueryRow(ctx, lockUserLifecycle, id)
+	var i LockUserLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
 	return i, err
 }
 
@@ -980,7 +1028,7 @@ const updateResourceGroupStorageVolumeRelation = `-- name: UpdateResourceGroupSt
 UPDATE resource_group_storage_volume_relations
 SET is_default = COALESCE($1::boolean, is_default),
     enabled = COALESCE($2::boolean, enabled),
-    updated_at = now()
+    updated_at = CASE WHEN $1::boolean IS NULL AND $2::boolean IS NULL THEN updated_at ELSE now() END
 WHERE resource_group_id = $3 AND storage_volume_id = $4
 RETURNING resource_group_id, storage_volume_id, enabled, is_default
 `
