@@ -417,12 +417,58 @@ func TestEmailFoldsLongHeaders(t *testing.T) {
 			t.Fatalf("a line is %d characters long", len(line))
 		}
 	}
+	assertSubjectLines(t, got.Data)
 	msg := got.parse(t)
 	if want := strings.Join(strings.Fields(subject), " "); msg.subject != want {
 		t.Errorf("subject = %q, want %q", msg.subject, want)
 	}
 	if list, err := msg.header.AddressList("To"); err != nil || len(list) != 50 || len(got.To) != 50 {
 		t.Errorf("To = %d addresses (%v), envelope %d, want 50", len(list), err, len(got.To))
+	}
+}
+
+// assertSubjectLines fails when a line of the Subject header, with its name, is longer than 76
+// characters.
+func assertSubjectLines(t *testing.T, data string) {
+	t.Helper()
+	header, _, _ := strings.Cut(data, "\r\n\r\n")
+	in := false
+	for _, line := range strings.Split(header, "\r\n") {
+		switch {
+		case strings.HasPrefix(line, "Subject:"):
+			in = true
+		case !strings.HasPrefix(line, " "):
+			in = false
+		}
+		if in && len(line) > 76 {
+			t.Errorf("the Subject line %q is %d characters long, want at most 76", line, len(line))
+		}
+	}
+}
+
+// A long ASCII subject is folded at spaces and a control character is dropped from it.
+func TestEmailFoldsAndCleansASCIISubject(t *testing.T) {
+	srv := newSMTPServer(t, nil)
+	words := strings.TrimSpace(strings.Repeat("session ", 20))
+	s := plainSettings(srv.port())
+	body := "\x01" + words + "\x1b\nbody"
+	if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, "", body)); err != nil {
+		t.Fatal(err)
+	}
+	got := srv.wait(t)
+	assertSubjectLines(t, got.Data)
+	if msg := got.parse(t); msg.subject != words {
+		t.Errorf("subject = %q, want %q", msg.subject, words)
+	}
+}
+
+// A password with a NUL character is rejected before any connection.
+func TestEmailRejectsNULPassword(t *testing.T) {
+	s := plainSettings(1)
+	s["username"] = "mailer"
+	err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, `{"password":"p\u0000w"}`, "hi"))
+	if err == nil || !strings.Contains(err.Error(), "NUL") {
+		t.Errorf("Send() error = %v, want a NUL error", err)
 	}
 }
 

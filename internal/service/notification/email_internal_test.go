@@ -1,6 +1,7 @@
 package notificationservice
 
 import (
+	"net/textproto"
 	"strings"
 	"testing"
 )
@@ -32,5 +33,28 @@ func TestPickMechanism(t *testing.T) {
 				t.Errorf("pickMechanism() = %q, %v, want %q", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// The host and the addresses are replaced as whole words: a short host does not break another
+// word.
+func TestRedactor(t *testing.T) {
+	r := redactor{host: "mail", addrs: []string{"a@example.com"}}
+	for in, want := range map[string]string{
+		"550 a@example.com rejected by mail":       "550 the address rejected by the SMTP host",
+		"mailbox mail.example.com <A@Example.com>": "mailbox mail.example.com <the address>",
+		"mail": "the SMTP host",
+	} {
+		if got := r.apply(in); got != want {
+			t.Errorf("apply(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A refused login holds the answer code and no text of the server.
+func TestLoginFailureHoldsCodeOnly(t *testing.T) {
+	err := loginFailure(&textproto.Error{Code: 535, Msg: "bad password for mailer"}, nil)
+	if got := err.Error(); got != "the SMTP server refused to log in: 535" {
+		t.Errorf("loginFailure() = %q", got)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,8 +37,8 @@ const (
 	maxPort         = 65535
 )
 
-// emailSettings is the `settings` of an email channel. A field left out of use_tls and
-// timeout_seconds takes the default the settings document.
+// emailSettings is the `settings` of an email channel. A use_tls or timeout_seconds left out
+// takes its default: TLS on, and the default timeout of the webhook.
 type emailSettings struct {
 	SMTPHost        string   `json:"smtp_host"`
 	SMTPPort        int      `json:"smtp_port"`
@@ -94,8 +95,8 @@ func NewEmail(opts EmailOptions) *Email {
 func (*Email) Types() []string { return []string{emailType} }
 
 // Send mails the message. The subject is the subject template of the channel, else the first
-// line of the message, else DefaultSubject. The error never holds the address of the server,
-// the addresses of the channel or the password.
+// line of the message, else DefaultSubject. The error names no address of the server or the
+// channel and no password; a login that fails holds the answer code only.
 func (e *Email) Send(ctx context.Context, m notificationdispatch.Message) error {
 	settings, err := entityext.DecodeSettings[emailSettings](m.Channel.Settings)
 	if err != nil {
@@ -106,6 +107,9 @@ func (e *Email) Send(ctx context.Context, m notificationdispatch.Message) error 
 		if err := json.Unmarshal([]byte(m.Channel.Secret), &secret); err != nil {
 			return errors.New("the email secret does not decode")
 		}
+	}
+	if strings.ContainsRune(settings.Username, 0) || strings.ContainsRune(secret.Password, 0) {
+		return errors.New("the email login has a NUL character")
 	}
 	from, err := mail.ParseAddress(settings.FromEmail)
 	if err != nil {
@@ -143,7 +147,8 @@ type exchange struct {
 // of the connection.
 func (e *Email) deliver(ctx context.Context, x exchange) error {
 	s := x.settings
-	fail := func(step string, err error) error { return failure(ctx, step, s.SMTPHost, err) }
+	hide := redactor{host: s.SMTPHost, addrs: append([]string{x.from.Address}, addressesOf(x.to)...)}
+	fail := func(step string, err error) error { return failure(ctx, step, err, hide) }
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(s.SMTPHost, strconv.Itoa(s.SMTPPort)))
 	if err != nil {
@@ -162,19 +167,16 @@ func (e *Email) deliver(ctx context.Context, x exchange) error {
 	if err := c.Hello(e.hello); err != nil {
 		return fail("greet the SMTP server", err)
 	}
-	secure := isLocalhost(s.SMTPHost)
 	if s.UseTLS == nil || *s.UseTLS {
 		if err := c.StartTLS(e.config(s.SMTPHost)); err != nil {
 			return fail("start TLS", err)
 		}
-		secure = true
 	}
 	if s.Username != "" && x.secret.Password != "" {
+		_, withTLS := c.TLSConnectionState()
+		secure := withTLS || isLocalhost(s.SMTPHost)
 		if err := authenticate(c, s.Username, x.secret.Password, secure); err != nil {
-			if _, ok := err.(loginUnavailable); ok {
-				return err
-			}
-			return fail("log in", err)
+			return loginFailure(err, fail)
 		}
 	}
 	if err := c.Mail(x.from.Address); err != nil {
@@ -192,6 +194,26 @@ func (e *Email) deliver(ctx context.Context, x exchange) error {
 		return fail("end the SMTP session", err)
 	}
 	return nil
+}
+
+// loginFailure is the error of a login that failed: the code of the answer of the server, with
+// no text of it.
+func loginFailure(err error, fail func(string, error) error) error {
+	if _, ok := err.(loginUnavailable); ok {
+		return err
+	}
+	if answer, ok := err.(*textproto.Error); ok {
+		return fmt.Errorf("the SMTP server refused to log in: %d", answer.Code)
+	}
+	return fail("log in", err)
+}
+
+func addressesOf(list []*mail.Address) []string {
+	out := make([]string, len(list))
+	for i, a := range list {
+		out[i] = a.Address
+	}
+	return out
 }
 
 // sendData writes the message as the data of the session; the server answers when it is closed.
@@ -290,11 +312,43 @@ func isLocalhost(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
+// redactor names the host and the addresses of an exchange, which a text must not hold.
+type redactor struct {
+	host  string
+	addrs []string
+}
+
+// apply replaces each address, then the host, where it stands as a whole word.
+func (r redactor) apply(text string) string {
+	for _, a := range r.addrs {
+		text = replaceWord(text, a, "the address")
+	}
+	return replaceWord(text, r.host, "the SMTP host")
+}
+
+// replaceWord replaces word where no letter, digit, dot, at sign or hyphen stands before it
+// and no letter, digit, at sign or hyphen stands after it, except a dot that ends the text or
+// a sentence.
+func replaceWord(text, word, with string) string {
+	if word == "" {
+		return text
+	}
+	pattern := regexp.MustCompile(`(?i)(^|[^\w.@-])` + regexp.QuoteMeta(word) + `($|[^\w.@-]|\.(?:$|[^\w@-]))`)
+	for {
+		next := pattern.ReplaceAllString(text, "${1}"+with+"${2}")
+		if next == text {
+			return text
+		}
+		text = next
+	}
+}
+
 // failure describes a failed step. A timeout and the answer of the SMTP server are described;
-// the reason of a certificate that does not verify is kept. The SMTP host is taken out of the
-// text, as a server answer or a certificate may name it; any other error is named by its step.
-func failure(ctx context.Context, step, host string, err error) error {
-	return errors.New(strings.ReplaceAll(describe(ctx, step, err), host, "the SMTP host"))
+// the reason of a certificate that does not verify is kept. The host and the addresses are taken
+// out of the text, as a server answer or a certificate may name them; any other error is named
+// by its step.
+func failure(ctx context.Context, step string, err error, hide redactor) error {
+	return errors.New(hide.apply(describe(ctx, step, err)))
 }
 
 func describe(ctx context.Context, step string, err error) string {
@@ -338,7 +392,7 @@ func subjectOf(template, body string) string {
 		first, _, _ := strings.Cut(body, "\n")
 		subject = strings.TrimSpace(first)
 	}
-	subject = strings.Join(strings.Fields(subject), " ")
+	subject = strings.Join(strings.Fields(strings.Map(dropControl, subject)), " ")
 	if subject == "" {
 		return DefaultSubject
 	}
@@ -346,6 +400,18 @@ func subjectOf(template, body string) string {
 		subject = string([]rune(subject)[:maxSubjectRunes])
 	}
 	return subject
+}
+
+// dropControl removes the C0 control characters and DEL, and turns tab and line breaks into a
+// space.
+func dropControl(r rune) rune {
+	switch {
+	case r == '\t' || r == '\n' || r == '\r':
+		return ' '
+	case r < ' ' || r == 0x7f:
+		return -1
+	}
+	return r
 }
 
 // mailBody makes the message: the headers and the text body in UTF-8.
@@ -369,28 +435,53 @@ func mailBody(from *mail.Address, to []*mail.Address, subject string, m notifica
 	return buf.Bytes()
 }
 
-// maxEncodedWord is the length an encoded word of a header stays within (RFC 2047).
-const maxEncodedWord = 75
+const (
+	// maxLine is the length a line of a header stays within, with its folding space (RFC 5322).
+	maxLine       = 76
+	subjectHeader = "Subject: "
+)
 
-// encodeSubject returns the subject as a header value: ASCII text as it is, any other text as
-// encoded words of at most maxEncodedWord characters, folded with CRLF and a space so no line
-// of the header is long.
+// encodeSubject returns the subject as a header value folded with CRLF and a space so that no
+// line of the header, with its name, is longer than maxLine: ASCII text as it is, any other text
+// as Q-encoded words (RFC 2047).
 func encodeSubject(subject string) string {
 	if isASCII(subject) {
-		return subject
+		return foldWords(subject)
 	}
 	var words []string
 	var chunk strings.Builder
+	limit := maxLine - len(subjectHeader)
 	for _, r := range subject {
 		next := qEncode(string(r))
-		if chunk.Len() > 0 && encodedWordLen(chunk.String()+next) > maxEncodedWord {
+		if chunk.Len() > 0 && encodedWordLen(chunk.String()+next) > limit {
 			words = append(words, "=?utf-8?q?"+chunk.String()+"?=")
 			chunk.Reset()
+			limit = maxLine - 1
 		}
 		chunk.WriteString(next)
 	}
 	words = append(words, "=?utf-8?q?"+chunk.String()+"?=")
 	return strings.Join(words, "\r\n ")
+}
+
+// foldWords folds an ASCII subject at spaces; a word longer than a line stays whole.
+func foldWords(subject string) string {
+	var b strings.Builder
+	width := len(subjectHeader)
+	for i, w := range strings.Fields(subject) {
+		switch {
+		case i == 0:
+		case width+1+len(w) > maxLine:
+			b.WriteString("\r\n ")
+			width = 1
+		default:
+			b.WriteByte(' ')
+			width++
+		}
+		b.WriteString(w)
+		width += len(w)
+	}
+	return b.String()
 }
 
 // encodedWordLen is the length of an encoded word with the Q-encoded text.
