@@ -10,78 +10,154 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/storagevolume"
 )
 
 // UpdateStorageVolume is the resolver for the updateStorageVolume field.
 func (r *mutationResolver) UpdateStorageVolume(ctx context.Context, id uuid.UUID, input gen.UpdateStorageVolumeInput) (*gen.StorageVolume, error) {
-	var zero *gen.StorageVolume
-	return zero, notImplemented("Mutation", "updateStorageVolume", "StorageVolume")
+	v, err := r.StorageVolumes.Update(ctx, storageVolumeID(id), storageVolumeUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(v), nil
 }
 
 // DeleteStorageVolume is the resolver for the deleteStorageVolume field.
 func (r *mutationResolver) DeleteStorageVolume(ctx context.Context, id uuid.UUID) (*gen.StorageVolume, error) {
-	var zero *gen.StorageVolume
-	return zero, notImplemented("Mutation", "deleteStorageVolume", "StorageVolume")
+	v, err := r.StorageVolumes.SoftDelete(ctx, storageVolumeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(v), nil
 }
 
 // RestoreStorageVolume is the resolver for the restoreStorageVolume field.
 func (r *mutationResolver) RestoreStorageVolume(ctx context.Context, id uuid.UUID) (*gen.StorageVolume, error) {
-	var zero *gen.StorageVolume
-	return zero, notImplemented("Mutation", "restoreStorageVolume", "StorageVolume")
+	v, err := r.StorageVolumes.Restore(ctx, storageVolumeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(v), nil
 }
 
 // PartialBulkUpdateStorageVolume is the resolver for the partialBulkUpdateStorageVolume field.
 func (r *mutationResolver) PartialBulkUpdateStorageVolume(ctx context.Context, input gen.PartialBulkUpdateStorageVolumeInput) (*gen.PartialBulkStorageVolumePayload, error) {
-	var zero *gen.PartialBulkStorageVolumePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateStorageVolume", "PartialBulkStorageVolumePayload")
+	items := make([]storagevolume.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = storagevolume.UpdateItem{ID: storageVolumeID(it.ID), Input: storageVolumeUpdateInput(*it.Input)}
+	}
+	res, err := r.StorageVolumes.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumePayload(res), nil
 }
 
 // PartialBulkDeleteStorageVolume is the resolver for the partialBulkDeleteStorageVolume field.
 func (r *mutationResolver) PartialBulkDeleteStorageVolume(ctx context.Context, input gen.PartialBulkDeleteStorageVolumeInput) (*gen.PartialBulkStorageVolumePayload, error) {
-	var zero *gen.PartialBulkStorageVolumePayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteStorageVolume", "PartialBulkStorageVolumePayload")
+	res, err := r.StorageVolumes.PartialBulkSoftDelete(ctx, storageVolumeIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumePayload(res), nil
 }
 
 // PartialBulkRestoreStorageVolume is the resolver for the partialBulkRestoreStorageVolume field.
 func (r *mutationResolver) PartialBulkRestoreStorageVolume(ctx context.Context, input gen.PartialBulkRestoreStorageVolumeInput) (*gen.PartialBulkStorageVolumePayload, error) {
-	var zero *gen.PartialBulkStorageVolumePayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreStorageVolume", "PartialBulkStorageVolumePayload")
+	res, err := r.StorageVolumes.PartialBulkRestore(ctx, storageVolumeIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumePayload(res), nil
 }
 
 // AdminStorageVolumeAggregate is the resolver for the adminStorageVolumeAggregate field.
 func (r *queryResolver) AdminStorageVolumeAggregate(ctx context.Context, filter *gen.AdminStorageVolumeFilter, groupBy *gen.StorageVolumeGroupBy, orderBy []*gen.StorageVolumeAggregateOrderBy, limit *int) (*gen.StorageVolumeAggregate, error) {
-	var zero *gen.StorageVolumeAggregate
-	return zero, notImplemented("Query", "adminStorageVolumeAggregate", "StorageVolumeAggregate")
+	in := storagevolume.AggregateInput{Limit: limit}
+	if filter != nil {
+		in.Filter = adminStorageVolumeFilter(*filter)
+	}
+	groups, err := storageVolumeGroups(groupBy)
+	if err != nil {
+		return nil, err
+	}
+	in.GroupBy = groups
+	if orderBy != nil {
+		in.Order = storageVolumeAggregateOrders(orderBy)
+	}
+	res, err := r.StorageVolumes.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeAggregate(groups, res), nil
 }
 
 // StorageVolume is the resolver for the storageVolume field.
 func (r *queryResolver) StorageVolume(ctx context.Context, id uuid.UUID) (*gen.StorageVolume, error) {
-	var zero *gen.StorageVolume
-	return zero, notImplemented("Query", "storageVolume", "StorageVolume")
+	v, err := r.StorageVolumes.Get(ctx, storageVolumeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumeNode(v), nil
 }
 
 // AdminStorageVolumes is the resolver for the adminStorageVolumes field.
 func (r *queryResolver) AdminStorageVolumes(ctx context.Context, filter *gen.AdminStorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit *int, offset *int) (*gen.StorageVolumePage, error) {
-	var zero *gen.StorageVolumePage
-	return zero, notImplemented("Query", "adminStorageVolumes", "StorageVolumePage")
+	in, err := storageVolumeSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = adminStorageVolumeFilter(*filter)
+	}
+	res, err := r.StorageVolumes.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageVolumePage(res), nil
 }
 
 // MyStorageVolumePermissions is the resolver for the myStorageVolumePermissions field.
 func (r *queryResolver) MyStorageVolumePermissions(ctx context.Context) ([]*gen.MyStorageVolumePermission, error) {
-	var zero []*gen.MyStorageVolumePermission
-	return zero, notImplemented("Query", "myStorageVolumePermissions", "MyStorageVolumePermission")
+	list, err := r.StorageVolumes.MyPermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return myStoragePermissions(list), nil
 }
 
 // StorageBackend is the resolver for the storageBackend field.
 func (r *storageVolumeResolver) StorageBackend(ctx context.Context, obj *gen.StorageVolume) (*gen.StorageBackend, error) {
-	var zero *gen.StorageBackend
-	return zero, notImplemented("StorageVolume", "storageBackend", "StorageBackend")
+	if obj.StorageBackendID == nil {
+		return nil, nil
+	}
+	loader, ok := r.loadersOf(ctx).nodes[storageBackendTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: *obj.StorageBackendID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.StorageBackend)
+	return v, nil
 }
 
 // StorageGroup is the resolver for the storageGroup field.
 func (r *storageVolumeResolver) StorageGroup(ctx context.Context, obj *gen.StorageVolume) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("StorageVolume", "storageGroup", "StorageGroup")
+	if obj.StorageGroupID == nil {
+		return nil, nil
+	}
+	loader, ok := r.loadersOf(ctx).nodes[storageGroupNodeType]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: *obj.StorageGroupID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.StorageGroup)
+	return v, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

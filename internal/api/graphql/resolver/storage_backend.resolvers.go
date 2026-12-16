@@ -10,36 +10,88 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/storagebackend"
 )
 
 // StorageBackend is the resolver for the storageBackend field.
 func (r *queryResolver) StorageBackend(ctx context.Context, id uuid.UUID) (*gen.StorageBackend, error) {
-	var zero *gen.StorageBackend
-	return zero, notImplemented("Query", "storageBackend", "StorageBackend")
+	v, err := r.StorageBackends.Get(ctx, storageBackendID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageBackendNode(v), nil
 }
 
 // AdminStorageBackends is the resolver for the adminStorageBackends field.
 func (r *queryResolver) AdminStorageBackends(ctx context.Context, filter *gen.AdminStorageBackendFilter, orderBy []*gen.StorageBackendOrderBy, limit *int, offset *int) (*gen.StorageBackendPage, error) {
-	var zero *gen.StorageBackendPage
-	return zero, notImplemented("Query", "adminStorageBackends", "StorageBackendPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagebackend.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = adminStorageBackendFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageBackendOrders(orderBy, func(k *gen.StorageBackendOrderBy) [3]*gen.OrderDirection {
+			return [3]*gen.OrderDirection{k.Name, k.CreatedAt, k.UpdatedAt}
+		})
+	}
+	res, err := r.StorageBackends.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.StorageBackendPage{Items: make([]*gen.StorageBackend, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, storageBackendNode(v))
+	}
+	return out, nil
 }
 
 // AdminStorageBackendTypes is the resolver for the adminStorageBackendTypes field.
 func (r *queryResolver) AdminStorageBackendTypes(ctx context.Context, filter *gen.AdminStorageBackendTypeFilter, orderBy []*gen.StorageBackendTypeOrderBy, limit *int, offset *int) (*gen.StorageBackendTypePage, error) {
-	var zero *gen.StorageBackendTypePage
-	return zero, notImplemented("Query", "adminStorageBackendTypes", "StorageBackendTypePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagebackend.TypeSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = adminStorageBackendTypeFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageBackendOrders(orderBy, func(k *gen.StorageBackendTypeOrderBy) [3]*gen.OrderDirection {
+			return [3]*gen.OrderDirection{k.Name, k.CreatedAt, k.UpdatedAt}
+		})
+	}
+	res, err := r.StorageBackends.SearchTypes(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.StorageBackendTypePage{Items: make([]*gen.StorageBackendType, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, storageBackendTypeNode(v))
+	}
+	return out, nil
 }
 
 // StorageBackendType is the resolver for the storageBackendType field.
 func (r *storageBackendResolver) StorageBackendType(ctx context.Context, obj *gen.StorageBackend) (*gen.StorageBackendType, error) {
-	var zero *gen.StorageBackendType
-	return zero, notImplemented("StorageBackend", "storageBackendType", "StorageBackendType")
+	loader, ok := r.loadersOf(ctx).nodes[storageBackendTypeTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: obj.StorageBackendTypeID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.StorageBackendType)
+	return v, nil
 }
 
 // StorageVolumes is the resolver for the storageVolumes field.
 func (r *storageBackendResolver) StorageVolumes(ctx context.Context, obj *gen.StorageBackend, filter *gen.StorageVolumeFilter, orderBy []*gen.StorageVolumeOrderBy, limit *int, offset *int) (*gen.StorageVolumePage, error) {
-	var zero *gen.StorageVolumePage
-	return zero, notImplemented("StorageBackend", "storageVolumes", "StorageVolumePage")
+	return r.volumesUnder(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
