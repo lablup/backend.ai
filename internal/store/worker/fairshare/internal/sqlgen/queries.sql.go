@@ -546,6 +546,8 @@ const maxLookbackDays = `-- name: MaxLookbackDays :one
 SELECT COALESCE(max(fair_share_lookback_days), 0)::int AS days FROM scheduling_profiles
 `
 
+// scheduling_profiles has a few rows and no index on fair_share_lookback_days: delete the mark when it has one.
+// @sqlc-vet-disable
 func (q *Queries) MaxLookbackDays(ctx context.Context, db DBTX) (int32, error) {
 	row := db.QueryRow(ctx, maxLookbackDays)
 	var days int32

@@ -36,6 +36,8 @@ LIMIT @lim
 FOR UPDATE OF k SKIP LOCKED;
 
 -- name: MaxLookbackDays :one
+-- scheduling_profiles has a few rows and no index on fair_share_lookback_days: delete the mark when it has one.
+/* @sqlc-vet-disable */
 SELECT COALESCE(max(fair_share_lookback_days), 0)::int AS days FROM scheduling_profiles;
 
 -- name: KernelAllocations :many
