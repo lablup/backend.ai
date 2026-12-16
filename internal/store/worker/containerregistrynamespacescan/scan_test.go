@@ -137,7 +137,7 @@ func drive(t *testing.T, ctx context.Context, m *scanmachine.Machine) {
 
 func newMachine(t *testing.T, pool *pgxpool.Pool, c registryclient.Scanner) *scanmachine.Machine {
 	t.Helper()
-	store, err := workerscan.New(pool)
+	store, err := workerscan.New(pool, plainSecrets(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestAScanPastItsDeadlineFails(t *testing.T) {
 	scan, server := f.scan, f.server
 	fake := registryclient.NewFake()
 	fake.FailScan(server, "", context.DeadlineExceeded)
-	store, err := workerscan.New(pool)
+	store, err := workerscan.New(pool, plainSecrets(t))
 	if err != nil {
 		t.Fatal(err)
 	}

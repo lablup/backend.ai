@@ -2,12 +2,14 @@ package namespacestore
 
 import (
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -19,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -33,6 +36,8 @@ type Deps struct {
 	Wakeup standard.Waker
 	// Random is the source of the webhook secret. Nil is crypto/rand.
 	Random io.Reader
+	// Secrets decrypts credentials.secret, for the login of a quota call.
+	Secrets *secret.Pool
 }
 
 // Store runs the operations of the container registry namespace. Build it with New.
@@ -44,6 +49,7 @@ type Store struct {
 	history  *history.Writer
 	q        *sqlgen.Queries
 	random   io.Reader
+	secrets  *secretcol.Column
 	spec     *search.Spec
 	searcher *search.Searcher[registrynamespace.Namespace]
 	orders   search.OrderMap[registrynamespace.OrderField]
@@ -68,6 +74,10 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("container registry namespace store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("container registry namespace store: Wakeup is required")
+	}
+	secrets, err := secretcol.New(d.Secrets, schema.CredentialsSecret)
+	if err != nil {
+		return nil, fmt.Errorf("container registry namespace store: %w", err)
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.ContainerRegistryNamespaces,
@@ -107,6 +117,7 @@ func New(d Deps) (*Store, error) {
 	}
 	s := &Store{
 		random:   random,
+		secrets:  secrets,
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:   d.Gate.GlobalID(),
 		graph:    d.Graph,

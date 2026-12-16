@@ -25,3 +25,11 @@ func (Unconfigured) SetQuota(context.Context, Target, int64) error { return ErrU
 
 // DeleteQuota fails.
 func (Unconfigured) DeleteQuota(context.Context, Target) error { return ErrUnconfigured }
+
+// Reach fails.
+func (Unconfigured) Reach(context.Context, Target) ([]string, bool, error) {
+	return nil, false, ErrUnconfigured
+}
+
+// DeleteTag fails.
+func (Unconfigured) DeleteTag(context.Context, Target, string, string) error { return ErrUnconfigured }

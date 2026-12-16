@@ -2,6 +2,8 @@ package namespacestore
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -71,10 +73,35 @@ func (r quotaRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (reg
 	if err != nil {
 		return registryclient.Target{}, err
 	}
+	login, err := r.s.login(ctx, tx, r.id)
+	if err != nil {
+		return registryclient.Target{}, err
+	}
 	return registryclient.Target{
 		Type: got.Type, URL: got.Url, SSLVerify: got.SslVerify, Namespace: got.Namespace,
-		ServerSettings: serverSettings, NamespaceSettings: nsSettings,
+		ServerSettings: serverSettings, NamespaceSettings: nsSettings, Credential: login,
 	}, nil
+}
+
+// login reads the login of the namespace: the credential that reaches it and serves its
+// server, else the oldest that serves the server. A namespace no credential serves has none.
+func (s *Store) login(ctx context.Context, tx pgx.Tx, id entity.ContainerRegistryNamespaceID) (registryclient.Credential, error) {
+	got, found, err := db.Optional(s.q.GetNamespaceLogin(ctx, tx, id))
+	if err != nil {
+		return registryclient.Credential{}, db.TranslateError(err, registrynamespace.Type(), errcode.Read)
+	}
+	if !found {
+		return registryclient.Credential{}, nil
+	}
+	secretJSON, err := s.secrets.Decrypt(ctx, got.Secret)
+	if err != nil {
+		return registryclient.Credential{}, fmt.Errorf("decrypt the credential of the namespace %s: %w", id, err)
+	}
+	c, err := registryclient.NewCredential(got.Type, got.Settings, json.RawMessage(secretJSON))
+	if err != nil {
+		return registryclient.Credential{}, fmt.Errorf("the credential of the namespace %s: %w", id, err)
+	}
+	return c, nil
 }
 
 // quotaWrite is the write of ChangeQuota: it reads the target as quotaRead does, and the audit

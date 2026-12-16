@@ -36,11 +36,12 @@ func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,
+		Secrets:   d.secrets,
 	})
 	if err != nil {
 		return err
 	}
-	quota, err := namespaceservice.New(namespaceservice.Deps{Store: store})
+	quota, err := namespaceservice.New(namespaceservice.Deps{Store: store, Registry: d.registry})
 	if err != nil {
 		return err
 	}

@@ -19,10 +19,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/containerregistrynamespacescan/internal/sqlgen"
 )
 
@@ -45,14 +48,19 @@ type Store struct {
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
+	secrets *secretcol.Column
 }
 
-// New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool) (*Store, error) {
+// New returns a Store on the primary pool. secrets decrypts the secret of the credentials.
+func New(pool *pgxpool.Pool, secrets *secret.Pool) (*Store, error) {
 	if pool == nil {
 		return nil, errors.New("worker container registry namespace scan store: pool is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
+	col, err := secretcol.New(secrets, schema.CredentialsSecret)
+	if err != nil {
+		return nil, fmt.Errorf("worker container registry namespace scan store: %w", err)
+	}
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New(), secrets: col}, nil
 }
 
 // targetType is the target type of the history rows of a scan.
@@ -255,6 +263,10 @@ func (s *Store) Targets(ctx context.Context, ids []ID) ([]registryclient.ScanTar
 	if err != nil {
 		return nil, fmt.Errorf("read the targets of the scans: %w", err)
 	}
+	logins, err := s.logins(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]registryclient.ScanTarget, 0, len(rows))
 	for _, r := range rows {
 		nsSettings, err := entityext.NewSettings(r.NamespaceSettings)
@@ -270,8 +282,35 @@ func (s *Store) Targets(ctx context.Context, ids []ID) ([]registryclient.ScanTar
 			Server: registryclient.Target{
 				Type: r.Type, URL: r.Url, SSLVerify: r.SslVerify, Namespace: r.Namespace,
 				ServerSettings: serverSettings, NamespaceSettings: nsSettings,
+				Credential: logins[r.NamespaceID],
 			},
 		})
+	}
+	return out, nil
+}
+
+// logins reads the login of the namespace of each row. A namespace that no credential serves
+// has none.
+func (s *Store) logins(ctx context.Context, rows []sqlgen.ScanTargetsRow) (map[entity.ContainerRegistryNamespaceID]registryclient.Credential, error) {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.NamespaceID.UUID())
+	}
+	found, err := s.q.NamespaceCredentials(ctx, s.pool, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the credentials of the namespaces: %w", err)
+	}
+	out := make(map[entity.ContainerRegistryNamespaceID]registryclient.Credential, len(found))
+	for _, f := range found {
+		secretJSON, err := s.secrets.Decrypt(ctx, f.Secret)
+		if err != nil {
+			return nil, fmt.Errorf("decrypt the credential of the namespace %s: %w", f.NamespaceID, err)
+		}
+		c, err := registryclient.NewCredential(f.Type, f.Settings, json.RawMessage(secretJSON))
+		if err != nil {
+			return nil, fmt.Errorf("the credential of the namespace %s: %w", f.NamespaceID, err)
+		}
+		out[f.NamespaceID] = c
 	}
 	return out, nil
 }

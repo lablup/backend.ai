@@ -2,9 +2,87 @@ package registryclient
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
+
+// The credential kinds a registry login takes.
+const (
+	KindBasic  = "basic"
+	KindToken  = "token"
+	KindAWSKey = "aws_key"
+)
+
+// ErrRefused is the reason of a call the registry refused for its login: a missing, wrong or
+// too narrow credential. A Scanner returns it as a Stop with StopAuth; any other call wraps it
+// in the error it returns.
+var ErrRefused = errors.New("the registry refused the login")
+
+// ErrUnsupported is the reason of a call the type of the server has no way to make.
+var ErrUnsupported = errors.New("the registry type does not support the call")
+
+// Credential is the login of a call. The zero value is no login. It holds secrets: it prints
+// as a placeholder, so a log line or an error never shows them.
+type Credential struct {
+	Kind string
+	// Username is the login name of a basic credential, and of a token credential that has
+	// one.
+	Username string
+	// Secret is the password of a basic credential and the token of a token credential.
+	Secret          string
+	AccessKeyID     string
+	SecretAccessKey string
+	SessionToken    string
+}
+
+// IsZero reports whether the call makes no login.
+func (c Credential) IsZero() bool { return c == Credential{} }
+
+// String hides the secrets.
+func (c Credential) String() string { return "credential(" + c.Kind + ", hidden)" }
+
+// GoString hides the secrets.
+func (c Credential) GoString() string { return c.String() }
+
+// Format hides the secrets for every verb.
+func (c Credential) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())) }
+
+// NewCredential builds the login of a stored credential from its settings and its secret, the
+// decrypted JSON objects of the credential kind. A kind a registry login does not use is an
+// error.
+func NewCredential(kind string, settings, secret json.RawMessage) (Credential, error) {
+	c := Credential{Kind: kind}
+	var s struct {
+		Username    string `json:"username"`
+		AccessKeyID string `json:"access_key_id"`
+	}
+	if err := json.Unmarshal(settings, &s); err != nil {
+		return Credential{}, fmt.Errorf("settings of the %s credential: %w", kind, err)
+	}
+	var k struct {
+		Password        string `json:"password"`
+		Token           string `json:"token"`
+		SecretAccessKey string `json:"secret_access_key"`
+		SessionToken    string `json:"session_token"`
+	}
+	if err := json.Unmarshal(secret, &k); err != nil {
+		return Credential{}, fmt.Errorf("secret of the %s credential: %w", kind, err)
+	}
+	switch kind {
+	case KindBasic:
+		c.Username, c.Secret = s.Username, k.Password
+	case KindToken:
+		c.Username, c.Secret = s.Username, k.Token
+	case KindAWSKey:
+		c.AccessKeyID, c.SecretAccessKey, c.SessionToken = s.AccessKeyID, k.SecretAccessKey, k.SessionToken
+	default:
+		return Credential{}, fmt.Errorf("the %s credential has no registry login", kind)
+	}
+	return c, nil
+}
 
 // Target is the registry namespace a call reaches.
 type Target struct {
@@ -16,6 +94,8 @@ type Target struct {
 	Namespace         string
 	ServerSettings    entityext.Settings
 	NamespaceSettings entityext.Settings
+	// Credential is the login of the namespace. The zero value is no login.
+	Credential Credential
 }
 
 // Image is one tag of a repository the registry holds.
@@ -87,8 +167,24 @@ type QuotaClient interface {
 	DeleteQuota(ctx context.Context, t Target) error
 }
 
-// Client is both calls.
+// Reacher asks the registry which namespaces of the server the login of the target reaches.
+type Reacher interface {
+	// Reach returns the names of the namespaces. The Namespace of the target is not used. The
+	// bool is false when the registry refuses the login.
+	Reach(ctx context.Context, t Target) ([]string, bool, error)
+}
+
+// TagDeleter deletes a tag of a repository in the registry. A tag the registry does not have
+// is deleted already and is no error. A type with no delete is ErrUnsupported.
+type TagDeleter interface {
+	// DeleteTag deletes the tag of the repository below the namespace of the target.
+	DeleteTag(ctx context.Context, t Target, repository, tag string) error
+}
+
+// Client is every call.
 type Client interface {
 	Scanner
 	QuotaClient
+	Reacher
+	TagDeleter
 }

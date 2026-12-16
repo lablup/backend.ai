@@ -4,6 +4,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
@@ -44,6 +45,8 @@ type machineDeps struct {
 	// metricStore is the Prometheus query API of the auto scaling rules. Unconfigured when no
 	// address is set.
 	metricStore metricpresetservice.MetricStore
+	// registry reads the container registries.
+	registry registryclient.Client
 }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is
