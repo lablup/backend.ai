@@ -25,9 +25,9 @@ type Ops interface {
 	capability.GlobalAggregator[resourcegroup.AggregateInput]
 	// Info reads the resources of each resource group of ids from its alive agents.
 	Info(ctx context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error)
-	// ListSessions reads one page of the session ids under each resource group of the input;
-	// the list of a resource group in which the caller may not read sessions is empty.
-	ListSessions(ctx context.Context, in SessionListInput) ([]resourcegroup.SessionList, error)
+	// ListSessions reads one page of the session ids under each resource group of the input,
+	// of the sessions the caller may read; a resource group the caller may not read is in Failed.
+	ListSessions(ctx context.Context, in SessionListInput) (resourcegroup.SessionLists, error)
 }
 
 // SessionListInput is the input of Ops.ListSessions.

@@ -73,12 +73,13 @@ func newSessionLister() (sessionLister, error) {
 }
 
 // ListSessions reads one page of the session ids under each resource group of in in one
-// statement: the filter, the page and the skip apply to each resource group on its own. The
-// READ bit of the session type is asked in each resource group as a scope, and a resource
-// group in which it is refused has an empty page. It reads from the standby when the standby
-// replayed the write positions of the request and records no audit entry.
-func (s *Store) ListSessions(ctx context.Context, in SessionListInput) ([]resourcegroup.SessionList, error) {
-	return pipeline.ReadScopeEach(ctx, s.std.Pipeline, sessionListRead{s: s, in: in})
+// statement: the filter, the order, the page and the skip apply to each resource group on its
+// own. The permission is the READ of each resource group, and a session the acting user may not
+// read is left out before the page is cut, so a total counts the sessions the user may read. A
+// resource group the user may not read is in Failed with Forbidden. It reads from the standby
+// when the standby replayed the write positions of the request and records no audit entry.
+func (s *Store) ListSessions(ctx context.Context, in SessionListInput) (resourcegroup.SessionLists, error) {
+	return pipeline.ReadNested(ctx, s.std.Pipeline, sessionListRead{s: s, in: in})
 }
 
 // SessionListInput is the input of ListSessions.
@@ -90,37 +91,50 @@ type sessionListRead struct {
 	in SessionListInput
 }
 
-func (sessionListRead) Requirement() rbac.ScopeEachRequirement {
-	return rbac.ScopeEachRequirement{Op: resourcegroup.ListSessionsOperation()}
+func (sessionListRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: resourcegroup.ListSessionsOperation()}
 }
 
 func (sessionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r sessionListRead) Parents() []entity.ResourceGroupID { return r.in.ResourceGroups }
 
-func (sessionListRead) Empty(parent entity.ResourceGroupID) resourcegroup.SessionList {
-	return resourcegroup.SessionList{ResourceGroupID: parent, Page: query.Result[entity.SessionID]{Items: []entity.SessionID{}}}
+// Targets are the sessions of the resource groups; the gate decides the READ of each.
+func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID) ([]entity.RuntimeID, error) {
+	ids, err := r.s.q.ListSessionIDsOfResourceGroups(ctx, tx, uuids(parents))
+	if err != nil {
+		return nil, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+	}
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Runtime()
+	}
+	return out, nil
 }
 
-func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) ([]resourcegroup.SessionList, error) {
+func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID, readable pipeline.Readable) ([]resourcegroup.SessionList, error) {
 	l := r.s.sessions
-	parents := make([]entity.ResourceGroupID, len(g.Scopes))
-	for i, sc := range g.Scopes {
-		id, err := entity.As[entity.ResourceGroupKind](sc)
-		if err != nil {
-			return nil, errcode.NewEntity(resourcegroup.Type(), errcode.Search, errcode.Internal).Wrap(err)
-		}
-		parents[i] = id
-	}
 	order, err := search.Resolve(l.spec, l.orders, r.in.Order)
 	if err != nil {
 		return nil, err
+	}
+	where := sessionFilterCond(r.in.Filter)
+	if !readable.All {
+		ids := make([]entity.SessionID, 0, len(readable.IDs))
+		for _, rt := range readable.IDs {
+			id, err := entity.As[entity.SessionKind](rt)
+			if err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		where = search.And(where, search.In(schema.SessionsID, ids))
 	}
 	pages, err := search.Partitioned(ctx, l.searcher, tx, search.Partition[sessionRow, entity.ResourceGroupID]{
 		Parents: parents,
 		Column:  schema.SessionsResourceGroupID,
 		Query: search.Query{
-			Where: sessionFilterCond(r.in.Filter), Order: order, Page: r.in.Page, Skip: r.in.Skip,
+			Where: where, Order: order, Page: r.in.Page, Skip: r.in.Skip,
 			Columns: []schema.AnyCol{schema.SessionsID, schema.SessionsResourceGroupID},
 		},
 		ParentKey: sessionRowGroup{},
@@ -141,7 +155,7 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted
 }
 
 // sessionFilterCond turns a session filter into a condition: the conditions that are set
-// apply together.
+// apply together. Keep it the same as filterCond of internal/store/api/session/search.go.
 func sessionFilterCond(f session.Filter) search.Cond {
 	var cs []search.Cond
 	add := func(c search.Cond) { cs = append(cs, c) }

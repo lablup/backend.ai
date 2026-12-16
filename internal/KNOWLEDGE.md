@@ -73,6 +73,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A label is a field of the entity it is attached to. Whoever may read the entity may read its labels, and a search by label adds no permission check | `internal/store/api/search/labels.go`, `internal/store/api/entitylabel` |
 | A list under several parents whose child type is decided in the scope of each parent is a `ScopeEachRequirement`. A parent that is not allowed has an empty list and does not fail the others, unlike `ScopeRequirement` | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
 | The parent id fields (`RolePresetId`, `RoleId`, `VfolderId`) that a list under a parent and the child condition of a relation filter receive are applied together (AND) with the join condition, not dropped | `internal/store/api/rolepreset/search.go`, `internal/store/api/role/search.go`, `internal/store/api/vfolder/search.go` |
+| When the decision of the parent scope differs from the decision of a session (a session belongs to a project or a user), a list of sessions under a parent asks the READ of the parent and of each session with `ReadNested` and cuts the page from the sessions the user may read. The total counts those sessions only | `internal/store/api/resourcegroup/sessions.go` |
 
 ## Relation operations have fixed names and permissions
 

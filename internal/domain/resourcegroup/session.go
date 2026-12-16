@@ -7,14 +7,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// ListSessionsOperation is the list of the sessions under each of several resource groups: the
-// READ bit of the session type in each resource group as a scope.
-func ListSessionsOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: rbac.Operation{
-		EntityType: entity.SessionKind{}.Type(), Permission: rbac.PermissionRead,
-		ActionName: "list_resource_group_sessions", CodeOperation: errcode.Search,
-	}}
+// ListSessionsOperation is the list of the sessions under several resource groups: the READ of
+// each resource group and the READ of each session.
+func ListSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_resource_group_sessions", errcode.Search)}
 }
+
+// SessionLists is the answer of the list of the sessions under several resource groups: one
+// page for each resource group the acting user may read, and the groups it may not in Failed.
+type SessionLists = query.Partial[entity.ResourceGroupID, SessionList]
 
 // SessionListInput is the input of the list of the sessions under several resource groups.
 // Each resource group has its own page: Filter, Order, Page and Skip apply to each of them. F
@@ -29,8 +30,8 @@ type SessionListInput[F any, O comparable] struct {
 	Skip  query.Skip
 }
 
-// SessionList is the page of the session ids of one resource group; it is empty for a resource
-// group in which the caller may not read sessions.
+// SessionList is the page of the session ids of one resource group: the sessions of the group
+// the acting user may read.
 type SessionList struct {
 	ResourceGroupID entity.ResourceGroupID
 	Page            query.Result[entity.SessionID]

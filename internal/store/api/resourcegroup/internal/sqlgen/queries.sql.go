@@ -738,6 +738,30 @@ func (q *Queries) ListResourceGroupSlots(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const listSessionIDsOfResourceGroups = `-- name: ListSessionIDsOfResourceGroups :many
+SELECT id FROM sessions WHERE resource_group_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListSessionIDsOfResourceGroups(ctx context.Context, db DBTX, resourceGroupIds []uuid.UUID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, listSessionIDsOfResourceGroups, resourceGroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStorageVolumesOfResourceGroups = `-- name: ListStorageVolumesOfResourceGroups :many
 SELECT DISTINCT storage_volume_id
 FROM resource_group_storage_volume_relations

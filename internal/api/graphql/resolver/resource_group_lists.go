@@ -161,9 +161,8 @@ func (l *resourceGroupLoaders) resourceGroup(ctx context.Context, id uuid.UUID) 
 }
 
 // resourceGroupSessions reads the page of the sessions of one resource group: the store lists
-// the session ids by the READ of the session type in the scope of the resource group, and each
-// session is a node of the node loader. A resource group in which the caller may not read
-// sessions has an empty page.
+// the ids of the sessions the caller may read, and the nodes come from the node loader in one
+// batch. A resource group the caller may not read is the error of the field.
 func (r *Resolver) resourceGroupSessions(ctx context.Context, group uuid.UUID, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit, offset *int) (*gen.SessionPage, error) {
 	si, err := sessionSearchInput(ctx, orderBy, limit, offset)
 	if err != nil {
@@ -175,17 +174,28 @@ func (r *Resolver) resourceGroupSessions(ctx context.Context, group uuid.UUID, f
 			return nil, err
 		}
 	}
-	lists, err := r.ResourceGroups.ListSessions(ctx, in)
+	res, err := r.ResourceGroups.ListSessions(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	page := lists[0].Page
+	for _, f := range res.Failed {
+		return nil, f.Err
+	}
+	page := res.Successes[0].Page
 	out := &gen.SessionPage{Items: make([]*gen.Session, 0, len(page.Items)), TotalCount: page.Total}
-	for _, id := range page.Items {
-		n, err := r.loadNode(ctx, sessionTypeName, id.UUID())
-		if err != nil {
-			return nil, err
-		}
+	loader, ok := r.loadersOf(ctx).nodes[sessionTypeName]
+	if !ok || len(page.Items) == 0 {
+		return out, nil
+	}
+	keys := make([]nodeKey, len(page.Items))
+	for i, id := range page.Items {
+		keys[i] = nodeKey{First: id.UUID()}
+	}
+	nodes, err := loader.LoadAll(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nodes {
 		if v, ok := n.(*gen.Session); ok {
 			out.Items = append(out.Items, v)
 		}
