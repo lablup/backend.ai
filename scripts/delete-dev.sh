@@ -142,11 +142,7 @@ if [ $REMOVE_CONTAINERS -eq 1 ]; then
   show_info "Removing Docker containers..."
   if [ -f "docker-compose.halfstack.current.yml" ]; then
     $docker_sudo $DOCKER_COMPOSE -f "docker-compose.halfstack.current.yml" --profile observability --profile telemetry --profile storage --profile traefik down
-    # The files that the compose file mounts as configs; they go with it.
-    rm -rf "docker-compose.halfstack.current.yml" \
-      prometheus.yaml grafana-dashboards grafana-provisioning \
-      otel-collector-config.yaml loki-config.yaml tempo-config.yaml \
-      gateway.config.ts supergraph.graphql
+    rm -f "docker-compose.halfstack.current.yml"
   else
     show_warning "The halfstack containers are already removed."
   fi
@@ -170,6 +166,10 @@ fi
 
 if [ $REMOVE_CONFIGS -eq 1 ]; then
   show_info "Removing the generated configuration files..."
+  # Includes the files that the compose file mounts as configs.
+  rm -rf prometheus.yaml grafana-dashboards grafana-provisioning \
+    otel-collector-config.yaml loki-config.yaml tempo-config.yaml \
+    gateway.config.ts supergraph.graphql
   rm -rf manager.toml account-manager.toml agent.toml agent.dummy.toml \
     storage-proxy.toml app-proxy-coordinator.toml app-proxy-worker.toml \
     webserver.conf mock-accelerator.toml \
