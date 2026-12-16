@@ -72,18 +72,20 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.Deploym
 	if err != nil {
 		return nil, err
 	}
-	// The sessions of the deployment are a condition of the statement. A user that does not read
-	// every session also has the sessions it may read.
-	replicas, err := r.s.q.ReplicaIDsOfDeployment(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
-	}
-	refs := make([]replicaRef, len(replicas))
-	for i, id := range replicas {
-		refs[i] = replicaRef(id)
-	}
-	where := search.And(sessionFilterCond(r.in.Filter), search.In(schema.Col[replicaRef](schema.SessionsReplicaID), refs))
-	if !readable.All {
+	where := sessionFilterCond(r.in.Filter)
+	if readable.All {
+		// The readable ids are the sessions of this deployment; a user that reads every session
+		// has no id list, so the replicas of the deployment bound the statement.
+		replicas, err := r.s.q.ReplicaIDsOfDeployment(ctx, tx, r.id)
+		if err != nil {
+			return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
+		}
+		refs := make([]replicaRef, len(replicas))
+		for i, id := range replicas {
+			refs[i] = replicaRef(id)
+		}
+		where = search.And(where, search.In(schema.Col[replicaRef](schema.SessionsReplicaID), refs))
+	} else {
 		ids := make([]entity.SessionID, 0, len(readable.IDs))
 		for _, rt := range readable.IDs {
 			id, err := entity.As[entity.SessionKind](rt)

@@ -102,6 +102,11 @@ type Terminator interface {
 	PartialBulkTerminate(ctx context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error)
 }
 
+// UnsupportedFilter is the message of a filter field the search does not support.
+func UnsupportedFilter(field string) string {
+	return "the filter field " + field + " is not supported"
+}
+
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg(msg)

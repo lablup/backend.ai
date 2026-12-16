@@ -151,6 +151,7 @@ type fixture struct {
 	replicaCount int
 	desiredCount *int
 	creator      *uuid.UUID
+	owner        *uuid.UUID
 	url          *string
 	terminatedAt *time.Time
 }
@@ -165,11 +166,15 @@ func (e *env) insert(t *testing.T, f fixture) entity.DeploymentID {
 	if f.terminatedAt != nil {
 		state = "terminated"
 	}
+	owner := e.user
+	if f.owner != nil {
+		owner = *f.owner
+	}
 	e.exec(t, `INSERT INTO deployments
 		(id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, desired_state, state, state_changed_at,
 		 replica_count, desired_replica_count, url, terminated_at, open_to_public, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $13, now(), $9, $10, $11, $12, false, now())`,
-		id, f.name, e.domain, e.project, e.group, f.creator, e.user, f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt, state)
+		id, f.name, e.domain, e.project, e.group, f.creator, owner, f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt, state)
 	return entity.NewID[entity.DeploymentKind](id)
 }
 

@@ -15,6 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -76,6 +78,20 @@ func (e *env) addProject(t *testing.T) uuid.UUID {
 // its node in the permission graph under the scopes.
 func (e *env) sessionOf(t *testing.T, dep entity.DeploymentID, project uuid.UUID, scopes ...entity.RuntimeID) entity.SessionID {
 	t.Helper()
+	return e.sessionOfUser(t, sessionSeed{dep: dep, project: project}, scopes...)
+}
+
+// sessionSeed is a session to insert; user is nil for a session of no user.
+type sessionSeed struct {
+	dep     entity.DeploymentID
+	project uuid.UUID
+	user    *uuid.UUID
+}
+
+// sessionOfUser is sessionOf for a session that may belong to a user.
+func (e *env) sessionOfUser(t *testing.T, g sessionSeed, scopes ...entity.RuntimeID) entity.SessionID {
+	t.Helper()
+	dep, project, user := g.dep, g.project, g.user
 	var number int
 	if err := e.pool.QueryRow(t.Context(), `SELECT COALESCE(max(revision_number), 0) + 1 FROM deployment_revisions WHERE deployment_id = $1`, dep.UUID()).Scan(&number); err != nil {
 		t.Fatal(err)
@@ -83,8 +99,8 @@ func (e *env) sessionOf(t *testing.T, dep entity.DeploymentID, project uuid.UUID
 	revision := e.revision(t, dep, number)
 	group := e.replicaGroup(t, dep, revision)
 	replica := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic) VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, dep.UUID(), group, revision)
-	id := e.scan(t, `INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id)
-		VALUES (gen_random_uuid()::text, 'interactive', 0, 1, $1, $2, 'running', 'strict', '{}', 'running', now(), now(), $3) RETURNING id`, e.group, project, replica)
+	id := e.scan(t, `INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id, user_id)
+		VALUES (gen_random_uuid()::text, 'interactive', 0, 1, $1, $2, 'running', 'strict', '{}', 'running', now(), now(), $3, $4) RETURNING id`, e.group, project, replica, user)
 	sid := entity.NewID[entity.SessionKind](id)
 	e.provisionIn(t, sid.Runtime(), scopes...)
 	return sid
@@ -98,10 +114,10 @@ func TestListSessionsReadsThroughTheOwnerUserScope(t *testing.T) {
 	owner := e.newUser(t)
 	e.provision(t, entity.NewID[entity.UserKind](owner).Runtime())
 	project, user := entity.NewID[entity.ProjectKind](e.project).Runtime(), entity.NewID[entity.UserKind](owner).Runtime()
-	id := e.insert(t, fixture{name: "mine"})
+	id := e.insert(t, fixture{name: "mine", owner: &owner})
 	e.provisionIn(t, id.Runtime(), project, user)
-	one := e.sessionOf(t, id, e.project, project, user)
-	two := e.sessionOf(t, id, e.project, project, user)
+	one := e.sessionOfUser(t, sessionSeed{dep: id, project: e.project, user: &owner}, project, user)
+	two := e.sessionOfUser(t, sessionSeed{dep: id, project: e.project, user: &owner}, project, user)
 	userType := entity.UserKind{}.Type()
 	ctx := e.userWithRole(t, owner,
 		roleGrant{ScopeType: userType, ScopeID: owner, On: deployment.Type(), Perm: rbac.PermissionRead},
@@ -155,4 +171,10 @@ func TestListSessionsLeavesOutTheSessionsTheUserMayNotRead(t *testing.T) {
 	noDeployment := e.userWithRole(t, stranger, roleGrant{ScopeType: projectType, ScopeID: other, On: entity.SessionKind{}.Type(), Perm: rbac.PermissionRead})
 	_, err = e.store.ListSessions(noDeployment, id, session.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
+}
+
+func TestListSessionsOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := deploymentstore.SessionSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
