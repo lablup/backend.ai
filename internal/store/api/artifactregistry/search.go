@@ -1,0 +1,193 @@
+package artifactregistrystore
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+)
+
+// GlobalSearch searches the registries of the whole table (a superadmin or a monitor). It
+// reads from the standby when the standby replayed the write positions of the request. A read
+// records no audit entry.
+func (s *Store) GlobalSearch(ctx context.Context, in artifactregistry.SearchInput) (query.Result[artifactregistry.Registry], error) {
+	return standard.GlobalSearch(ctx, s.std, s.rows, in)
+}
+
+// filterCond turns a filter into a condition: the conditions that are set apply together. A
+// settings condition needs the settings column typed as entityext.Settings, so the filter
+// rejects it.
+func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
+	var cs []search.Cond
+	if f.EntityID != nil {
+		cs = append(cs, uuidCond(schema.ArtifactRegistriesID, *f.EntityID, entity.NewID[entity.ArtifactRegistryKind]))
+	}
+	if f.Name != nil {
+		cs = append(cs, search.Match(schema.ArtifactRegistriesName, *f.Name))
+	}
+	if f.Type != nil {
+		cs = append(cs, search.Match(schema.ArtifactRegistriesType, *f.Type))
+	}
+	if f.URL != nil {
+		cs = append(cs, search.Match(schema.ArtifactRegistriesURL, *f.URL))
+	}
+	if len(f.Settings) > 0 {
+		cs = append(cs, search.Invalid("a condition on settings is not supported"))
+	}
+	if f.CredentialID != nil {
+		cs = append(cs, uuidCond(schema.ArtifactRegistriesCredentialID, *f.CredentialID, entity.NewID[entity.CredentialKind]))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.ArtifactRegistriesCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.ArtifactRegistriesUpdatedAt, *f.UpdatedAt))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(artifactregistry.Type(), *f.Labels))
+	}
+	if f.And != nil {
+		cs = append(cs, search.And(s.filterConds(f.And)...))
+	}
+	if f.Or != nil {
+		cs = append(cs, search.Or(s.filterConds(f.Or)...))
+	}
+	if f.Not != nil {
+		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
+	}
+	return search.And(cs...)
+}
+
+func (s *Store) filterConds(fs []artifactregistry.Filter) []search.Cond {
+	out := make([]search.Cond, len(fs))
+	for i, f := range fs {
+		out[i] = s.filterCond(f)
+	}
+	return out
+}
+
+// uuidCond turns a UUID filter on the typed id column col into a condition.
+func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, conv func(uuid.UUID) T) search.Cond {
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, conv(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, conv(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, search.Or(uuidConds(col, f.In, conv)...))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn, conv)...)))
+	}
+	return search.And(cs...)
+}
+
+func uuidConds[T search.TypedID](col schema.Col[T], ids []uuid.UUID, conv func(uuid.UUID) T) []search.Cond {
+	out := make([]search.Cond, len(ids))
+	for i, id := range ids {
+		out[i] = search.Eq(col, conv(id))
+	}
+	return out
+}
+
+// GlobalAggregate computes the registries of the whole table in total and for each group (a
+// superadmin or a monitor, the gate of GlobalSearch). The filter is that of GlobalSearch, so
+// the count of the total is the total of a search with the same filter.
+func (s *Store) GlobalAggregate(ctx context.Context, in artifactregistry.AggregateInput) (query.AggregateResult, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in})
+}
+
+// aggregateRead is the read of GlobalAggregate.
+type aggregateRead struct {
+	s  *Store
+	in artifactregistry.AggregateInput
+}
+
+func (aggregateRead) Requirement() rbac.Requirement {
+	return rbac.GlobalRequirement{Op: artifactregistry.AggregateOperation()}
+}
+
+func (aggregateRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.AggregateResult, error) {
+	groups, err := aggregateGroups(r.in.GroupBy)
+	if err != nil {
+		return query.AggregateResult{}, err
+	}
+	order, err := aggregateOrder(r.in)
+	if err != nil {
+		return query.AggregateResult{}, err
+	}
+	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{
+		Where:  r.s.filterCond(r.in.Filter),
+		Groups: groups,
+		Order:  order,
+		Limit:  r.in.Limit,
+	})
+}
+
+func aggregateGroups(in []query.Group[artifactregistry.GroupField]) ([]search.Group, error) {
+	out := make([]search.Group, len(in))
+	for i, g := range in {
+		if g.Interval != nil || g.Timezone != nil {
+			return nil, invalidSearch("a group of an artifact registry takes no interval or time zone")
+		}
+		switch g.Field {
+		case artifactregistry.GroupType:
+			out[i] = search.TextGroup(schema.ArtifactRegistriesType)
+		default:
+			return nil, invalidSearch("unknown group field")
+		}
+	}
+	return out, nil
+}
+
+func aggregateOrder(in artifactregistry.AggregateInput) ([]query.AggregateOrder, error) {
+	if in.Order == nil {
+		return nil, nil
+	}
+	out := make([]query.AggregateOrder, len(in.Order))
+	for i, o := range in.Order {
+		ao := query.AggregateOrder{Direction: o.Direction}
+		switch o.Field {
+		case artifactregistry.PartType:
+			idx, err := groupKeyIndex(in.GroupBy, artifactregistry.GroupType)
+			if err != nil {
+				return nil, err
+			}
+			ao.By, ao.Index = query.ByKey, idx
+		case artifactregistry.PartCount:
+			ao.By = query.ByCount
+		default:
+			return nil, invalidSearch("unknown order part")
+		}
+		out[i] = ao
+	}
+	return out, nil
+}
+
+func groupKeyIndex(groups []query.Group[artifactregistry.GroupField], f artifactregistry.GroupField) (int, error) {
+	for i, g := range groups {
+		if g.Field == f {
+			return i, nil
+		}
+	}
+	return 0, invalidSearch("an order by a group key needs the field in groupBy")
+}
+
+func invalidSearch(msg string) error {
+	return errcode.NewEntity(artifactregistry.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
+}

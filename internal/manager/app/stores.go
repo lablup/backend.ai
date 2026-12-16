@@ -62,6 +62,9 @@ type storeDeps struct {
 	secrets *secret.Pool
 	// metrics is the metric store of the metric preset runs.
 	metrics metricpresetservice.MetricStore
+	// artifactStorage is the name of the storage an artifact revision is imported to when the
+	// request names no vfolder.
+	artifactStorage string
 	// domain, history and entityExt are set by newStores before the slots are built.
 	domain    *domainstore.Store
 	history   *historystore.Store
