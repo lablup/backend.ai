@@ -8,6 +8,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/agentapi"
+	"github.com/lablup/backend.ai/internal/api/kernelapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/agents/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -26,8 +27,9 @@ import (
 // tag and the images of an agent. The sessions and the kernels of an agent are served by the
 // entities that own them.
 type Handler struct {
-	ops    agentapi.Ops
-	images agentapi.ImageReader
+	ops     agentapi.Ops
+	images  agentapi.ImageReader
+	kernels kernelapi.Ops
 }
 
 // Stores are the stores the handlers of the tag call.
@@ -35,12 +37,14 @@ type Stores struct {
 	Agents agentapi.Ops
 	// Images reads the images of an agent: the image Ops.
 	Images agentapi.ImageReader
+	// Kernels searches the kernels that run on an agent: the kernel Ops.
+	Kernels kernelapi.Ops
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
 func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Agents, images: stores.Images}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Agents, images: stores.Images, kernels: stores.Kernels}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -211,11 +215,6 @@ func (h *Handler) SearchImagesOfAgent(ctx context.Context, req gen.SearchImagesO
 		out.Items = append(out.Items, imageResponse(v))
 	}
 	return gen.SearchImagesOfAgent200JSONResponse(out), nil
-}
-
-// SearchKernelsOfAgent is served by the kernel entity.
-func (h *Handler) SearchKernelsOfAgent(context.Context, gen.SearchKernelsOfAgentRequestObject) (gen.SearchKernelsOfAgentResponseObject, error) {
-	return nil, errcode.NewEntity(agent.Type(), errcode.Search, errcode.NotImplemented).WithMsg("the kernels of an agent are not implemented")
 }
 
 // SearchSessionsOfAgent is served by the session entity.

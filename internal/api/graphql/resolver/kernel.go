@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/kernelapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -153,9 +154,14 @@ func kernelPage(res query.Result[session.Kernel]) *gen.KernelPage {
 	return out
 }
 
-// kernelResolvers is the part of the Resolver the Kernel resolvers read. The Kernel has no
-// Ops of its own: its resolvers read the session Ops.
-type kernelResolvers struct{}
+// kernelResolvers is the part of the Resolver the Kernel resolvers read: the Ops of the kernel
+// search. The get of a kernel and the kernels under a session are read through the session Ops.
+type kernelResolvers struct {
+	Kernels kernelapi.Ops
+}
+
+// UseKernels sets the Ops of the kernel search.
+func (r *Resolver) UseKernels(ops kernelapi.Ops) { r.Kernels = ops }
 
 func (*kernelResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[kernelTypeName] = dataloadgen.NewLoader(r.kernelNodeBatch, opts...)
