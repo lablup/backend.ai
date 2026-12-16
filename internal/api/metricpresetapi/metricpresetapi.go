@@ -28,6 +28,17 @@ type Ops interface {
 	PublicSearch(ctx context.Context, in metricpreset.SearchInput) (query.Result[metricpreset.MetricPreset], error)
 }
 
+// Runner runs the metric presets: the three runs of the API. The service of the metric preset
+// implements it; each method documents its permission there.
+type Runner interface {
+	// ScopedExecute runs the preset for one scope the acting user may read.
+	ScopedExecute(ctx context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metricpreset.Result, error)
+	// AdminExecute runs the preset over the whole system.
+	AdminExecute(ctx context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metricpreset.Result, error)
+	// AdminPreview runs a template that is not stored over the whole system.
+	AdminPreview(ctx context.Context, in metricpreset.PreviewInput) (metricpreset.Result, error)
+}
+
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(metricpreset.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)

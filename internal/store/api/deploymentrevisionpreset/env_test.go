@@ -53,20 +53,54 @@ type env struct {
 	public entity.RuntimeID
 	admin  context.Context
 	user   context.Context
+	// reader holds a role with READ on the presets in the public scope.
+	reader context.Context
 }
 
 func userCtx(role rbac.SystemRole) context.Context {
+	ctx, _ := userCtxWithID(role)
+	return ctx
+}
+
+func userCtxWithID(role rbac.SystemRole) (context.Context, entity.UserID) {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	u := requestctx.ActorUser{ID: user, Role: role}
-	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u)), user
 }
 
 // newEnv builds the store on a test database; the test is skipped under -short.
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	return (&env{pool: dbtest.New(t)}).withReader(t, nil)
+	e := (&env{pool: dbtest.New(t)}).withReader(t, nil)
+	reader, readerID := userCtxWithID(rbac.User)
+	grantPublicRead(t, e.pool, e.public, readerID)
+	e.reader = reader
+	return e
+}
+
+// grantPublicRead gives the user a role of the public scope with READ on the presets, as the
+// public member role does. The users table is outside the graph, so the foreign key of the
+// relation is dropped.
+func grantPublicRead(t *testing.T, pool *pgxpool.Pool, public entity.RuntimeID, user entity.UserID) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
+		t.Fatal(err)
+	}
+	var role uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('public-reader', 'custom', 'ready', $1, $2) RETURNING id`, string(public.Type), public.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(entity.DeploymentPresetKind{}.Type()), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // withReader builds a store on the pool of e that decides by the permission reader g, or the
@@ -90,7 +124,7 @@ func (e *env) withReader(t *testing.T, g rbacstore.PermissionReader) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: e.pool, store: store, public: singletons.Public, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return &env{pool: e.pool, store: store, public: singletons.Public, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), reader: e.reader}
 }
 
 // fixture is the rows a preset names: a runtime variant with a preset of each value type, an

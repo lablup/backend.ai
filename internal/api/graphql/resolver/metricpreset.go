@@ -14,6 +14,8 @@ type metricPresetResolvers struct {
 	MetricPresets metricpresetapi.Ops
 	// MetricPresetCategories runs the operations of the MetricPresetCategory.
 	MetricPresetCategories metricpresetcategoryapi.Ops
+	// MetricPresetRunner runs the metric presets.
+	MetricPresetRunner metricpresetapi.Runner
 }
 
 func (*metricPresetResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
@@ -28,3 +30,6 @@ func (r *Resolver) UseMetricPresets(ops metricpresetapi.Ops) { r.MetricPresets =
 func (r *Resolver) UseMetricPresetCategories(ops metricpresetcategoryapi.Ops) {
 	r.MetricPresetCategories = ops
 }
+
+// UseMetricPresetRunner gives the resolver the Runner of the metric presets.
+func (r *Resolver) UseMetricPresetRunner(run metricpresetapi.Runner) { r.MetricPresetRunner = run }

@@ -241,7 +241,7 @@ func (w world) readyVFolder(t *testing.T, project entity.ProjectID, volume uuid.
 	t.Helper()
 	var id uuid.UUID
 	err := w.pool.QueryRow(t.Context(), `INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state)
-		VALUES ('v-'||$1::text, $2, $3, 'project:'||$2::text, 'rw', 'ready') RETURNING id`, suffix(), project.UUID(), volume).Scan(&id)
+		VALUES ('v-'||$1::text, $2, $3, 'project:'||$2::uuid::text, 'rw', 'ready') RETURNING id`, suffix(), project.UUID(), volume).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
