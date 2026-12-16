@@ -16,10 +16,13 @@ func invalid(msg string) error {
 // the request gives wins; the result has no SessionTemplateID, so it is the input a request
 // that entered the same values directly makes.
 //
-// The kernel groups of the template are the groups of the session, and the top level kernel
-// group values of the request (image, resources, shmem, environment, mounts, ports, bootstrap
-// script) are put on the main group. A request with kernelGroups or clusterSize keeps its own
-// groups or size, and the template gives no group.
+// The kernel groups of the template are the groups of the session. A top level kernel group
+// value of the request (image, resources, shmem, environment, mounts, ports, bootstrap script)
+// replaces that value of every group; a list (resources, environment, mounts, ports) is
+// replaced as a whole, not merged by key. A request with clusterSize makes the main group of
+// the template the main group and the sub group of clusterSize - 1 replicas, both with the
+// settings of the template main group. A request with kernelGroups keeps its own groups and
+// the template gives none.
 func Apply(t sessiontemplate.SessionTemplate, in session.CreateInput) (session.CreateInput, error) {
 	in.SessionTemplateID = nil
 	kind, err := kindOf(t, in.Kind)
@@ -40,11 +43,11 @@ func Apply(t sessiontemplate.SessionTemplate, in session.CreateInput) (session.C
 	if len(in.AgentIDs) == 0 {
 		in.AgentIDs = t.AgentIDs
 	}
-	if len(in.KernelGroups) > 0 || in.ClusterSize != nil {
+	if len(in.KernelGroups) > 0 {
 		return in, nil
 	}
-	groups, startup := groupsOf(t, in.KernelGroup)
-	in.KernelGroups, in.KernelGroup = groups, session.KernelGroupInput{}
+	groups, startup := groupsOf(t, in.KernelGroup, in.ClusterSize)
+	in.KernelGroups, in.KernelGroup, in.ClusterSize = groups, session.KernelGroupInput{}, nil
 	if *in.Kind == session.KindBatch && in.Batch == nil {
 		if startup == nil {
 			return in, invalid("the session template has no startup command for a batch session")
@@ -68,31 +71,54 @@ func kindOf(t sessiontemplate.SessionTemplate, given *session.Kind) (*session.Ki
 }
 
 // groupsOf converts the kernel groups of the template, with the values the request gives on the
-// top level put on the main group. It returns the startup command of the main group.
-func groupsOf(t sessiontemplate.SessionTemplate, top session.KernelGroupInput) ([]session.KernelGroupInput, *string) {
-	groups := make([]session.KernelGroupInput, len(t.KernelGroups))
+// top level put on every group. A cluster size gives the main group and the sub group of the
+// template main group instead. It returns the startup command of the main group.
+func groupsOf(t sessiontemplate.SessionTemplate, top session.KernelGroupInput, size *int32) ([]session.KernelGroupInput, *string) {
+	var groups []session.KernelGroupInput
 	var startup *string
-	for i, g := range t.KernelGroups {
-		out := session.KernelGroupInput{
-			Role: g.Role, ReplicaCount: &g.ReplicaCount, ImageID: g.ImageID, Shmem: g.Shmem, BootstrapScript: g.BootstrapScript,
-		}
-		for _, e := range g.Environ {
-			out.Environ = append(out.Environ, session.EnvironInput{Key: e.Key, Value: e.Value})
-		}
-		for _, s := range g.ResourceSlots {
-			out.Resources = append(out.Resources, session.SlotInput{SlotName: s.SlotName, Quantity: s.Quantity})
-		}
-		for _, m := range g.Mounts {
-			sub, dest := m.Subpath, m.MountDestination
-			out.Mounts = append(out.Mounts, session.MountInput{VFolderID: m.VFolderID, Subpath: &sub, MountDestination: &dest, Permission: m.Permission})
-		}
+	for _, g := range t.KernelGroups {
+		out := override(groupInput(g), top)
 		if g.Role == sessiontemplate.MainRole {
 			startup = g.StartupCommand
-			out = override(out, top)
+			if size != nil {
+				return clusterGroups(out, *size), startup
+			}
 		}
-		groups[i] = out
+		groups = append(groups, out)
 	}
 	return groups, startup
+}
+
+// clusterGroups is the main group of one replica and, for a size over 1, the sub group of the
+// other replicas with the same settings.
+func clusterGroups(main session.KernelGroupInput, size int32) []session.KernelGroupInput {
+	one := int32(1)
+	main.Role, main.ReplicaCount = session.MainRole, &one
+	if size <= 1 {
+		return []session.KernelGroupInput{main}
+	}
+	rest := size - 1
+	sub := main
+	sub.Role, sub.ReplicaCount = session.SubRole, &rest
+	return []session.KernelGroupInput{main, sub}
+}
+
+func groupInput(g sessiontemplate.KernelGroup) session.KernelGroupInput {
+	replicas := g.ReplicaCount
+	out := session.KernelGroupInput{
+		Role: g.Role, ReplicaCount: &replicas, ImageID: g.ImageID, Shmem: g.Shmem, BootstrapScript: g.BootstrapScript,
+	}
+	for _, e := range g.Environ {
+		out.Environ = append(out.Environ, session.EnvironInput{Key: e.Key, Value: e.Value})
+	}
+	for _, s := range g.ResourceSlots {
+		out.Resources = append(out.Resources, session.SlotInput{SlotName: s.SlotName, Quantity: s.Quantity})
+	}
+	for _, m := range g.Mounts {
+		sub, dest := m.Subpath, m.MountDestination
+		out.Mounts = append(out.Mounts, session.MountInput{VFolderID: m.VFolderID, Subpath: &sub, MountDestination: &dest, Permission: m.Permission})
+	}
+	return out
 }
 
 // override puts the values the request gives on the group.

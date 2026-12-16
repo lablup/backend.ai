@@ -84,3 +84,51 @@ func TestApplyRefusesWhatASessionCannotBe(t *testing.T) {
 	_, err = sessiontemplateapi.Apply(tpl, session.CreateInput{})
 	require.Error(t, err)
 }
+
+func TestApplyPutsTheTopLevelValuesOnEveryGroup(t *testing.T) {
+	tpl := template()
+	tpl.KernelGroups = append(tpl.KernelGroups, sessiontemplate.KernelGroup{
+		Role: "sub", ReplicaCount: 2, Environ: []sessiontemplate.Environ{{Key: "S", Value: "1"}},
+	})
+	image := entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))
+	got, err := sessiontemplateapi.Apply(tpl, session.CreateInput{KernelGroup: session.KernelGroupInput{
+		ImageID: &image, Environ: []session.EnvironInput{{Key: "Z", Value: "9"}},
+	}})
+	require.NoError(t, err)
+	require.Len(t, got.KernelGroups, 2)
+	for _, g := range got.KernelGroups {
+		require.Equal(t, &image, g.ImageID)
+		require.Equal(t, []session.EnvironInput{{Key: "Z", Value: "9"}}, g.Environ, "the environment is replaced as a whole")
+	}
+	require.Equal(t, int32(2), *got.KernelGroups[1].ReplicaCount)
+	require.Equal(t, "echo hi", *got.KernelGroups[0].BootstrapScript)
+	require.NoError(t, got.Validate())
+}
+
+func TestApplyClusterSizeMakesMainAndSubFromTheMainGroup(t *testing.T) {
+	tpl := template()
+	size := int32(4)
+	got, err := sessiontemplateapi.Apply(tpl, session.CreateInput{ClusterSize: &size})
+	require.NoError(t, err)
+	require.Nil(t, got.ClusterSize)
+	require.Len(t, got.KernelGroups, 2)
+	main, sub := got.KernelGroups[0], got.KernelGroups[1]
+	require.Equal(t, "main", main.Role)
+	require.Equal(t, int32(1), *main.ReplicaCount)
+	require.Equal(t, "sub", sub.Role)
+	require.Equal(t, int32(3), *sub.ReplicaCount)
+	g := tpl.KernelGroups[0]
+	for _, kg := range got.KernelGroups {
+		require.Equal(t, g.ImageID, kg.ImageID)
+		require.Len(t, kg.Resources, 2)
+		require.Len(t, kg.Mounts, 1)
+		require.Len(t, kg.Environ, 1)
+	}
+	_, groupsErr := got.Groups()
+	require.NoError(t, groupsErr)
+
+	one := int32(1)
+	got, err = sessiontemplateapi.Apply(tpl, session.CreateInput{ClusterSize: &one})
+	require.NoError(t, err)
+	require.Len(t, got.KernelGroups, 1)
+}
