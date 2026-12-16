@@ -14,110 +14,259 @@ import (
 
 // CreateSessionTemplate is the resolver for the createSessionTemplate field.
 func (r *mutationResolver) CreateSessionTemplate(ctx context.Context, input gen.CreateSessionTemplateInput) (*gen.SessionTemplate, error) {
-	var zero *gen.SessionTemplate
-	return zero, notImplemented("Mutation", "createSessionTemplate", "SessionTemplate")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionTemplateCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	t, err := ops.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplateNode(t), nil
 }
 
 // UpdateSessionTemplate is the resolver for the updateSessionTemplate field.
 func (r *mutationResolver) UpdateSessionTemplate(ctx context.Context, id uuid.UUID, input gen.UpdateSessionTemplateInput) (*gen.SessionTemplate, error) {
-	var zero *gen.SessionTemplate
-	return zero, notImplemented("Mutation", "updateSessionTemplate", "SessionTemplate")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionTemplateUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	t, err := ops.Update(ctx, sessionTemplateID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplateNode(t), nil
 }
 
 // DeleteSessionTemplate is the resolver for the deleteSessionTemplate field.
 func (r *mutationResolver) DeleteSessionTemplate(ctx context.Context, id uuid.UUID) (*gen.SessionTemplate, error) {
-	var zero *gen.SessionTemplate
-	return zero, notImplemented("Mutation", "deleteSessionTemplate", "SessionTemplate")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	t, err := ops.SoftDelete(ctx, sessionTemplateID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplateNode(t), nil
 }
 
 // RestoreSessionTemplate is the resolver for the restoreSessionTemplate field.
 func (r *mutationResolver) RestoreSessionTemplate(ctx context.Context, id uuid.UUID) (*gen.SessionTemplate, error) {
-	var zero *gen.SessionTemplate
-	return zero, notImplemented("Mutation", "restoreSessionTemplate", "SessionTemplate")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	t, err := ops.Restore(ctx, sessionTemplateID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplateNode(t), nil
 }
 
 // PurgeSessionTemplate is the resolver for the purgeSessionTemplate field.
 func (r *mutationResolver) PurgeSessionTemplate(ctx context.Context, id uuid.UUID) (*gen.SessionTemplate, error) {
-	var zero *gen.SessionTemplate
-	return zero, notImplemented("Mutation", "purgeSessionTemplate", "SessionTemplate")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	t, err := ops.Purge(ctx, sessionTemplateID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplateNode(t), nil
 }
 
 // PartialBulkDeleteSessionTemplate is the resolver for the partialBulkDeleteSessionTemplate field.
 func (r *mutationResolver) PartialBulkDeleteSessionTemplate(ctx context.Context, input gen.PartialBulkDeleteSessionTemplateInput) (*gen.PartialBulkSessionTemplatePayload, error) {
-	var zero *gen.PartialBulkSessionTemplatePayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteSessionTemplate", "PartialBulkSessionTemplatePayload")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.PartialBulkSoftDelete(ctx, sessionTemplateIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplatePayload(res), nil
 }
 
 // PartialBulkRestoreSessionTemplate is the resolver for the partialBulkRestoreSessionTemplate field.
 func (r *mutationResolver) PartialBulkRestoreSessionTemplate(ctx context.Context, input gen.PartialBulkRestoreSessionTemplateInput) (*gen.PartialBulkSessionTemplatePayload, error) {
-	var zero *gen.PartialBulkSessionTemplatePayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreSessionTemplate", "PartialBulkSessionTemplatePayload")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.PartialBulkRestore(ctx, sessionTemplateIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplatePayload(res), nil
 }
 
 // PartialBulkPurgeSessionTemplate is the resolver for the partialBulkPurgeSessionTemplate field.
 func (r *mutationResolver) PartialBulkPurgeSessionTemplate(ctx context.Context, input gen.PartialBulkPurgeSessionTemplateInput) (*gen.PartialBulkSessionTemplatePayload, error) {
-	var zero *gen.PartialBulkSessionTemplatePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeSessionTemplate", "PartialBulkSessionTemplatePayload")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.PartialBulkPurge(ctx, sessionTemplateIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplatePayload(res), nil
 }
 
 // SessionTemplate is the resolver for the sessionTemplate field.
 func (r *queryResolver) SessionTemplate(ctx context.Context, id uuid.UUID) (*gen.SessionTemplate, error) {
-	var zero *gen.SessionTemplate
-	return zero, notImplemented("Query", "sessionTemplate", "SessionTemplate")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	t, err := ops.Get(ctx, sessionTemplateID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplateNode(t), nil
 }
 
 // AdminSessionTemplates is the resolver for the adminSessionTemplates field.
 func (r *queryResolver) AdminSessionTemplates(ctx context.Context, filter *gen.AdminSessionTemplateFilter, orderBy []*gen.SessionTemplateOrderBy, limit *int, offset *int) (*gen.SessionTemplatePage, error) {
-	var zero *gen.SessionTemplatePage
-	return zero, notImplemented("Query", "adminSessionTemplates", "SessionTemplatePage")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionTemplateSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = adminSessionTemplateFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplatePage(res), nil
 }
 
 // ScopedSessionTemplates is the resolver for the scopedSessionTemplates field.
 func (r *queryResolver) ScopedSessionTemplates(ctx context.Context, scope gen.SessionTemplateScope, filter *gen.ScopedSessionTemplateFilter, orderBy []*gen.SessionTemplateOrderBy, limit *int, offset *int) (*gen.SessionTemplatePage, error) {
-	var zero *gen.SessionTemplatePage
-	return zero, notImplemented("Query", "scopedSessionTemplates", "SessionTemplatePage")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionTemplateSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionTemplateFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.ScopedSearch(ctx, sessionTemplateScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplatePage(res), nil
 }
 
 // MySessionTemplates is the resolver for the mySessionTemplates field.
 func (r *queryResolver) MySessionTemplates(ctx context.Context, filter *gen.ScopedSessionTemplateFilter, orderBy []*gen.SessionTemplateOrderBy, limit *int, offset *int) (*gen.SessionTemplatePage, error) {
-	var zero *gen.SessionTemplatePage
-	return zero, notImplemented("Query", "mySessionTemplates", "SessionTemplatePage")
+	ops, err := r.templates()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionTemplateSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionTemplateFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionTemplatePage(res), nil
 }
 
 // User is the resolver for the user field.
 func (r *sessionTemplateResolver) User(ctx context.Context, obj *gen.SessionTemplate) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("SessionTemplate", "user", "User")
+	n, err := r.relatedNode(ctx, "SessionTemplate", "user", userTypeName, obj.User.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	u, _ := n.(*gen.User)
+	return u, nil
 }
 
 // Project is the resolver for the project field.
 func (r *sessionTemplateResolver) Project(ctx context.Context, obj *gen.SessionTemplate) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("SessionTemplate", "project", "Project")
+	if obj.Project == nil {
+		return nil, nil
+	}
+	n, err := r.relatedNode(ctx, "SessionTemplate", "project", projectTypeName, obj.Project.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	p, _ := n.(*gen.Project)
+	return p, nil
 }
 
 // Domain is the resolver for the domain field.
 func (r *sessionTemplateResolver) Domain(ctx context.Context, obj *gen.SessionTemplate) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("SessionTemplate", "domain", "Domain")
+	n, err := r.relatedNode(ctx, "SessionTemplate", "domain", domainTypeName, obj.Domain.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	d, _ := n.(*gen.Domain)
+	return d, nil
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *sessionTemplateResolver) ResourceGroup(ctx context.Context, obj *gen.SessionTemplate) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("SessionTemplate", "resourceGroup", "ResourceGroup")
+	if obj.ResourceGroup == nil {
+		return nil, nil
+	}
+	n, err := r.relatedNode(ctx, "SessionTemplate", "resourceGroup", resourceGroupTypeName, obj.ResourceGroup.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	g, _ := n.(*gen.ResourceGroup)
+	return g, nil
 }
 
 // DesignatedAgents is the resolver for the designatedAgents field.
 func (r *sessionTemplateResolver) DesignatedAgents(ctx context.Context, obj *gen.SessionTemplate) ([]*gen.Agent, error) {
-	var zero []*gen.Agent
-	return zero, notImplemented("SessionTemplate", "designatedAgents", "Agent")
+	out := make([]*gen.Agent, 0, len(obj.DesignatedAgents))
+	for _, stub := range obj.DesignatedAgents {
+		n, err := r.relatedNode(ctx, "SessionTemplate", "designatedAgents", templateAgentType, stub.EntityID)
+		if err != nil {
+			return nil, err
+		}
+		if a, ok := n.(*gen.Agent); ok && a != nil {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 
 // KernelGroups is the resolver for the kernelGroups field.
 func (r *sessionTemplateResolver) KernelGroups(ctx context.Context, obj *gen.SessionTemplate) ([]*gen.SessionTemplateKernelGroup, error) {
-	var zero []*gen.SessionTemplateKernelGroup
-	return zero, notImplemented("SessionTemplate", "kernelGroups", "SessionTemplateKernelGroup")
+	return obj.KernelGroups, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
@@ -128,14 +277,25 @@ func (r *sessionTemplateResolver) EntityLabels(ctx context.Context, obj *gen.Ses
 
 // Image is the resolver for the image field.
 func (r *sessionTemplateKernelGroupResolver) Image(ctx context.Context, obj *gen.SessionTemplateKernelGroup) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("SessionTemplateKernelGroup", "image", "Image")
+	if obj.Image == nil {
+		return nil, nil
+	}
+	n, err := r.relatedNode(ctx, "SessionTemplateKernelGroup", "image", imageTypeName, obj.Image.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	img, _ := n.(*gen.Image)
+	return img, nil
 }
 
 // Vfolder is the resolver for the vfolder field.
 func (r *sessionTemplateVFolderMountResolver) Vfolder(ctx context.Context, obj *gen.SessionTemplateVFolderMount) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("SessionTemplateVFolderMount", "vfolder", "VFolder")
+	n, err := r.relatedNode(ctx, "SessionTemplateVFolderMount", "vfolder", templateVFolderType, obj.Vfolder.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.VFolder)
+	return v, nil
 }
 
 // SessionTemplate returns gen.SessionTemplateResolver implementation.

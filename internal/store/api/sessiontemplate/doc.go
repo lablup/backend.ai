@@ -13,6 +13,10 @@
 //   - Get, BulkGet, Update, SoftDelete, Restore, their partial bulk forms and GlobalSearch are
 //     one line each that calls internal/store/api/standard with sessionTemplateRows. A search
 //     with no state condition returns the ready templates.
+//   - ScopedSearch and MySearch read the templates of the domains, projects and users of the
+//     scopes (a ScopeRequirement of the READ in each scope) and fill their children; MySearch is
+//     the scope of the acting user. They return the ready templates unless the filter has a
+//     condition on the state.
 //   - Purge and PartialBulkPurge call standard.PurgeNow: a deleted template is deleted with
 //     its kernel groups at once, and a ready one is a conflict. The template has no desired state.
 //   - An update that gives kernel groups, or agents, replaces them.

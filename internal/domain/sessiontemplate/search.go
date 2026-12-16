@@ -1,6 +1,7 @@
 package sessiontemplate
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -45,3 +46,31 @@ type SearchInput struct {
 
 // OffsetPage returns Page.
 func (in SearchInput) OffsetPage() query.Page { return in.Page }
+
+// ScopeKind is the kind of a scope of a session template search.
+type ScopeKind int
+
+// The scope kinds a session template search takes.
+const (
+	ScopeDomain ScopeKind = iota
+	ScopeProject
+	ScopeUser
+)
+
+// Scope is a domain, a project or a user the search is limited to.
+type Scope struct {
+	Kind ScopeKind
+	ID   entity.RuntimeID
+}
+
+// Runtime returns the entity id of the scope.
+func (s Scope) Runtime() entity.RuntimeID { return s.ID }
+
+// DomainScope returns the scope of a domain.
+func DomainScope(id entity.DomainID) Scope { return Scope{Kind: ScopeDomain, ID: id.Runtime()} }
+
+// ProjectScope returns the scope of a project.
+func ProjectScope(id entity.ProjectID) Scope { return Scope{Kind: ScopeProject, ID: id.Runtime()} }
+
+// UserScope returns the scope of a user.
+func UserScope(id entity.UserID) Scope { return Scope{Kind: ScopeUser, ID: id.Runtime()} }

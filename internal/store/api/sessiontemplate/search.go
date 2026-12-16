@@ -4,13 +4,19 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -146,4 +152,54 @@ func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []s
 		out[i] = search.Eq(col, entity.NewID[K](id))
 	}
 	return out
+}
+
+// ScopedSearch searches the templates of the domains, projects and users in scopes. The caller
+// needs the READ of the templates in every scope. It returns the ready templates unless the
+// filter has a condition on the state. A read records no audit entry.
+func (s *Store) ScopedSearch(ctx context.Context, scopes []sessiontemplate.Scope, in sessiontemplate.SearchInput) (query.Result[sessiontemplate.SessionTemplate], error) {
+	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
+}
+
+// MySearch searches the templates of the acting user.
+func (s *Store) MySearch(ctx context.Context, in sessiontemplate.SearchInput) (query.Result[sessiontemplate.SessionTemplate], error) {
+	user, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return query.Result[sessiontemplate.SessionTemplate]{}, errcode.NewEntity(sessiontemplate.Type(), errcode.Search, errcode.Unauthorized)
+	}
+	return s.ScopedSearch(ctx, []sessiontemplate.Scope{sessiontemplate.UserScope(user.ID)}, in)
+}
+
+// scopedRead is the read of ScopedSearch.
+type scopedRead struct {
+	s      *Store
+	scopes []sessiontemplate.Scope
+	in     sessiontemplate.SearchInput
+}
+
+func (r scopedRead) Requirement() rbac.Requirement {
+	ids := make([]entity.RuntimeID, len(r.scopes))
+	for i, sc := range r.scopes {
+		ids[i] = sc.Runtime()
+	}
+	return rbac.ScopeRequirement{Op: sessiontemplate.ScopedSearchOperation(), Scopes: ids}
+}
+
+func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[sessiontemplate.SessionTemplate], error) {
+	q, err := r.s.rows.SearchQuery(r.in)
+	if err != nil {
+		return query.Result[sessiontemplate.SessionTemplate]{}, err
+	}
+	res, err := r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
+	if err != nil {
+		return query.Result[sessiontemplate.SessionTemplate]{}, err
+	}
+	if len(res.Items) > 0 {
+		if err := r.s.rows.Fill(ctx, tx, res.Items); err != nil {
+			return query.Result[sessiontemplate.SessionTemplate]{}, err
+		}
+	}
+	return res, nil
 }

@@ -28,6 +28,11 @@ func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_session_templates", errcode.Search)}
 }
 
+// ScopedSearchOperation is the search of the templates of scopes.
+func ScopedSearchOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "scoped_search_session_templates", errcode.Search)}
+}
+
 // UpdateOperation is the update of one session template.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_session_template", errcode.Update)}

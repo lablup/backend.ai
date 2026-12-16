@@ -199,3 +199,35 @@ func TestSearchReturnsTheReadyTemplatesByDefault(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Items, 2)
 }
+
+func TestScopedSearchAndMySearchReadTheTemplatesOfTheScopes(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	name := "scoped-" + uuid.Must(uuid.NewV7()).String()
+	mine, err := e.store.Create(e.admin, input(name+"-mine"))
+	require.NoError(t, err)
+	otherDomain, otherUser := e.addUser(t)
+	_ = otherDomain
+	other := entity.NewID[entity.UserKind](otherUser)
+	theirs := input(name + "-theirs")
+	theirs.UserID = &other
+	_, err = e.store.Create(e.admin, theirs)
+	require.NoError(t, err)
+
+	filter := sessiontemplate.Filter{Name: &query.StringFilter{Contains: ptr(name)}}
+	page := query.Page{Limit: ptr(10)}
+	res, err := e.store.ScopedSearch(e.admin, []sessiontemplate.Scope{sessiontemplate.UserScope(e.userID)}, sessiontemplate.SearchInput{Filter: filter, Page: page})
+	require.NoError(t, err)
+	require.Len(t, res.Items, 1)
+	require.Equal(t, mine.ID, res.Items[0].ID)
+	require.Len(t, res.Items[0].KernelGroups, 1)
+
+	res, err = e.store.MySearch(e.admin, sessiontemplate.SearchInput{Filter: filter, Page: page})
+	require.NoError(t, err)
+	require.Len(t, res.Items, 1)
+
+	res, err = e.store.ScopedSearch(e.admin, []sessiontemplate.Scope{sessiontemplate.DomainScope(mine.DomainID), sessiontemplate.UserScope(other)},
+		sessiontemplate.SearchInput{Filter: filter, Page: page})
+	require.NoError(t, err)
+	require.Len(t, res.Items, 2)
+}

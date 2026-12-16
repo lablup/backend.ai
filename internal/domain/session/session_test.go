@@ -76,11 +76,6 @@ func TestCreateInputGroups(t *testing.T) {
 }
 
 func TestCreateInputValidate(t *testing.T) {
-	template, err := uuid.NewV7()
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantInvalid(t, session.CreateInput{SessionTemplateID: &template}.Validate())
 	wantInvalid(t, session.CreateInput{Tier: ptr(int32(101))}.Validate())
 	batch := session.KindBatch
 	wantInvalid(t, session.CreateInput{Kind: &batch}.Validate())

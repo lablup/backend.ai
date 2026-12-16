@@ -71,6 +71,11 @@ func New(d Deps) (*Store, error) {
 		Entity:    sessiontemplate.Type(),
 		ID:        schema.SessionTemplatesID,
 		CreatedAt: schema.SessionTemplatesCreatedAt,
+		Scopes: map[entity.Type]schema.AnyCol{
+			entity.DomainKind{}.Type():  schema.SessionTemplatesDomainID,
+			entity.ProjectKind{}.Type(): schema.SessionTemplatesProjectID,
+			entity.UserKind{}.Type():    schema.SessionTemplatesUserID,
+		},
 	})
 	if err != nil {
 		return nil, err

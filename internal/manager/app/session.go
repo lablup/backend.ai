@@ -6,6 +6,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	sessionsrest "github.com/lablup/backend.ai/internal/api/rest/sessions"
+	"github.com/lablup/backend.ai/internal/api/sessionapi"
+	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
@@ -14,10 +16,12 @@ import (
 )
 
 // sessionSlot is the slot of the Session (REST tag sessions): the session store, and the
-// session Ops of the GraphQL resolver.
+// session Ops of the REST handler and the GraphQL resolver, whose create reads the session
+// template of a request.
 type sessionSlot struct {
 	emptySlot
 	store *sessionstore.Store
+	ops   sessionapi.Ops
 }
 
 func (s *sessionSlot) build(d storeDeps) error {
@@ -33,18 +37,23 @@ func (s *sessionSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	templates, err := slotOf[*sessionTemplateSlot](d)
+	if err != nil {
+		return err
+	}
 	s.store = store
+	s.ops = sessiontemplateapi.WithTemplates(store, templates.store)
 	return nil
 }
 
 func (s *sessionSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	sessionsrest.Mount(mux, baseURL, s.store, v)
+	sessionsrest.Mount(mux, baseURL, s.ops, v)
 }
 
 func (s *sessionSlot) connect(r *resolver.Resolver) error {
 	if s.store == nil {
 		return errors.New("the session store is not built")
 	}
-	r.UseSessions(s.store)
+	r.UseSessions(s.ops)
 	return nil
 }
