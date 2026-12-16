@@ -155,12 +155,14 @@ usage() {
   echo "    dev install; pass --disable-telemetry to opt out. Implied by"
   echo "    --enable-observability."
   echo ""
-  echo "  ${LWHITE}--randomize-credentials${NC}"
+  echo "  ${LWHITE}--randomize-credentials / --no-randomize-credentials${NC}"
   echo "    Generate random passwords and keys instead of the well-known development"
   echo "    defaults: etcd, PostgreSQL, Redis, Grafana and MinIO passwords, the"
   echo "    manager-agent RPC keypairs, and the passwords and API secret keys of the"
-  echo "    example accounts. Requires a fresh install (run delete-dev.sh first)."
-  echo "    (default: false)"
+  echo "    example accounts. The values are kept in ${RANDOMIZED_PATH} and reused when"
+  echo "    this script runs again. An installation that was made without them must be"
+  echo "    removed with delete-dev.sh first."
+  echo "    (default: true, except in the Codespaces phases)"
   echo ""
   echo "  ${LWHITE}--editable-webui${NC}"
   echo "    Install the webui as an editable repository under src/ai/backend/webui."
@@ -417,7 +419,7 @@ LOCAL_STORAGE_VOLUME="volume1"
 CODESPACES_ON_CREATE=0
 CODESPACES_POST_CREATE=0
 CODESPACES=${CODESPACES:-"false"}
-RANDOMIZE_CREDENTIALS=0
+RANDOMIZE_CREDENTIALS=""  # empty: decided after parsing the options
 ETCD_PASSWORD="develove"
 POSTGRES_PASSWORD="develove"
 APPPROXY_DB_PASSWORD="develove"
@@ -426,8 +428,9 @@ GRAFANA_PASSWORD="develove"
 MINIO_ROOT_USER="minioadmin"
 MINIO_ROOT_PASSWORD="minioadmin"
 RANDOMIZED_PATH="tmp/randomized-credentials"
-RPC_KEY_PATH="fixtures"  # replaced by "${RANDOMIZED_PATH}/rpc" with --randomize-credentials
-SEED_EXAMPLES_PATH="seeds/examples"  # replaced by "${RANDOMIZED_PATH}/seeds-examples" with --randomize-credentials
+RANDOMIZED_CREDENTIALS_FILE="${RANDOMIZED_PATH}/credentials.env"
+RPC_KEY_PATH="fixtures"  # replaced by "${RANDOMIZED_PATH}/rpc" when randomizing
+SEED_EXAMPLES_PATH="seeds/examples"  # replaced by "${RANDOMIZED_PATH}/seeds-examples" when randomizing
 
 # Only Used in HA mode
 REDIS_MASTER_PORT="9500"
@@ -452,6 +455,7 @@ while [ $# -gt 0 ]; do
     --enable-telemetry)    ENABLE_TELEMETRY=1 ;;
     --disable-telemetry)   ENABLE_TELEMETRY=0 ;;
     --randomize-credentials) RANDOMIZE_CREDENTIALS=1 ;;
+    --no-randomize-credentials) RANDOMIZE_CREDENTIALS=0 ;;
     --editable-webui)      EDITABLE_WEBUI=1 ;;
     --postgres-port)       POSTGRES_PORT=$2; shift ;;
     --postgres-port=*)     POSTGRES_PORT="${1#*=}" ;;
@@ -490,10 +494,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ $RANDOMIZE_CREDENTIALS -eq 1 ] && { [ $CODESPACES_ON_CREATE -eq 1 ] || [ $CODESPACES_POST_CREATE -eq 1 ]; }; then
-  echo "--randomize-credentials cannot be combined with the Codespaces phases, which run in separate processes."
-  exit 1
+if [ $CODESPACES_ON_CREATE -eq 1 ] || [ $CODESPACES_POST_CREATE -eq 1 ]; then
+  # The two phases run in separate processes and would not share the generated values.
+  if [ "$RANDOMIZE_CREDENTIALS" = "1" ]; then
+    echo "--randomize-credentials cannot be combined with the Codespaces phases, which run in separate processes."
+    exit 1
+  fi
+  RANDOMIZE_CREDENTIALS=0
 fi
+RANDOMIZE_CREDENTIALS=${RANDOMIZE_CREDENTIALS:-1}
 
 # Build the docker compose --profile flags from the ENABLE_* booleans now,
 # right after argument parsing, so every code path (including Codespaces
@@ -875,7 +884,7 @@ export APOLLO_ELV2_LICENSE=accept'
 
 setup_environment() {
   wait_for_docker
-  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
+  if [ $RANDOMIZE_CREDENTIALS -eq 1 ] && ! have_saved_credentials; then
     check_fresh_install
   fi
 
@@ -1058,6 +1067,10 @@ set_toml() {
   scripts/pyscript.sh scripts/tomltool.py -f "$1" set "$2" "$3"
 }
 
+have_saved_credentials() {
+  [ -f "$RANDOMIZED_CREDENTIALS_FILE" ] && [ -d "${RANDOMIZED_PATH}/rpc" ] && [ -d "${RANDOMIZED_PATH}/seeds-examples" ]
+}
+
 check_fresh_install() {
   # The passwords are applied only when the data directories and the named volumes
   # (Grafana, MinIO) are initialized, so an existing installation cannot be re-keyed in place.
@@ -1067,12 +1080,19 @@ check_fresh_install() {
       || [ -n "$($docker_sudo docker volume ls -q --filter "label=com.docker.compose.project=${project}")" ] \
       || [ -n "$($docker_sudo ls -A "${HALFSTACK_VOLUME_PATH}/postgres-data" "${HALFSTACK_VOLUME_PATH}/etcd-data" \
         tmp/backend.ai-halfstack-ha/postgres-data tmp/backend.ai-halfstack-ha/etcd01-data 2>/dev/null)" ]; then
-    show_error "--randomize-credentials requires a fresh install. Run $(dirname $0)/delete-dev.sh first."
+    show_error "An existing installation without saved random credentials was found. Run $(dirname $0)/delete-dev.sh first, or pass --no-randomize-credentials to keep using its credentials."
     exit 1
   fi
 }
 
 prepare_random_credentials() {
+  if have_saved_credentials; then
+    show_info "Reusing the random credentials saved in ${RANDOMIZED_PATH}..."
+    source "$RANDOMIZED_CREDENTIALS_FILE"
+    RPC_KEY_PATH="${RANDOMIZED_PATH}/rpc"
+    SEED_EXAMPLES_PATH="${RANDOMIZED_PATH}/seeds-examples"
+    return
+  fi
   show_info "Generating random credentials..."
   ETCD_PASSWORD=$(random_secret)
   POSTGRES_PASSWORD=$(random_secret)
@@ -1084,6 +1104,12 @@ prepare_random_credentials() {
   rm -rf "$RANDOMIZED_PATH"
   mkdir -p "$RANDOMIZED_PATH"
   chmod 700 "$RANDOMIZED_PATH"
+  (
+    umask 077
+    for name in ETCD_PASSWORD POSTGRES_PASSWORD APPPROXY_DB_PASSWORD REDIS_PASSWORD GRAFANA_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD; do
+      echo "${name}=${!name}"
+    done > "$RANDOMIZED_CREDENTIALS_FILE"
+  )
   RPC_KEY_PATH="${RANDOMIZED_PATH}/rpc"
   mkdir -p "$RPC_KEY_PATH"
   ./backend.ai mgr generate-rpc-keypair "$RPC_KEY_PATH" manager
@@ -1534,10 +1560,6 @@ password = \"${REDIS_PASSWORD}\""
   echo "echo 'Username: $(seed_account user email)'" >> "${CLIENT_USER_CONF_FOR_SESSION}"
   echo "echo 'Password: $(seed_account user password)'" >> "${CLIENT_USER_CONF_FOR_SESSION}"
   chmod +x "${CLIENT_USER_CONF_FOR_SESSION}"
-
-  if [ $RANDOMIZE_CREDENTIALS -eq 1 ]; then
-    rm -rf "$SEED_EXAMPLES_PATH"
-  fi
 
   show_info "Dumping the installed etcd configuration to ./dev.etcd.installed.json as a backup."
   ./backend.ai mgr etcd get --prefix '' > ./dev.etcd.installed.json

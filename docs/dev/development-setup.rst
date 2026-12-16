@@ -193,6 +193,16 @@ the CUDA mockup plugin together, etc.
 
 .. note::
 
+   By default, the script generates random passwords and keys for etcd, PostgreSQL,
+   Redis, Grafana and MinIO, the manager-agent RPC keypairs, and the example accounts.
+   They are written to the generated ``*.toml`` files and ``env-local-*.sh``, and kept in
+   ``tmp/randomized-credentials`` so that running the script again reuses them.
+   To keep the fixed development defaults (such as ``develove``), pass
+   ``--no-randomize-credentials``; an installation made one way must be removed with
+   ``scripts/delete-dev.sh`` before installing the other way.
+
+.. note::
+
    To install the webui in an editable state, try ``--editable-webui`` flag option when running ``scripts/install-dev.sh``.
 
 .. tip::
