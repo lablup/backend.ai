@@ -118,16 +118,15 @@ func (j *Job) Once(ctx context.Context) error {
 			return errors.Join(append(errs, err)...)
 		}
 		deleted, err := j.sweep(ctx, p, remaining)
+		if j.opts.MaxRows > 0 {
+			remaining -= deleted
+		}
 		if err != nil {
 			slog.ErrorContext(ctx, "retention sweep of a category failed", "category", p.Category, "error", err)
 			errs = append(errs, err)
-			continue
 		}
-		if j.opts.MaxRows > 0 {
-			remaining -= deleted
-			if remaining <= 0 {
-				break
-			}
+		if j.opts.MaxRows > 0 && remaining <= 0 {
+			break
 		}
 	}
 	return errors.Join(errs...)
@@ -144,13 +143,13 @@ func (j *Job) sweep(ctx context.Context, p retentionpolicy.Policy, limit int) (i
 			size = min(size, limit-total)
 		}
 		res, err := j.store.Delete(ctx, p, size)
+		total += res.Deleted
 		if err != nil {
 			return total, err
 		}
 		if !res.Supported {
 			return total, nil
 		}
-		total += res.Deleted
 		if !res.More {
 			if res.Complete {
 				return total, j.store.MarkSwept(ctx, p.ID)

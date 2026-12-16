@@ -140,11 +140,11 @@ func (textRenderer) Render(src string, vars Vars) (string, error) {
 // Ref returns the reference of the delivery.
 func (d Due) Ref() Ref { return Ref{Rule: d.RuleID, History: d.HistoryID} }
 
-// Render makes the message of d, stamped with the time of its history row. A template that does not parse or that names a value Data does
+// Render makes the message of d with r, stamped with the time of its history row. A template that does not parse or that names a value Data does
 // not have is an error.
-func (d Due) Render() (Message, error) {
+func (d Due) Render(r Renderer) (Message, error) {
 	vars := Vars{RuleType: string(d.RuleType), Timestamp: d.HistoryCreatedAt.UTC().Format(time.RFC3339), Data: d.Data}
-	body, err := NewRenderer().Render(d.Template, vars)
+	body, err := r.Render(d.Template, vars)
 	if err != nil {
 		return Message{}, err
 	}

@@ -102,29 +102,40 @@ func (o Options) Complete() (Options, error) {
 	return o, nil
 }
 
+// Deps are what the job calls.
+type Deps struct {
+	Store    Store
+	Sender   Sender
+	Renderer notificationdispatch.Renderer
+	Clock    reconcile.Clock
+}
+
 // Job sends the notifications. Build it with New.
 type Job struct {
-	store  Store
-	sender Sender
-	opts   Options
-	clock  reconcile.Clock
+	store    Store
+	sender   Sender
+	renderer notificationdispatch.Renderer
+	opts     Options
+	clock    reconcile.Clock
 }
 
 // New returns a Job. opts is checked with Options.Complete.
-func New(store Store, sender Sender, opts Options, clock reconcile.Clock) (*Job, error) {
+func New(d Deps, opts Options) (*Job, error) {
 	switch {
-	case store == nil:
+	case d.Store == nil:
 		return nil, errors.New("notification job: store is required")
-	case sender == nil:
+	case d.Sender == nil:
 		return nil, errors.New("notification job: sender is required")
-	case clock == nil:
+	case d.Renderer == nil:
+		return nil, errors.New("notification job: renderer is required")
+	case d.Clock == nil:
 		return nil, errors.New("notification job: clock is required")
 	}
 	opts, err := opts.Complete()
 	if err != nil {
 		return nil, err
 	}
-	return &Job{store: store, sender: sender, opts: opts, clock: clock}, nil
+	return &Job{store: d.Store, sender: d.Sender, renderer: d.Renderer, opts: opts, clock: d.Clock}, nil
 }
 
 // Name names the routine.
@@ -169,14 +180,14 @@ func (j *Job) Once(ctx context.Context) error {
 // deliver sends one delivery and records the result. It returns the error of the record.
 func (j *Job) deliver(ctx context.Context, d notificationdispatch.Due) error {
 	if d.Fault != "" {
-		return j.store.Failed(ctx, d.Ref(), d.Fault)
+		return j.giveUp(ctx, d, "the secret does not decrypt", d.Fault)
 	}
 	if !slices.Contains(j.sender.Types(), d.Channel.Type) {
-		return j.store.Failed(ctx, d.Ref(), fmt.Sprintf("no sender for the channel type %q", d.Channel.Type))
+		return j.giveUp(ctx, d, "no sender for the channel type", fmt.Sprintf("no sender for the channel type %q", d.Channel.Type))
 	}
-	msg, err := d.Render()
+	msg, err := d.Render(j.renderer)
 	if err != nil {
-		return j.store.Failed(ctx, d.Ref(), err.Error())
+		return j.giveUp(ctx, d, "the template does not render", err.Error())
 	}
 	if err := j.sender.Send(ctx, msg); err != nil {
 		return j.failedAttempt(ctx, d, err)
@@ -184,12 +195,19 @@ func (j *Job) deliver(ctx context.Context, d notificationdispatch.Due) error {
 	return j.store.Succeeded(ctx, d.Ref())
 }
 
+// giveUp records the delivery as failed and logs the rule and the history row with the cause
+// (a fixed text, not the error, which may hold what a receiver answered).
+func (j *Job) giveUp(ctx context.Context, d notificationdispatch.Due, cause, reason string) error {
+	slog.WarnContext(ctx, "notification delivery failed", "rule", d.RuleID, "history", d.HistoryID, "cause", cause)
+	return j.store.Failed(ctx, d.Ref(), reason)
+}
+
 func (j *Job) failedAttempt(ctx context.Context, d notificationdispatch.Due, sendErr error) error {
 	slog.DebugContext(ctx, "notification attempt failed", "rule", d.RuleID, "history", d.HistoryID, "attempt", d.Attempts+1, "error", sendErr)
 	attempts := d.Attempts + 1
 	next, again := notificationdispatch.Retry(attempts, j.clock.Now(), notificationdispatch.Backoff{MaxAttempts: j.opts.MaxAttempts, Base: j.opts.BackoffBase, Max: j.opts.BackoffMax})
 	if !again {
-		return j.store.Failed(ctx, d.Ref(), sendErr.Error())
+		return j.giveUp(ctx, d, "the attempts are used up", sendErr.Error())
 	}
 	return j.store.Retry(ctx, d.Ref(), next, sendErr.Error())
 }

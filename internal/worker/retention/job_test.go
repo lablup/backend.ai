@@ -31,6 +31,7 @@ type fakeStore struct {
 	rows     map[string]int
 	skip     map[string]bool
 	fail     map[string]bool
+	failed   map[string]int
 	partial  map[string]bool
 	stuck    map[string]bool
 	calls    []deleteCall
@@ -48,7 +49,7 @@ func (s *fakeStore) Delete(_ context.Context, p retentionpolicy.Policy, limit in
 	case s.skip[c]:
 		return retentionsweep.Result{}, nil
 	case s.fail[c]:
-		return retentionsweep.Result{}, errors.New("boom")
+		return retentionsweep.Result{Deleted: s.failed[c]}, errors.New("boom")
 	case s.stuck[c]:
 		return retentionsweep.Result{Supported: true, More: true, Complete: true}, nil
 	}
@@ -173,6 +174,23 @@ func TestMaxRowsShrinksTheBatch(t *testing.T) {
 	}
 	if !slices.Equal(limits, []int{100, 100, 50}) {
 		t.Errorf("limits = %v, want [100 100 50]", limits)
+	}
+}
+
+// The rows a category deleted before it failed count against the rows of the pass.
+func TestFailedCategoryCountsItsDeletedRows(t *testing.T) {
+	failing, next := policy(retentionpolicy.CategoryLogs, 1), policy(retentionpolicy.CategoryLogin, 1)
+	s := &fakeStore{
+		policies: []retentionpolicy.Policy{failing, next},
+		rows:     map[string]int{string(next.Category): 500},
+		fail:     map[string]bool{string(failing.Category): true},
+		failed:   map[string]int{string(failing.Category): 150},
+	}
+	if err := newJob(t, s, retentionjob.Options{Batch: 100, MaxRows: 200}).Once(t.Context()); err == nil {
+		t.Fatal("Once() error = nil, want the failure")
+	}
+	if s.rows[string(next.Category)] != 450 {
+		t.Errorf("rows left = %d, want 450: only the 50 rows still allowed are deleted", s.rows[string(next.Category)])
 	}
 }
 

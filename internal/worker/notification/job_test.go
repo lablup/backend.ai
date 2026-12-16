@@ -110,7 +110,9 @@ func newDue() notificationdispatch.Due {
 
 func newJob(t *testing.T, s *fakeStore, sender *fakeSender, opts notificationjob.Options) *notificationjob.Job {
 	t.Helper()
-	j, err := notificationjob.New(s, sender, opts, &clock{now: time.Unix(1_700_000_000, 0)})
+	j, err := notificationjob.New(notificationjob.Deps{
+		Store: s, Sender: sender, Renderer: notificationdispatch.NewRenderer(), Clock: &clock{now: time.Unix(1_700_000_000, 0)},
+	}, opts)
 	if err != nil {
 		t.Fatal(err)
 	}

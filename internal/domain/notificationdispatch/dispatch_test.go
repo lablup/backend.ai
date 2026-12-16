@@ -47,7 +47,7 @@ func TestRender(t *testing.T) {
 		Template: "{{ .RuleType }} {{ .Data.session_name }} at {{ .Timestamp }}",
 		Data:     map[string]string{"session_name": "train"},
 	}
-	m, err := d.Render()
+	m, err := d.Render(notificationdispatch.NewRenderer())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestRenderErrors(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := notificationdispatch.Due{Template: tpl, Data: map[string]string{"session_name": "x"}}
-			if _, err := d.Render(); err == nil || strings.TrimSpace(err.Error()) == "" {
+			if _, err := d.Render(notificationdispatch.NewRenderer()); err == nil || strings.TrimSpace(err.Error()) == "" {
 				t.Errorf("Render() error = %v, want an error", err)
 			}
 		})

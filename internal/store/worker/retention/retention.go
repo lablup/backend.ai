@@ -85,7 +85,7 @@ func (s *Store) Delete(ctx context.Context, p retentionpolicy.Policy, limit int)
 		return retentionsweep.Result{}, nil
 	}
 	if err != nil {
-		return retentionsweep.Result{}, fmt.Errorf("delete the records of the category %s: %w", p.Category, err)
+		return res, fmt.Errorf("delete the records of the category %s: %w", p.Category, err)
 	}
 	res.Supported = true
 	return res, nil
@@ -104,13 +104,15 @@ func (s *Store) deleteLogs(ctx context.Context, b batch) (retentionsweep.Result,
 	if err != nil {
 		return retentionsweep.Result{}, err
 	}
-	errLogs, err := s.q.DeleteErrorLogs(ctx, s.pool, sqlgen.DeleteErrorLogsParams{PolicyID: b.id, Lim: b.lim})
-	if err != nil {
-		return retentionsweep.Result{}, err
+	if audit >= int64(b.lim) {
+		return retentionsweep.Result{Deleted: int(audit), More: true}, nil
 	}
-	return retentionsweep.Result{
-		Deleted: int(audit + errLogs), More: audit >= int64(b.lim) || errLogs >= int64(b.lim),
-	}, nil
+	rest := b.lim - int32(audit)
+	errLogs, err := s.q.DeleteErrorLogs(ctx, s.pool, sqlgen.DeleteErrorLogsParams{PolicyID: b.id, Lim: rest})
+	if err != nil {
+		return retentionsweep.Result{Deleted: int(audit)}, err
+	}
+	return retentionsweep.Result{Deleted: int(audit + errLogs), More: errLogs >= int64(rest)}, nil
 }
 
 // deleteLogin deletes the login history and the invalidated login sessions.
@@ -119,18 +121,45 @@ func (s *Store) deleteLogin(ctx context.Context, b batch) (retentionsweep.Result
 	if err != nil {
 		return retentionsweep.Result{}, err
 	}
-	sessions, err := s.q.DeleteLoginSessions(ctx, s.pool, sqlgen.DeleteLoginSessionsParams{PolicyID: b.id, Lim: b.lim})
-	if err != nil {
-		return retentionsweep.Result{}, err
+	if history >= int64(b.lim) {
+		return retentionsweep.Result{Deleted: int(history), More: true, Complete: true}, nil
 	}
-	return retentionsweep.Result{
-		Deleted: int(history + sessions), More: history >= int64(b.lim) || sessions >= int64(b.lim), Complete: true,
-	}, nil
+	rest := b.lim - int32(history)
+	sessions, err := s.q.DeleteLoginSessions(ctx, s.pool, sqlgen.DeleteLoginSessionsParams{PolicyID: b.id, Lim: rest})
+	if err != nil {
+		return retentionsweep.Result{Deleted: int(history)}, err
+	}
+	return retentionsweep.Result{Deleted: int(history + sessions), More: sessions >= int64(rest), Complete: true}, nil
+}
+
+// within keeps the first of ids whose rows, a session and its kernels each, add up to at most
+// limit rows. The first session stays even when its own rows are over the limit.
+func (s *Store) within(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, limit int32) ([]entity.SessionID, error) {
+	raw := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		raw = append(raw, id.UUID())
+	}
+	counts, err := s.q.CountKernelsOfSessions(ctx, tx, raw)
+	if err != nil {
+		return nil, fmt.Errorf("count the kernels of the sessions: %w", err)
+	}
+	kernels := make(map[uuid.UUID]int32, len(counts))
+	for _, c := range counts {
+		kernels[c.SessionID.UUID()] = c.KernelCount
+	}
+	var rows int32
+	for i, id := range ids {
+		rows += 1 + kernels[id.UUID()]
+		if rows > limit && i > 0 {
+			return ids[:i], nil
+		}
+	}
+	return ids, nil
 }
 
 // deleteSessions deletes a batch of finished sessions in one transaction: the kernels, the
 // sessions (the kernel groups and the other child rows go with them) and the graph nodes.
-// A session another transaction holds is skipped, so More comes from a read of what is left.
+// The sessions and their kernels together are at most the limit of the batch. A session another transaction holds is skipped, so More comes from a read of what is left.
 func (s *Store) deleteSessions(ctx context.Context, b batch) (retentionsweep.Result, error) {
 	var deleted int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -140,6 +169,10 @@ func (s *Store) deleteSessions(ctx context.Context, b batch) (retentionsweep.Res
 		}
 		if len(ids) == 0 {
 			return nil
+		}
+		ids, err = s.within(ctx, tx, ids, b.lim)
+		if err != nil {
+			return err
 		}
 		raw := make([]uuid.UUID, 0, len(ids))
 		for _, id := range ids {

@@ -46,6 +46,12 @@ SELECT EXISTS (
     WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id)
 )::boolean AS present;
 
+-- name: CountKernelsOfSessions :many
+SELECT k.session_id, count(*)::int AS kernel_count
+FROM kernels k
+WHERE k.session_id = ANY(@session_ids::uuid[])
+GROUP BY k.session_id;
+
 -- name: DeleteKernelsOfSessions :execrows
 DELETE FROM kernels
 WHERE session_id = ANY(@session_ids::uuid[]);

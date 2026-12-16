@@ -13,6 +13,38 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const countKernelsOfSessions = `-- name: CountKernelsOfSessions :many
+SELECT k.session_id, count(*)::int AS kernel_count
+FROM kernels k
+WHERE k.session_id = ANY($1::uuid[])
+GROUP BY k.session_id
+`
+
+type CountKernelsOfSessionsRow struct {
+	SessionID   entity.SessionID
+	KernelCount int32
+}
+
+func (q *Queries) CountKernelsOfSessions(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]CountKernelsOfSessionsRow, error) {
+	rows, err := db.Query(ctx, countKernelsOfSessions, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountKernelsOfSessionsRow{}
+	for rows.Next() {
+		var i CountKernelsOfSessionsRow
+		if err := rows.Scan(&i.SessionID, &i.KernelCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteAuditLogs = `-- name: DeleteAuditLogs :execrows
 DELETE FROM audit_logs
 WHERE id IN (SELECT a.id FROM audit_logs a WHERE a.created_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY a.created_at, a.id LIMIT $2)

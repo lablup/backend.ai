@@ -172,3 +172,30 @@ func TestLogsAreNotRecordedAsSwept(t *testing.T) {
 		t.Errorf("the logs policy is recorded as swept, want not")
 	}
 }
+
+// A batch holds at most limit rows, the sessions and their kernels together.
+func TestSessionBatchCountsKernels(t *testing.T) {
+	pool := dbtest.New(t)
+	setPolicy(t, pool, policySpec{"sessions", 30, true})
+	for range 3 {
+		addSession(t, pool, "terminated", 60)
+	}
+	store, err := workerretention.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies, err := store.Enabled(t.Context())
+	if err != nil || len(policies) == 0 {
+		t.Fatalf("Enabled() = %v, %v", policies, err)
+	}
+	res, err := store.Delete(t.Context(), policies[0], 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Deleted != 4 || !res.More {
+		t.Errorf("Delete() = %+v, want 4 rows (two sessions, two kernels) and more", res)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM sessions`); n != 1 {
+		t.Errorf("sessions left = %d, want 1", n)
+	}
+}

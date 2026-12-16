@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
@@ -24,7 +25,9 @@ func realJob(t *testing.T, pool *pgxpool.Pool, sender *fakeSender) *notification
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := notificationjob.New(store, sender, notificationjob.Options{Overlap: 2 * time.Hour}, reconcile.SystemClock{})
+	j, err := notificationjob.New(notificationjob.Deps{
+		Store: store, Sender: sender, Renderer: notificationdispatch.NewRenderer(), Clock: reconcile.SystemClock{},
+	}, notificationjob.Options{Overlap: 2 * time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

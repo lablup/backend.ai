@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
@@ -38,7 +39,9 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err != nil {
 		return err
 	}
-	notification, err := notificationjob.New(notificationStore, notificationjob.NewWebhook(nil), d.notification, clock)
+	notification, err := notificationjob.New(notificationjob.Deps{
+		Store: notificationStore, Sender: notificationjob.NewWebhook(nil), Renderer: notificationdispatch.NewRenderer(), Clock: clock,
+	}, d.notification)
 	if err != nil {
 		return err
 	}
