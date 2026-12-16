@@ -167,7 +167,7 @@ func checkPresetFor(op errcode.Operation, typ string, hasPreset bool) error {
 	case typ != TypeUtilization && hasPreset:
 		msg := fmt.Sprintf("an idle checker of type %q takes no metric preset", typ)
 		if op == errcode.Update {
-			msg += "; send metricPresetId: null with the type to drop the preset"
+			msg += "; send a null metric preset with the type"
 		}
 		return invalid(op, msg)
 	}

@@ -42,7 +42,7 @@ func refuseOrders[F interface {
 	for _, o := range in {
 		if _, ok := m[o.Field]; !ok {
 			return errcode.NewEntity(idlechecker.Type(), op, errcode.InvalidInput).
-				WithMsg(fmt.Sprintf("ordering by %s is not supported until an index exists", o.Field))
+				WithMsg(fmt.Sprintf("ordering by %s is not supported", o.Field))
 		}
 	}
 	return nil
