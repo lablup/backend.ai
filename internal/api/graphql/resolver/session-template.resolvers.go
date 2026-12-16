@@ -205,7 +205,7 @@ func (r *queryResolver) MySessionTemplates(ctx context.Context, filter *gen.Scop
 
 // User is the resolver for the user field.
 func (r *sessionTemplateResolver) User(ctx context.Context, obj *gen.SessionTemplate) (*gen.User, error) {
-	n, err := r.relatedNode(ctx, "SessionTemplate", "user", userTypeName, obj.User.EntityID)
+	n, err := r.relatedTemplateNode(ctx, "SessionTemplate", "user", userTypeName, obj.User.EntityID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +218,7 @@ func (r *sessionTemplateResolver) Project(ctx context.Context, obj *gen.SessionT
 	if obj.Project == nil {
 		return nil, nil
 	}
-	n, err := r.relatedNode(ctx, "SessionTemplate", "project", projectTypeName, obj.Project.EntityID)
+	n, err := r.relatedTemplateNode(ctx, "SessionTemplate", "project", projectTypeName, obj.Project.EntityID)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func (r *sessionTemplateResolver) Project(ctx context.Context, obj *gen.SessionT
 
 // Domain is the resolver for the domain field.
 func (r *sessionTemplateResolver) Domain(ctx context.Context, obj *gen.SessionTemplate) (*gen.Domain, error) {
-	n, err := r.relatedNode(ctx, "SessionTemplate", "domain", domainTypeName, obj.Domain.EntityID)
+	n, err := r.relatedTemplateNode(ctx, "SessionTemplate", "domain", domainTypeName, obj.Domain.EntityID)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (r *sessionTemplateResolver) ResourceGroup(ctx context.Context, obj *gen.Se
 	if obj.ResourceGroup == nil {
 		return nil, nil
 	}
-	n, err := r.relatedNode(ctx, "SessionTemplate", "resourceGroup", resourceGroupTypeName, obj.ResourceGroup.EntityID)
+	n, err := r.relatedTemplateNode(ctx, "SessionTemplate", "resourceGroup", resourceGroupTypeName, obj.ResourceGroup.EntityID)
 	if err != nil {
 		return nil, err
 	}
@@ -251,12 +251,16 @@ func (r *sessionTemplateResolver) ResourceGroup(ctx context.Context, obj *gen.Se
 
 // DesignatedAgents is the resolver for the designatedAgents field.
 func (r *sessionTemplateResolver) DesignatedAgents(ctx context.Context, obj *gen.SessionTemplate) ([]*gen.Agent, error) {
-	out := make([]*gen.Agent, 0, len(obj.DesignatedAgents))
-	for _, stub := range obj.DesignatedAgents {
-		n, err := r.relatedNode(ctx, "SessionTemplate", "designatedAgents", templateAgentType, stub.EntityID)
-		if err != nil {
-			return nil, err
-		}
+	ids := make([]uuid.UUID, len(obj.DesignatedAgents))
+	for i, stub := range obj.DesignatedAgents {
+		ids[i] = stub.EntityID
+	}
+	nodes, err := r.relatedTemplateNodes(ctx, "SessionTemplate", "designatedAgents", templateAgentType, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.Agent, 0, len(nodes))
+	for _, n := range nodes {
 		if a, ok := n.(*gen.Agent); ok && a != nil {
 			out = append(out, a)
 		}
@@ -280,7 +284,7 @@ func (r *sessionTemplateKernelGroupResolver) Image(ctx context.Context, obj *gen
 	if obj.Image == nil {
 		return nil, nil
 	}
-	n, err := r.relatedNode(ctx, "SessionTemplateKernelGroup", "image", imageTypeName, obj.Image.EntityID)
+	n, err := r.relatedTemplateNode(ctx, "SessionTemplateKernelGroup", "image", imageTypeName, obj.Image.EntityID)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +294,7 @@ func (r *sessionTemplateKernelGroupResolver) Image(ctx context.Context, obj *gen
 
 // Vfolder is the resolver for the vfolder field.
 func (r *sessionTemplateVFolderMountResolver) Vfolder(ctx context.Context, obj *gen.SessionTemplateVFolderMount) (*gen.VFolder, error) {
-	n, err := r.relatedNode(ctx, "SessionTemplateVFolderMount", "vfolder", templateVFolderType, obj.Vfolder.EntityID)
+	n, err := r.relatedTemplateNode(ctx, "SessionTemplateVFolderMount", "vfolder", templateVFolderType, obj.Vfolder.EntityID)
 	if err != nil {
 		return nil, err
 	}

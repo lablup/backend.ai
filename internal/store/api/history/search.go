@@ -103,17 +103,25 @@ func (s *Store) offsetPage(ctx context.Context, conn sqlgen.DBTX, in history.Sea
 	}
 	limit, offset := in.Page.EffectiveLimit(), in.Page.EffectiveOffset()
 	read := query.Page{Limit: &[]int{limit + offset}[0]}
-	main, err := s.searcher.Global(ctx, conn, search.Query{
-		Where: search.And(condOf(targets), s.filterCond(in.Filter)), Page: read, Columns: searchColumns(), Skip: in.Skip,
-	})
-	if err != nil {
-		return query.Result[history.Record]{}, err
+	readMain, readObs := tables(in.Filter)
+	var main query.Result[history.Record]
+	var obs query.Result[observation]
+	var err error
+	if readMain {
+		main, err = s.searcher.Global(ctx, conn, search.Query{
+			Where: search.And(condOf(targets), s.filterCond(in.Filter)), Page: read, Columns: searchColumns(), Skip: in.Skip,
+		})
+		if err != nil {
+			return query.Result[history.Record]{}, err
+		}
 	}
-	obs, err := s.obsSearcher.Global(ctx, conn, search.Query{
-		Where: search.And(obsCondOf(targets), observationCond(in.Filter)), Page: read, Columns: observationColumns(), Skip: in.Skip,
-	})
-	if err != nil {
-		return query.Result[history.Record]{}, err
+	if readObs {
+		obs, err = s.obsSearcher.Global(ctx, conn, search.Query{
+			Where: search.And(obsCondOf(targets), observationCond(in.Filter)), Page: read, Columns: observationColumns(), Skip: in.Skip,
+		})
+		if err != nil {
+			return query.Result[history.Record]{}, err
+		}
 	}
 	merged := slices.Clone(main.Items)
 	for _, o := range obs.Items {
@@ -178,6 +186,10 @@ func (s *Store) ScopedCursorSearch(ctx context.Context, targets []history.Target
 // table continues both. There is a next page when either table has a record after its
 // page, or the merge left one out.
 func (s *Store) page(ctx context.Context, conn sqlgen.DBTX, in history.CursorSearchInput, targets []history.Target) (history.CursorPage, error) {
+	if in.Limit != nil && *in.Limit > search.DefaultMaxLimit {
+		return history.CursorPage{}, errcode.NewEntity(history.TypeOfRecord(), errcode.Search, errcode.InvalidInput).
+			WithMsg(fmt.Sprintf("a page is at most %d records", search.DefaultMaxLimit))
+	}
 	q := search.CursorQuery{
 		Where:   search.And(condOf(targets), s.filterCond(in.Filter)),
 		Limit:   in.Limit,
@@ -197,33 +209,39 @@ func (s *Store) page(ctx context.Context, conn sqlgen.DBTX, in history.CursorSea
 		}
 		q.After, oq.After = &c, &c
 	}
-	main, err := s.searcher.GlobalCursor(ctx, conn, q)
-	if err != nil {
-		return history.CursorPage{}, err
+	readMain, readObs := tables(in.Filter)
+	var main search.CursorResult[history.Record]
+	var obs search.CursorResult[observation]
+	var err error
+	if readMain {
+		if main, err = s.searcher.GlobalCursor(ctx, conn, q); err != nil {
+			return history.CursorPage{}, err
+		}
 	}
-	obs, err := s.obsSearcher.GlobalCursor(ctx, conn, oq)
-	if err != nil {
-		return history.CursorPage{}, err
+	if readObs {
+		if obs, err = s.obsSearcher.GlobalCursor(ctx, conn, oq); err != nil {
+			return history.CursorPage{}, err
+		}
 	}
-	var items []history.Item
+	var placed []placedItem
 	for i, c := range main.Cursors {
-		it := history.Item{Cursor: c.String()}
+		it := placedItem{Item: history.Item{Cursor: c.String()}, at: c}
 		if i < len(main.Items) {
 			it.Record = main.Items[i]
 		}
-		items = append(items, it)
+		placed = append(placed, it)
 	}
 	for i, c := range obs.Cursors {
-		it := history.Item{Cursor: c.String()}
+		it := placedItem{Item: history.Item{Cursor: c.String()}, at: c}
 		if i < len(obs.Items) {
 			it.Record = obs.Items[i].Record
 		}
-		items = append(items, it)
+		placed = append(placed, it)
 	}
-	if in.Skip.Items {
-		slices.SortStableFunc(items, func(a, b history.Item) int { return cmp.Compare(b.Cursor, a.Cursor) })
-	} else {
-		slices.SortStableFunc(items, func(a, b history.Item) int { return newer(a.Record, b.Record) })
+	slices.SortStableFunc(placed, func(a, b placedItem) int { return newerCursor(a.at, b.at) })
+	items := make([]history.Item, len(placed))
+	for i, p := range placed {
+		items[i] = p.Item
 	}
 	limit := query.DefaultLimit
 	if in.Limit != nil {
@@ -247,6 +265,21 @@ func (s *Store) page(ctx context.Context, conn sqlgen.DBTX, in history.CursorSea
 		}
 	}
 	return page, nil
+}
+
+// placedItem is an item with the position of its cursor, which orders items of both tables
+// whether or not the records are read.
+type placedItem struct {
+	history.Item
+	at search.Cursor
+}
+
+// newerCursor orders two positions newest first: created_at, then id, descending.
+func newerCursor(a, b search.Cursor) int {
+	if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
+		return c
+	}
+	return cmp.Compare(b.ID.String(), a.ID.String())
 }
 
 // targetCond matches the records of the target.

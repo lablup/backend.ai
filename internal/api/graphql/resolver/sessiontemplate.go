@@ -479,12 +479,26 @@ func (r *Resolver) readTemplates(ctx context.Context, keys []nodeKey) (map[uuid.
 	return found, nil
 }
 
-// relatedNode reads the node of the type with the id through the loader of the request. A type
+// relatedTemplateNode reads the node of the type with the id through the loader of the request. A type
 // with no loader is not implemented yet; a node that is missing or unreadable is nil.
-func (r *Resolver) relatedNode(ctx context.Context, parent, field, typeName string, id uuid.UUID) (gen.Node, error) {
+func (r *Resolver) relatedTemplateNode(ctx context.Context, parent, field, typeName string, id uuid.UUID) (gen.Node, error) {
 	l, ok := r.loadersOf(ctx).nodes[typeName]
 	if !ok {
 		return nil, notImplemented(parent, field, typeName)
 	}
 	return l.Load(ctx, nodeKey{First: id})
+}
+
+// relatedTemplateNodes reads the nodes of the type with the ids in one load. A node that is
+// missing or unreadable is nil.
+func (r *Resolver) relatedTemplateNodes(ctx context.Context, parent, field, typeName string, ids []uuid.UUID) ([]gen.Node, error) {
+	l, ok := r.loadersOf(ctx).nodes[typeName]
+	if !ok {
+		return nil, notImplemented(parent, field, typeName)
+	}
+	keys := make([]nodeKey, len(ids))
+	for i, id := range ids {
+		keys[i] = nodeKey{First: id}
+	}
+	return l.LoadAll(ctx, keys)
 }

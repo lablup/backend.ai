@@ -1,6 +1,7 @@
 package workerhistoryimport
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -56,9 +57,26 @@ type Batch struct {
 	Done    bool
 }
 
-// Save writes the rows of the batch and the position in one transaction.
+// saveLockKey is the key of the advisory lock the batches of every source are saved under: two
+// workers that copy at the same time save one batch after the other.
+const saveLockKey int64 = 0x68697374696d7074
+
+// Save writes the rows of the batch and the position in one transaction, under the advisory
+// lock of the copy. A batch that is not past the saved position of its source (another worker
+// saved it already) is left out, so the position only moves on and a skipped row is counted
+// once.
 func (s *Store) Save(ctx context.Context, source history.Source, b Batch) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", saveLockKey); err != nil {
+			return err
+		}
+		saved, found, err := db.Optional(s.q.GetImport(ctx, tx, string(source)))
+		if err != nil {
+			return err
+		}
+		if found && alreadySaved(saved, b) {
+			return nil
+		}
 		if len(b.Rows) > 0 {
 			if err := s.q.InsertImported(ctx, tx, insertParams(b.Rows)); err != nil {
 				return err
@@ -79,6 +97,30 @@ func (s *Store) Save(ctx context.Context, source history.Source, b Batch) error 
 		return fmt.Errorf("save a batch of %s: %w", source, err)
 	}
 	return nil
+}
+
+// alreadySaved tells that the saved position of the source is the position of the batch or past
+// it (older: the copy reads newest first), unless the batch only completes the source.
+func alreadySaved(saved sqlgen.GetImportRow, b Batch) bool {
+	if saved.CompletedAt.Valid {
+		return true
+	}
+	if !saved.CreatedAt.Valid || !saved.ID.Valid {
+		return false
+	}
+	switch c := saved.CreatedAt.Time.Compare(b.Last.CreatedAt); {
+	case c < 0:
+		return true
+	case c > 0:
+		return false
+	}
+	switch bytes.Compare(saved.ID.UUID[:], b.Last.ID[:]) {
+	case -1:
+		return true
+	case 0:
+		return !b.Done
+	}
+	return false
 }
 
 func insertParams(rows []history.Imported) sqlgen.InsertImportedParams {

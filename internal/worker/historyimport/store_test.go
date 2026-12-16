@@ -11,7 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	historystore "github.com/lablup/backend.ai/internal/store/api/history"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	workerhistoryimport "github.com/lablup/backend.ai/internal/store/worker/historyimport"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 )
@@ -109,7 +116,33 @@ func TestTheCopyResumesAfterARestartWithoutRepeatingARow(t *testing.T) {
 	}
 }
 
-// The rows come back in time order through the history search after the copy.
+// searchAsSuperadmin is the history store's scoped search of the targets as a superadmin.
+func searchAsSuperadmin(t *testing.T, pool *pgxpool.Pool, target history.Target) []history.Record {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := historystore.New(historystore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	u := requestctx.ActorUser{ID: user, Role: rbac.Superadmin}
+	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(u, u))
+	res, err := store.ScopedSearch(ctx, []history.Target{target}, history.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Items
+}
+
+// The copied rows come back through the scoped search of the history store, newest first, with
+// the values of the old rows.
 func TestTheCopiedRowsKeepTheirValues(t *testing.T) {
 	pool := dbtest.New(t)
 	store, err := workerhistoryimport.New(pool)
@@ -125,24 +158,37 @@ func TestTheCopiedRowsKeepTheirValues(t *testing.T) {
 	if err := i.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := pool.Query(t.Context(), `SELECT target_type, category, from_state, to_state, actor_type, result FROM transition_history WHERE target_id = $1 ORDER BY created_at DESC, id DESC`, session)
+	got := searchAsSuperadmin(t, pool, history.Target{Type: "session", ID: session})
+	if len(got) != 3 {
+		t.Fatalf("records = %d, want 3", len(got))
+	}
+	for n, r := range got {
+		if r.TargetType != "session" || r.Category != history.CategoryState || r.FromState == nil || *r.FromState != "pending" ||
+			r.ToState != "preparing" || r.ActorType != history.ActorWorker || r.Result != history.ResultSuccess {
+			t.Errorf("record %d = %+v", n, r)
+		}
+		if n > 0 && r.CreatedAt.After(got[n-1].CreatedAt) {
+			t.Errorf("record %d is newer than the one before it", n)
+		}
+	}
+}
+
+// Two workers that save the same batch leave one copy of its rows and count its skipped rows once.
+func TestASecondSaveOfABatchChangesNothing(t *testing.T) {
+	pool := dbtest.New(t)
+	store, err := workerhistoryimport.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	var n int
-	for rows.Next() {
-		var targetType, category, to, actor, result string
-		var from *string
-		if err := rows.Scan(&targetType, &category, &from, &to, &actor, &result); err != nil {
+	at := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	b := workerhistoryimport.Batch{Skipped: 2, Last: history.ImportPosition{CreatedAt: at, ID: uuid.Must(uuid.NewV7())}}
+	for range 2 {
+		if err := store.Save(t.Context(), history.SourceSession, b); err != nil {
 			t.Fatal(err)
 		}
-		if targetType != "session" || category != "state" || from == nil || *from != "pending" || to != "preparing" || actor != "worker" || result != "success" {
-			t.Errorf("row = %s %s %v %s %s %s", targetType, category, from, to, actor, result)
-		}
-		n++
 	}
-	if n != 3 {
-		t.Errorf("rows = %d, want 3", n)
+	pos, err := store.Position(t.Context(), history.SourceSession)
+	if err != nil || pos.Skipped != 2 {
+		t.Fatalf("position = %+v, %v; want 2 skipped", pos, err)
 	}
 }

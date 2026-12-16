@@ -93,6 +93,11 @@ func enumHolds[T comparable](f *query.EnumFilter[T], v T) search.Cond {
 	if f.Equals == nil && f.NotEquals == nil && f.In == nil && f.NotIn == nil {
 		return search.Or()
 	}
+	return constCond(enumAccepts(f, v))
+}
+
+// enumAccepts tells whether the filter accepts v.
+func enumAccepts[T comparable](f *query.EnumFilter[T], v T) bool {
 	ok := f.Equals == nil || *f.Equals == v
 	if f.NotEquals != nil && *f.NotEquals == v {
 		ok = false
@@ -103,7 +108,26 @@ func enumHolds[T comparable](f *query.EnumFilter[T], v T) search.Cond {
 	if f.NotIn != nil && slices.Contains(f.NotIn, v) {
 		ok = false
 	}
-	return constCond(ok)
+	return ok
+}
+
+// tables tells which tables the top level category condition of f can match: the
+// observations when it accepts observed_state, transition_history when it accepts any
+// other category. A condition it cannot tell (none, or one inside and, or, not) reads both.
+func tables(f history.Filter) (main, obs bool) {
+	c := f.Category
+	if c == nil {
+		return true, true
+	}
+	obs = enumAccepts(c, history.CategoryObservedState)
+	main = true
+	if c.Equals != nil && *c.Equals == history.CategoryObservedState {
+		main = false
+	}
+	if c.In != nil && !slices.ContainsFunc(c.In, func(v history.Category) bool { return v != history.CategoryObservedState }) {
+		main = false
+	}
+	return main, obs
 }
 
 // observationCond is the filter on the observations. The category and the result are the
