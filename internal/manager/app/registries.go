@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
+	"github.com/lablup/backend.ai/internal/domain/notificationchannel"
 	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
 )
 
@@ -17,6 +18,7 @@ type registries struct {
 	schedulingProfile schedulingprofile.Kinds
 	idleChecker       *entityext.Registry[idlechecker.Spec]
 	artifactRegistry  *artifactregistry.Extensions
+	notifyChannel     *notificationchannel.Registry
 }
 
 // newRegistries builds the registries and registers the built-in entity extensions of each.
@@ -32,6 +34,9 @@ func newRegistries() (registries, error) {
 	if r.artifactRegistry, err = artifactregistry.NewExtensions(); err != nil {
 		return r, fmt.Errorf("artifact registry extensions: %w", err)
 	}
+	if r.notifyChannel, err = notificationchannel.NewRegistry(); err != nil {
+		return r, fmt.Errorf("notification channel registry: %w", err)
+	}
 	return r, nil
 }
 
@@ -42,5 +47,6 @@ func (r registries) switchables() []entityext.Switchable {
 	out = append(out, r.schedulingProfile.Switchables()...)
 	out = append(out, r.idleChecker)
 	out = append(out, r.artifactRegistry)
+	out = append(out, r.notifyChannel)
 	return out
 }

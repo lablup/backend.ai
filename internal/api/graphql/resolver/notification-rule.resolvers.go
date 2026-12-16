@@ -10,36 +10,60 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/notificationrule"
 )
 
 // AdminCreateNotificationRule is the resolver for the adminCreateNotificationRule field.
 func (r *mutationResolver) AdminCreateNotificationRule(ctx context.Context, input gen.CreateNotificationRuleInput) (*gen.NotificationRule, error) {
-	var zero *gen.NotificationRule
-	return zero, notImplemented("Mutation", "adminCreateNotificationRule", "NotificationRule")
+	v, err := r.NotificationRules.Create(ctx, notificationrule.CreateInput{
+		Name: input.Name, Description: input.Description, RuleType: input.RuleType, ChannelID: notificationChannelID(input.ChannelID),
+		MessageTemplate: input.MessageTemplate, Enabled: input.Enabled,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return notificationRuleNode(v), nil
 }
 
 // UpdateNotificationRule is the resolver for the updateNotificationRule field.
 func (r *mutationResolver) UpdateNotificationRule(ctx context.Context, id uuid.UUID, input gen.UpdateNotificationRuleInput) (*gen.NotificationRule, error) {
-	var zero *gen.NotificationRule
-	return zero, notImplemented("Mutation", "updateNotificationRule", "NotificationRule")
+	v, err := r.NotificationRules.Update(ctx, notificationRuleID(id), notificationRuleUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return notificationRuleNode(v), nil
 }
 
 // PartialBulkUpdateNotificationRule is the resolver for the partialBulkUpdateNotificationRule field.
 func (r *mutationResolver) PartialBulkUpdateNotificationRule(ctx context.Context, input gen.PartialBulkUpdateNotificationRuleInput) (*gen.PartialBulkNotificationRulePayload, error) {
-	var zero *gen.PartialBulkNotificationRulePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateNotificationRule", "PartialBulkNotificationRulePayload")
+	items := make([]notificationrule.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = notificationrule.UpdateItem{ID: notificationRuleID(it.ID), Input: notificationRuleUpdateInput(*it.Input)}
+	}
+	res, err := r.NotificationRules.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return notificationRulePayload(res), nil
 }
 
 // PurgeNotificationRule is the resolver for the purgeNotificationRule field.
 func (r *mutationResolver) PurgeNotificationRule(ctx context.Context, id uuid.UUID) (*gen.NotificationRule, error) {
-	var zero *gen.NotificationRule
-	return zero, notImplemented("Mutation", "purgeNotificationRule", "NotificationRule")
+	v, err := r.NotificationRules.Purge(ctx, notificationRuleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return notificationRuleNode(v), nil
 }
 
 // PartialBulkPurgeNotificationRule is the resolver for the partialBulkPurgeNotificationRule field.
 func (r *mutationResolver) PartialBulkPurgeNotificationRule(ctx context.Context, input gen.PartialBulkPurgeNotificationRuleInput) (*gen.PartialBulkNotificationRulePayload, error) {
-	var zero *gen.PartialBulkNotificationRulePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeNotificationRule", "PartialBulkNotificationRulePayload")
+	res, err := r.NotificationRules.PartialBulkPurge(ctx, notificationRuleIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return notificationRulePayload(res), nil
 }
 
 // TestNotificationRule is the resolver for the testNotificationRule field.
@@ -50,38 +74,70 @@ func (r *mutationResolver) TestNotificationRule(ctx context.Context, id uuid.UUI
 
 // Channel is the resolver for the channel field.
 func (r *notificationRuleResolver) Channel(ctx context.Context, obj *gen.NotificationRule) (*gen.NotificationChannel, error) {
-	var zero *gen.NotificationChannel
-	return zero, notImplemented("NotificationRule", "channel", "NotificationChannel")
+	loader, ok := r.loadersOf(ctx).nodes[notificationChannelTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: obj.ChannelID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.NotificationChannel)
+	return v, nil
 }
 
 // Deliveries is the resolver for the deliveries field.
 func (r *notificationRuleResolver) Deliveries(ctx context.Context, obj *gen.NotificationRule, limit *int, offset *int) (*gen.NotificationDeliveryPage, error) {
-	var zero *gen.NotificationDeliveryPage
-	return zero, notImplemented("NotificationRule", "deliveries", "NotificationDeliveryPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.NotificationRules.Deliveries(ctx, notificationRuleID(obj.EntityID), notificationrule.DeliveryInput{Page: page, Skip: pageSkip(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	return notificationDeliveryPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *notificationRuleResolver) EntityLabels(ctx context.Context, obj *gen.NotificationRule, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("NotificationRule", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, notificationrule.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // NotificationRule is the resolver for the notificationRule field.
 func (r *queryResolver) NotificationRule(ctx context.Context, id uuid.UUID) (*gen.NotificationRule, error) {
-	var zero *gen.NotificationRule
-	return zero, notImplemented("Query", "notificationRule", "NotificationRule")
+	v, err := r.NotificationRules.Get(ctx, notificationRuleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return notificationRuleNode(v), nil
 }
 
 // AdminNotificationRules is the resolver for the adminNotificationRules field.
 func (r *queryResolver) AdminNotificationRules(ctx context.Context, filter *gen.AdminNotificationRuleFilter, orderBy []*gen.NotificationRuleOrderBy, limit *int, offset *int) (*gen.NotificationRulePage, error) {
-	var zero *gen.NotificationRulePage
-	return zero, notImplemented("Query", "adminNotificationRules", "NotificationRulePage")
+	in, err := notificationRuleSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.NotificationRules.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return notificationRulePage(res), nil
 }
 
 // NotificationRuleTypes is the resolver for the notificationRuleTypes field.
 func (r *queryResolver) NotificationRuleTypes(ctx context.Context) (*gen.NotificationRuleTypes, error) {
-	var zero *gen.NotificationRuleTypes
-	return zero, notImplemented("Query", "notificationRuleTypes", "NotificationRuleTypes")
+	list, err := r.NotificationRules.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.NotificationRuleTypes{Items: make([]*gen.NotificationRuleType, len(list))}
+	for i, t := range list {
+		desc := t.Description
+		out.Items[i] = &gen.NotificationRuleType{Name: t.Name, Description: &desc, DataSchema: t.DataSchema}
+	}
+	return out, nil
 }
 
 // NotificationRule returns gen.NotificationRuleResolver implementation.
