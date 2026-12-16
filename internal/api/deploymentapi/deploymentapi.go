@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Ops are the operations of the deployment the API calls. The store methods document the
@@ -92,7 +93,7 @@ type Groups interface {
 	AdminSearchReplicas(ctx context.Context, in deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]) (query.Result[deployment.Replica], error)
 	BulkGetGroup(ctx context.Context, ids []deployment.ReplicaGroupID) (query.Partial[deployment.ReplicaGroupID, deployment.Group], error)
 	BulkGetReplica(ctx context.Context, ids []deployment.ReplicaID) (query.Partial[deployment.ReplicaID, deployment.Replica], error)
-	ReadableSessionIDs(ctx context.Context, id entity.DeploymentID) ([]entity.SessionID, error)
+	ListSessions(ctx context.Context, id entity.DeploymentID, in session.SearchInput) (query.Result[session.Session], error)
 }
 
 // Terminator is the termination request of deployments.

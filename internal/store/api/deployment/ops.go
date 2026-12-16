@@ -24,47 +24,30 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.DeploymentID) (query.P
 
 // Update changes the fields a user edits: a field left out stays. A deployment whose
 // termination is requested is a conflict, and changing replica_count clears
-// desired_replica_count. After the commit of a change of a field the worker reads (compared
-// with the state before the update) it wakes the worker.
+// desired_replica_count. After the commit it wakes the worker when the update changed a value
+// the worker reads, compared with the row the update locked.
 func (s *Store) Update(ctx context.Context, id entity.DeploymentID, in deployment.UpdateInput) (deployment.Deployment, error) {
-	before, err := s.Get(ctx, id)
-	if err != nil {
-		return before, err
-	}
-	d, err := standard.Update(ctx, s.std, s.rows, deployment.UpdateItem{ID: id, Input: in})
+	var woke bool
+	d, err := standard.Update(ctx, s.std, deploymentRows{s: s, woke: &woke}, deployment.UpdateItem{ID: id, Input: in})
 	if err != nil {
 		return d, err
 	}
-	if deployment.WorkerFieldsDiffer(before, d) {
+	if woke {
 		s.std.Wakeup.Notify(deployment.Type())
 	}
 	return d, nil
 }
 
 // PartialBulkUpdate updates each deployment of items. An item that fails is in Failed and
-// does not undo the others. The worker is woken when a deployment changed a field it reads.
+// does not undo the others. The worker is woken when a deployment changed a value it reads.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []deployment.UpdateItem) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
-	ids := make([]entity.DeploymentID, len(items))
-	for i, it := range items {
-		ids[i] = it.ID
-	}
-	before, err := s.BulkGet(ctx, ids)
-	if err != nil {
-		return query.Partial[entity.DeploymentID, deployment.Deployment]{}, err
-	}
-	was := make(map[entity.DeploymentID]deployment.Deployment, len(before.Successes))
-	for _, d := range before.Successes {
-		was[d.ID] = d
-	}
-	res, err := standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+	var woke bool
+	res, err := standard.PartialBulkUpdate(ctx, s.std, deploymentRows{s: s, woke: &woke}, items)
 	if err != nil {
 		return res, err
 	}
-	for _, d := range res.Successes {
-		if deployment.WorkerFieldsDiffer(was[d.ID], d) {
-			s.std.Wakeup.Notify(deployment.Type())
-			break
-		}
+	if woke {
+		s.std.Wakeup.Notify(deployment.Type())
 	}
 	return res, nil
 }

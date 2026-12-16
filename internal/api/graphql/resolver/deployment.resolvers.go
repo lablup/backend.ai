@@ -15,8 +15,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Domain is the resolver for the domain field.
@@ -90,37 +88,11 @@ func (r *deploymentResolver) Sessions(ctx context.Context, obj *gen.Deployment, 
 	if err != nil {
 		return nil, err
 	}
-	readable, err := r.Deployments.ReadableSessionIDs(ctx, deploymentID(obj.EntityID))
+	in, err := underSessionSearchInput(ctx, filter, orderBy, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	if filter != nil {
-		if in.Filter, err = sessionFilter(gen.AdminSessionFilter{
-			EntityID: filter.EntityID, Name: filter.Name, SessionType: filter.SessionType, Tier: filter.Tier, Priority: filter.Priority,
-			IsPreemptible: filter.IsPreemptible, ClusterSize: filter.ClusterSize, Tag: filter.Tag, State: filter.State,
-			DesiredState: filter.DesiredState, Result: filter.Result, NetworkType: filter.NetworkType, NetworkID: filter.NetworkID,
-			ProjectID: filter.ProjectID, UserID: filter.UserID, ResourceGroupID: filter.ResourceGroupID, SessionGroupID: filter.SessionGroupID,
-			ReplicaID: filter.ReplicaID, BatchTimeoutSec: filter.BatchTimeoutSec, RequestedStartsAt: filter.RequestedStartsAt,
-			StartedAt: filter.StartedAt, TerminatedAt: filter.TerminatedAt, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
-		}); err != nil {
-			return nil, err
-		}
-	}
-	// The sessions the acting user may read: a session of the deployment that is not among them
-	// is not shown, whatever the project scope lets through.
-	if len(readable) == 0 {
-		return &gen.SessionPage{Items: []*gen.Session{}}, nil
-	}
-	ids := make([]uuid.UUID, len(readable))
-	for i, id := range readable {
-		ids[i] = id.UUID()
-	}
-	in.Filter = session.Filter{And: []session.Filter{in.Filter, {EntityID: &query.UUIDFilter{In: ids}}}}
-	res, err := ops.ScopedSearch(ctx, []session.Scope{session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	res, err := r.Deployments.ListSessions(ctx, deploymentID(obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}

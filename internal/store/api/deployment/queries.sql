@@ -429,9 +429,15 @@ FROM sessions s
 WHERE s.replica_id = ANY(@replica_ids::uuid[]);
 
 -- name: ReplicaHealthStates :many
+-- A replica has one health check row: the row of a second check would give the replica more than one state.
 SELECT o.target_id, o.observed_state
 FROM runtime_objects o
 WHERE o.external_kind = 'health_check' AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
+
+-- name: ReplicaIDsOfDeployment :many
+SELECT r.id
+FROM replicas r
+WHERE r.deployment_id = @deployment_id;
 
 -- name: SessionIDsOfDeployment :many
 -- The sessions of the replicas of a deployment.

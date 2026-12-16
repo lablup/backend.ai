@@ -206,68 +206,6 @@ func (s *Store) BulkGetRule(ctx context.Context, ids []deployment.AutoScalingRul
 	})
 }
 
-// ReadableSessionIDs returns the ids of the sessions of the replicas of a deployment that the
-// acting user may read. It is a pipeline.ReadNested: the parent gate is the READ of the
-// deployment and the end gate the READ of each session, and a session the user may not read is
-// left out as if it did not exist.
-func (s *Store) ReadableSessionIDs(ctx context.Context, id entity.DeploymentID) ([]entity.SessionID, error) {
-	res, err := pipeline.ReadNested(ctx, s.std.Pipeline, sessionIDsRead{s: s, id: id})
-	if err != nil {
-		return nil, err
-	}
-	if len(res.Failed) > 0 {
-		return nil, res.Failed[0].Err
-	}
-	if len(res.Successes) == 0 {
-		return nil, nil
-	}
-	return res.Successes[0], nil
-}
-
-type sessionIDsRead struct {
-	s  *Store
-	id entity.DeploymentID
-}
-
-func (sessionIDsRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: deployment.ListSessionsOperation()}
-}
-
-func (sessionIDsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r sessionIDsRead) Parents() []entity.DeploymentID { return []entity.DeploymentID{r.id} }
-
-// Targets are the sessions of the replicas of the deployment; the gate decides the READ of each.
-func (r sessionIDsRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID) ([]entity.RuntimeID, error) {
-	ids, err := r.s.q.SessionIDsOfDeployment(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
-	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
-	}
-	return out, nil
-}
-
-func (r sessionIDsRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID, readable pipeline.Readable) ([][]entity.SessionID, error) {
-	ids, err := r.s.q.SessionIDsOfDeployment(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
-	}
-	allowed := make(map[entity.RuntimeID]bool, len(readable.IDs))
-	for _, id := range readable.IDs {
-		allowed[id] = true
-	}
-	out := make([]entity.SessionID, 0, len(ids))
-	for _, id := range ids {
-		if readable.All || allowed[id.Runtime()] {
-			out = append(out, id)
-		}
-	}
-	return [][]entity.SessionID{out}, nil
-}
-
 // BulkGetAgent reads each link of a pair with the READ of its deployment. A pair that is not
 // linked or whose deployment the caller may not read is in Failed.
 func (s *Store) BulkGetAgent(ctx context.Context, pairs []deployment.AgentPair) (query.Partial[deployment.AgentPair, deployment.AgentPair], error) {

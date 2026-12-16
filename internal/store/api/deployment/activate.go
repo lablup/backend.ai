@@ -26,7 +26,8 @@ type activated struct {
 // it. The gate is the UPDATE of the deployment. A deployment whose termination is requested is
 // a conflict, and a revision of another deployment is not found. The target revision that is
 // the revision already stays. The current revision of the primary group with no deployment
-// under way is a conflict. After the commit of a change it wakes the worker.
+// under way (a target group, a state of deploying, or a target revision that is not the current
+// one) is a conflict. After the commit of a change it wakes the worker.
 func (s *Store) ActivateRevision(ctx context.Context, in deployment.ActivateInput) (deployment.Deployment, error) {
 	a, err := pipeline.Write(ctx, s.std.Pipeline, activateWrite{s: s, in: in})
 	if err != nil {
@@ -70,7 +71,8 @@ func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	if err != nil {
 		return activated{}, db.TranslateError(err, typ, op)
 	}
-	underway := active.TargetReplicaGroupID.Valid || deployment.State(active.State) == deployment.StateDeploying || deployment.State(active.State) == deployment.StateRollingBack
+	// A target revision other than the current one is a deployment under way too.
+	underway := active.TargetRevisionID != active.CurrentRevisionID || active.TargetReplicaGroupID.Valid || deployment.State(active.State) == deployment.StateDeploying || deployment.State(active.State) == deployment.StateRollingBack
 	if active.CurrentRevisionID.Valid && active.CurrentRevisionID.UUID == w.in.RevisionID.UUID() && !underway {
 		return activated{}, deployment.Conflict(op, "the revision is already the current revision")
 	}

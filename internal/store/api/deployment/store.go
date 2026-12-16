@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -66,6 +67,10 @@ type Store struct {
 	replicaSpec   *search.Spec
 	replicaSearch searchOf[deployment.Replica]
 	replicaOrders search.OrderMap[deployment.ReplicaOrder]
+
+	sessionSpec     *search.Spec
+	sessionSearcher *search.Searcher[session.Session]
+	sessionOrders   search.OrderMap[session.OrderField]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -131,6 +136,13 @@ func New(d Deps) (*Store, error) {
 	if err := s.initGroups(); err != nil {
 		return nil, err
 	}
+	sessionSpec, err := search.NewSpec(search.SpecOptions{
+		Table: schema.Sessions, Entity: session.Type(), ID: schema.SessionsID, CreatedAt: schema.SessionsCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.sessionSpec, s.sessionSearcher, s.sessionOrders = sessionSpec, search.New(sessionSpec, sessionScanner{}), sessionOrderMap()
 	return s, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // image inserts a ready image and returns its id.
@@ -102,6 +103,14 @@ func TestActivate(t *testing.T) {
 			t.Fatal("a refused activation does not wake the worker")
 		}
 	})
+	t.Run("the current revision while another revision is the target is accepted", func(t *testing.T) {
+		e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, id.UUID(), next)
+		if err := activate(current); err != nil {
+			t.Fatal(err)
+		}
+		e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, id.UUID(), current)
+		e.wake.n.Store(0)
+	})
 	t.Run("another revision becomes the target and wakes the worker", func(t *testing.T) {
 		if err := activate(next); err != nil {
 			t.Fatal(err)
@@ -148,8 +157,8 @@ func TestAddRevisionPrunesPastTheHistoryLimit(t *testing.T) {
 
 func TestPurgeOfTheLastRuleClearsTheDesiredCountAndWakesTheWorker(t *testing.T) {
 	e := newEnv(t)
-	preset := e.scan(t, `INSERT INTO metric_presets (name, metric_name, query_template, rank, options, target_type)
-		VALUES ($1, 'm', 'x', 0, '{"filter_labels": [], "group_labels": []}', 'session') RETURNING id`, "mp"+suffix())
+	preset := e.scan(t, `INSERT INTO metric_presets (name, metric_name, query_template, filter_labels, group_labels, target_type)
+		VALUES ($1, 'm', 'avg(m{${{labels}}}) by (${{group_by}})', '{}', '{}', 'session') RETURNING id`, "mp"+suffix())
 	id := e.insert(t, fixture{name: "web"})
 	rule := func() deployment.AutoScalingRule {
 		min := "0.5"
@@ -184,7 +193,7 @@ func TestReplicaSearchFillsTheSessionAndTheHealthState(t *testing.T) {
 	other := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic) VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, id.UUID(), group, revision)
 	session := e.scan(t, `INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id)
 		VALUES (gen_random_uuid()::text, 'interactive', 0, 1, $1, $2, 'running', 'strict', '{}', 'running', now(), now(), $3) RETURNING id`, e.group, e.project, replica)
-	e.exec(t, `INSERT INTO runtime_objects (external_kind, target_type, target_id, observed_state) VALUES ('health_check', 'replica', $1, 'healthy')`, replica)
+	e.exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state) VALUES ('health_check', $2, 'replica', $1, 'healthy')`, replica, "hc-"+suffix())
 	search := func(f deployment.ReplicaFilter) []deployment.Replica {
 		res, err := e.store.SearchReplicas(e.admin, id, deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]{Filter: f, Skip: query.Skip{}})
 		if err != nil {
@@ -236,5 +245,50 @@ func TestUpdateWakesTheWorkerOnlyForAChangedValue(t *testing.T) {
 	update(3)
 	if e.wake.n.Load() != 1 {
 		t.Fatalf("a new replica count wakes the worker, notifications = %d", e.wake.n.Load())
+	}
+}
+
+func TestUpdateWakesTheWorkerWhenTheEffectiveCountChanges(t *testing.T) {
+	e := newEnv(t)
+	desired := 5
+	id := e.insert(t, fixture{name: "web", replicaCount: 2, desiredCount: &desired})
+	// The same replica count clears the desired count of an auto scaling rule: the worker aims
+	// at 2 instead of 5.
+	if _, err := e.store.Update(e.admin, id, deployment.UpdateInput{ReplicaCount: patch.Set(int32(2))}); err != nil {
+		t.Fatal(err)
+	}
+	if e.wake.n.Load() != 1 {
+		t.Fatalf("notifications = %d, want 1", e.wake.n.Load())
+	}
+}
+
+func TestSearchOfAReplicaRelationWithASessionFilterIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	e.insert(t, fixture{name: "web"})
+	session := uuid.Must(uuid.NewV7())
+	f := deployment.Filter{Replicas: &deployment.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
+	_, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	other := e.insert(t, fixture{name: "other"})
+	newSession := func(dep entity.DeploymentID) uuid.UUID {
+		revision := e.revision(t, dep, 1)
+		group := e.replicaGroup(t, dep, revision)
+		replica := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic) VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, dep.UUID(), group, revision)
+		return e.scan(t, `INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id)
+			VALUES (gen_random_uuid()::text, 'interactive', 0, 1, $1, $2, 'running', 'strict', '{}', 'running', now(), now(), $3) RETURNING id`, e.group, e.project, replica)
+	}
+	want := newSession(id)
+	newSession(other)
+	res, err := e.store.ListSessions(e.admin, id, session.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID.UUID() != want {
+		t.Fatalf("sessions = %+v, want only the session of the replica of the deployment", res)
 	}
 }

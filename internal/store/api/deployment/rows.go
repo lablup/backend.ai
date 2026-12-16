@@ -21,6 +21,9 @@ import (
 // standard.Lifetime (the row of the entry for an entity with no soft delete in internal/store/KNOWLEDGE.md).
 type deploymentRows struct {
 	s *Store
+	// woke is set by an update that changed a value the worker reads. It is nil for the rows of
+	// a call that does not ask.
+	woke *bool
 }
 
 func (deploymentRows) Type() entity.Type { return deployment.Type() }
@@ -51,7 +54,7 @@ func (deploymentRows) Updatable(cur deployment.Deployment) error {
 }
 
 func (r deploymentRows) UpdateRow(id entity.DeploymentID, in deployment.UpdateInput) row.Updater[deployment.Deployment] {
-	return updateSpec{q: r.s.q, id: id, in: in}
+	return updateSpec{q: r.s.q, id: id, in: in, woke: r.woke}
 }
 
 func (deploymentRows) SearchOp() rbac.GlobalOp { return deployment.SearchOperation() }
