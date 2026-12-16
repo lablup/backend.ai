@@ -7,87 +7,139 @@ package resolver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entityshare"
 )
 
 // TargetEntity is the resolver for the targetEntity field.
 func (r *entityShareResolver) TargetEntity(ctx context.Context, obj *gen.EntityShare) (gen.Node, error) {
-	var zero gen.Node
-	return zero, notImplemented("EntityShare", "targetEntity", "Node")
+	return r.entityNode(ctx, obj.TargetEntityType, obj.TargetEntityID)
 }
 
 // Sharer is the resolver for the sharer field.
 func (r *entityShareResolver) Sharer(ctx context.Context, obj *gen.EntityShare) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("EntityShare", "sharer", "User")
+	if obj.SharerUserID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: *obj.SharerUserID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // RecipientEntity is the resolver for the recipientEntity field.
 func (r *entityShareResolver) RecipientEntity(ctx context.Context, obj *gen.EntityShare) (gen.Node, error) {
-	var zero gen.Node
-	return zero, notImplemented("EntityShare", "recipientEntity", "Node")
+	if obj.RecipientEntityType == nil || obj.RecipientEntityID == nil {
+		return nil, nil
+	}
+	return r.entityNode(ctx, *obj.RecipientEntityType, *obj.RecipientEntityID)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *entityShareResolver) EntityLabels(ctx context.Context, obj *gen.EntityShare, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("EntityShare", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, entityshare.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // CreateEntityShare is the resolver for the createEntityShare field.
 func (r *mutationResolver) CreateEntityShare(ctx context.Context, input gen.CreateEntityShareInput) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Mutation", "createEntityShare", "EntityShare")
+	in, err := entityShareCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.EntityShares.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // AcceptEntityShare is the resolver for the acceptEntityShare field.
 func (r *mutationResolver) AcceptEntityShare(ctx context.Context, id uuid.UUID) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Mutation", "acceptEntityShare", "EntityShare")
+	v, err := r.EntityShares.Accept(ctx, entityShareID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // RejectEntityShare is the resolver for the rejectEntityShare field.
 func (r *mutationResolver) RejectEntityShare(ctx context.Context, id uuid.UUID) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Mutation", "rejectEntityShare", "EntityShare")
+	v, err := r.EntityShares.Reject(ctx, entityShareID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // LeaveEntityShare is the resolver for the leaveEntityShare field.
 func (r *mutationResolver) LeaveEntityShare(ctx context.Context, id uuid.UUID) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Mutation", "leaveEntityShare", "EntityShare")
+	v, err := r.EntityShares.Leave(ctx, entityShareID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // CancelEntityShare is the resolver for the cancelEntityShare field.
 func (r *mutationResolver) CancelEntityShare(ctx context.Context, id uuid.UUID) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Mutation", "cancelEntityShare", "EntityShare")
+	v, err := r.EntityShares.Cancel(ctx, entityShareID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // RevokeEntityShare is the resolver for the revokeEntityShare field.
 func (r *mutationResolver) RevokeEntityShare(ctx context.Context, id uuid.UUID) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Mutation", "revokeEntityShare", "EntityShare")
+	v, err := r.EntityShares.Revoke(ctx, entityShareID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // EntityShare is the resolver for the entityShare field.
 func (r *queryResolver) EntityShare(ctx context.Context, id uuid.UUID) (*gen.EntityShare, error) {
-	var zero *gen.EntityShare
-	return zero, notImplemented("Query", "entityShare", "EntityShare")
+	v, err := r.EntityShares.Get(ctx, entityShareID(id))
+	if err != nil {
+		return nil, err
+	}
+	return entityShareNode(v), nil
 }
 
 // ScopedEntityShares is the resolver for the scopedEntityShares field.
 func (r *queryResolver) ScopedEntityShares(ctx context.Context, scope gen.EntityShareScope, filter *gen.ScopedEntityShareFilter, orderBy []*gen.EntityShareOrderBy, limit *int, offset *int) (*gen.EntitySharePage, error) {
-	var zero *gen.EntitySharePage
-	return zero, notImplemented("Query", "scopedEntityShares", "EntitySharePage")
+	in, err := entityShareSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.EntityShares.ScopedSearch(ctx, entityshare.ScopedSearchInput{Scope: entityShareScope(scope), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return entitySharePage(res), nil
 }
 
 // MyEntityShares is the resolver for the myEntityShares field.
 func (r *queryResolver) MyEntityShares(ctx context.Context, sides []gen.EntityShareSide, filter *gen.ScopedEntityShareFilter, orderBy []*gen.EntityShareOrderBy, limit *int, offset *int) (*gen.EntitySharePage, error) {
-	var zero *gen.EntitySharePage
-	return zero, notImplemented("Query", "myEntityShares", "EntitySharePage")
+	in, err := entityShareSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	my := entityshare.MySearchInput{SearchInput: in}
+	for _, s := range sides {
+		my.Sides = append(my.Sides, entityshare.Side(strings.ToLower(string(s))))
+	}
+	res, err := r.EntityShares.MySearch(ctx, my)
+	if err != nil {
+		return nil, err
+	}
+	return entitySharePage(res), nil
 }
 
 // EntityShare returns gen.EntityShareResolver implementation.

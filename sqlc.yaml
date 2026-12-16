@@ -545,7 +545,7 @@ sql:
   # domainusagebucket
   # - {<<: *store, queries: internal/store/api/domainusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/domainusagebucket/internal/sqlgen}}}
   # entityshare
-  # - {<<: *store, queries: internal/store/api/entityshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/entityshare/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/entityshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/entityshare/internal/sqlgen}}}
   # errorlog
   # - {<<: *store, queries: internal/store/api/errorlog/queries.sql, gen: {go: {<<: *go, out: internal/store/api/errorlog/internal/sqlgen}}}
   # idlechecker
