@@ -45,6 +45,15 @@ func (s *Store) ScopedSearch(ctx context.Context, in resourceallocation.ScopedSe
 		extra: s.kernelsIn(kernelScope{kind: scopeSession, ids: ids})})
 }
 
+// SearchOfSession reads one page of the resource allocations of the current kernels of a
+// session. The caller needs the READ of the session. A session that does not exist and one the
+// caller may not read answer the same invalid input for a caller that is not a superadmin.
+func (s *Store) SearchOfSession(ctx context.Context, id entity.SessionID, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error) {
+	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in,
+		req:   rbac.FieldRequirement{Owners: []rbac.SingleRequirement{{Op: resourceallocation.SearchOfSessionOperation(), ID: id.Runtime()}}, Global: resourceallocation.SearchOperation()},
+		extra: s.kernelsIn(kernelScope{kind: scopeCurrent, ids: []uuid.UUID{id.UUID()}})})
+}
+
 // SearchOfKernel reads one page of the resource allocations of a kernel. The caller needs the
 // READ of the session of the kernel. A kernel that does not exist and one the caller may not
 // read answer the same invalid input for a caller that is not a superadmin.
@@ -287,6 +296,8 @@ type kernelScope struct {
 
 const (
 	scopeSession = "session"
+	// scopeCurrent is the current kernels of the one session in ids.
+	scopeCurrent = "current kernels of a session"
 	scopeGroup   = "resource group"
 )
 
@@ -297,6 +308,8 @@ func (s *Store) kernelCond(ctx context.Context, tx pgx.Tx, scope kernelScope) (s
 	switch scope.kind {
 	case scopeSession:
 		kernels, err = s.q.KernelIDsOfSessions(ctx, tx, sqlgen.KernelIDsOfSessionsParams{SessionIds: scope.ids, GroupIds: scope.groups})
+	case scopeCurrent:
+		kernels, err = s.q.CurrentKernelIDsOfSession(ctx, tx, scope.ids[0])
 	case scopeUser:
 		kernels, err = s.q.KernelIDsOfUsers(ctx, tx, sqlgen.KernelIDsOfUsersParams{UserIds: scope.ids, GroupIds: scope.groups})
 	case scopeProject:

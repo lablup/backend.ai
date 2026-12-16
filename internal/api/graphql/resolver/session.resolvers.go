@@ -461,19 +461,18 @@ func (r *sessionResolver) IdleChecks(ctx context.Context, obj *gen.Session, limi
 
 // ResourceAllocations is the resolver for the resourceAllocations field.
 func (r *sessionResolver) ResourceAllocations(ctx context.Context, obj *gen.Session, filter *gen.ResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
-	q, err := allocationQuery(filter, orderBy, limit, offset)
+	in, err := resourceAllocationSearchInput(ctx, orderBy, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	items, err := r.sessionLoadersOf(ctx).allocations.Load(ctx, obj.EntityID)
+	if filter != nil {
+		in.Filter = resourceAllocationFilter(*filter)
+	}
+	res, err := r.Resolver.ResourceAllocations.SearchOfSession(ctx, entity.NewID[entity.SessionKind](obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}
-	res, err := session.SelectAllocations(items, q)
-	if err != nil {
-		return nil, err
-	}
-	return allocationPage(res), nil
+	return resourceAllocationPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

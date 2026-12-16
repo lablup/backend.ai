@@ -13,6 +13,33 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const currentKernelIDsOfSession = `-- name: CurrentKernelIDsOfSession :many
+SELECT k.id
+FROM kernels k
+WHERE k.session_id = $1::uuid AND k.is_current
+`
+
+// The current kernels of one session.
+func (q *Queries) CurrentKernelIDsOfSession(ctx context.Context, db DBTX, sessionID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, currentKernelIDsOfSession, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getKernelSession = `-- name: GetKernelSession :one
 SELECT session_id FROM kernels WHERE id = $1
 `

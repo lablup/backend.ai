@@ -2,11 +2,9 @@ package sessionstore
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -256,60 +254,4 @@ func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 		x.DesignatedAgents = append(x.DesignatedAgents, a.AgentID)
 	}
 	return out, nil
-}
-
-// AllocationsOf reads the resource allocations of the current kernels of each session of ids in
-// one read, as NetworksOf.
-func (s *Store) AllocationsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error) {
-	return pipeline.ReadNested(ctx, s.std.Pipeline, allocationsRead{s: s, ids: ids})
-}
-
-// allocationsRead is the nested read of AllocationsOf.
-type allocationsRead struct {
-	s   *Store
-	ids []entity.SessionID
-}
-
-func (allocationsRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: session.BulkGetOperation()}
-}
-
-func (allocationsRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r allocationsRead) Parents() []entity.SessionID { return r.ids }
-
-func (allocationsRead) Targets(context.Context, pgx.Tx, []entity.SessionID) ([]entity.RuntimeID, error) {
-	return nil, nil
-}
-
-func (r allocationsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.SessionID, _ pipeline.Readable) ([]session.AllocationList, error) {
-	rows, err := r.s.q.ListSessionAllocations(ctx, tx, sessionUUIDs(parents))
-	if err != nil {
-		return nil, db.TranslateError(err, session.Type(), errcode.Read)
-	}
-	out, at := make([]session.AllocationList, len(parents)), indexOf(parents)
-	for i, id := range parents {
-		out[i].SessionID = id
-	}
-	for _, v := range rows {
-		a := session.Allocation{
-			ID: entity.NewFieldID[entity.ResourceAllocationKind](v.ID), KernelID: entity.NewFieldID[entity.KernelKind](v.KernelID),
-			SessionID: v.SessionID, ResourceGroupID: v.ResourceGroupID, SlotName: v.SlotName, Requested: v.Requested,
-			Prereserved: v.Prereserved, Reserved: v.Reserved, PrereservedAt: timeOf(v.PrereservedAt), ReservedAt: timeOf(v.ReservedAt),
-			UsedAt: timeOf(v.UsedAt), FreedAt: timeOf(v.FreedAt), CreatedAt: v.CreatedAt.Time,
-		}
-		if v.HasUsed {
-			a.Used = &v.Used
-		}
-		l := &out[at[v.SessionID]]
-		l.Allocations = append(l.Allocations, a)
-	}
-	return out, nil
-}
-
-func timeOf(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }

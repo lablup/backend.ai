@@ -350,18 +350,6 @@ FROM session_agent_relations
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, agent_id;
 
--- name: ListSessionAllocations :many
-SELECT k.session_id, s.resource_group_id, ra.id, ra.kernel_id, t.slot_name,
-    ra.requested::text AS requested, ra.prereserved::text AS prereserved, ra.reserved::text AS reserved,
-    (ra.used IS NOT NULL)::boolean AS has_used, coalesce(ra.used::text, '')::text AS used,
-    ra.prereserved_at, ra.reserved_at, ra.used_at, ra.freed_at, ra.created_at
-FROM kernels k
-JOIN sessions s ON s.id = k.session_id
-JOIN resource_allocations ra ON ra.kernel_id = k.id
-JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
-WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
-ORDER BY k.session_id, t.slot_name, k.local_rank, ra.id;
-
 -- name: ProjectsOfDomains :many
 SELECT id
 FROM projects

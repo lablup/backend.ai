@@ -18,6 +18,8 @@ type Ops interface {
 	Search(ctx context.Context, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error)
 	// ScopedSearch reads one page of the resource allocations of sessions.
 	ScopedSearch(ctx context.Context, in resourceallocation.ScopedSearchInput) (query.Result[resourceallocation.Allocation], error)
+	// SearchOfSession reads one page of the resource allocations of the current kernels of a session.
+	SearchOfSession(ctx context.Context, id entity.SessionID, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error)
 	// SearchOfKernel reads one page of the resource allocations of a kernel.
 	SearchOfKernel(ctx context.Context, id entity.KernelID, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error)
 	// Aggregate sums the quantities of every resource allocation.

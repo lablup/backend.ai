@@ -37,9 +37,6 @@ func (*sessionResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, 
 // sessionTypeName is the GraphQL type name of a session, the type name of its Relay id.
 const sessionTypeName = "Session"
 
-// sessionAllocationTypeName is the GraphQL type name of a resource allocation of a session.
-const sessionAllocationTypeName = "ResourceAllocation"
-
 func sessionID(id uuid.UUID) entity.SessionID { return entity.NewID[entity.SessionKind](id) }
 
 func sessionIDs(ids []uuid.UUID) []entity.SessionID {
@@ -371,58 +368,6 @@ func linkNodes[T gen.Node](r *Resolver, ctx context.Context, typeName string, id
 		}
 	}
 	return out, nil
-}
-
-// sessionAllocationNode converts a resource allocation of a session.
-func sessionAllocationNode(a session.Allocation) *gen.ResourceAllocation {
-	out := &gen.ResourceAllocation{
-		ID: compat.EncodeRelayID(sessionAllocationTypeName, a.ID.UUID()), FieldID: a.ID.UUID(), KernelID: a.KernelID.UUID(),
-		SlotName: a.SlotName, Requested: scalar.Decimal(a.Requested), Prereserved: scalar.Decimal(a.Prereserved),
-		Reserved: scalar.Decimal(a.Reserved), PrereservedAt: a.PrereservedAt, ReservedAt: a.ReservedAt, UsedAt: a.UsedAt,
-		FreedAt: a.FreedAt, CreatedAt: a.CreatedAt,
-	}
-	if a.Used != nil {
-		u := scalar.Decimal(*a.Used)
-		out.Used = &u
-	}
-	return out
-}
-
-func allocationQuery(filter *gen.ResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit, offset *int) (session.AllocationQuery, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return session.AllocationQuery{}, err
-	}
-	q := session.AllocationQuery{Page: page}
-	if filter != nil {
-		q.Filter = session.AllocationFilter{
-			ID: uuidFilter(filter.FieldID), KernelID: uuidFilter(filter.KernelID), ResourceGroupID: uuidFilter(filter.ResourceGroupID),
-			SlotName: stringFilter(filter.SlotName), Requested: decimalFilter(filter.Requested), Used: decimalFilter(filter.Used),
-			FreedAt: timeFilter(filter.FreedAt),
-		}
-	}
-	for _, k := range orderBy {
-		for _, e := range []struct {
-			field session.AllocationOrderField
-			dir   *gen.OrderDirection
-		}{
-			{session.AllocationOrderCreatedAt, k.CreatedAt}, {session.AllocationOrderSlotName, k.SlotName},
-			{session.AllocationOrderRequested, k.Requested}, {session.AllocationOrderUsed, k.Used},
-		} {
-			if e.dir != nil {
-				q.Order = append(q.Order, query.Order[session.AllocationOrderField]{Field: e.field, Direction: orderDirection(*e.dir)})
-			}
-		}
-	}
-	return q, nil
-}
-
-func allocationPage(res query.Result[session.Allocation]) *gen.ResourceAllocationPage {
-	out := &gen.ResourceAllocationPage{Items: make([]*gen.ResourceAllocation, 0, len(res.Items)), TotalCount: res.Total}
-	for _, a := range res.Items {
-		out.Items = append(out.Items, sessionAllocationNode(a))
-	}
-	return out
 }
 
 // sessionGroups returns the group fields a request sets, in the fixed order of the fields.

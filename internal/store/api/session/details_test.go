@@ -82,9 +82,8 @@ func TestKernelsOfASessionIncludeTheEndedKernel(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// The detail of a session lists its designated agents, and the allocation read lists the
-// allocations of the current kernels with the usage unset.
-func TestDetailsReadsDesignatedAgentsAndAllocations(t *testing.T) {
+// The detail of a session lists its designated agents.
+func TestDetailsReadsDesignatedAgents(t *testing.T) {
 	pool := dbtest.New(t)
 	w, rows := seedSession(t, pool)
 	id := rows.ID
@@ -99,13 +98,6 @@ func TestDetailsReadsDesignatedAgentsAndAllocations(t *testing.T) {
 		got, err := detailsRead{s: s}.Read(ctx, tx, []entity.SessionID{sid}, pipeline.Readable{All: true})
 		if err != nil || len(got) != 1 || len(got[0].DesignatedAgents) != 1 || got[0].DesignatedAgents[0].UUID() != agent {
 			t.Fatalf("designated agents = %+v, %v, want the agent", got, err)
-		}
-		lists, err := allocationsRead{s: s}.Read(ctx, tx, []entity.SessionID{sid}, pipeline.Readable{All: true})
-		if err != nil || len(lists) != 1 || len(lists[0].Allocations) != 1 {
-			t.Fatalf("allocations = %+v, %v, want one", lists, err)
-		}
-		if a := lists[0].Allocations[0]; a.SlotName != "cpu" || a.Used != nil || a.FreedAt != nil {
-			t.Errorf("allocation = %+v, want cpu with no usage and not freed", a)
 		}
 		return nil
 	})

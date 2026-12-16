@@ -24,6 +24,12 @@ JOIN sessions s ON s.id = k.session_id
 WHERE s.id = ANY(@session_ids::uuid[])
     AND (sqlc.narg(group_ids)::uuid[] IS NULL OR s.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
 
+-- name: CurrentKernelIDsOfSession :many
+-- The current kernels of one session.
+SELECT k.id
+FROM kernels k
+WHERE k.session_id = @session_id::uuid AND k.is_current;
+
 -- name: KernelIDsOfUsers :many
 -- The kernels of the sessions of the users. A set resource group argument limits the sessions to it.
 SELECT k.id

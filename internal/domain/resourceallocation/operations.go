@@ -27,6 +27,12 @@ func ScopedSearchOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: sessionRead("scoped_search_resource_allocations", errcode.Search)}
 }
 
+// SearchOfSessionOperation is the search of the resource allocations of the current kernels of
+// one session: the READ of the session.
+func SearchOfSessionOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: sessionRead("search_resource_allocations_of_session", errcode.Search)}
+}
+
 // SearchOfKernelOperation is the search of the resource allocations of one kernel: the READ of
 // the session of the kernel.
 func SearchOfKernelOperation() rbac.SingleOp {
