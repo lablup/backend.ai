@@ -124,6 +124,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | `ResourceGroup.domains`, `projects`, `users`, `storageVolumes` 는 요청의 `listLoader` 로 읽고(한 batch 의 자원 그룹은 `List` 한 번), 할당 타입의 `resourceGroup` 은 자원 그룹의 node loader 로 읽는다. `Project.resourceGroups`, `User.resourceGroups` 는 filter, order, page 를 받는 scoped search 여서 묶지 않는다 | `internal/api/graphql/resolver/resource_group_lists.go` |
 | `scheduling_profile_id`, `session_profile_id` 를 변경하는 update 는 UPDATE 에 더해 superadmin 이 필요하다. 거부는 감사에 거부로 남는다. bulk 는 그 field 를 정한 item 만 update 하나로 따로 실행하고, item 의 오류가 entity 오류가 아니면 호출 오류로 반환한다 | `internal/store/api/resourcegroup/ops.go` |
 | 자원 그룹의 store, REST mount, resolver 연결은 등록 slot(`resourceGroupSlot`)과 resolver 부품(`resourceGroupResolvers`)에 둔다. REST 필터 변환은 `restfilter` 를 쓴다. 문자열 필터의 목록 연산자(`in`, `notIn`, `iIn`, `iNotIn`)도 변환한다 | `internal/api/rest/resourcegroups/handler.go` |
+| `config` 파일(BEP-1088)이 생기기 전까지 network 의 기본 driver 는 `-network-driver`(env `BACKEND_AI_NETWORK_DRIVER`)로 받고, 비면 생성만 400 이다 | `internal/manager/app/main.go`, `internal/store/api/network/ops.go` |
 
 ## image 이관에서 정한 것
 
