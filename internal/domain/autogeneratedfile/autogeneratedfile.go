@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -124,7 +125,7 @@ var (
 // ValidatePath checks the path of a file: it stays under /home/work, names a file and is not
 // reserved for the agent.
 func ValidatePath(op errcode.Operation, raw string) error {
-	if raw == "" || len(raw) > MaxPathLength {
+	if raw == "" || utf8.RuneCountInString(raw) > MaxPathLength {
 		return invalid(op, fmt.Sprintf("the path is 1 to %d characters", MaxPathLength))
 	}
 	if strings.ContainsRune(raw, 0) || slices.Contains(strings.Split(raw, "/"), "..") {
@@ -149,9 +150,9 @@ func ValidatePath(op errcode.Operation, raw string) error {
 
 func validateContent(op errcode.Operation, permission, data string) error {
 	switch {
-	case len(permission) < 1 || len(permission) > MaxPermissionLength:
+	case permission == "" || utf8.RuneCountInString(permission) > MaxPermissionLength:
 		return invalid(op, fmt.Sprintf("the permission is 1 to %d characters", MaxPermissionLength))
-	case len(data) > MaxDataLength:
+	case utf8.RuneCountInString(data) > MaxDataLength:
 		return invalid(op, fmt.Sprintf("the data is at most %d characters", MaxDataLength))
 	}
 	return nil
