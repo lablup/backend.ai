@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	vfoldersrest "github.com/lablup/backend.ai/internal/api/rest/vfolders"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	vfolderstore "github.com/lablup/backend.ai/internal/store/api/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -16,7 +17,8 @@ import (
 // vFolderSlot is the slot of the VFolder (REST tag vfolders).
 type vFolderSlot struct {
 	emptySlot
-	store *vfolderstore.Store
+	store  *vfolderstore.Store
+	tokens *vfolderservice.Service
 }
 
 func (s *vFolderSlot) build(d storeDeps) error {
@@ -32,12 +34,17 @@ func (s *vFolderSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	tokens, err := vfolderservice.New(vfolderservice.Deps{Store: st, Proxies: d.storageProxies})
+	if err != nil {
+		return err
+	}
 	s.store = st
+	s.tokens = tokens
 	return nil
 }
 
 func (s *vFolderSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	vfoldersrest.Mount(mux, baseURL, s.store, v)
+	vfoldersrest.Mount(mux, baseURL, vfoldersrest.Ops{VFolders: s.store, FileTokens: s.tokens}, v)
 }
 
 func (s *vFolderSlot) connect(r *resolver.Resolver) error {
@@ -45,5 +52,6 @@ func (s *vFolderSlot) connect(r *resolver.Resolver) error {
 		return errors.New("the vfolder store is not built")
 	}
 	r.UseVFolders(s.store)
+	r.UseVFolderFileTokens(s.tokens)
 	return nil
 }

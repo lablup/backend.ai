@@ -25,10 +25,15 @@ import (
 type vFolderResolvers struct {
 	// VFolders runs the operations of the vfolder. It is set at the start of the manager.
 	VFolders vfolderapi.Ops
+	// VFolderFileTokens issues the file token of a vfolder. It is set at the start of the manager.
+	VFolderFileTokens vfolderapi.FileTokenOps
 }
 
 // UseVFolders sets the Ops of the vfolder.
 func (r *Resolver) UseVFolders(ops vfolderapi.Ops) { r.VFolders = ops }
+
+// UseVFolderFileTokens sets the operations that issue the file token of a vfolder.
+func (r *Resolver) UseVFolderFileTokens(ops vfolderapi.FileTokenOps) { r.VFolderFileTokens = ops }
 
 func (*vFolderResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[vfolderTypeName] = dataloadgen.NewLoader(r.vfolderNodes, opts...)

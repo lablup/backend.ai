@@ -21,14 +21,21 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops vfolderapi.Ops
+	ops    vfolderapi.Ops
+	tokens vfolderapi.FileTokenOps
+}
+
+// Ops are the operations the routes of the tag call: the vfolder and its file token.
+type Ops struct {
+	VFolders   vfolderapi.Ops
+	FileTokens vfolderapi.FileTokenOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops vfolderapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops.VFolders, tokens: ops.FileTokens}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -141,9 +148,13 @@ func (h *Handler) PurgeVFolder(ctx context.Context, req gen.PurgeVFolderRequestO
 	return gen.PurgeVFolder202JSONResponse(response(v)), nil
 }
 
-// IssueVFolderFileToken is not served: the file token is the work of the Storage Proxy.
-func (h *Handler) IssueVFolderFileToken(context.Context, gen.IssueVFolderFileTokenRequestObject) (gen.IssueVFolderFileTokenResponseObject, error) {
-	return nil, errcode.NewEntity(vfolder.Type(), errcode.Create, errcode.NotImplemented)
+// IssueVFolderFileToken signs a token for the files of a vfolder.
+func (h *Handler) IssueVFolderFileToken(ctx context.Context, req gen.IssueVFolderFileTokenRequestObject) (gen.IssueVFolderFileTokenResponseObject, error) {
+	t, err := h.tokens.Issue(ctx, vfolderID(req.VfolderId), vfolder.FileTokenInput{Operations: req.Body.Operations, PathPrefix: req.Body.PathPrefix})
+	if err != nil {
+		return nil, err
+	}
+	return gen.IssueVFolderFileToken200JSONResponse{Token: t.Token, Url: t.URL, ExpiresAt: t.ExpiresAt}, nil
 }
 
 // PartialBulkUpdateVFolder updates each vfolder of the items.

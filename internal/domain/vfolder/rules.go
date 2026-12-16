@@ -243,6 +243,12 @@ func ErrVolumeForbidden() error {
 	return errcode.NewEntity(Type(), errcode.Create, errcode.Forbidden).WithMsg("no storage policy lets the user create a vfolder on the volume")
 }
 
+// ErrFileVolumeForbidden is the refusal of a file token for an operation no storage policy lets
+// the user do on the volume.
+func ErrFileVolumeForbidden() error {
+	return errcode.NewEntity(Type(), errcode.Create, errcode.Forbidden).WithMsg("no storage policy lets the user do the file operation on the volume")
+}
+
 // ErrCountLimit is the conflict of a create that reaches a limit of the number of vfolders.
 func ErrCountLimit(msg string) error {
 	return errcode.NewEntity(Type(), errcode.Create, errcode.Conflict).WithMsg(msg)

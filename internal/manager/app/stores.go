@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
+	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
@@ -67,6 +68,8 @@ type storeDeps struct {
 	artifactStorage string
 	// networkDriver is the name of the network driver a network is created with.
 	networkDriver string
+	// storageProxies are the Storage Proxies a file token is issued for.
+	storageProxies *vfolderservice.Registry
 	// domain, history and entityExt are set by newStores before the slots are built.
 	domain    *domainstore.Store
 	history   *historystore.Store

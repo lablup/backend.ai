@@ -97,3 +97,14 @@ func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Op
 func ListSessionsOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_vfolder_sessions", errcode.Search)}
 }
+
+// IssueFileTokenReadOperation is the issue of a file token that reads files: the READ of the vfolder.
+func IssueFileTokenReadOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "issue_vfolder_file_token", errcode.Create)}
+}
+
+// IssueFileTokenWriteOperation is the issue of a file token that changes files: the UPDATE of
+// the vfolder.
+func IssueFileTokenWriteOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "issue_vfolder_file_token", errcode.Create)}
+}

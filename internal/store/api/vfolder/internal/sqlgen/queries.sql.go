@@ -285,6 +285,52 @@ func (q *Queries) DomainHasCountLimit(ctx context.Context, db DBTX, id entity.Do
 	return limited, err
 }
 
+const fileVolumeAllows = `-- name: FileVolumeAllows :one
+WITH actor AS (
+    SELECT u.id, u.storage_policy_id FROM users u WHERE u.id = $2
+), dom AS (
+    SELECT d.id, d.storage_policy_id FROM domains d WHERE d.id = $3 AND d.state = 'ready'
+), member_project AS (
+    SELECT p.id, p.storage_policy_id
+    FROM actor
+    JOIN virtual_entities uv ON uv.entity_type = 'user' AND uv.entity_id = actor.id
+    JOIN entity_memberships m ON m.member_entity_id = uv.id
+    JOIN virtual_entities pv ON pv.id = m.virtual_entity_id AND pv.entity_type = 'project'
+    JOIN projects p ON p.id = pv.entity_id AND p.state = 'ready'
+    WHERE p.domain_id = $3
+), policy AS (
+    SELECT actor.storage_policy_id AS id FROM actor
+    UNION SELECT dom.storage_policy_id FROM dom
+    UNION SELECT mp.storage_policy_id FROM member_project mp
+    UNION SELECT a.storage_policy_id FROM user_storage_group_assignments a JOIN actor ON actor.id = a.user_id WHERE a.storage_group_id = $4::uuid
+    UNION SELECT a.storage_policy_id FROM project_storage_group_assignments a JOIN member_project mp ON mp.id = a.project_id WHERE a.storage_group_id = $4::uuid
+    UNION SELECT a.storage_policy_id FROM domain_storage_group_assignments a JOIN dom ON dom.id = a.domain_id WHERE a.storage_group_id = $4::uuid
+)
+SELECT COALESCE(bool_or($1::text = ANY(sp.permissions)), false)::bool AS allowed
+FROM policy
+JOIN storage_policies sp ON sp.id = policy.id
+`
+
+type FileVolumeAllowsParams struct {
+	Permission string
+	ActorID    entity.UserID
+	DomainID   entity.DomainID
+	GroupID    uuid.NullUUID
+}
+
+// Whether a storage policy holds the permission for a file operation of the user, as the host permission of main decides it: the policy of the user, of the domain of the vfolder and of every project of that domain the user is a member of, and the policy of each of them on the storage group of the volume. A project or a domain that is not ready counts for nothing. The policy of the owner of the vfolder is not read.
+func (q *Queries) FileVolumeAllows(ctx context.Context, db DBTX, arg FileVolumeAllowsParams) (bool, error) {
+	row := db.QueryRow(ctx, fileVolumeAllows,
+		arg.Permission,
+		arg.ActorID,
+		arg.DomainID,
+		arg.GroupID,
+	)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const forcePurgeVFolder = `-- name: ForcePurgeVFolder :one
 UPDATE vfolders
 SET force_requested_at = now(), updated_at = now()
@@ -333,6 +379,39 @@ func (q *Queries) ForcePurgeVFolder(ctx context.Context, db DBTX, id entity.VFol
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getFileTarget = `-- name: GetFileTarget :one
+SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name,
+    p.domain_id, sv.storage_group_id
+FROM vfolders v
+JOIN projects p ON p.id = v.project_id
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id AND sv.state <> 'deleted'
+WHERE v.id = $1
+`
+
+type GetFileTargetRow struct {
+	State          string
+	DesiredState   string
+	QuotaScopeID   string
+	VolumeName     string
+	DomainID       entity.DomainID
+	StorageGroupID *entity.StorageGroupID
+}
+
+// The state of a vfolder, the volume its files are on, and the domain and the storage group the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
+func (q *Queries) GetFileTarget(ctx context.Context, db DBTX, id entity.VFolderID) (GetFileTargetRow, error) {
+	row := db.QueryRow(ctx, getFileTarget, id)
+	var i GetFileTargetRow
+	err := row.Scan(
+		&i.State,
+		&i.DesiredState,
+		&i.QuotaScopeID,
+		&i.VolumeName,
+		&i.DomainID,
+		&i.StorageGroupID,
 	)
 	return i, err
 }

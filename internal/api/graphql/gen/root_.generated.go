@@ -61017,7 +61017,7 @@ extend type Mutation {
   purgeVFolderMountPolicy(vfolderId: UUID!, userId: UUID!): VFolderMountPolicy!
 
   """
-  Added in 27.01.0. Issue a token for working on the files of a vfolder. The client sends it to the Storage Proxy. The permission on the vfolder, and on the storage volume for an upload and a download, is asked of the caller.
+  Added in 27.01.0. Issue a token for working on the files of a vfolder. The client sends it to the Storage Proxy. The permission on the vfolder, and the storage policy of the storage volume for an upload, a download, a mkdir, a rename and a delete (` + "`" + `upload-file` + "`" + `, ` + "`" + `download-file` + "`" + `, ` + "`" + `modify-vfolder` + "`" + `), is asked of the caller.
   """
   issueVFolderFileToken(id: UUID!, input: IssueVFolderFileTokenInput!): VFolderFileToken!
 

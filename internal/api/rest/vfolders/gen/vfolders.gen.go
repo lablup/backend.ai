@@ -2589,6 +2589,20 @@ func (response IssueVFolderFileToken404ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type IssueVFolderFileToken409ApplicationProblemPlusJSONResponse Problem
+
+func (response IssueVFolderFileToken409ApplicationProblemPlusJSONResponse) VisitIssueVFolderFileTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateVFolderMountPolicyRequestObject struct {
 	VfolderId openapi_types.UUID `json:"vfolder_id"`
 	UserId    openapi_types.UUID `json:"user_id"`

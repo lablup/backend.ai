@@ -57328,6 +57328,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such vfolder.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The vfolder is not ready, is under a purge request, or has no storage volume.
       summary: Issue a token for working on the files of a vfolder.
       tags:
         - vfolders
