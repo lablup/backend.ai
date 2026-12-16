@@ -76,6 +76,9 @@ func TestCutErrorKeepsAtMostTheLimit(t *testing.T) {
 	if got := agent.CutError(long); len([]rune(got)) != agent.MaxPurgeErrorLength {
 		t.Fatalf("CutError = %d characters, want %d", len([]rune(got)), agent.MaxPurgeErrorLength)
 	}
+	if got := agent.CutError("a\x00b\xffc"); got != "ab\uFFFDc" {
+		t.Fatalf("CutError = %q, want the NUL removed and the bad byte replaced", got)
+	}
 	if agent.CutError("short") != "short" {
 		t.Fatal("CutError changed a short text")
 	}

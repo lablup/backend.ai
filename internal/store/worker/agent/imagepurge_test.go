@@ -1,6 +1,7 @@
 package workeragent_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -146,5 +147,32 @@ func TestFinishImagePurgeWithoutImagesStoresTheCutMessage(t *testing.T) {
 	}
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM agent_image_purge_images WHERE purge_id = $1 AND error IS NOT NULL`, id).Scan(&imageErrs); err != nil || imageErrs != 0 {
 		t.Fatalf("image errors = %d, %v, want 0", imageErrs, err)
+	}
+}
+
+func TestFinishImagePurgeStoresAMessageWithNULAndBadBytesAndAFullLengthOne(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := workeragent.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		message, imageError string
+		wantLen             int
+	}{
+		"NUL and a bad byte": {"bad\x00 \xff message", "bad\x00 \xff error", 0},
+		"full length":        {strings.Repeat("あ", agent.MaxPurgeErrorLength+5), strings.Repeat("あ", agent.MaxPurgeErrorLength+5), agent.MaxPurgeErrorLength},
+	} {
+		id := addPurge(t, pool, seed{"pending", []string{"a:1"}, time.Now()})
+		answer := agent.PurgeAnswer{ID: id, Status: agent.PurgeFailed, Message: tc.message, Images: []agent.PurgeImage{{Name: "a:1", Error: tc.imageError}}}
+		if err := s.FinishImagePurge(t.Context(), answer); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var msgLen, errLen int
+		err := pool.QueryRow(t.Context(), `SELECT (SELECT char_length(error_message) FROM agent_image_purges WHERE id = $1),
+			(SELECT char_length(error) FROM agent_image_purge_images WHERE purge_id = $1)`, id).Scan(&msgLen, &errLen)
+		if err != nil || msgLen == 0 || errLen == 0 || (tc.wantLen != 0 && (msgLen != tc.wantLen || errLen != tc.wantLen)) {
+			t.Fatalf("%s: lengths = %d, %d, %v, want stored (%d)", name, msgLen, errLen, err, tc.wantLen)
+		}
 	}
 }

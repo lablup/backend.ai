@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -137,8 +138,10 @@ type PurgeAnswer struct {
 	Message string
 }
 
-// CutError returns s cut to MaxPurgeErrorLength characters.
+// CutError returns s as a text the database stores: an invalid byte becomes U+FFFD, a NUL is
+// removed, and the text is cut to MaxPurgeErrorLength characters.
 func CutError(s string) string {
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
 	if r := []rune(s); len(r) > MaxPurgeErrorLength {
 		return string(r[:MaxPurgeErrorLength])
 	}

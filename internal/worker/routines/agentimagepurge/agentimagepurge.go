@@ -1,10 +1,10 @@
 // Package agentimagepurge is the routine that sends the image purge requests of the agents to
-// their runtime. Every CheckInterval it reads the pending requests, asks the runtime to delete
-// the images of each, and ends the request: succeeded when every image was deleted, failed
-// otherwise, with the error of each image. A request fails alone: a call that failed or took longer than CallTimeout, a
-// request older than Expiry (by the clock of the database), and every request while the worker
-// has no runtime. A new request asks again. The store and the runtime
-// are behind interfaces, so a test runs the routine with fakes.
+// their runtime. Every CheckInterval it reads the pending requests, asks the runtime to delete the
+// images of each, and ends the request: succeeded when every image was deleted, failed otherwise,
+// with the error of each image. A request fails alone: a call that failed or took longer than
+// CallTimeout, a request older than Expiry (by the clock of the database), and every request while
+// the worker has no runtime. A new request asks again. The store and the runtime are behind
+// interfaces, so a test runs the routine with fakes.
 package agentimagepurge
 
 import (
