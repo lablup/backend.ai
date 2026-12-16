@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/image"
 )
@@ -27,8 +28,15 @@ func (r *imageResolver) Aliases(ctx context.Context, obj *gen.Image, filter *gen
 
 // InstalledAgents is the resolver for the installedAgents field.
 func (r *imageResolver) InstalledAgents(ctx context.Context, obj *gen.Image, limit *int, offset *int) (*gen.AgentPage, error) {
-	var zero *gen.AgentPage
-	return zero, notImplemented("Image", "installedAgents", "AgentPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Agents.InstalledAgents(ctx, imageID(obj.EntityID), page)
+	if err != nil {
+		return nil, err
+	}
+	return agentPage(res), nil
 }
 
 // Sessions is the resolver for the sessions field.

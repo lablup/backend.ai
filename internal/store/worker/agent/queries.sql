@@ -1,0 +1,78 @@
+-- name: MarkLostAgents :many
+WITH stale AS (
+    SELECT id FROM runtime_objects
+    WHERE target_type = 'agent' AND observed_state = ANY(@live_states::text[]) AND observed_at < @before::timestamptz
+    ORDER BY observed_at
+    LIMIT @batch_size
+    FOR UPDATE SKIP LOCKED
+), lost AS (
+    UPDATE runtime_objects ro
+    SET observed_state = 'lost'
+    FROM stale
+    WHERE ro.id = stale.id
+    RETURNING ro.id, ro.target_id, ro.observed_at, ro.observed
+), recorded AS (
+    INSERT INTO runtime_observations (runtime_object_id, target_type, target_id, observed_state, observed_at, observed)
+    SELECT id, 'agent', target_id, 'lost', observed_at, observed FROM lost
+)
+SELECT target_id FROM lost;
+
+-- name: GetAgentByName :one
+SELECT id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
+    compute_plugins, created_at, updated_at
+FROM agents
+WHERE name = @name;
+
+-- name: ResourceGroupIDByName :one
+SELECT id FROM resource_groups WHERE name = @name;
+
+-- name: DefaultResourceGroupID :one
+SELECT id FROM resource_groups WHERE is_default LIMIT 1;
+
+-- name: InsertAgent :one
+INSERT INTO agents (name, resource_group_id, first_contact_at, region, addr, public_host, architecture, version, compute_plugins)
+VALUES (@name, @resource_group_id, @first_contact_at, @region, @addr, @public_host, @architecture, @version, @compute_plugins)
+RETURNING id;
+
+-- name: UpdateAgentFromReport :exec
+UPDATE agents
+SET region = @region, addr = @addr, public_host = @public_host, architecture = @architecture, version = @version,
+    compute_plugins = @compute_plugins, updated_at = now()
+WHERE id = @id;
+
+-- name: UpsertAgentCapacities :execrows
+INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
+SELECT @agent_id::uuid, rst.id, c.capacity
+FROM jsonb_to_recordset(@slots::jsonb) AS c(slot_name text, capacity numeric)
+JOIN resource_slot_types rst ON rst.slot_name = c.slot_name
+ON CONFLICT (agent_id, resource_slot_type_id) DO UPDATE SET capacity = EXCLUDED.capacity, updated_at = now();
+
+-- name: DeleteVacantAgentResources :exec
+DELETE FROM agent_resources ar
+USING resource_slot_types rst
+WHERE ar.agent_id = @agent_id AND rst.id = ar.resource_slot_type_id
+    AND rst.slot_name <> ALL(@slot_names::text[])
+    AND ar.prereserved = 0 AND ar.reserved = 0 AND ar.used = 0;
+
+-- name: UnknownSlotNames :many
+SELECT n::text AS name FROM unnest(@names::text[]) AS n
+WHERE NOT EXISTS (SELECT 1 FROM resource_slot_types rst WHERE rst.slot_name = n);
+
+-- name: FindImageIDs :many
+SELECT id, name, architecture
+FROM images
+WHERE name = ANY(@names::text[]) AND architecture = ANY(@architectures::text[]);
+
+-- name: UpsertAgentImages :exec
+INSERT INTO agent_image_relations (agent_id, image_id, observed_at)
+SELECT @agent_id::uuid, i, @observed_at::timestamptz FROM unnest(@image_ids::uuid[]) AS i
+ON CONFLICT (agent_id, image_id) DO UPDATE SET observed_at = EXCLUDED.observed_at
+WHERE agent_image_relations.observed_at < EXCLUDED.observed_at;
+
+-- name: DeleteOtherAgentImages :exec
+DELETE FROM agent_image_relations
+WHERE agent_id = @agent_id AND observed_at < @observed_at AND image_id <> ALL(@image_ids::uuid[]);
+
+-- name: DeleteAgentImages :exec
+DELETE FROM agent_image_relations
+WHERE agent_id = @agent_id AND observed_at < @observed_at AND image_id = ANY(@image_ids::uuid[]);

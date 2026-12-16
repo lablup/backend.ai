@@ -1,0 +1,134 @@
+-- name: GetAgent :one
+SELECT id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
+    compute_plugins, created_at, updated_at
+FROM agents
+WHERE id = @id;
+
+-- name: LockAgent :one
+SELECT id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
+    compute_plugins, created_at, updated_at
+FROM agents
+WHERE id = @id
+FOR UPDATE;
+
+-- name: UpdateAgentSchedulable :one
+UPDATE agents
+SET schedulable = COALESCE(sqlc.narg(schedulable)::boolean, schedulable), updated_at = now()
+WHERE id = @id
+RETURNING id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
+    compute_plugins, created_at, updated_at;
+
+-- name: MoveAgent :one
+UPDATE agents
+SET resource_group_id = @resource_group_id, updated_at = now()
+WHERE id = @id
+RETURNING id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
+    compute_plugins, created_at, updated_at;
+
+-- name: DeleteAgent :execrows
+DELETE FROM agents WHERE id = @id;
+
+-- name: ListAgentStatuses :many
+SELECT target_id, observed_state
+FROM runtime_objects
+WHERE target_type = 'agent' AND target_id = ANY(@ids::uuid[]);
+
+-- name: ListAgentResources :many
+SELECT ar.id, ar.agent_id, rst.slot_name,
+    trim_scale(ar.capacity)::text AS capacity,
+    trim_scale(ar.prereserved)::text AS prereserved,
+    trim_scale(ar.reserved)::text AS reserved,
+    trim_scale(ar.used)::text AS used,
+    trim_scale(ar.capacity - ar.prereserved - ar.reserved - ar.used)::text AS free,
+    ar.created_at, ar.updated_at
+FROM agent_resources ar
+JOIN resource_slot_types rst ON rst.id = ar.resource_slot_type_id
+WHERE ar.agent_id = ANY(@agent_ids::uuid[])
+ORDER BY ar.agent_id, rst.rank, rst.slot_name;
+
+-- name: ListAgentImageIDs :many
+SELECT image_id
+FROM agent_image_relations
+WHERE agent_id = @agent_id
+ORDER BY observed_at DESC, image_id;
+
+-- name: ListImageAgentIDs :many
+SELECT agent_id
+FROM agent_image_relations
+WHERE image_id = @image_id;
+
+-- name: ResourceGroupsOfDomains :many
+SELECT DISTINCT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@ids::uuid[]);
+
+-- name: ResourceGroupsOfProjects :many
+SELECT DISTINCT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY(@ids::uuid[]);
+
+-- name: ResourceGroupsOfUsers :many
+SELECT DISTINCT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@ids::uuid[]);
+
+-- name: ExistingResourceGroups :many
+SELECT id FROM resource_groups WHERE id = ANY(@ids::uuid[]);
+
+-- name: CountKernelsOfAgent :one
+SELECT count(*) FROM kernels WHERE agent_id = @agent_id;
+
+-- name: SessionsHoldingAgent :many
+SELECT s.id
+FROM sessions s
+WHERE s.state NOT IN ('terminated', 'cancelled')
+    AND (EXISTS (SELECT 1 FROM kernels k WHERE k.agent_id = @agent_id AND k.is_current AND k.state NOT IN ('terminated', 'cancelled') AND k.session_id = s.id)
+        OR (s.resource_group_id <> @resource_group_id
+            AND EXISTS (SELECT 1 FROM session_agent_relations r WHERE r.agent_id = @agent_id AND r.session_id = s.id)))
+ORDER BY s.id;
+
+-- name: DeploymentsDesignatingAgent :many
+SELECT d.id
+FROM agent_deployment_relations r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.agent_id = @agent_id AND d.resource_group_id <> @resource_group_id AND d.state <> 'terminated'
+ORDER BY d.id;
+
+-- name: RequestSessionsTerminated :many
+WITH old AS (
+    SELECT id, desired_state FROM sessions
+    WHERE id = ANY(@ids::uuid[]) AND state NOT IN ('terminated', 'cancelled')
+    FOR UPDATE
+)
+UPDATE sessions s
+SET desired_state = 'terminated', updated_at = now()
+FROM old
+WHERE s.id = old.id
+RETURNING s.id, old.desired_state AS previous;
+
+-- name: DeleteSessionDesignations :exec
+DELETE FROM session_agent_relations WHERE agent_id = @agent_id AND session_id = ANY(@session_ids::uuid[]);
+
+-- name: DeleteDeploymentDesignations :exec
+DELETE FROM agent_deployment_relations WHERE agent_id = @agent_id AND deployment_id = ANY(@deployment_ids::uuid[]);
+
+-- name: AgentIDsMatching :many
+SELECT a.id
+FROM agents a
+WHERE (cardinality(@group_ids::uuid[]) = 0 OR a.resource_group_id = ANY(@group_ids::uuid[]))
+    AND (sqlc.narg(schedulable)::boolean IS NULL OR a.schedulable = sqlc.narg(schedulable)::boolean)
+    AND (cardinality(@statuses::text[]) = 0 OR EXISTS (
+        SELECT 1 FROM runtime_objects ro
+        WHERE ro.target_type = 'agent' AND ro.target_id = a.id AND ro.observed_state = ANY(@statuses::text[])));
+
+-- name: SlotTypeIDsByName :many
+SELECT id FROM resource_slot_types WHERE slot_name = ANY(@names::text[]);
+
+-- name: SlotNamesByID :many
+SELECT id, slot_name FROM resource_slot_types WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListResourcesByID :many
+SELECT ar.id, ar.agent_id, rst.slot_name,
+    trim_scale(ar.capacity)::text AS capacity,
+    trim_scale(ar.prereserved)::text AS prereserved,
+    trim_scale(ar.reserved)::text AS reserved,
+    trim_scale(ar.used)::text AS used,
+    trim_scale(ar.capacity - ar.prereserved - ar.reserved - ar.used)::text AS free,
+    ar.created_at, ar.updated_at
+FROM agent_resources ar
+JOIN resource_slot_types rst ON rst.id = ar.resource_slot_type_id
+WHERE ar.id = ANY(@ids::uuid[]);

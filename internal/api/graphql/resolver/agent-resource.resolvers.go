@@ -9,28 +9,80 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/agent"
 )
 
 // AdminAgentResources is the resolver for the adminAgentResources field.
 func (r *queryResolver) AdminAgentResources(ctx context.Context, filter *gen.AdminAgentResourceFilter, orderBy []*gen.AgentResourceOrderBy, limit *int, offset *int) (*gen.AgentResourcePage, error) {
-	var zero *gen.AgentResourcePage
-	return zero, notImplemented("Query", "adminAgentResources", "AgentResourcePage")
+	in, err := agentResourceSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = agentResourceAdminFilter(*filter)
+	}
+	res, err := r.Agents.ResourceGlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return agentResourcePage(res), nil
 }
 
 // ScopedAgentResources is the resolver for the scopedAgentResources field.
 func (r *queryResolver) ScopedAgentResources(ctx context.Context, scope gen.AgentResourceScope, filter *gen.ScopedAgentResourceFilter, orderBy []*gen.AgentResourceOrderBy, limit *int, offset *int) (*gen.AgentResourcePage, error) {
-	var zero *gen.AgentResourcePage
-	return zero, notImplemented("Query", "scopedAgentResources", "AgentResourcePage")
+	search, err := agentResourceSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		search.Filter = agentResourceScopedFilter(*filter)
+	}
+	res, err := r.Agents.ResourceScopedSearch(ctx, agent.ResourceScopedSearchInput{Agents: agentIDs(scope.AgentIds), ResourceSearchInput: search})
+	if err != nil {
+		return nil, err
+	}
+	return agentResourcePage(res), nil
 }
 
 // AdminAgentResourceAggregate is the resolver for the adminAgentResourceAggregate field.
 func (r *queryResolver) AdminAgentResourceAggregate(ctx context.Context, filter *gen.AdminAgentResourceFilter, groupBy *gen.AgentResourceGroupBy, orderBy []*gen.AgentResourceAggregateOrderBy, limit *int) (*gen.AgentResourceAggregate, error) {
-	var zero *gen.AgentResourceAggregate
-	return zero, notImplemented("Query", "adminAgentResourceAggregate", "AgentResourceAggregate")
+	in := agent.ResourceAggregateInput{Limit: limit}
+	if filter != nil {
+		in.Filter = agentResourceAdminFilter(*filter)
+	}
+	in.GroupBy, in.WithoutNull = agentResourceGroups(groupBy)
+	if orderBy != nil {
+		in.Order = agentResourceAggregateOrders(orderBy)
+	}
+	res, err := r.Agents.ResourceGlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return agentResourceAggregate(in.GroupBy, res), nil
 }
 
 // ScopedAgentResourceAggregates is the resolver for the scopedAgentResourceAggregates field.
 func (r *queryResolver) ScopedAgentResourceAggregates(ctx context.Context, scope []*gen.AgentResourceAggregateScope, filter *gen.ScopedAgentResourceFilter, groupBy *gen.AgentResourceGroupBy, orderBy []*gen.AgentResourceAggregateOrderBy, limit *int) ([]*gen.ScopedAgentResourceAggregate, error) {
-	var zero []*gen.ScopedAgentResourceAggregate
-	return zero, notImplemented("Query", "scopedAgentResourceAggregates", "ScopedAgentResourceAggregate")
+	in := agent.ScopedResourceAggregateInput{Scopes: make([]agent.ResourceScope, len(scope))}
+	for i, sc := range scope {
+		if sc.ResourceGroupID != nil {
+			in.Scopes[i].ResourceGroup = new(resourceGroupID(*sc.ResourceGroupID))
+		}
+		if sc.AgentID != nil {
+			in.Scopes[i].Agent = new(agentID(*sc.AgentID))
+		}
+	}
+	in.Limit = limit
+	if filter != nil {
+		in.Filter = agentResourceScopedFilter(*filter)
+	}
+	in.GroupBy, in.WithoutNull = agentResourceGroups(groupBy)
+	if orderBy != nil {
+		in.Order = agentResourceAggregateOrders(orderBy)
+	}
+	res, err := r.Agents.ResourceScopedAggregates(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return scopedAgentResourceAggregates(in.GroupBy, res), nil
 }
