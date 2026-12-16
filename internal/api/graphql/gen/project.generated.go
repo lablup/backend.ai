@@ -23,6 +23,7 @@ type ProjectResolver interface {
 	StorageProfile(ctx context.Context, obj *Project) (*StorageProfile, error)
 	SessionProfile(ctx context.Context, obj *Project) (*SessionProfile, error)
 
+	StorageGroupAssignments(ctx context.Context, obj *Project) ([]*ProjectStorageGroupAssignment, error)
 	Creator(ctx context.Context, obj *Project) (*User, error)
 	Users(ctx context.Context, obj *Project, filter *UserFilter, orderBy []*UserOrderBy, limit *int, offset *int) (*UserPage, error)
 	ContainerRegistries(ctx context.Context, obj *Project, filter *ProjectContainerRegistryFilter, limit *int, offset *int) (*ProjectContainerRegistryPage, error)
@@ -1152,7 +1153,7 @@ func (ec *executionContext) _Project_storageGroupAssignments(ctx context.Context
 			return ec.fieldContext_Project_storageGroupAssignments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.StorageGroupAssignments, nil
+			return ec.Resolvers.Project().StorageGroupAssignments(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*ProjectStorageGroupAssignment) graphql.Marshaler {
@@ -1166,8 +1167,8 @@ func (ec *executionContext) fieldContext_Project_storageGroupAssignments(_ conte
 	fc = &graphql.FieldContext{
 		Object:     "Project",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ProjectStorageGroupAssignment(ctx, field)
 		},
@@ -3884,10 +3885,11 @@ func (ec *executionContext) _Project(ctx context.Context, sel ast.SelectionSet, 
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "storageGroupAssignments":
-			out.Values[i] = ec._Project_storageGroupAssignments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Project_storageGroupAssignments(ctx, field, obj)
+				})
 		case "creator":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,

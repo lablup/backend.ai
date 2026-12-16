@@ -23,6 +23,14 @@ type machineSlot interface {
 	register(w *reconcile.Worker, d machineDeps) error
 }
 
+// fieldMachines is implemented by a slot that registers the Machines of fields of its entity
+// beside the Machine of its table: the fields have a state but no desired_state, so no table of
+// the check names them.
+type fieldMachines interface {
+	// fieldTypes are the entity types of the fields the slot registers.
+	fieldTypes() []entity.Type
+}
+
 // machineDeps are the shared objects a slot builds its store and Machine from.
 type machineDeps struct {
 	pool *pgxpool.Pool

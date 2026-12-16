@@ -10,66 +10,131 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/resourceslottype"
 )
 
 // AdminCreateResourceSlotType is the resolver for the adminCreateResourceSlotType field.
 func (r *mutationResolver) AdminCreateResourceSlotType(ctx context.Context, input gen.CreateResourceSlotTypeInput) (*gen.ResourceSlotType, error) {
-	var zero *gen.ResourceSlotType
-	return zero, notImplemented("Mutation", "adminCreateResourceSlotType", "ResourceSlotType")
+	v, err := r.ResourceSlotTypes.Create(ctx, resourceSlotTypeCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypeNode(v), nil
 }
 
 // UpdateResourceSlotType is the resolver for the updateResourceSlotType field.
 func (r *mutationResolver) UpdateResourceSlotType(ctx context.Context, id uuid.UUID, input gen.UpdateResourceSlotTypeInput) (*gen.ResourceSlotType, error) {
-	var zero *gen.ResourceSlotType
-	return zero, notImplemented("Mutation", "updateResourceSlotType", "ResourceSlotType")
+	v, err := r.ResourceSlotTypes.Update(ctx, resourceSlotTypeID(id), resourceSlotTypeUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypeNode(v), nil
 }
 
 // PurgeResourceSlotType is the resolver for the purgeResourceSlotType field.
 func (r *mutationResolver) PurgeResourceSlotType(ctx context.Context, id uuid.UUID) (*gen.ResourceSlotType, error) {
-	var zero *gen.ResourceSlotType
-	return zero, notImplemented("Mutation", "purgeResourceSlotType", "ResourceSlotType")
+	v, err := r.ResourceSlotTypes.Purge(ctx, resourceSlotTypeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypeNode(v), nil
 }
 
 // PartialBulkUpdateResourceSlotType is the resolver for the partialBulkUpdateResourceSlotType field.
 func (r *mutationResolver) PartialBulkUpdateResourceSlotType(ctx context.Context, input gen.PartialBulkUpdateResourceSlotTypeInput) (*gen.PartialBulkResourceSlotTypePayload, error) {
-	var zero *gen.PartialBulkResourceSlotTypePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateResourceSlotType", "PartialBulkResourceSlotTypePayload")
+	items := make([]resourceslottype.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = resourceslottype.UpdateItem{ID: resourceSlotTypeID(it.ID), Input: resourceSlotTypeUpdateInput(*it.Input)}
+	}
+	res, err := r.ResourceSlotTypes.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypePayload(res), nil
 }
 
 // PartialBulkPurgeResourceSlotType is the resolver for the partialBulkPurgeResourceSlotType field.
 func (r *mutationResolver) PartialBulkPurgeResourceSlotType(ctx context.Context, input gen.PartialBulkPurgeResourceSlotTypeInput) (*gen.PartialBulkResourceSlotTypePayload, error) {
-	var zero *gen.PartialBulkResourceSlotTypePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeResourceSlotType", "PartialBulkResourceSlotTypePayload")
+	res, err := r.ResourceSlotTypes.PartialBulkPurge(ctx, resourceSlotTypeIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypePayload(res), nil
 }
 
 // ResourceSlotType is the resolver for the resourceSlotType field.
 func (r *queryResolver) ResourceSlotType(ctx context.Context, id uuid.UUID) (*gen.ResourceSlotType, error) {
-	var zero *gen.ResourceSlotType
-	return zero, notImplemented("Query", "resourceSlotType", "ResourceSlotType")
+	v, err := r.ResourceSlotTypes.Get(ctx, resourceSlotTypeID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypeNode(v), nil
 }
 
 // PublicResourceSlotTypes is the resolver for the publicResourceSlotTypes field.
 func (r *queryResolver) PublicResourceSlotTypes(ctx context.Context, filter *gen.ResourceSlotTypeFilter, orderBy []*gen.ResourceSlotTypeOrderBy, limit *int, offset *int) (*gen.ResourceSlotTypePage, error) {
-	var zero *gen.ResourceSlotTypePage
-	return zero, notImplemented("Query", "publicResourceSlotTypes", "ResourceSlotTypePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourceslottype.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = resourceSlotTypeBaseFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = resourceSlotTypeOrders(orderBy)
+	}
+	res, err := r.ResourceSlotTypes.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypePage(res), nil
 }
 
 // AdminResourceSlotTypes is the resolver for the adminResourceSlotTypes field.
 func (r *queryResolver) AdminResourceSlotTypes(ctx context.Context, filter *gen.AdminResourceSlotTypeFilter, orderBy []*gen.ResourceSlotTypeOrderBy, limit *int, offset *int) (*gen.ResourceSlotTypePage, error) {
-	var zero *gen.ResourceSlotTypePage
-	return zero, notImplemented("Query", "adminResourceSlotTypes", "ResourceSlotTypePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourceslottype.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = resourceSlotTypeFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = resourceSlotTypeOrders(orderBy)
+	}
+	res, err := r.ResourceSlotTypes.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypePage(res), nil
 }
 
 // AdminResourceSlotTypeAggregate is the resolver for the adminResourceSlotTypeAggregate field.
 func (r *queryResolver) AdminResourceSlotTypeAggregate(ctx context.Context, filter *gen.AdminResourceSlotTypeFilter, groupBy *gen.ResourceSlotTypeGroupBy, orderBy []*gen.ResourceSlotTypeAggregateOrderBy, limit *int) (*gen.ResourceSlotTypeAggregate, error) {
-	var zero *gen.ResourceSlotTypeAggregate
-	return zero, notImplemented("Query", "adminResourceSlotTypeAggregate", "ResourceSlotTypeAggregate")
+	in := resourceslottype.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		in.Filter = resourceSlotTypeFilter(*filter)
+	}
+	if in.GroupBy, err = resourceSlotTypeGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = resourceSlotTypeAggregateOrders(orderBy)
+	}
+	res, err := r.ResourceSlotTypes.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceSlotTypeAggregate(in.GroupBy, res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *resourceSlotTypeResolver) EntityLabels(ctx context.Context, obj *gen.ResourceSlotType, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ResourceSlotType", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, resourceslottype.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ResourceSlotType returns gen.ResourceSlotTypeResolver implementation.

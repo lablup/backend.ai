@@ -10,60 +10,136 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/storageprofileapi"
+	"github.com/lablup/backend.ai/internal/domain/storageprofile"
 )
 
 // AdminCreateStorageProfile is the resolver for the adminCreateStorageProfile field.
 func (r *mutationResolver) AdminCreateStorageProfile(ctx context.Context, input gen.CreateStorageProfileInput) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("Mutation", "adminCreateStorageProfile", "StorageProfile")
+	in, err := storageProfileCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.StorageProfiles.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageProfileNode(v), nil
 }
 
 // UpdateStorageProfile is the resolver for the updateStorageProfile field.
 func (r *mutationResolver) UpdateStorageProfile(ctx context.Context, id uuid.UUID, input gen.UpdateStorageProfileInput) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("Mutation", "updateStorageProfile", "StorageProfile")
+	in, err := storageProfileUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.StorageProfiles.Update(ctx, storageProfileID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return storageProfileNode(v), nil
 }
 
 // PurgeStorageProfile is the resolver for the purgeStorageProfile field.
 func (r *mutationResolver) PurgeStorageProfile(ctx context.Context, id uuid.UUID) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("Mutation", "purgeStorageProfile", "StorageProfile")
+	v, err := r.StorageProfiles.Purge(ctx, storageProfileID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageProfileNode(v), nil
 }
 
 // PartialBulkUpdateStorageProfile is the resolver for the partialBulkUpdateStorageProfile field.
 func (r *mutationResolver) PartialBulkUpdateStorageProfile(ctx context.Context, input gen.PartialBulkUpdateStorageProfileInput) (*gen.PartialBulkStorageProfilePayload, error) {
-	var zero *gen.PartialBulkStorageProfilePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateStorageProfile", "PartialBulkStorageProfilePayload")
+	items := make([]storageprofile.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := storageProfileUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = storageprofile.UpdateItem{ID: storageProfileID(it.ID), Input: in}
+	}
+	res, err := r.StorageProfiles.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return storageProfilePayload(res), nil
 }
 
 // PartialBulkPurgeStorageProfile is the resolver for the partialBulkPurgeStorageProfile field.
 func (r *mutationResolver) PartialBulkPurgeStorageProfile(ctx context.Context, input gen.PartialBulkPurgeStorageProfileInput) (*gen.PartialBulkStorageProfilePayload, error) {
-	var zero *gen.PartialBulkStorageProfilePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeStorageProfile", "PartialBulkStorageProfilePayload")
+	res, err := r.StorageProfiles.PartialBulkPurge(ctx, storageProfileIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return storageProfilePayload(res), nil
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *queryResolver) StorageProfile(ctx context.Context, id uuid.UUID) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("Query", "storageProfile", "StorageProfile")
+	v, err := r.StorageProfiles.Get(ctx, storageProfileID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageProfileNode(v), nil
 }
 
 // AdminStorageProfiles is the resolver for the adminStorageProfiles field.
 func (r *queryResolver) AdminStorageProfiles(ctx context.Context, filter *gen.AdminStorageProfileFilter, orderBy []*gen.StorageProfileOrderBy, limit *int, offset *int) (*gen.StorageProfilePage, error) {
-	var zero *gen.StorageProfilePage
-	return zero, notImplemented("Query", "adminStorageProfiles", "StorageProfilePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storageprofile.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = storageProfileAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageProfileOrders(orderBy)
+	}
+	res, err := r.StorageProfiles.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageProfilePage(res), nil
 }
 
 // ScopedStorageProfiles is the resolver for the scopedStorageProfiles field.
 func (r *queryResolver) ScopedStorageProfiles(ctx context.Context, scope gen.StorageProfileScope, filter *gen.ScopedStorageProfileFilter, orderBy []*gen.StorageProfileOrderBy, limit *int, offset *int) (*gen.StorageProfilePage, error) {
-	var zero *gen.StorageProfilePage
-	return zero, notImplemented("Query", "scopedStorageProfiles", "StorageProfilePage")
+	scopes, err := storageprofileapi.Scopes(scope.UserIds, scope.ProjectIds, scope.DomainIds)
+	if err != nil {
+		return nil, err
+	}
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storageprofile.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = storageProfileScopedFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageProfileOrders(orderBy)
+	}
+	res, err := r.StorageProfiles.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageProfilePage(res), nil
 }
 
 // AdminStorageProfileAggregate is the resolver for the adminStorageProfileAggregate field.
 func (r *queryResolver) AdminStorageProfileAggregate(ctx context.Context, filter *gen.AdminStorageProfileFilter) (*gen.StorageProfileAggregate, error) {
-	var zero *gen.StorageProfileAggregate
-	return zero, notImplemented("Query", "adminStorageProfileAggregate", "StorageProfileAggregate")
+	var in storageprofile.AggregateInput
+	if filter != nil {
+		in.Filter = storageProfileAdminFilter(*filter)
+	}
+	res, err := r.StorageProfiles.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.StorageProfileAggregate{Total: &gen.StorageProfileAggregateValues{Count: int(res.Total.Count)}}, nil
 }
 
 // DefaultStorageVolume is the resolver for the defaultStorageVolume field.
@@ -74,8 +150,7 @@ func (r *storageProfileResolver) DefaultStorageVolume(ctx context.Context, obj *
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *storageProfileResolver) EntityLabels(ctx context.Context, obj *gen.StorageProfile, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("StorageProfile", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, storageprofile.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StorageProfile returns gen.StorageProfileResolver implementation.

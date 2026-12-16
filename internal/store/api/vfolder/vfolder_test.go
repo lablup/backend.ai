@@ -1,0 +1,423 @@
+package vfolderstore_test
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	vfolderstore "github.com/lablup/backend.ai/internal/store/api/vfolder"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+)
+
+type wake struct{}
+
+func (wake) Notify(entity.Type) {}
+
+func suffix() string {
+	s := uuid.Must(uuid.NewV7()).String()
+	return s[len(s)-8:]
+}
+
+func ctxOf(u requestctx.ActorUser) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+func newStore(t *testing.T, pool *pgxpool.Pool) *vfolderstore.Store {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := vfolderstore.New(vfolderstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     audit.New(),
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    wake{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// world is a domain with a general project, and the storage rows a create reads.
+type world struct {
+	pool    *pgxpool.Pool
+	domain  uuid.UUID
+	project entity.ProjectID
+	// policy is the storage policy of the domain, which holds create-vfolder.
+	policy uuid.UUID
+	// admin is the context of a request of a superadmin that has a row in users.
+	admin context.Context
+}
+
+func newWorld(t *testing.T, pool *pgxpool.Pool) world {
+	t.Helper()
+	w := world{pool: pool}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix()).Scan(&w.domain); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `WITH sp AS (INSERT INTO storage_policies (name, permissions) VALUES ('domain-'||$2::text, '{create-vfolder}') RETURNING id),
+		d AS (UPDATE domains SET storage_policy_id = (SELECT id FROM sp) WHERE id = $1)
+		SELECT id FROM sp`, w.domain, suffix()).Scan(&w.policy); err != nil {
+		t.Fatal(err)
+	}
+	w.project = w.addProject(t, "general", nil)
+	admin := w.addUserOf(t, "superadmin")
+	w.admin = ctxOf(requestctx.ActorUser{ID: admin, Role: rbac.Superadmin})
+	return w
+}
+
+// addProject makes a project of the domain and the graph nodes of the domain and the project.
+func (w world) addProject(t *testing.T, kind string, creator *uuid.UUID) entity.ProjectID {
+	t.Helper()
+	policy := "pp" + suffix()
+	if _, err := w.pool.Exec(t.Context(), `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := w.pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy, creator_id)
+		VALUES ($1, 'p-'||$2::text, $3, 'ready', '{}', '{}', $4, $5) RETURNING id`, w.domain, suffix(), kind, policy, creator).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := entity.NewID[entity.ProjectKind](id)
+	tx, err := w.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	g := graph.New()
+	if err := g.ProvisionGlobal(t.Context(), tx, entity.NewID[entity.DomainKind](w.domain).Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.ProvisionGlobal(t.Context(), tx, project.Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return project
+}
+
+// addUser makes a user of the domain with the role user.
+func (w world) addUser(t *testing.T) entity.UserID { return w.addUserOf(t, "user") }
+
+// addUserOf makes a user of the domain with the role name.
+func (w world) addUserOf(t *testing.T, role string) entity.UserID {
+	t.Helper()
+	policy := "up" + suffix()
+	if _, err := w.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1, 0, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := w.pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, $3, $2, false, rp.id, sp.id FROM rp, sp RETURNING id`, w.domain, policy, role).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
+}
+
+// addGroup makes a storage group with one volume and returns the ids.
+func (w world) addGroup(t *testing.T) (group, volume uuid.UUID) {
+	t.Helper()
+	if err := w.pool.QueryRow(t.Context(), `INSERT INTO storage_groups (name) VALUES ('g-'||$1::text) RETURNING id`, suffix()).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.pool.QueryRow(t.Context(), `INSERT INTO storage_volumes (name, storage_group_id) VALUES ('v-'||$1::text, $2) RETURNING id`, suffix(), group).Scan(&volume); err != nil {
+		t.Fatal(err)
+	}
+	return group, volume
+}
+
+func (w world) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := w.pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func volumeID(id uuid.UUID) *entity.StorageVolumeID {
+	v := entity.NewID[entity.StorageVolumeKind](id)
+	return &v
+}
+
+func TestCreateMakesACreatingVFolderWithItsFirstState(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "data-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.State != vfolder.StateCreating || v.UsageMode != vfolder.UsageGeneral || v.QuotaScopeID != vfolder.QuotaScopeID(nil, w.project) {
+		t.Fatalf("created = %+v", v)
+	}
+	var first string
+	if err := pool.QueryRow(t.Context(), `SELECT to_state FROM transition_history WHERE target_id = $1 AND category = 'state' ORDER BY created_at, id LIMIT 1`, v.ID.UUID()).Scan(&first); err != nil || first != "creating" {
+		t.Errorf("first state = %q, %v", first, err)
+	}
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: v.Name, ProjectID: &w.project, StorageVolumeID: volumeID(vol)}); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("the same name twice: %v", err)
+	}
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: ".bashrc", ProjectID: &w.project, StorageVolumeID: volumeID(vol)}); err == nil {
+		t.Error("a reserved name: want an error")
+	}
+}
+
+func TestCreateStopsAtTheLimitOfTheStorageGroup(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	groupA, volA := w.addGroup(t)
+	_, volB := w.addGroup(t)
+	w.exec(t, `WITH sp AS (INSERT INTO storage_policies (name, max_vfolder_count) VALUES ('limit-'||$3::text, 1) RETURNING id)
+		INSERT INTO project_storage_group_assignments (project_id, storage_group_id, storage_policy_id)
+		SELECT $1, $2, sp.id FROM sp`, w.project, groupA, suffix())
+
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: "one", ProjectID: &w.project, StorageVolumeID: volumeID(volA)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: "two", ProjectID: &w.project, StorageVolumeID: volumeID(volA)}); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("a second vfolder on the group at its limit: %v", err)
+	}
+	if _, err := s.Create(w.admin, vfolder.CreateInput{Name: "two", ProjectID: &w.project, StorageVolumeID: volumeID(volB)}); err != nil {
+		t.Errorf("a vfolder on a volume of another group: %v", err)
+	}
+}
+
+func TestCreateTakesTheDefaultMountPermissionOfTheProfile(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	w.exec(t, `WITH pr AS (INSERT INTO storage_profiles (name, default_mount_permission) VALUES ('profile-'||$2::text, 'ro') RETURNING id)
+		UPDATE projects SET storage_profile_id = pr.id FROM pr WHERE projects.id = $1`, w.project, suffix())
+
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "ro-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.DefaultMountPermission != vfolder.MountReadOnly {
+		t.Errorf("default mount permission = %q, want ro", v.DefaultMountPermission)
+	}
+	rw := vfolder.MountReadWrite
+	given, err := s.Create(w.admin, vfolder.CreateInput{Name: "rw-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol), DefaultMountPermission: &rw})
+	if err != nil || given.DefaultMountPermission != vfolder.MountReadWrite {
+		t.Errorf("a given permission = %+v, %v", given, err)
+	}
+}
+
+// readyVFolder makes a ready vfolder of the project on the volume.
+func (w world) readyVFolder(t *testing.T, project entity.ProjectID, volume uuid.UUID) entity.VFolderID {
+	t.Helper()
+	var id uuid.UUID
+	err := w.pool.QueryRow(t.Context(), `INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state)
+		VALUES ('v-'||$1::text, $2, $3, 'project:'||$2::text, 'rw', 'ready') RETURNING id`, suffix(), project.UUID(), volume).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.VFolderKind](id)
+}
+
+// mountInRunningSession mounts the vfolder in a kernel that is running.
+func mountInRunningSession(t *testing.T, pool *pgxpool.Pool, id entity.VFolderID) {
+	t.Helper()
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	defer func() {
+		if _, err := conn.Exec(t.Context(), `SET session_replication_role = DEFAULT`); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := conn.Exec(t.Context(), `SET session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	session, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	if _, err := conn.Exec(t.Context(), `INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, group, session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), `INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm) VALUES ($1, $2, '.', '/home/work/d', 'rw')`, group, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), `INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+		VALUES ($1, $2, 0, 0, 'main', 'running', now(), now())`, session, group); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSoftDeleteIsRefusedWhileASessionMountsTheVFolder(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	id := w.readyVFolder(t, w.project, vol)
+
+	mountInRunningSession(t, pool, id)
+
+	if _, err := s.SoftDelete(w.admin, id); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("delete of a mounted vfolder: %v", err)
+	}
+}
+
+func TestSoftDeleteRestoreAndPurgeRequest(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	id := w.readyVFolder(t, w.project, vol)
+
+	if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge of a ready vfolder: %v", err)
+	}
+	deleted, err := s.SoftDelete(w.admin, id)
+	if err != nil || deleted.State != lifecycle.StateDeleted || deleted.DeletedAt == nil {
+		t.Fatalf("soft delete = %+v, %v", deleted, err)
+	}
+	restored, err := s.Restore(w.admin, id)
+	if err != nil || restored.State != lifecycle.StateReady || restored.DeletedAt != nil {
+		t.Fatalf("restore = %+v, %v", restored, err)
+	}
+	if _, err := s.SoftDelete(w.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	requested, err := s.Purge(w.admin, id, vfolder.PurgeOptions{})
+	if err != nil || requested.DesiredState != lifecycle.DesiredPurged {
+		t.Fatalf("purge = %+v, %v", requested, err)
+	}
+	if _, err := s.Restore(w.admin, id); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("restore after a purge request: %v", err)
+	}
+}
+
+// userCtx is the context of a request of the user with the role user.
+func userCtx(user entity.UserID) context.Context {
+	return ctxOf(requestctx.ActorUser{ID: user, Role: rbac.User})
+}
+
+// grantIn gives the user a role of the scope that holds the permissions on the vfolders.
+func (w world) grantIn(t *testing.T, user entity.UserID, scope entity.RuntimeID, perms rbac.Permission) {
+	t.Helper()
+	var role uuid.UUID
+	if err := w.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+suffix(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(vfolder.Type()), int16(perms))
+	w.exec(t, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
+}
+
+// allowCreate lets the storage policy of the user create vfolders.
+func (w world) allowCreate(t *testing.T, user entity.UserID) {
+	t.Helper()
+	w.exec(t, `UPDATE storage_policies SET permissions = '{create-vfolder}' WHERE id = (SELECT storage_policy_id FROM users WHERE id = $1)`, user.UUID())
+}
+
+func TestAnotherUserCannotReadAPersonalVFolder(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	owner, other := w.addUser(t), w.addUser(t)
+	ownerID := owner.UUID()
+	personal := w.addProject(t, "personal", &ownerID)
+	w.grantIn(t, owner, personal.Runtime(), rbac.PermissionRead)
+
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "mine-" + suffix(), ProjectID: &personal, StorageVolumeID: volumeID(vol)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(userCtx(owner), v.ID); err != nil {
+		t.Errorf("the owner reads the vfolder of the personal project: %v", err)
+	}
+	if _, err := s.Get(userCtx(other), v.ID); err == nil {
+		t.Error("another user read a vfolder of a personal project: want an error")
+	}
+}
+
+func TestCreateOnAVolumeNeedsAStoragePolicyPermission(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	user := w.addUser(t)
+	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionCreate)
+	w.exec(t, `UPDATE storage_policies SET permissions = '{}' WHERE id = $1`, w.policy)
+
+	in := vfolder.CreateInput{Name: "policy-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol)}
+	if _, err := s.Create(userCtx(user), in); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("create without the storage policy permission: %v, want forbidden", err)
+	}
+	w.allowCreate(t, user)
+	if _, err := s.Create(userCtx(user), in); err != nil {
+		t.Errorf("create with the storage policy permission: %v", err)
+	}
+}
+
+func TestCloneReadsTheSourceAsAReference(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	user := w.addUser(t)
+	userID := user.UUID()
+	personal := w.addProject(t, "personal", &userID)
+	w.grantIn(t, user, personal.Runtime(), rbac.PermissionCreate)
+	w.allowCreate(t, user)
+	yes := true
+	made, err := s.Create(w.admin, vfolder.CreateInput{Name: "source-" + suffix(), ProjectID: &w.project, StorageVolumeID: volumeID(vol), Cloneable: &yes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := made.ID
+	w.exec(t, `UPDATE vfolders SET state = 'ready' WHERE id = $1`, src.UUID())
+
+	if _, err := s.Clone(userCtx(user), vfolder.CloneInput{SourceID: src, Name: "copy-" + suffix()}); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("clone of a source the user cannot read: %v, want forbidden", err)
+	}
+	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionRead)
+	if _, err := s.Clone(userCtx(user), vfolder.CloneInput{SourceID: src, Name: "copy-" + suffix()}); err != nil {
+		t.Errorf("clone of a readable source: %v", err)
+	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	w := newWorld(t, pool)
+	_, vol := w.addGroup(t)
+	w.readyVFolder(t, w.project, vol)
+	spec, orders := vfolderstore.SpecOf(s)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}

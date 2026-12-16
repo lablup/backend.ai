@@ -1,0 +1,271 @@
+package workerdeployment
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
+)
+
+// ScaleCandidates returns at most limit replica groups in from whose live replicas differ
+// from their counts.
+func (s *Store) ScaleCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
+	ids, err := s.scaleScan(ctx, s.pool, from, candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit))
+	if err != nil {
+		return nil, fmt.Errorf("find the replica groups to scale: %w", err)
+	}
+	return groupIDs(ids), nil
+}
+
+func (s *Store) scaleScan(ctx context.Context, db sqlgen.DBTX, from deployment.GroupState, sc scan) ([]uuid.UUID, error) {
+	return s.q.GroupScaleTargets(ctx, db, sqlgen.GroupScaleTargetsParams{
+		FromState: string(from), Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+}
+
+// ScaleGroups brings the replicas of the replica groups of ids in from to their counts. It
+// makes a replica and its session for each missing one, and ends the surplus ones: the
+// replicas that are still creating first, then the oldest running. A refusal of the session
+// creation stops the group and writes its failure row.
+func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID) (deployment.Scaled, error) {
+	var out deployment.Scaled
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		locked, err := s.q.LockReplicaGroups(ctx, tx, sqlgen.LockReplicaGroupsParams{Ids: groupUUIDs(ids), FromState: string(from)})
+		if err != nil {
+			return fmt.Errorf("lock the replica groups: %w", err)
+		}
+		if len(locked) == 0 {
+			return nil
+		}
+		targets, err := s.scaleScan(ctx, tx, from, check(locked))
+		if err != nil {
+			return fmt.Errorf("check the replica groups to scale: %w", err)
+		}
+		if len(targets) == 0 {
+			return nil
+		}
+		facts, err := s.q.GroupScaleFacts(ctx, tx, sqlgen.GroupScaleFactsParams{Ids: targets, FromState: string(from)})
+		if err != nil {
+			return fmt.Errorf("read the replica groups to scale: %w", err)
+		}
+		var c history.Changes
+		var ended []history.StateChange
+		for _, f := range facts {
+			made, err := s.scaleGroup(ctx, tx, f)
+			if err != nil {
+				return err
+			}
+			c.States = append(c.States, made.changes...)
+			ended = append(ended, made.ended...)
+			id := groupIDs([]uuid.UUID{f.ID})[0]
+			if made.rejected != nil {
+				out.Rejected = append(out.Rejected, id)
+				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseScale}, made.rejected.code, made.rejected.message))
+				continue
+			}
+			out.Changed = append(out.Changed, id)
+		}
+		if err := s.history.Record(ctx, tx, c); err != nil {
+			return err
+		}
+		return s.history.Record(ctx, tx, history.Changes{States: ended})
+	})
+	if err != nil {
+		return deployment.Scaled{}, err
+	}
+	if len(out.Changed) > 0 {
+		s.notify(replicaType(), deploymentType())
+	}
+	return out, nil
+}
+
+// rejection is the reason a session creation was refused.
+type rejection struct {
+	code    string
+	message string
+}
+
+// scaled is what the scaling of one group did: the rows of the replicas it made and ended,
+// and the reason a session creation was refused. ended holds the rows of the replicas whose
+// session creation was refused; they are recorded after changes, as a second row of the
+// same replica.
+type scaled struct {
+	rejected *rejection
+	changes  []history.StateChange
+	ended    []history.StateChange
+}
+
+// scaleGroup creates and ends the replicas of one group.
+func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow) (scaled, error) {
+	plan := deployment.PlanScale(deployment.ScaleInput{
+		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
+		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
+		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
+		HasTarget:   f.TargetRevisionID.Valid,
+	})
+	var out scaled
+	stopped, err := s.stop(ctx, tx, f, plan)
+	if err != nil {
+		return scaled{}, err
+	}
+	out.changes = append(out.changes, stopped...)
+	for _, side := range []struct {
+		revision uuid.NullUUID
+		n        int32
+	}{{f.CurrentRevisionID, plan.CreateCurrent}, {f.TargetRevisionID, plan.CreateTarget}} {
+		for range side.n {
+			made, err := s.create(ctx, tx, f, side.revision.UUID)
+			if err != nil {
+				return scaled{}, err
+			}
+			out.changes = append(out.changes, made.change)
+			if made.rejected != nil {
+				out.rejected = made.rejected
+				out.ended = append(out.ended, made.ended)
+				return out, nil
+			}
+		}
+	}
+	return out, nil
+}
+
+// stop ends the surplus replicas of the plan and returns their history rows.
+func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, plan deployment.ScalePlan) ([]history.StateChange, error) {
+	var changes []history.StateChange
+	for _, side := range []struct {
+		revision uuid.NullUUID
+		n        int32
+	}{{f.CurrentRevisionID, plan.StopCurrent}, {f.TargetRevisionID, plan.StopTarget}} {
+		if side.n == 0 {
+			continue
+		}
+		victims, err := s.q.ScaleVictims(ctx, tx, sqlgen.ScaleVictimsParams{GroupID: f.ID, RevisionID: side.revision, Lim: side.n})
+		if err != nil {
+			return nil, fmt.Errorf("find the replicas of %s to end: %w", f.ID, err)
+		}
+		ids := make([]uuid.UUID, 0, len(victims))
+		for _, v := range victims {
+			ids = append(ids, v.ID)
+		}
+		stopped, err := s.q.StopReplicas(ctx, tx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("end the replicas of %s: %w", f.ID, err)
+		}
+		for _, r := range stopped {
+			changes = append(changes, stateChange(replicaIDs([]uuid.UUID{r.ID})[0].Runtime(), r.FromState, string(deployment.ReplicaTerminating)))
+		}
+	}
+	return changes, nil
+}
+
+// created is the replica a creation made. When the session creation was refused, rejected
+// is the reason and ended is the row of the replica that ended with it.
+type created struct {
+	rejected *rejection
+	change   history.StateChange
+	ended    history.StateChange
+}
+
+// create makes one replica and then its session in a savepoint. A refusal of the session
+// creation takes the session back and ends the replica with the result failure.
+func (s *Store) create(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, revision uuid.UUID) (created, error) {
+	id, err := s.q.InsertReplica(ctx, tx, sqlgen.InsertReplicaParams{
+		DeploymentID: f.DeploymentID, ReplicaGroupID: f.ID, RevisionID: uuid.NullUUID{UUID: revision, Valid: true}})
+	if err != nil {
+		return created{}, fmt.Errorf("create the replica of %s: %w", f.ID, err)
+	}
+	replica := replicaIDs([]uuid.UUID{id})[0]
+	out := created{change: stateChange(replica.Runtime(), "", string(deployment.ReplicaCreating))}
+	in, err := s.sessionInput(ctx, tx, f, revision)
+	if err != nil {
+		return created{}, err
+	}
+	in.ReplicaID = replica
+	rejected, err := s.createSession(ctx, tx, in)
+	if err != nil || rejected == nil {
+		return out, err
+	}
+	if _, err := s.q.MoveReplicasToTerminated(ctx, tx, sqlgen.MoveReplicasToTerminatedParams{
+		Ids: []uuid.UUID{id}, FromState: string(deployment.ReplicaCreating)}); err != nil {
+		return created{}, fmt.Errorf("end the replica %s whose session was refused: %w", id, err)
+	}
+	out.rejected = rejected
+	out.ended = withFailure(stateChange(replica.Runtime(), string(deployment.ReplicaCreating), string(deployment.ReplicaTerminated)), rejected.code, rejected.message)
+	return out, nil
+}
+
+// createSession makes the session of a replica in a savepoint and returns the reason it was
+// refused, or nil.
+func (s *Store) createSession(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (*rejection, error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin the session of the replica %s: %w", in.ReplicaID, err)
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
+	res, err := s.collab.Sessions.Create(ctx, sp, in)
+	if err != nil {
+		return nil, fmt.Errorf("create the session of the replica %s: %w", in.ReplicaID, err)
+	}
+	if res.Rejected != "" {
+		return &rejection{code: cmp.Or(res.Code, deployment.CodeReplicaRejected), message: res.Rejected}, nil
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("keep the session of the replica %s: %w", in.ReplicaID, err)
+	}
+	return nil, nil
+}
+
+// sessionInput reads the revision of a replica group and builds what the session creation
+// takes.
+func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.GroupScaleFactsRow, revision uuid.UUID) (deployment.ReplicaSession, error) {
+	rev, err := s.q.RevisionForSession(ctx, db, revision)
+	if err != nil {
+		return deployment.ReplicaSession{}, fmt.Errorf("read the revision of %s: %w", f.ID, err)
+	}
+	slots, err := s.q.RevisionSlots(ctx, db, revision)
+	if err != nil {
+		return deployment.ReplicaSession{}, fmt.Errorf("read the resource slots of the revision of %s: %w", f.ID, err)
+	}
+	mounts, err := s.q.RevisionMounts(ctx, db, revision)
+	if err != nil {
+		return deployment.ReplicaSession{}, fmt.Errorf("read the mounts of the revision of %s: %w", f.ID, err)
+	}
+	agents, err := s.q.ScaleAgents(ctx, db, f.DeploymentID)
+	if err != nil {
+		return deployment.ReplicaSession{}, fmt.Errorf("read the agents of %s: %w", f.DeploymentID, err)
+	}
+	in := deployment.ReplicaSession{
+		SessionGroupID: f.SessionGroupID, DomainID: f.DomainID, ProjectID: f.ProjectID, OwnerID: f.OwnerID,
+		ResourceGroupID: f.ResourceGroupID, RevisionID: revision, ImageID: rev.ImageID,
+		ClusterMode: rev.ClusterMode, ClusterSize: rev.ClusterSize, Environ: rev.Environ, ResourceOpts: rev.ResourceOpts,
+		StartupCommand: textPointer(rev.StartupCommand), BootstrapScript: textPointer(rev.BootstrapScript),
+		CallbackURL: textPointer(rev.CallbackUrl), AgentIDs: agents,
+		AgentSelectionPolicy: deployment.AgentSelectionPolicy(f.AgentSelectionPolicy),
+	}
+	for _, sl := range slots {
+		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})
+	}
+	if rev.ModelVfolderID != nil {
+		dest := rev.ModelMountDestination
+		in.Mounts = append(in.Mounts, deployment.Mount{
+			VFolderID: rev.ModelVfolderID, Destination: &dest, Subpath: textPointer(rev.ModelMountSubpath), Permission: rev.ModelMountPermission})
+	}
+	for _, m := range mounts {
+		in.Mounts = append(in.Mounts, deployment.Mount{
+			VFolderID: m.VfolderID, Destination: textPointer(m.MountDestination), Subpath: textPointer(m.Subpath), Permission: m.MountPermission})
+	}
+	return in, nil
+}
+
+func textPointer(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}

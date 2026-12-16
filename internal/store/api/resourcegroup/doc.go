@@ -16,6 +16,19 @@
 //     deployment revision or a session template names is a conflict. The resource group has no state.
 //   - GlobalAggregate computes the values in total and by group (search.Spec.Aggregate).
 //   - Info reads the resources of resource groups from their alive agents (pipeline.ReadBulk).
+//   - ScopedSearch searches the resource groups of the domains, projects and users named
+//     through search.Spec.ScopeLinks over the three relation tables. The relation, not an
+//     assignment, makes a resource group visible to a scope.
+//   - Domains, Projects and Users return a RelationStore: Link, Unlink, BulkGet,
+//     PartialBulkLink and PartialBulkUnlink write the relation row through row.CreateRelation
+//     and row.PurgeRelation (the scope governs the resource group), and GlobalSearch and List
+//     read it.
+//   - StorageVolumes returns the store of the relation of a resource group and a storage
+//     volume: Link, Unlink, Update, Enable, Disable, BulkGet, GlobalSearch and List. It writes
+//     no permission graph edge; one volume of a group is the default (a second is a conflict).
+//   - DomainAssignments, ProjectAssignments and UserAssignments return an AssignmentStore whose
+//     Replace replaces the resource policy and session profile assignments of a scope in one
+//     transaction, behind the update bit of the resource policy type on the global singleton.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package resourcegroupstore

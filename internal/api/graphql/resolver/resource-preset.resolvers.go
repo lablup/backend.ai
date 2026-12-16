@@ -10,90 +10,182 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/resourcepresetapi"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourcepreset"
 )
 
 // CreateResourcePreset is the resolver for the createResourcePreset field.
 func (r *mutationResolver) CreateResourcePreset(ctx context.Context, input gen.CreateResourcePresetInput) (*gen.ResourcePreset, error) {
-	var zero *gen.ResourcePreset
-	return zero, notImplemented("Mutation", "createResourcePreset", "ResourcePreset")
+	in := resourcepreset.CreateInput{ResourceGroupID: new(resourceGroupID(input.ResourceGroupID)), Name: input.Name, ResourceSlots: resourcePresetSlots(input.ResourceSlots), SharedMemory: input.SharedMemory}
+	v, err := r.ResourcePresets.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetNode(v), nil
 }
 
 // AdminCreateResourcePreset is the resolver for the adminCreateResourcePreset field.
 func (r *mutationResolver) AdminCreateResourcePreset(ctx context.Context, input gen.AdminCreateResourcePresetInput) (*gen.ResourcePreset, error) {
-	var zero *gen.ResourcePreset
-	return zero, notImplemented("Mutation", "adminCreateResourcePreset", "ResourcePreset")
+	in := resourcepreset.CreateInput{Name: input.Name, ResourceSlots: resourcePresetSlots(input.ResourceSlots), SharedMemory: input.SharedMemory}
+	v, err := r.ResourcePresets.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetNode(v), nil
 }
 
 // UpdateResourcePreset is the resolver for the updateResourcePreset field.
 func (r *mutationResolver) UpdateResourcePreset(ctx context.Context, id uuid.UUID, input gen.UpdateResourcePresetInput) (*gen.ResourcePreset, error) {
-	var zero *gen.ResourcePreset
-	return zero, notImplemented("Mutation", "updateResourcePreset", "ResourcePreset")
+	v, err := r.ResourcePresets.Update(ctx, resourcePresetID(id), resourcePresetUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetNode(v), nil
 }
 
 // UpdateResourcePresetResourceGroup is the resolver for the updateResourcePresetResourceGroup field.
 func (r *mutationResolver) UpdateResourcePresetResourceGroup(ctx context.Context, id uuid.UUID, input gen.UpdateResourcePresetResourceGroupInput) (*gen.ResourcePreset, error) {
-	var zero *gen.ResourcePreset
-	return zero, notImplemented("Mutation", "updateResourcePresetResourceGroup", "ResourcePreset")
+	group, ok := input.ResourceGroupID.ValueOK()
+	if !ok {
+		return nil, resourcepresetapi.InvalidInput(errcode.Update, "resourceGroupId is needed, and null moves the preset to no resource group")
+	}
+	in := resourcepreset.MoveInput{ID: resourcePresetID(id)}
+	if group != nil {
+		in.ResourceGroupID = new(resourceGroupID(*group))
+	}
+	v, err := r.ResourcePresets.Move(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetNode(v), nil
 }
 
 // PurgeResourcePreset is the resolver for the purgeResourcePreset field.
 func (r *mutationResolver) PurgeResourcePreset(ctx context.Context, id uuid.UUID) (*gen.ResourcePreset, error) {
-	var zero *gen.ResourcePreset
-	return zero, notImplemented("Mutation", "purgeResourcePreset", "ResourcePreset")
+	v, err := r.ResourcePresets.Purge(ctx, resourcePresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetNode(v), nil
 }
 
 // PartialBulkUpdateResourcePreset is the resolver for the partialBulkUpdateResourcePreset field.
 func (r *mutationResolver) PartialBulkUpdateResourcePreset(ctx context.Context, input gen.PartialBulkUpdateResourcePresetInput) (*gen.PartialBulkResourcePresetPayload, error) {
-	var zero *gen.PartialBulkResourcePresetPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateResourcePreset", "PartialBulkResourcePresetPayload")
+	items := make([]resourcepreset.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = resourcepreset.UpdateItem{ID: resourcePresetID(it.ID), Input: resourcePresetUpdateInput(*it.Input)}
+	}
+	res, err := r.ResourcePresets.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetPayload(res), nil
 }
 
 // PartialBulkPurgeResourcePreset is the resolver for the partialBulkPurgeResourcePreset field.
 func (r *mutationResolver) PartialBulkPurgeResourcePreset(ctx context.Context, input gen.PartialBulkPurgeResourcePresetInput) (*gen.PartialBulkResourcePresetPayload, error) {
-	var zero *gen.PartialBulkResourcePresetPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeResourcePreset", "PartialBulkResourcePresetPayload")
+	res, err := r.ResourcePresets.PartialBulkPurge(ctx, resourcePresetIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetPayload(res), nil
 }
 
 // ResourcePreset is the resolver for the resourcePreset field.
 func (r *queryResolver) ResourcePreset(ctx context.Context, id uuid.UUID) (*gen.ResourcePreset, error) {
-	var zero *gen.ResourcePreset
-	return zero, notImplemented("Query", "resourcePreset", "ResourcePreset")
+	v, err := r.ResourcePresets.Get(ctx, resourcePresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetNode(v), nil
 }
 
 // AdminResourcePresets is the resolver for the adminResourcePresets field.
 func (r *queryResolver) AdminResourcePresets(ctx context.Context, filter *gen.AdminResourcePresetFilter, orderBy []*gen.ResourcePresetOrderBy, limit *int, offset *int) (*gen.ResourcePresetPage, error) {
-	var zero *gen.ResourcePresetPage
-	return zero, notImplemented("Query", "adminResourcePresets", "ResourcePresetPage")
+	in, err := resourcePresetSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourcePresetAdminFilter(*filter)
+	}
+	res, err := r.ResourcePresets.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetPage(res), nil
 }
 
 // ScopedResourcePresets is the resolver for the scopedResourcePresets field.
 func (r *queryResolver) ScopedResourcePresets(ctx context.Context, scope gen.ResourcePresetScope, filter *gen.ScopedResourcePresetFilter, orderBy []*gen.ResourcePresetOrderBy, limit *int, offset *int) (*gen.ResourcePresetPage, error) {
-	var zero *gen.ResourcePresetPage
-	return zero, notImplemented("Query", "scopedResourcePresets", "ResourcePresetPage")
+	in, err := resourcePresetSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourcePresetScopedFilter(*filter)
+	}
+	res, err := r.ResourcePresets.ScopedSearch(ctx, resourceGroupIDs(scope.ResourceGroupIds), in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetPage(res), nil
 }
 
 // PublicResourcePresets is the resolver for the publicResourcePresets field.
 func (r *queryResolver) PublicResourcePresets(ctx context.Context, filter *gen.ResourcePresetFilter, orderBy []*gen.ResourcePresetOrderBy, limit *int, offset *int) (*gen.ResourcePresetPage, error) {
-	var zero *gen.ResourcePresetPage
-	return zero, notImplemented("Query", "publicResourcePresets", "ResourcePresetPage")
+	in, err := resourcePresetSearchInput(ctx, limit, offset, orderBy)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourcePresetBaseFilter(*filter)
+	}
+	res, err := r.ResourcePresets.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetPage(res), nil
 }
 
 // AdminResourcePresetAggregate is the resolver for the adminResourcePresetAggregate field.
 func (r *queryResolver) AdminResourcePresetAggregate(ctx context.Context, filter *gen.AdminResourcePresetFilter, groupBy *gen.ResourcePresetGroupBy, orderBy []*gen.ResourcePresetAggregateOrderBy, limit *int) (*gen.ResourcePresetAggregate, error) {
-	var zero *gen.ResourcePresetAggregate
-	return zero, notImplemented("Query", "adminResourcePresetAggregate", "ResourcePresetAggregate")
+	in := resourcepreset.AggregateInput{Limit: limit}
+	if filter != nil {
+		in.Filter = resourcePresetAdminFilter(*filter)
+	}
+	in.GroupBy, in.WithoutNull = resourcePresetGroups(groupBy)
+	if orderBy != nil {
+		in.Order = resourcePresetAggregateOrders(orderBy)
+	}
+	res, err := r.ResourcePresets.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourcePresetAggregate(in.GroupBy, res), nil
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *resourcePresetResolver) ResourceGroup(ctx context.Context, obj *gen.ResourcePreset) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("ResourcePreset", "resourceGroup", "ResourceGroup")
+	if obj.ResourceGroupID == nil {
+		return nil, nil
+	}
+	loader, ok := r.loadersOf(ctx).nodes[resourceGroupTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: *obj.ResourceGroupID})
+	if err != nil {
+		return nil, err
+	}
+	group, _ := n.(*gen.ResourceGroup)
+	return group, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *resourcePresetResolver) EntityLabels(ctx context.Context, obj *gen.ResourcePreset, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ResourcePreset", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, resourcepreset.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ResourcePreset returns gen.ResourcePresetResolver implementation.

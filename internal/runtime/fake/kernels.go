@@ -1,0 +1,187 @@
+package fake
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+// kernel is what the runtime holds of one kernel.
+type kernel struct {
+	state    session.ObservedState
+	agent    entity.AgentID
+	exitCode *int32
+}
+
+// Kernels is the fake runtime of kernels. Build it with NewKernels.
+type Kernels struct {
+	mu       sync.Mutex
+	kernels  map[string]kernel
+	creates  map[string]int
+	deletes  map[string]int
+	reject   map[string]session.Reply
+	runOn    map[string]entity.AgentID
+	failNext error
+}
+
+// NewKernels returns an empty runtime.
+func NewKernels() *Kernels {
+	return &Kernels{
+		kernels: map[string]kernel{}, creates: map[string]int{}, deletes: map[string]int{},
+		reject: map[string]session.Reply{}, runOn: map[string]entity.AgentID{},
+	}
+}
+
+// PrepareImage records the kernel as prepared on the agent of the request.
+func (k *Kernels) PrepareImage(_ context.Context, r session.ImageRequest) (session.Reply, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.takeFailure(); err != nil {
+		return session.Reply{}, err
+	}
+	if reply, ok := k.reject[r.Name]; ok {
+		return reply, nil
+	}
+	if _, ok := k.kernels[r.Name]; !ok {
+		k.kernels[r.Name] = kernel{state: session.ObservedPrepared, agent: r.AgentID}
+	}
+	return session.Reply{}, nil
+}
+
+// CreateKernel starts the kernel on the agent of the request, or on the agent RunOn gave. A
+// kernel that exists is left as it is.
+func (k *Kernels) CreateKernel(_ context.Context, r session.KernelRequest) (session.Reply, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.takeFailure(); err != nil {
+		return session.Reply{}, err
+	}
+	k.creates[r.Name]++
+	if reply, ok := k.reject[r.Name]; ok {
+		return reply, nil
+	}
+	cur, ok := k.kernels[r.Name]
+	if ok && cur.state != session.ObservedPrepared {
+		return session.Reply{}, nil
+	}
+	agent := r.AgentID
+	if other, ok := k.runOn[r.Name]; ok {
+		agent = other
+	}
+	k.kernels[r.Name] = kernel{state: session.ObservedRunning, agent: agent}
+	return session.Reply{}, nil
+}
+
+// DeleteKernel ends the kernel with exit code 0. A kernel the runtime does not know is left out.
+func (k *Kernels) DeleteKernel(_ context.Context, name string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.takeFailure(); err != nil {
+		return err
+	}
+	k.deletes[name]++
+	if cur, ok := k.kernels[name]; ok && cur.state != session.ObservedTerminated {
+		zero := int32(0)
+		cur.state, cur.exitCode = session.ObservedTerminated, &zero
+		k.kernels[name] = cur
+	}
+	return nil
+}
+
+// Observe returns the report of each kernel of names.
+func (k *Kernels) Observe(_ context.Context, names []string) ([]session.KernelReport, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.takeFailure(); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := make([]session.KernelReport, 0, len(names))
+	for _, n := range names {
+		cur, ok := k.kernels[n]
+		if !ok {
+			out = append(out, session.KernelReport{Name: n, State: session.ObservedAbsent, At: now})
+			continue
+		}
+		agent := cur.agent
+		out = append(out, session.KernelReport{Name: n, State: cur.state, AgentID: &agent, ExitCode: cur.exitCode, At: now})
+	}
+	return out, nil
+}
+
+// takeFailure returns the failure set with FailNext, once. The caller holds the lock.
+func (k *Kernels) takeFailure() error {
+	err := k.failNext
+	k.failNext = nil
+	return err
+}
+
+// FailNext makes the next call fail with err, as a runtime that is not reachable.
+func (k *Kernels) FailNext(err error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.failNext = err
+}
+
+// Reject makes the requests for the kernel name answer with reply, whose Rejected is true.
+func (k *Kernels) Reject(name, code, message string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.reject[name] = session.Reply{Rejected: true, Code: code, Message: message}
+}
+
+// RunOn makes the kernel name start on agent instead of the agent it was placed on.
+func (k *Kernels) RunOn(name string, agent entity.AgentID) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.runOn[name] = agent
+}
+
+// Kill ends the kernel with the exit code, as a kernel that exits on its own.
+func (k *Kernels) Kill(name string, exitCode int32) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	cur, ok := k.kernels[name]
+	if !ok {
+		return errors.New("fake runtime: unknown kernel " + name)
+	}
+	cur.state, cur.exitCode = session.ObservedTerminated, &exitCode
+	k.kernels[name] = cur
+	return nil
+}
+
+// Disappear removes the kernel, so the runtime does not know it any more.
+func (k *Kernels) Disappear(name string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.kernels, name)
+}
+
+// Creates returns the number of create requests the runtime got for the kernel.
+func (k *Kernels) Creates(name string) int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.creates[name]
+}
+
+// Deletes returns the number of delete requests the runtime got for the kernel.
+func (k *Kernels) Deletes(name string) int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.deletes[name]
+}
+
+// State returns the state of the kernel, absent when the runtime does not know it.
+func (k *Kernels) State(name string) session.ObservedState {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	cur, ok := k.kernels[name]
+	if !ok {
+		return session.ObservedAbsent
+	}
+	return cur.state
+}

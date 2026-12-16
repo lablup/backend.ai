@@ -20,14 +20,53 @@ type Ops interface {
 	capability.Updater[entity.ResourceGroupID, resourcegroup.UpdateInput, resourcegroup.UpdateItem, resourcegroup.ResourceGroup]
 	capability.Purger[entity.ResourceGroupID, resourcegroup.ResourceGroup]
 	capability.GlobalOffsetSearcher[resourcegroup.SearchInput, resourcegroup.ResourceGroup]
+	capability.ScopedOffsetSearcher[resourcegroup.Scope, resourcegroup.SearchInput, resourcegroup.ResourceGroup]
 	capability.GlobalAggregator[resourcegroup.AggregateInput]
 	// Info reads the resources of each resource group of ids from its alive agents.
 	Info(ctx context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error)
 }
 
+// RelationOps are the operations of the relation of resource groups and the scopes of one
+// kind (domains, projects or users) the API calls. A link of a pair related already is a
+// conflict, and an unlink or a read of a pair that is not related is not found.
+type RelationOps[K resourcegroup.ScopeKind] interface {
+	capability.Linker[resourcegroup.Relation[K]]
+	capability.GlobalOffsetSearcher[resourcegroup.RelationSearchInput[K], resourcegroup.Relation[K]]
+	// List reads one page of the relations under each resource group of the input in one read;
+	// a resource group the caller may not read is in Failed.
+	List(ctx context.Context, in resourcegroup.RelationListInput[K]) (query.Partial[entity.ResourceGroupID, resourcegroup.RelationList[K]], error)
+}
+
+// StorageVolumeOps are the operations of the relation of resource groups and storage volumes
+// the API calls.
+type StorageVolumeOps interface {
+	Link(ctx context.Context, in resourcegroup.StorageVolumeLinkInput) (resourcegroup.StorageVolumeRelation, error)
+	Unlink(ctx context.Context, p resourcegroup.StorageVolumePair) (resourcegroup.StorageVolumeRelation, error)
+	Update(ctx context.Context, in resourcegroup.StorageVolumeUpdateInput) (resourcegroup.StorageVolumeRelation, error)
+	Enable(ctx context.Context, p resourcegroup.StorageVolumePair) (resourcegroup.StorageVolumeRelation, error)
+	Disable(ctx context.Context, p resourcegroup.StorageVolumePair) (resourcegroup.StorageVolumeRelation, error)
+	BulkGet(ctx context.Context, items []resourcegroup.StorageVolumePair) (query.Partial[resourcegroup.StorageVolumePair, resourcegroup.StorageVolumeRelation], error)
+	capability.GlobalOffsetSearcher[resourcegroup.StorageVolumeSearchInput, resourcegroup.StorageVolumeRelation]
+	List(ctx context.Context, in resourcegroup.StorageVolumeListInput) (query.Partial[entity.ResourceGroupID, resourcegroup.StorageVolumeList], error)
+}
+
+// AssignmentOps replaces the resource policy and session profile assignments of the scopes of
+// one kind.
+type AssignmentOps[K resourcegroup.ScopeKind] interface {
+	Replace(ctx context.Context, in resourcegroup.ReplaceAssignmentsInput[K]) ([]resourcegroup.Assignment[K], error)
+}
+
 // Stores are the stores the API of the resource group calls.
 type Stores struct {
 	ResourceGroups Ops
+	Domains        RelationOps[entity.DomainKind]
+	Projects       RelationOps[entity.ProjectKind]
+	Users          RelationOps[entity.UserKind]
+	StorageVolumes StorageVolumeOps
+
+	DomainAssignments  AssignmentOps[entity.DomainKind]
+	ProjectAssignments AssignmentOps[entity.ProjectKind]
+	UserAssignments    AssignmentOps[entity.UserKind]
 }
 
 // UnsupportedRelationFilter is the message of a filter on the relations of a resource group

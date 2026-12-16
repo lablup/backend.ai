@@ -1,0 +1,137 @@
+package secretreencryptstore
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/domain/secretreencrypt"
+	"github.com/lablup/backend.ai/internal/store/api/secretreencrypt/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+)
+
+// stored is the id and the stored value of a row.
+type stored struct {
+	id    uuid.UUID
+	value string
+}
+
+// target is one secret column: the rows after an id in id order, and the conditional write of
+// one value. A column joins the pass by being listed in newTargets.
+type target interface {
+	column() *secretcol.Column
+	name() secretreencrypt.Column
+	// list returns at most limit rows with an id after `after` that hold a value.
+	list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error)
+	// replace writes the swap and returns whether the row still held the value it read.
+	replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error)
+}
+
+// swap is the conditional write of one row: next replaces prev only while the row holds prev.
+type swap struct {
+	id         uuid.UUID
+	prev, next string
+}
+
+// newTargets returns the secret columns the pass covers.
+func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
+	cred, err := secretcol.New(pool, schema.CredentialsSecret)
+	if err != nil {
+		return nil, err
+	}
+	channel, err := secretcol.New(pool, schema.NotificationChannelsSecret)
+	if err != nil {
+		return nil, err
+	}
+	ssh, err := secretcol.New(pool, schema.SSHKeypairsPrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	return []target{
+		credentialSecret{q: q, col: cred},
+		notificationChannelSecret{q: q, col: channel},
+		sshPrivateKey{q: q, col: ssh},
+	}, nil
+}
+
+func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
+
+type credentialSecret struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t credentialSecret) column() *secretcol.Column    { return t.col }
+func (t credentialSecret) name() secretreencrypt.Column { return secretreencrypt.Column(t.col.AAD()) }
+
+func (t credentialSecret) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListCredentialSecrets(ctx, db, sqlgen.ListCredentialSecretsParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t credentialSecret) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceCredentialSecret(ctx, db, sqlgen.ReplaceCredentialSecretParams{ID: sw.id, OldValue: sw.prev, NewValue: sw.next})
+	return n > 0, err
+}
+
+type notificationChannelSecret struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t notificationChannelSecret) column() *secretcol.Column { return t.col }
+func (t notificationChannelSecret) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t notificationChannelSecret) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListNotificationChannelSecrets(ctx, db, sqlgen.ListNotificationChannelSecretsParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t notificationChannelSecret) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceNotificationChannelSecret(ctx, db, sqlgen.ReplaceNotificationChannelSecretParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type sshPrivateKey struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t sshPrivateKey) column() *secretcol.Column    { return t.col }
+func (t sshPrivateKey) name() secretreencrypt.Column { return secretreencrypt.Column(t.col.AAD()) }
+
+func (t sshPrivateKey) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListSSHKeypairPrivateKeys(ctx, db, sqlgen.ListSSHKeypairPrivateKeysParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t sshPrivateKey) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceSSHKeypairPrivateKey(ctx, db, sqlgen.ReplaceSSHKeypairPrivateKeyParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}

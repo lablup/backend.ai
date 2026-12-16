@@ -50,13 +50,19 @@ type MachineSlot struct {
 	Table string
 	Type  entity.Type
 	Built bool
+	// Fields are the types of the field Machines the slot registers beside its own.
+	Fields []entity.Type
 }
 
 // MachineSlots returns the slots of machines.go.
 func MachineSlots() []MachineSlot {
 	var out []MachineSlot
 	for _, s := range machineSlots() {
-		out = append(out, MachineSlot{Table: s.table(), Type: s.entityType(), Built: s.built()})
+		slot := MachineSlot{Table: s.table(), Type: s.entityType(), Built: s.built()}
+		if f, ok := s.(fieldMachines); ok {
+			slot.Fields = f.fieldTypes()
+		}
+		out = append(out, slot)
 	}
 	return out
 }

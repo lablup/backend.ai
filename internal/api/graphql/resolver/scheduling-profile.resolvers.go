@@ -10,66 +10,157 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
 )
 
 // AdminCreateSchedulingProfile is the resolver for the adminCreateSchedulingProfile field.
 func (r *mutationResolver) AdminCreateSchedulingProfile(ctx context.Context, input gen.CreateSchedulingProfileInput) (*gen.SchedulingProfile, error) {
-	var zero *gen.SchedulingProfile
-	return zero, notImplemented("Mutation", "adminCreateSchedulingProfile", "SchedulingProfile")
+	in, err := schedulingProfileCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.SchedulingProfiles.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfileNode(p), nil
 }
 
 // UpdateSchedulingProfile is the resolver for the updateSchedulingProfile field.
 func (r *mutationResolver) UpdateSchedulingProfile(ctx context.Context, id uuid.UUID, input gen.UpdateSchedulingProfileInput) (*gen.SchedulingProfile, error) {
-	var zero *gen.SchedulingProfile
-	return zero, notImplemented("Mutation", "updateSchedulingProfile", "SchedulingProfile")
+	in, err := schedulingProfileUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.SchedulingProfiles.Update(ctx, schedulingProfileID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfileNode(p), nil
 }
 
 // PurgeSchedulingProfile is the resolver for the purgeSchedulingProfile field.
 func (r *mutationResolver) PurgeSchedulingProfile(ctx context.Context, id uuid.UUID) (*gen.SchedulingProfile, error) {
-	var zero *gen.SchedulingProfile
-	return zero, notImplemented("Mutation", "purgeSchedulingProfile", "SchedulingProfile")
+	p, err := r.SchedulingProfiles.Purge(ctx, schedulingProfileID(id))
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfileNode(p), nil
 }
 
 // ReplaceSchedulingProfileFairShareWeights is the resolver for the replaceSchedulingProfileFairShareWeights field.
 func (r *mutationResolver) ReplaceSchedulingProfileFairShareWeights(ctx context.Context, id uuid.UUID, input gen.ReplaceSchedulingProfileFairShareWeightsInput) (*gen.SchedulingProfile, error) {
-	var zero *gen.SchedulingProfile
-	return zero, notImplemented("Mutation", "replaceSchedulingProfileFairShareWeights", "SchedulingProfile")
+	in := schedulingprofile.ReplaceWeightsInput{Weights: make([]schedulingprofile.Weight, len(input.Weights))}
+	for i, w := range input.Weights {
+		in.Weights[i] = schedulingprofile.Weight{SlotName: w.SlotName, Weight: string(w.Weight)}
+	}
+	p, err := r.SchedulingProfiles.ReplaceWeights(ctx, schedulingProfileID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfileNode(p), nil
 }
 
 // SchedulingProfile is the resolver for the schedulingProfile field.
 func (r *queryResolver) SchedulingProfile(ctx context.Context, id uuid.UUID) (*gen.SchedulingProfile, error) {
-	var zero *gen.SchedulingProfile
-	return zero, notImplemented("Query", "schedulingProfile", "SchedulingProfile")
+	p, err := r.SchedulingProfiles.Get(ctx, schedulingProfileID(id))
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfileNode(p), nil
 }
 
 // AdminSchedulingProfiles is the resolver for the adminSchedulingProfiles field.
 func (r *queryResolver) AdminSchedulingProfiles(ctx context.Context, filter *gen.AdminSchedulingProfileFilter, orderBy []*gen.SchedulingProfileOrderBy, limit *int, offset *int) (*gen.SchedulingProfilePage, error) {
-	var zero *gen.SchedulingProfilePage
-	return zero, notImplemented("Query", "adminSchedulingProfiles", "SchedulingProfilePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := schedulingprofile.SearchInput{Order: schedulingProfileOrders(orderBy), Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = schedulingProfileFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := r.SchedulingProfiles.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.SchedulingProfilePage{Items: make([]*gen.SchedulingProfile, 0, len(res.Items)), TotalCount: res.Total}
+	for _, p := range res.Items {
+		out.Items = append(out.Items, schedulingProfileNode(p))
+	}
+	return out, nil
 }
 
 // AdminSchedulingProfileAggregate is the resolver for the adminSchedulingProfileAggregate field.
 func (r *queryResolver) AdminSchedulingProfileAggregate(ctx context.Context, filter *gen.AdminSchedulingProfileFilter, groupBy *gen.SchedulingProfileGroupBy, orderBy []*gen.SchedulingProfileAggregateOrderBy, limit *int) (*gen.SchedulingProfileAggregate, error) {
-	var zero *gen.SchedulingProfileAggregate
-	return zero, notImplemented("Query", "adminSchedulingProfileAggregate", "SchedulingProfileAggregate")
+	in := schedulingprofile.AggregateInput{
+		GroupBy: schedulingProfileGroups(groupBy), Order: schedulingProfileAggregateOrders(orderBy), Limit: limit,
+	}
+	if filter != nil {
+		f, err := schedulingProfileFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.SchedulingProfiles.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return schedulingProfileAggregate(in.GroupBy, res), nil
 }
 
 // Schedulers is the resolver for the schedulers field.
 func (r *queryResolver) Schedulers(ctx context.Context) ([]*gen.SchedulerKind, error) {
-	var zero []*gen.SchedulerKind
-	return zero, notImplemented("Query", "schedulers", "SchedulerKind")
+	list, err := r.SchedulingProfiles.ListSchedulers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return schedulerKinds(list), nil
 }
 
 // AgentSelectors is the resolver for the agentSelectors field.
 func (r *queryResolver) AgentSelectors(ctx context.Context) ([]*gen.AgentSelectorKind, error) {
-	var zero []*gen.AgentSelectorKind
-	return zero, notImplemented("Query", "agentSelectors", "AgentSelectorKind")
+	list, err := r.SchedulingProfiles.ListAgentSelectors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return agentSelectorKinds(list), nil
 }
 
 // ResourceGroups is the resolver for the resourceGroups field.
 func (r *schedulingProfileResolver) ResourceGroups(ctx context.Context, obj *gen.SchedulingProfile, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("SchedulingProfile", "resourceGroups", "ResourceGroupPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := resourcegroup.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	in.Filter.SchedulingProfileID = &query.UUIDFilter{Equals: &obj.EntityID}
+	if f := filter; f != nil {
+		in.Filter.And = []resourcegroup.Filter{{
+			EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Description: stringFilter(f.Description),
+			IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
+			SchedulingProfileID: uuidFilter(f.SchedulingProfileID), SessionProfileID: uuidFilter(f.SessionProfileID),
+			CreatedAt: timeFilter(f.CreatedAt),
+		}}
+	}
+	if orderBy != nil {
+		in.Order = resourceGroupOrders(orderBy)
+	}
+	res, err := r.Resolver.ResourceGroups.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	items, err := r.resourceGroupList(ctx, res.Items, false)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ResourceGroupPage{Items: items, TotalCount: res.Total}, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

@@ -1,0 +1,17 @@
+// Package sessionmachine holds the Machines of the session and of the kernel. A session Step
+// runs one operation of `store/worker/session` for rows and decides the result of each row from
+// the facts the operation returns: a moved session is Done, a session that waits for a resource
+// limit or for room on an agent is Wait, any other is Stale. A kernel Step moves a kernel when
+// the runtime reported what the transition reads.
+//
+// The Actions start the external operations through Runtime and record the answers:
+//
+//   - prepare_images (preparing), create_kernels (creating) and delete_kernels (stopping,
+//     terminating) of a session. An answer that gives up on a kernel is observed as failed and
+//     the Action returns Applied; a failed call is a failure row and Retry.
+//   - observe of a kernel (preparing, creating, running, terminating) reads the report of the
+//     runtime. Applied when an observed state changed, Done otherwise. A running or terminating
+//     kernel the runtime does not know is observed as terminated.
+//
+// Without a Runtime the Machines have no Actions: the reports come from the API.
+package sessionmachine

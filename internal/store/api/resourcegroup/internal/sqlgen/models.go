@@ -3,3 +3,35 @@
 //   sqlc v1.31.1
 
 package sqlgen
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+)
+
+type DomainResourceGroupAssignment struct {
+	DomainID         entity.DomainID
+	ResourceGroupID  entity.ResourceGroupID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type ProjectResourceGroupAssignment struct {
+	ProjectID        entity.ProjectID
+	ResourceGroupID  entity.ResourceGroupID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type UserResourceGroupAssignment struct {
+	UserID           entity.UserID
+	ResourceGroupID  entity.ResourceGroupID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}

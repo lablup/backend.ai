@@ -10,84 +10,165 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
+	"github.com/lablup/backend.ai/internal/domain/modelcard"
 )
 
 // Project is the resolver for the project field.
 func (r *modelCardResolver) Project(ctx context.Context, obj *gen.ModelCard) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("ModelCard", "project", "Project")
+	n, err := r.presetRelationNode(ctx, modelCardProjectTypeName, obj.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	project, _ := n.(*gen.Project)
+	return project, nil
 }
 
 // Vfolder is the resolver for the vfolder field.
 func (r *modelCardResolver) Vfolder(ctx context.Context, obj *gen.ModelCard) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("ModelCard", "vfolder", "VFolder")
+	n, err := r.presetRelationNode(ctx, modelCardVFolderTypeName, obj.VfolderID)
+	if err != nil {
+		return nil, err
+	}
+	folder, _ := n.(*gen.VFolder)
+	return folder, nil
 }
 
 // Creator is the resolver for the creator field.
 func (r *modelCardResolver) Creator(ctx context.Context, obj *gen.ModelCard) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("ModelCard", "creator", "User")
+	if obj.CreatorID == nil {
+		return nil, nil
+	}
+	n, err := r.presetRelationNode(ctx, modelCardUserTypeName, *obj.CreatorID)
+	if err != nil {
+		return nil, err
+	}
+	user, _ := n.(*gen.User)
+	return user, nil
 }
 
 // AvailablePresets is the resolver for the availablePresets field.
 func (r *modelCardResolver) AvailablePresets(ctx context.Context, obj *gen.ModelCard, filter *gen.DeploymentRevisionPresetFilter, orderBy []*gen.DeploymentRevisionPresetOrderBy, limit *int, offset *int) (*gen.DeploymentRevisionPresetPage, error) {
-	var zero *gen.DeploymentRevisionPresetPage
-	return zero, notImplemented("ModelCard", "availablePresets", "DeploymentRevisionPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deploymentrevisionpreset.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = deploymentRevisionPresetBaseFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = deploymentRevisionPresetOrders(orderBy)
+	}
+	res, err := r.ModelCards.AvailablePresets(ctx, modelCardID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetPage(res), nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *modelCardResolver) EntityLabels(ctx context.Context, obj *gen.ModelCard, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("ModelCard", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, modelcard.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // CreateModelCard is the resolver for the createModelCard field.
 func (r *mutationResolver) CreateModelCard(ctx context.Context, input gen.CreateModelCardInput) (*gen.ModelCard, error) {
-	var zero *gen.ModelCard
-	return zero, notImplemented("Mutation", "createModelCard", "ModelCard")
+	v, err := r.ModelCards.Create(ctx, modelCardCreateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return modelCardNode(v), nil
 }
 
 // UpdateModelCard is the resolver for the updateModelCard field.
 func (r *mutationResolver) UpdateModelCard(ctx context.Context, id uuid.UUID, input gen.UpdateModelCardInput) (*gen.ModelCard, error) {
-	var zero *gen.ModelCard
-	return zero, notImplemented("Mutation", "updateModelCard", "ModelCard")
+	v, err := r.ModelCards.Update(ctx, modelCardID(id), modelCardUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return modelCardNode(v), nil
 }
 
 // PurgeModelCard is the resolver for the purgeModelCard field.
 func (r *mutationResolver) PurgeModelCard(ctx context.Context, id uuid.UUID) (*gen.ModelCard, error) {
-	var zero *gen.ModelCard
-	return zero, notImplemented("Mutation", "purgeModelCard", "ModelCard")
+	v, err := r.ModelCards.Purge(ctx, modelCardID(id))
+	if err != nil {
+		return nil, err
+	}
+	return modelCardNode(v), nil
 }
 
 // PartialBulkUpdateModelCard is the resolver for the partialBulkUpdateModelCard field.
 func (r *mutationResolver) PartialBulkUpdateModelCard(ctx context.Context, input gen.PartialBulkUpdateModelCardInput) (*gen.PartialBulkModelCardPayload, error) {
-	var zero *gen.PartialBulkModelCardPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateModelCard", "PartialBulkModelCardPayload")
+	items := make([]modelcard.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = modelcard.UpdateItem{ID: modelCardID(it.ID), Input: modelCardUpdateInput(*it.Input)}
+	}
+	res, err := r.ModelCards.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return modelCardPayload(res), nil
 }
 
 // PartialBulkPurgeModelCard is the resolver for the partialBulkPurgeModelCard field.
 func (r *mutationResolver) PartialBulkPurgeModelCard(ctx context.Context, input gen.PartialBulkPurgeModelCardInput) (*gen.PartialBulkModelCardPayload, error) {
-	var zero *gen.PartialBulkModelCardPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeModelCard", "PartialBulkModelCardPayload")
+	res, err := r.ModelCards.PartialBulkPurge(ctx, modelCardIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return modelCardPayload(res), nil
 }
 
 // ModelCard is the resolver for the modelCard field.
 func (r *queryResolver) ModelCard(ctx context.Context, id uuid.UUID) (*gen.ModelCard, error) {
-	var zero *gen.ModelCard
-	return zero, notImplemented("Query", "modelCard", "ModelCard")
+	v, err := r.ModelCards.Get(ctx, modelCardID(id))
+	if err != nil {
+		return nil, err
+	}
+	return modelCardNode(v), nil
 }
 
 // AdminModelCards is the resolver for the adminModelCards field.
 func (r *queryResolver) AdminModelCards(ctx context.Context, filter *gen.AdminModelCardFilter, orderBy []*gen.ModelCardOrderBy, limit *int, offset *int) (*gen.ModelCardPage, error) {
-	var zero *gen.ModelCardPage
-	return zero, notImplemented("Query", "adminModelCards", "ModelCardPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := modelcard.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = modelCardAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = modelCardOrders(orderBy)
+	}
+	res, err := r.ModelCards.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelCardPage(res), nil
 }
 
 // ScopedModelCards is the resolver for the scopedModelCards field.
 func (r *queryResolver) ScopedModelCards(ctx context.Context, scope gen.ModelCardScope, filter *gen.ScopedModelCardFilter, orderBy []*gen.ModelCardOrderBy, limit *int, offset *int) (*gen.ModelCardPage, error) {
-	var zero *gen.ModelCardPage
-	return zero, notImplemented("Query", "scopedModelCards", "ModelCardPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := modelcard.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = modelCardScopedFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = modelCardOrders(orderBy)
+	}
+	res, err := r.ModelCards.ScopedSearch(ctx, modelCardScopes(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return modelCardPage(res), nil
 }
 
 // ModelCard returns gen.ModelCardResolver implementation.

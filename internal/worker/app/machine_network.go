@@ -1,9 +1,32 @@
 package app
 
-import "github.com/lablup/backend.ai/internal/domain/entity"
+import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	workernetwork "github.com/lablup/backend.ai/internal/store/worker/network"
+	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
+)
 
-// networkMachine is the slot of the Machine of `networks`. It registers nothing until the
-// entity moves: then this file builds the store and the Machine and registers it.
-func networkMachine() machineSlot {
-	return unbuilt{tbl: "networks", typ: entity.NetworkKind{}.Type()}
+// networkMachine is the slot of the Machine of `networks`. It has no Actions until a runtime
+// is configured.
+func networkMachine() machineSlot { return networkMachineSlot{} }
+
+type networkMachineSlot struct{}
+
+func (networkMachineSlot) table() string { return "networks" }
+
+func (networkMachineSlot) entityType() entity.Type { return entity.NetworkKind{}.Type() }
+
+func (networkMachineSlot) built() bool { return true }
+
+func (networkMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
+	networks, err := workernetwork.New(d.pool)
+	if err != nil {
+		return err
+	}
+	m, err := networkmachine.New(networks, nil)
+	if err != nil {
+		return err
+	}
+	return reconcile.Register(w, m, d.opts)
 }

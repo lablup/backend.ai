@@ -10,84 +10,171 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/vfolderapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 // CreateVFolder is the resolver for the createVFolder field.
 func (r *mutationResolver) CreateVFolder(ctx context.Context, input gen.CreateVFolderInput) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Mutation", "createVFolder", "VFolder")
+	in, err := vfolderCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.VFolders.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // CloneVFolder is the resolver for the cloneVFolder field.
 func (r *mutationResolver) CloneVFolder(ctx context.Context, id uuid.UUID, input gen.CloneVFolderInput) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Mutation", "cloneVFolder", "VFolder")
+	v, err := r.VFolders.Clone(ctx, vfolder.CloneInput{SourceID: vfolderID(id), Name: input.Name})
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // UpdateVFolder is the resolver for the updateVFolder field.
 func (r *mutationResolver) UpdateVFolder(ctx context.Context, id uuid.UUID, input gen.UpdateVFolderInput) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Mutation", "updateVFolder", "VFolder")
+	in, err := vfolderUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.VFolders.Update(ctx, vfolderID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // DeleteVFolder is the resolver for the deleteVFolder field.
 func (r *mutationResolver) DeleteVFolder(ctx context.Context, id uuid.UUID) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Mutation", "deleteVFolder", "VFolder")
+	v, err := r.VFolders.SoftDelete(ctx, vfolderID(id))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // RestoreVFolder is the resolver for the restoreVFolder field.
 func (r *mutationResolver) RestoreVFolder(ctx context.Context, id uuid.UUID) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Mutation", "restoreVFolder", "VFolder")
+	v, err := r.VFolders.Restore(ctx, vfolderID(id))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // PurgeVFolder is the resolver for the purgeVFolder field.
 func (r *mutationResolver) PurgeVFolder(ctx context.Context, id uuid.UUID, input *gen.PurgeVFolderInput) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Mutation", "purgeVFolder", "VFolder")
+	var opts vfolder.PurgeOptions
+	if input != nil {
+		opts = vfolderPurgeOptions(input.CascadeModelCard, input.Force)
+	}
+	v, err := r.VFolders.Purge(ctx, vfolderID(id), opts)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // PartialBulkCreateVFolder is the resolver for the partialBulkCreateVFolder field.
 func (r *mutationResolver) PartialBulkCreateVFolder(ctx context.Context, input gen.PartialBulkCreateVFolderInput) (*gen.PartialBulkCreateVFolderPayload, error) {
-	var zero *gen.PartialBulkCreateVFolderPayload
-	return zero, notImplemented("Mutation", "partialBulkCreateVFolder", "PartialBulkCreateVFolderPayload")
+	items := make([]vfolder.CreateInput, len(input.Items))
+	for i, it := range input.Items {
+		in, err := vfolderCreateInput(*it)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = in
+	}
+	res, err := r.VFolders.PartialBulkCreate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkCreateVFolderPayload{
+		Successes: make([]*gen.VFolder, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkCreateFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, vfolderNode(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkCreateFailure{Index: f.ID, Message: vfolderapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // PartialBulkUpdateVFolder is the resolver for the partialBulkUpdateVFolder field.
 func (r *mutationResolver) PartialBulkUpdateVFolder(ctx context.Context, input gen.PartialBulkUpdateVFolderInput) (*gen.PartialBulkVFolderPayload, error) {
-	var zero *gen.PartialBulkVFolderPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateVFolder", "PartialBulkVFolderPayload")
+	items := make([]vfolder.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := vfolderUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = vfolder.UpdateItem{ID: vfolderID(it.ID), Input: in}
+	}
+	res, err := r.VFolders.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPayload(res), nil
 }
 
 // PartialBulkDeleteVFolder is the resolver for the partialBulkDeleteVFolder field.
 func (r *mutationResolver) PartialBulkDeleteVFolder(ctx context.Context, input gen.PartialBulkDeleteVFolderInput) (*gen.PartialBulkVFolderPayload, error) {
-	var zero *gen.PartialBulkVFolderPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteVFolder", "PartialBulkVFolderPayload")
+	res, err := r.VFolders.PartialBulkSoftDelete(ctx, vfolderIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPayload(res), nil
 }
 
 // PartialBulkRestoreVFolder is the resolver for the partialBulkRestoreVFolder field.
 func (r *mutationResolver) PartialBulkRestoreVFolder(ctx context.Context, input gen.PartialBulkRestoreVFolderInput) (*gen.PartialBulkVFolderPayload, error) {
-	var zero *gen.PartialBulkVFolderPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreVFolder", "PartialBulkVFolderPayload")
+	res, err := r.VFolders.PartialBulkRestore(ctx, vfolderIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPayload(res), nil
 }
 
 // PartialBulkPurgeVFolder is the resolver for the partialBulkPurgeVFolder field.
 func (r *mutationResolver) PartialBulkPurgeVFolder(ctx context.Context, input gen.PartialBulkPurgeVFolderInput) (*gen.PartialBulkVFolderPayload, error) {
-	var zero *gen.PartialBulkVFolderPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeVFolder", "PartialBulkVFolderPayload")
+	res, err := r.VFolders.PartialBulkPurge(ctx, vfolderIDs(input.Ids), vfolderPurgeOptions(input.CascadeModelCard, input.Force))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPayload(res), nil
 }
 
 // UpdateVFolderMountPolicy is the resolver for the updateVFolderMountPolicy field.
 func (r *mutationResolver) UpdateVFolderMountPolicy(ctx context.Context, vfolderID uuid.UUID, userID uuid.UUID, input gen.UpdateVFolderMountPolicyInput) (*gen.VFolderMountPolicy, error) {
-	var zero *gen.VFolderMountPolicy
-	return zero, notImplemented("Mutation", "updateVFolderMountPolicy", "VFolderMountPolicy")
+	perm, err := mountPermissionOf(input.Permission, errcode.Update)
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.VFolders.PutMountPolicy(ctx, vfolder.MountPolicyInput{VFolderID: entity.NewID[entity.VFolderKind](vfolderID), UserID: entity.NewID[entity.UserKind](userID), Permission: perm})
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPolicyNode(p), nil
 }
 
 // PurgeVFolderMountPolicy is the resolver for the purgeVFolderMountPolicy field.
 func (r *mutationResolver) PurgeVFolderMountPolicy(ctx context.Context, vfolderID uuid.UUID, userID uuid.UUID) (*gen.VFolderMountPolicy, error) {
-	var zero *gen.VFolderMountPolicy
-	return zero, notImplemented("Mutation", "purgeVFolderMountPolicy", "VFolderMountPolicy")
+	p, err := r.VFolders.PurgeMountPolicy(ctx, entity.NewID[entity.VFolderKind](vfolderID), entity.NewID[entity.UserKind](userID))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPolicyNode(p), nil
 }
 
 // IssueVFolderFileToken is the resolver for the issueVFolderFileToken field.
@@ -98,44 +185,104 @@ func (r *mutationResolver) IssueVFolderFileToken(ctx context.Context, id uuid.UU
 
 // AdminVFolderAggregate is the resolver for the adminVFolderAggregate field.
 func (r *queryResolver) AdminVFolderAggregate(ctx context.Context, filter *gen.AdminVFolderFilter, groupBy *gen.VFolderGroupBy, orderBy []*gen.VFolderAggregateOrderBy, limit *int) (*gen.VFolderAggregate, error) {
-	var zero *gen.VFolderAggregate
-	return zero, notImplemented("Query", "adminVFolderAggregate", "VFolderAggregate")
+	in := vfolder.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		if in.Filter, err = vfolderAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = vfolderGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = vfolderAggregateOrders(orderBy)
+	}
+	res, err := r.VFolders.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderAggregate(in.GroupBy, res), nil
 }
 
 // Vfolder is the resolver for the vfolder field.
 func (r *queryResolver) Vfolder(ctx context.Context, id uuid.UUID) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("Query", "vfolder", "VFolder")
+	v, err := r.VFolders.Get(ctx, vfolderID(id))
+	if err != nil {
+		return nil, err
+	}
+	return vfolderNode(v), nil
 }
 
 // AdminVFolders is the resolver for the adminVFolders field.
 func (r *queryResolver) AdminVFolders(ctx context.Context, filter *gen.AdminVFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("Query", "adminVFolders", "VFolderPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := vfolder.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = vfolderAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = vfolderOrders(orderBy)
+	}
+	res, err := r.VFolders.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPage(res), nil
 }
 
 // ScopedVFolders is the resolver for the scopedVFolders field.
 func (r *queryResolver) ScopedVFolders(ctx context.Context, scope gen.VFolderScope, filter *gen.ScopedVFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("Query", "scopedVFolders", "VFolderPage")
+	in, err := r.vfolderScopedInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.VFolders.ScopedSearch(ctx, vfolderScopeOf(scope), in)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPage(res), nil
 }
 
 // MyVFolders is the resolver for the myVFolders field.
 func (r *queryResolver) MyVFolders(ctx context.Context, filter *gen.ScopedVFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("Query", "myVFolders", "VFolderPage")
+	in, err := r.vfolderScopedInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.VFolders.MySearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return vfolderPage(res), nil
 }
 
 // Project is the resolver for the project field.
 func (r *vFolderResolver) Project(ctx context.Context, obj *gen.VFolder) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("VFolder", "project", "Project")
+	n, err := r.loadersOf(ctx).nodes[projectTypeName].Load(ctx, nodeKey{First: obj.ProjectID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Project)
+	return v, nil
 }
 
 // Creator is the resolver for the creator field.
 func (r *vFolderResolver) Creator(ctx context.Context, obj *gen.VFolder) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("VFolder", "creator", "User")
+	if obj.CreatorID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: *obj.CreatorID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // StorageVolume is the resolver for the storageVolume field.
@@ -146,14 +293,24 @@ func (r *vFolderResolver) StorageVolume(ctx context.Context, obj *gen.VFolder) (
 
 // MountPolicies is the resolver for the mountPolicies field.
 func (r *vFolderResolver) MountPolicies(ctx context.Context, obj *gen.VFolder, limit *int, offset *int) (*gen.VFolderMountPolicyPage, error) {
-	var zero *gen.VFolderMountPolicyPage
-	return zero, notImplemented("VFolder", "mountPolicies", "VFolderMountPolicyPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.VFolders.ListMountPolicies(ctx, vfolderID(obj.EntityID), page)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.VFolderMountPolicyPage{Items: make([]*gen.VFolderMountPolicy, 0, len(res.Items)), TotalCount: res.Total}
+	for _, p := range res.Items {
+		out.Items = append(out.Items, vfolderPolicyNode(p))
+	}
+	return out, nil
 }
 
 // AutoMounts is the resolver for the autoMounts field.
 func (r *vFolderResolver) AutoMounts(ctx context.Context, obj *gen.VFolder, filter *gen.VFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("VFolder", "autoMounts", "VFolderAutoMountPage")
+	return r.autoMountsOf(ctx, vfolderautomount.Scope{VFolders: []entity.VFolderID{vfolderID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // Sessions is the resolver for the sessions field.
@@ -170,14 +327,17 @@ func (r *vFolderResolver) ModelCards(ctx context.Context, obj *gen.VFolder, filt
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *vFolderResolver) EntityLabels(ctx context.Context, obj *gen.VFolder, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("VFolder", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, vfolder.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // User is the resolver for the user field.
 func (r *vFolderMountPolicyResolver) User(ctx context.Context, obj *gen.VFolderMountPolicy) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("VFolderMountPolicy", "user", "User")
+	n, err := r.loadersOf(ctx).nodes[userTypeName].Load(ctx, nodeKey{First: obj.UserID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // VFolder returns gen.VFolderResolver implementation.
