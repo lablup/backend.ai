@@ -23,6 +23,7 @@ import (
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
+	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentlost"
@@ -72,6 +73,10 @@ type Options struct {
 	Retention retentionjob.Options
 	// Notification tunes the notification sender; a zero field takes the default of notificationjob.
 	Notification notificationjob.Options
+	// HistoryImport tunes the copy of the old scheduling histories at start-up: Off turns it
+	// off, Period (zero 180 days) is how far back it copies, Batch (zero 10000) the rows
+	// committed at a time.
+	HistoryImport historyimport.Options
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -85,6 +90,7 @@ type Completed struct {
 	agentLost       agentlost.Options
 	retention       retentionjob.Options
 	notification    notificationjob.Options
+	historyImport   historyimport.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -112,6 +118,9 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	if err := o.HistoryImport.Validate(); err != nil {
+		return Completed{}, err
+	}
 	secrets, err := o.SecretEncryption.Pool()
 	if err != nil {
 		return Completed{}, err
@@ -128,6 +137,7 @@ func (o Options) Complete() (Completed, error) {
 		secrets:         secrets,
 		retention:       retention,
 		notification:    notification,
+		historyImport:   o.HistoryImport,
 		postgres:        pg,
 		shutdownTimeout: o.ShutdownTimeout,
 		reconcile: reconcile.Config{
@@ -218,7 +228,11 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification}); err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
+	imports, err := newHistoryImport(pool, c.historyImport)
+	if err != nil {
+		return nil, err
+	}
+	return &Worker{pool: pool, runtimes: []routine.Routine{imports}, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change

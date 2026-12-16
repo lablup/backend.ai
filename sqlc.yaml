@@ -513,6 +513,12 @@ sql:
         <<: *go
         out: internal/store/common/runtimeobject/internal/sqlgen
 
+  - <<: *store
+    queries: internal/store/worker/historyimport/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/historyimport/internal/sqlgen
   # Stores of the entities that have not moved. A moved entity uncomments its own line(s) and
   # adds its queries.sql; a line is the only change in this file, so entities do not conflict.
   # API server stores:
