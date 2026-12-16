@@ -100,17 +100,9 @@ func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, s
 	return added, nil
 }
 
-// staleReason is the error message of a delivery of a change before the read position of its rule.
-const staleReason = "rule was turned off"
-
-// Due first gives up the pending deliveries of a change older than the read position of their
-// rule (a rule that was off and is on again, or a change older than the overlap that was never
-// sent), then returns at most limit pending deliveries whose next attempt has come and whose rule,
+// Due returns at most limit pending deliveries whose next attempt has come and whose rule,
 // channel and channel type are on.
 func (s *Store) Due(ctx context.Context, limit int) ([]notificationdispatch.Due, error) {
-	if _, err := s.q.FailStaleDeliveries(ctx, s.pool, text(staleReason)); err != nil {
-		return nil, fmt.Errorf("give up the stale deliveries: %w", err)
-	}
 	rows, err := s.q.ListDue(ctx, s.pool, sqlgen.ListDueParams{ChannelKind: channelKind(), Lim: int32(min(limit, math.MaxInt32))})
 	if err != nil {
 		return nil, fmt.Errorf("list the due deliveries: %w", err)

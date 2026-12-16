@@ -62,12 +62,3 @@ WHERE rule_id = @rule_id AND history_id = @history_id AND status = 'pending';
 UPDATE notification_deliveries
 SET status = 'failed', attempts = attempts + 1, next_attempt_at = NULL, error_message = @error_message, updated_at = now()
 WHERE rule_id = @rule_id AND history_id = @history_id AND status = 'pending';
-
--- name: FailStaleDeliveries :execrows
--- Gives up the pending deliveries of a change older than the read position of its rule. The
--- position moves to now when a rule is created or turned on again, so what happened while it
--- was off is not sent.
-UPDATE notification_deliveries d
-SET status = 'failed', next_attempt_at = NULL, error_message = @error_message, updated_at = now()
-FROM notification_rules r
-WHERE r.id = d.rule_id AND d.status = 'pending' AND d.history_created_at < r.delivered_until;

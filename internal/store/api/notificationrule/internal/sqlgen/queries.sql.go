@@ -93,6 +93,27 @@ func (q *Queries) GetNotificationRule(ctx context.Context, db DBTX, id entity.No
 	return i, err
 }
 
+const giveUpPendingDeliveries = `-- name: GiveUpPendingDeliveries :execrows
+UPDATE notification_deliveries
+SET status = 'failed', next_attempt_at = NULL, error_message = $1, updated_at = now()
+WHERE rule_id = $2 AND status = 'pending'
+`
+
+type GiveUpPendingDeliveriesParams struct {
+	ErrorMessage pgtype.Text
+	RuleID       entity.NotificationRuleID
+}
+
+// Gives up the pending deliveries of a rule that is turned on again: what happened while it was
+// off is not sent.
+func (q *Queries) GiveUpPendingDeliveries(ctx context.Context, db DBTX, arg GiveUpPendingDeliveriesParams) (int64, error) {
+	result, err := db.Exec(ctx, giveUpPendingDeliveries, arg.ErrorMessage, arg.RuleID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockNotificationRule = `-- name: LockNotificationRule :one
 SELECT id, name, description, rule_type, channel_id, message_template, enabled, created_by, created_at, updated_at, delivered_until
 FROM notification_rules

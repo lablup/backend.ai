@@ -80,6 +80,9 @@ type updateSpec struct {
 	in notificationchannel.UpdateInput
 }
 
+// channelOffReason is the error message of a delivery given up when its channel is turned on again.
+const channelOffReason = "channel was turned off"
+
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[notificationchannel.Channel], error) {
 	s := u.s
 	var none row.Updated[notificationchannel.Channel]
@@ -136,6 +139,12 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[notifica
 	r, err := s.q.UpdateNotificationChannel(ctx, tx, p)
 	if err != nil {
 		return none, db.TranslateError(err, notificationchannel.Type(), errcode.Update)
+	}
+	if !cur.Enabled && r.Enabled {
+		given := sqlgen.GiveUpPendingDeliveriesOfChannelParams{ErrorMessage: pgtype.Text{String: channelOffReason, Valid: true}, ChannelID: u.id}
+		if _, err := s.q.GiveUpPendingDeliveriesOfChannel(ctx, tx, given); err != nil {
+			return none, db.TranslateError(err, notificationchannel.Type(), errcode.Update)
+		}
 	}
 	v := toChannel(r)
 	if v.SecretFields, err = notificationchannel.SecretFields(secretJSON); err != nil {

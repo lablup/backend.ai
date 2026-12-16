@@ -70,24 +70,6 @@ func (q *Queries) CollectDeliveries(ctx context.Context, db DBTX, arg CollectDel
 	return result.RowsAffected(), nil
 }
 
-const failStaleDeliveries = `-- name: FailStaleDeliveries :execrows
-UPDATE notification_deliveries d
-SET status = 'failed', next_attempt_at = NULL, error_message = $1, updated_at = now()
-FROM notification_rules r
-WHERE r.id = d.rule_id AND d.status = 'pending' AND d.history_created_at < r.delivered_until
-`
-
-// Gives up the pending deliveries of a change older than the read position of its rule. The
-// position moves to now when a rule is created or turned on again, so what happened while it
-// was off is not sent.
-func (q *Queries) FailStaleDeliveries(ctx context.Context, db DBTX, errorMessage pgtype.Text) (int64, error) {
-	result, err := db.Exec(ctx, failStaleDeliveries, errorMessage)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const listCollectableRules = `-- name: ListCollectableRules :many
 SELECT r.id, r.rule_type
 FROM notification_rules r

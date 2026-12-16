@@ -80,26 +80,26 @@ func addUser(t *testing.T, pool *pgxpool.Pool) entity.UserID {
 	return entity.NewID[entity.UserKind](id)
 }
 
-// grants is a PermissionReader that gives a user the same bits on every entity and every scope.
-// The users of the tests that are not in bits hold none.
-type grants struct {
-	bits map[entity.UserID]rbac.Permission
-}
-
-func (g grants) Owned(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
-	for _, id := range ids {
-		out[id] = g.bits[u.ID]
+// grantGlobal gives the user a role of the global scope that holds READ and CREATE on the notification
+// channels and the notification rules.
+func grantGlobal(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID, user entity.UserID) {
+	t.Helper()
+	ctx := t.Context()
+	var role uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('global-'||gen_random_uuid()::text, 'custom', 'ready', $1, $2) RETURNING id`, string(global.Type), global.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
 	}
-	return out, nil
-}
-
-func (g grants) Governed(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
-	for _, s := range q.Scopes {
-		out[s] = g.bits[u.ID]
+	for _, typ := range []string{"notification_channel", "notification_rule"} {
+		for _, b := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionCreate} {
+			if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, typ, int16(b)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	return out, nil
+	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // provision makes the graph node of a row inserted by hand, in the global scope.
@@ -130,7 +130,6 @@ type env struct {
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
-	g := grants{bits: map[entity.UserID]rbac.Permission{}}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
@@ -144,9 +143,10 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	sw := &switcher{enabled: map[entityext.Name]bool{}}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	store, err := notificationchannelstore.New(notificationchannelstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(g, singletons),
+		Gate:      gate,
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
@@ -158,7 +158,7 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	admin, holder := addUser(t, pool), addUser(t, pool)
-	g.bits[holder] = rbac.PermissionRead | rbac.PermissionCreate
+	grantGlobal(t, pool, gate.GlobalID(), holder)
 	return env{
 		store: store, pool: pool, switcher: sw, adminUser: admin,
 		admin: ctxOf(admin, rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User),
@@ -508,6 +508,38 @@ func TestRoleOfTheGlobalScope(t *testing.T) {
 	for op, err := range writes {
 		if !errcodeIs(err, errcode.Forbidden) {
 			t.Errorf("%s by a monitor = %v, want Forbidden", op, err)
+		}
+	}
+}
+
+// A channel turned on again gives up the pending deliveries of its rules; one that stays on does not.
+func TestReenableGivesUpThePendingDeliveriesOfItsRules(t *testing.T) {
+	e := newEnv(t)
+	on, off := true, false
+	created, err := e.store.Create(e.admin, webhookInput("hook"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := addRule(t, e, created.ID)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO notification_deliveries (rule_id, history_id, history_created_at, target_type, target_id, next_attempt_at)
+		VALUES ($1, gen_random_uuid(), now(), 'session', gen_random_uuid(), now())`, rule); err != nil {
+		t.Fatal(err)
+	}
+	state := func() (status string) {
+		if err := e.pool.QueryRow(t.Context(), `SELECT status FROM notification_deliveries WHERE rule_id = $1`, rule).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+	for _, step := range []struct {
+		enabled *bool
+		want    string
+	}{{&on, "pending"}, {&off, "pending"}, {&on, "failed"}} {
+		if _, err := e.store.Update(e.admin, created.ID, notificationchannel.UpdateInput{Enabled: step.enabled}); err != nil {
+			t.Fatal(err)
+		}
+		if got := state(); got != step.want {
+			t.Errorf("after enabled = %v: delivery = %s, want %s", *step.enabled, got, step.want)
 		}
 	}
 }

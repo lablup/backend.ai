@@ -8,12 +8,7 @@
 //     committed late. A delivery of one (rule, history row) is added once. A rule of a disabled
 //     channel, of a disabled channel type, of a channel type no sender sends or of a rule type
 //     the worker does not send gets none, and its position moves all the same.
-//   - Due first gives up (failed, "rule was turned off") the pending deliveries of a change older
-//     than the read position of their rule. The position moves to now when a rule is created
-//     or turned on again, so a change of the time it was off is not sent. A channel has no
-//     position: the position of its rules keeps moving while it is off, so a delivery that
-//     waited longer than the overlap is given up and a shorter wait is sent when it is on.
-//     Due then returns the pending deliveries whose next attempt has come and whose rule, channel and
+//   - Due returns the pending deliveries whose next attempt has come and whose rule, channel and
 //     channel type are on, with the channel and the values of the message. The secret of the
 //     channel is decrypted here.
 //   - Succeeded, Retry and Failed record the result of one attempt. They change only a pending

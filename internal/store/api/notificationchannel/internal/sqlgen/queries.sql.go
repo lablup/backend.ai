@@ -79,6 +79,26 @@ func (q *Queries) GetNotificationChannel(ctx context.Context, db DBTX, id entity
 	return i, err
 }
 
+const giveUpPendingDeliveriesOfChannel = `-- name: GiveUpPendingDeliveriesOfChannel :execrows
+UPDATE notification_deliveries
+SET status = 'failed', next_attempt_at = NULL, error_message = $1, updated_at = now()
+WHERE status = 'pending' AND rule_id IN (SELECT id FROM notification_rules WHERE channel_id = $2)
+`
+
+type GiveUpPendingDeliveriesOfChannelParams struct {
+	ErrorMessage pgtype.Text
+	ChannelID    entity.NotificationChannelID
+}
+
+// Gives up the pending deliveries of the rules of a channel that is turned on again.
+func (q *Queries) GiveUpPendingDeliveriesOfChannel(ctx context.Context, db DBTX, arg GiveUpPendingDeliveriesOfChannelParams) (int64, error) {
+	result, err := db.Exec(ctx, giveUpPendingDeliveriesOfChannel, arg.ErrorMessage, arg.ChannelID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listNotificationChannelSecrets = `-- name: ListNotificationChannelSecrets :many
 SELECT id, secret
 FROM notification_channels

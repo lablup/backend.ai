@@ -11,6 +11,10 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate, Purge, PartialBulkPurge and GlobalSearch are one
 //     line each that calls internal/store/api/standard with channelRows. A purge of a channel
 //     that a rule uses is a conflict.
+//   - An Update that turns a channel on again gives up the pending deliveries of its rules
+//     (failed, "channel was turned off") in the same transaction. Turning a channel type off
+//     and on (EnableType, DisableType) does not: its pending deliveries wait and are sent when
+//     the type is on again.
 //   - A read gives the names of the secret fields that have a value and never the secret.
 //   - Types, EnableType and DisableType list and switch the entity extensions.
 //

@@ -303,35 +303,30 @@ func TestDueLeavesOutADeliveryOfARuleThatIsOff(t *testing.T) {
 	}
 }
 
-// A pending delivery of a change before the read position of its rule is given up when the rule
-// is turned on again, and a delivery of a change after the position is still sent.
-func TestDueGivesUpTheDeliveriesOfTheTimeARuleWasOff(t *testing.T) {
+// A delivery put off with Retry stays pending after the read position of its rule has moved
+// past its change, and is due again when its time comes.
+func TestRetryOutlivesTheReadPosition(t *testing.T) {
 	e := newEnv(t)
 	rule := e.rule(t, e.channel(t, "webhook", true, ""), "session.terminated")
 	session := e.session(t, "s")
-	old := e.history(t, historyRow{"session", session, "running", "terminated", "success", 30 * time.Minute})
-	e.exec(t, `UPDATE notification_rules SET delivered_until = now() - interval '2 hours' WHERE id = $1`, rule)
-	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 1 {
+	history := e.history(t, historyRow{"session", session, "running", "terminated", "success", 10 * time.Minute})
+	ref := notificationdispatch.Ref{Rule: ruleID(rule), History: history}
+	const short = time.Second
+	if added, err := e.store.Collect(t.Context(), short, channelTypes()); err != nil || added != 1 {
 		t.Fatalf("Collect() = %d, %v, want 1", added, err)
 	}
-	e.exec(t, `UPDATE notification_rules SET enabled = false WHERE id = $1`, rule)
-	e.exec(t, `UPDATE notification_rules SET enabled = true, delivered_until = now() - interval '1 minute' WHERE id = $1`, rule)
-	due, err := e.store.Due(t.Context(), 10)
-	if err != nil || len(due) != 0 {
-		t.Fatalf("Due() after the rule is on again = %+v, %v, want none", due, err)
-	}
-	var status, reason string
-	if err := e.pool.QueryRow(t.Context(), `SELECT status, error_message FROM notification_deliveries WHERE rule_id = $1 AND history_id = $2`, rule, old).Scan(&status, &reason); err != nil {
+	if err := e.store.Retry(t.Context(), ref, time.Now().Add(time.Hour), "down"); err != nil {
 		t.Fatal(err)
 	}
-	if status != "failed" || reason != "rule was turned off" {
-		t.Errorf("delivery = %s, %q, want failed, \"rule was turned off\"", status, reason)
+	if _, err := e.store.Collect(t.Context(), short, channelTypes()); err != nil {
+		t.Fatal(err)
 	}
-	fresh := e.history(t, historyRow{"session", e.session(t, "t"), "running", "terminated", "success", time.Second})
-	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 1 {
-		t.Fatalf("Collect() = %d, %v, want 1", added, err)
+	var past bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT d.history_created_at < r.delivered_until FROM notification_deliveries d JOIN notification_rules r ON r.id = d.rule_id WHERE d.rule_id = $1`, rule).Scan(&past); err != nil || !past {
+		t.Fatalf("the position is past the change = %v, %v, want true", past, err)
 	}
-	if due, err := e.store.Due(t.Context(), 10); err != nil || len(due) != 1 || due[0].HistoryID != fresh {
-		t.Errorf("Due() = %+v, %v, want the delivery after the position", due, err)
+	e.exec(t, `UPDATE notification_deliveries SET next_attempt_at = now() - interval '1 second' WHERE rule_id = $1`, rule)
+	if due, err := e.store.Due(t.Context(), 10); err != nil || len(due) != 1 || due[0].HistoryID != history {
+		t.Errorf("Due() = %+v, %v, want the delayed delivery", due, err)
 	}
 }

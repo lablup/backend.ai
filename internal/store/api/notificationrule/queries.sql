@@ -41,3 +41,10 @@ WHERE id = @id;
 SELECT id
 FROM notification_channels
 WHERE id = @id;
+
+-- name: GiveUpPendingDeliveries :execrows
+-- Gives up the pending deliveries of a rule that is turned on again: what happened while it was
+-- off is not sent.
+UPDATE notification_deliveries
+SET status = 'failed', next_attempt_at = NULL, error_message = @error_message, updated_at = now()
+WHERE rule_id = @rule_id AND status = 'pending';

@@ -10,7 +10,8 @@
 //     rows from `delivered_until`, which a new rule sets to now.
 //   - Get, BulkGet, Update, PartialBulkUpdate, Purge, PartialBulkPurge and GlobalSearch are one
 //     line each that calls internal/store/api/standard with ruleRows. A rule that is turned on
-//     again moves `delivered_until` to now, so it sends the changes after that time only. A
+//     again moves `delivered_until` to now and, in the same transaction, gives up its pending
+//     deliveries (failed, "rule was turned off"), so it sends the changes after that time only. A
 //     purge deletes the deliveries of the rule with the row.
 //   - SearchInChannel reads one page of the rules of a channel, and Deliveries one page of the
 //     deliveries of a rule, the newest first.

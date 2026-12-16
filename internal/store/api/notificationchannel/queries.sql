@@ -36,3 +36,9 @@ SELECT EXISTS (SELECT 1 FROM notification_rules WHERE channel_id = @id)::boolean
 -- name: PurgeNotificationChannel :execrows
 DELETE FROM notification_channels
 WHERE id = @id;
+
+-- name: GiveUpPendingDeliveriesOfChannel :execrows
+-- Gives up the pending deliveries of the rules of a channel that is turned on again.
+UPDATE notification_deliveries
+SET status = 'failed', next_attempt_at = NULL, error_message = @error_message, updated_at = now()
+WHERE status = 'pending' AND rule_id IN (SELECT id FROM notification_rules WHERE channel_id = @channel_id);

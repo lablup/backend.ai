@@ -16,3 +16,6 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[notificationrule.OrderField
 	delete(m, notificationrule.OrderUpdatedAt)
 	return s.spec, m
 }
+
+// DeliverySpecOf exposes the search Spec of the deliveries, to check the plan of its statement.
+func DeliverySpecOf(s *Store) *search.Spec { return s.deliverySpec }

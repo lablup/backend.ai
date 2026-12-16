@@ -22,10 +22,12 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	notificationrulestore "github.com/lablup/backend.ai/internal/store/api/notificationrule"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 )
@@ -62,26 +64,26 @@ func addUser(t *testing.T, pool *pgxpool.Pool) entity.UserID {
 	return entity.NewID[entity.UserKind](id)
 }
 
-// grants is a PermissionReader that gives a user the same bits on every entity and every scope.
-// The users of the tests that are not in bits hold none.
-type grants struct {
-	bits map[entity.UserID]rbac.Permission
-}
-
-func (g grants) Owned(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
-	for _, id := range ids {
-		out[id] = g.bits[u.ID]
+// grantGlobal gives the user a role of the global scope that holds READ and CREATE on the notification
+// channels and the notification rules.
+func grantGlobal(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID, user entity.UserID) {
+	t.Helper()
+	ctx := t.Context()
+	var role uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('global-'||gen_random_uuid()::text, 'custom', 'ready', $1, $2) RETURNING id`, string(global.Type), global.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
 	}
-	return out, nil
-}
-
-func (g grants) Governed(_ context.Context, _ pgx.Tx, u requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
-	for _, s := range q.Scopes {
-		out[s] = g.bits[u.ID]
+	for _, typ := range []string{"notification_channel", "notification_rule"} {
+		for _, b := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionCreate} {
+			if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, typ, int16(b)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	return out, nil
+	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // provision makes the graph node of a row inserted by hand, in the global scope.
@@ -111,14 +113,14 @@ type env struct {
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool := dbtest.New(t)
-	g := grants{bits: map[entity.UserID]rbac.Permission{}}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	store, err := notificationrulestore.New(notificationrulestore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(g, singletons),
+		Gate:      gate,
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
@@ -127,7 +129,7 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	admin, holder := addUser(t, pool), addUser(t, pool)
-	g.bits[holder] = rbac.PermissionRead | rbac.PermissionCreate
+	grantGlobal(t, pool, gate.GlobalID(), holder)
 	return env{
 		store: store, pool: pool, adminUser: admin, admin: ctxOf(admin, rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User),
 		role: ctxOf(holder, rbac.User), mon: ctxOf(addUser(t, pool), rbac.Monitor),
@@ -494,10 +496,19 @@ func TestRoleOfTheGlobalScope(t *testing.T) {
 	}
 }
 
-// The deliveries of a rule, newest first, are read through ix_notification_deliveries_rule_created_at.
+// The statement of the deliveries of a rule, newest first, is served by ix_notification_deliveries_rule_created_at.
 func TestDeliveriesOrderIsServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	rule := e.rule(t, e.channel(t), "r")
+	spec := notificationrulestore.DeliverySpecOf(e.store)
+	stmt, err := spec.Statement(search.Query{
+		Where:   search.Eq(schema.NotificationDeliveriesRuleID, rule.ID),
+		Order:   []search.OrderBy{{Ref: search.Col(schema.NotificationDeliveriesCreatedAt), Direction: query.Desc}},
+		Columns: []schema.AnyCol{spec.IDColumn()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tx, err := e.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -506,7 +517,7 @@ func TestDeliveriesOrderIsServedByAnIndex(t *testing.T) {
 	if _, err := tx.Exec(t.Context(), `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(t.Context(), `EXPLAIN SELECT rule_id FROM notification_deliveries WHERE rule_id = $1 ORDER BY created_at DESC LIMIT 20`, rule.ID.UUID())
+	rows, err := tx.Query(t.Context(), "EXPLAIN "+stmt.SQL, stmt.Args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -521,5 +532,52 @@ func TestDeliveriesOrderIsServedByAnIndex(t *testing.T) {
 	}
 	if !strings.Contains(plan.String(), "ix_notification_deliveries_rule_created_at") {
 		t.Errorf("the plan does not use the index:\n%s", plan.String())
+	}
+}
+
+func (e env) pendingDelivery(t *testing.T, rule entity.NotificationRuleID) {
+	t.Helper()
+	e.exec(t, `INSERT INTO notification_deliveries (rule_id, history_id, history_created_at, target_type, target_id, next_attempt_at)
+		VALUES ($1, gen_random_uuid(), now(), 'session', gen_random_uuid(), now())`, rule.UUID())
+}
+
+func (e env) deliveryState(t *testing.T, rule entity.NotificationRuleID) (status, reason string) {
+	t.Helper()
+	var msg *string
+	if err := e.pool.QueryRow(t.Context(), `SELECT status, error_message FROM notification_deliveries WHERE rule_id = $1`, rule.UUID()).Scan(&status, &msg); err != nil {
+		t.Fatal(err)
+	}
+	if msg != nil {
+		reason = *msg
+	}
+	return status, reason
+}
+
+// A rule turned on again gives up its pending deliveries in the transaction of the update; a
+// rule that was on keeps them.
+func TestReenableGivesUpThePendingDeliveries(t *testing.T) {
+	e := newEnv(t)
+	on, off := true, false
+	kept := e.rule(t, e.channel(t), "kept")
+	e.pendingDelivery(t, kept.ID)
+	if _, err := e.store.Update(e.admin, kept.ID, notificationrule.UpdateInput{Enabled: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.deliveryState(t, kept.ID); status != "pending" {
+		t.Errorf("a rule that stays on: delivery = %s, want pending", status)
+	}
+	turned := e.rule(t, e.channel(t), "turned")
+	e.pendingDelivery(t, turned.ID)
+	if _, err := e.store.Update(e.admin, turned.ID, notificationrule.UpdateInput{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.deliveryState(t, turned.ID); status != "pending" {
+		t.Errorf("turning off: delivery = %s, want pending", status)
+	}
+	if _, err := e.store.Update(e.admin, turned.ID, notificationrule.UpdateInput{Enabled: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := e.deliveryState(t, turned.ID); status != "failed" || reason != "rule was turned off" {
+		t.Errorf("turning on again: delivery = %s, %q, want failed, \"rule was turned off\"", status, reason)
 	}
 }

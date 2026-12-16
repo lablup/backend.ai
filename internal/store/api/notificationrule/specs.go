@@ -94,6 +94,9 @@ type updateSpec struct {
 	in notificationrule.UpdateInput
 }
 
+// ruleOffReason is the error message of a delivery given up when its rule is turned on again.
+const ruleOffReason = "rule was turned off"
+
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[notificationrule.Rule], error) {
 	s := u.s
 	var none row.Updated[notificationrule.Rule]
@@ -126,6 +129,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[notifica
 	r, err := s.q.UpdateNotificationRule(ctx, tx, p)
 	if err != nil {
 		return none, db.TranslateError(err, notificationrule.Type(), errcode.Update)
+	}
+	if !cur.Enabled && r.Enabled {
+		if _, err := s.q.GiveUpPendingDeliveries(ctx, tx, sqlgen.GiveUpPendingDeliveriesParams{ErrorMessage: pgtype.Text{String: ruleOffReason, Valid: true}, RuleID: u.id}); err != nil {
+			return none, db.TranslateError(err, notificationrule.Type(), errcode.Update)
+		}
 	}
 	return row.Updated[notificationrule.Rule]{Value: toRule(r), Change: row.Changed}, nil
 }
