@@ -191,6 +191,12 @@ type CreateInput struct {
 	Revision             RevisionInput
 }
 
+// AddRevisionInput is the input of the add of a revision to a deployment.
+type AddRevisionInput struct {
+	DeploymentID entity.DeploymentID
+	Revision     RevisionInput
+}
+
 // ActivateInput is the input of the activation of a revision.
 type ActivateInput struct {
 	DeploymentID entity.DeploymentID

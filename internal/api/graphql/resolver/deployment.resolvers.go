@@ -14,6 +14,9 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Domain is the resolver for the domain field.
@@ -46,50 +49,141 @@ func (r *deploymentResolver) Owner(ctx context.Context, obj *gen.Deployment) (*g
 
 // TargetRevision is the resolver for the targetRevision field.
 func (r *deploymentResolver) TargetRevision(ctx context.Context, obj *gen.Deployment) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("Deployment", "targetRevision", "DeploymentRevision")
+	if obj.TargetRevisionID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeploymentRevision](ctx, r.Resolver, deploymentRevisionTypeName, *obj.TargetRevisionID)
 }
 
 // CurrentRevision is the resolver for the currentRevision field.
 func (r *deploymentResolver) CurrentRevision(ctx context.Context, obj *gen.Deployment) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("Deployment", "currentRevision", "DeploymentRevision")
+	if obj.CurrentRevisionID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeploymentRevision](ctx, r.Resolver, deploymentRevisionTypeName, *obj.CurrentRevisionID)
 }
 
 // Revisions is the resolver for the revisions field.
 func (r *deploymentResolver) Revisions(ctx context.Context, obj *gen.Deployment, filter *gen.DeploymentRevisionFilter, orderBy []*gen.DeploymentRevisionOrderBy, limit *int, offset *int) (*gen.DeploymentRevisionPage, error) {
-	var zero *gen.DeploymentRevisionPage
-	return zero, notImplemented("Deployment", "revisions", "DeploymentRevisionPage")
+	var f *gen.AdminDeploymentRevisionFilter
+	if filter != nil {
+		f = &gen.AdminDeploymentRevisionFilter{
+			FieldID: filter.FieldID, DeploymentID: filter.DeploymentID, RevisionNumber: filter.RevisionNumber, ImageID: filter.ImageID,
+			ModelVfolderID: filter.ModelVfolderID, ResourceGroupID: filter.ResourceGroupID, RuntimeVariantID: filter.RuntimeVariantID,
+			RevisionPresetID: filter.RevisionPresetID, ClusterMode: filter.ClusterMode, ClusterSize: filter.ClusterSize, CreatedAt: filter.CreatedAt,
+		}
+	}
+	in, err := revisionSearch(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.SearchRevisions(ctx, deploymentID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return revisionPage(res), nil
 }
 
 // Sessions is the resolver for the sessions field.
 func (r *deploymentResolver) Sessions(ctx context.Context, obj *gen.Deployment, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("Deployment", "sessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	ids, err := r.Deployments.ReplicaIDs(ctx, deploymentID(obj.EntityID))
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = sessionFilter(gen.AdminSessionFilter{
+			EntityID: filter.EntityID, Name: filter.Name, SessionType: filter.SessionType, Tier: filter.Tier, Priority: filter.Priority,
+			IsPreemptible: filter.IsPreemptible, ClusterSize: filter.ClusterSize, Tag: filter.Tag, State: filter.State,
+			DesiredState: filter.DesiredState, Result: filter.Result, NetworkType: filter.NetworkType, NetworkID: filter.NetworkID,
+			ProjectID: filter.ProjectID, UserID: filter.UserID, ResourceGroupID: filter.ResourceGroupID, SessionGroupID: filter.SessionGroupID,
+			ReplicaID: filter.ReplicaID, BatchTimeoutSec: filter.BatchTimeoutSec, RequestedStartsAt: filter.RequestedStartsAt,
+			StartedAt: filter.StartedAt, TerminatedAt: filter.TerminatedAt, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	// A deployment with no replica has no session: the empty In is not a filter.
+	if len(ids) == 0 {
+		return &gen.SessionPage{Items: []*gen.Session{}}, nil
+	}
+	in.Filter = session.Filter{And: []session.Filter{in.Filter, {ReplicaID: &query.UUIDFilter{In: ids}}}}
+	res, err := ops.ScopedSearch(ctx, []session.Scope{session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // ReplicaGroups is the resolver for the replicaGroups field.
 func (r *deploymentResolver) ReplicaGroups(ctx context.Context, obj *gen.Deployment, filter *gen.ReplicaGroupFilter, orderBy []*gen.ReplicaGroupOrderBy, limit *int, offset *int) (*gen.ReplicaGroupPage, error) {
-	var zero *gen.ReplicaGroupPage
-	return zero, notImplemented("Deployment", "replicaGroups", "ReplicaGroupPage")
+	in, err := groupSearch(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.SearchGroups(ctx, deploymentID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ReplicaGroupPage{Items: make([]*gen.ReplicaGroup, 0, len(res.Items)), TotalCount: res.Total}
+	for _, g := range res.Items {
+		out.Items = append(out.Items, groupNode(g))
+	}
+	return out, nil
 }
 
 // Replicas is the resolver for the replicas field.
 func (r *deploymentResolver) Replicas(ctx context.Context, obj *gen.Deployment, filter *gen.ReplicaFilter, orderBy []*gen.ReplicaOrderBy, limit *int, offset *int) (*gen.ReplicaPage, error) {
-	var zero *gen.ReplicaPage
-	return zero, notImplemented("Deployment", "replicas", "ReplicaPage")
+	in, err := replicaSearch(ctx, replicaFilterOf(filter), orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.SearchReplicas(ctx, deploymentID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return replicaPage(res), nil
 }
 
 // AccessTokens is the resolver for the accessTokens field.
 func (r *deploymentResolver) AccessTokens(ctx context.Context, obj *gen.Deployment, limit *int, offset *int) (*gen.DeploymentAccessTokenPage, error) {
-	var zero *gen.DeploymentAccessTokenPage
-	return zero, notImplemented("Deployment", "accessTokens", "DeploymentAccessTokenPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.SearchTokens(ctx, deploymentID(obj.EntityID), deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]{Page: page, Skip: pageSkip(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.DeploymentAccessTokenPage{Items: make([]*gen.DeploymentAccessToken, 0, len(res.Items)), TotalCount: res.Total}
+	for _, t := range res.Items {
+		out.Items = append(out.Items, accessTokenNode(t))
+	}
+	return out, nil
 }
 
 // AutoScalingRules is the resolver for the autoScalingRules field.
 func (r *deploymentResolver) AutoScalingRules(ctx context.Context, obj *gen.Deployment, limit *int, offset *int) (*gen.DeploymentAutoScalingRulePage, error) {
-	var zero *gen.DeploymentAutoScalingRulePage
-	return zero, notImplemented("Deployment", "autoScalingRules", "DeploymentAutoScalingRulePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.SearchRules(ctx, deploymentID(obj.EntityID), deployment.Search[deployment.RuleFilter, deployment.RuleOrder]{Page: page, Skip: pageSkip(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.DeploymentAutoScalingRulePage{Items: make([]*gen.DeploymentAutoScalingRule, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, ruleNode(v))
+	}
+	return out, nil
 }
 
 // Agents is the resolver for the agents field.
@@ -248,50 +342,102 @@ func (r *mutationResolver) PartialBulkUnlinkDeploymentAgent(ctx context.Context,
 
 // CreateDeploymentAccessToken is the resolver for the createDeploymentAccessToken field.
 func (r *mutationResolver) CreateDeploymentAccessToken(ctx context.Context, deploymentID uuid.UUID, input gen.CreateDeploymentAccessTokenInput) (*gen.CreateDeploymentAccessTokenPayload, error) {
-	var zero *gen.CreateDeploymentAccessTokenPayload
-	return zero, notImplemented("Mutation", "createDeploymentAccessToken", "CreateDeploymentAccessTokenPayload")
+	var in deployment.AccessTokenInput
+	in.ExpiresAt = input.ExpiresAt
+	res, err := r.Deployments.CreateToken(ctx, entity.NewID[entity.DeploymentKind](deploymentID), in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CreateDeploymentAccessTokenPayload{AccessToken: accessTokenNode(res.AccessToken), Token: res.Token}, nil
 }
 
 // PurgeDeploymentAccessToken is the resolver for the purgeDeploymentAccessToken field.
 func (r *mutationResolver) PurgeDeploymentAccessToken(ctx context.Context, id uuid.UUID) (*gen.DeploymentAccessToken, error) {
-	var zero *gen.DeploymentAccessToken
-	return zero, notImplemented("Mutation", "purgeDeploymentAccessToken", "DeploymentAccessToken")
+	t, err := r.Deployments.PurgeToken(ctx, tokenID(id))
+	if err != nil {
+		return nil, err
+	}
+	return accessTokenNode(t), nil
 }
 
 // PartialBulkPurgeDeploymentAccessToken is the resolver for the partialBulkPurgeDeploymentAccessToken field.
 func (r *mutationResolver) PartialBulkPurgeDeploymentAccessToken(ctx context.Context, input gen.PartialBulkPurgeDeploymentAccessTokenInput) (*gen.PartialBulkDeploymentAccessTokenPayload, error) {
-	var zero *gen.PartialBulkDeploymentAccessTokenPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeDeploymentAccessToken", "PartialBulkDeploymentAccessTokenPayload")
+	res, err := r.Deployments.PartialBulkPurgeToken(ctx, tokenIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkDeploymentAccessTokenPayload{Successes: make([]*gen.DeploymentAccessToken, 0, len(res.Successes)), Failed: make([]*gen.PartialBulkFailure, 0, len(res.Failed))}
+	for _, t := range res.Successes {
+		out.Successes = append(out.Successes, accessTokenNode(t))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: deploymentapi.FailureMessage(f.Err)})
+	}
+	return out, nil
 }
 
 // CreateDeploymentAutoScalingRule is the resolver for the createDeploymentAutoScalingRule field.
 func (r *mutationResolver) CreateDeploymentAutoScalingRule(ctx context.Context, deploymentID uuid.UUID, input gen.CreateDeploymentAutoScalingRuleInput) (*gen.DeploymentAutoScalingRule, error) {
-	var zero *gen.DeploymentAutoScalingRule
-	return zero, notImplemented("Mutation", "createDeploymentAutoScalingRule", "DeploymentAutoScalingRule")
+	in, err := ruleCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Deployments.CreateRule(ctx, entity.NewID[entity.DeploymentKind](deploymentID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ruleNode(v), nil
 }
 
 // UpdateDeploymentAutoScalingRule is the resolver for the updateDeploymentAutoScalingRule field.
 func (r *mutationResolver) UpdateDeploymentAutoScalingRule(ctx context.Context, id uuid.UUID, input gen.UpdateDeploymentAutoScalingRuleInput) (*gen.DeploymentAutoScalingRule, error) {
-	var zero *gen.DeploymentAutoScalingRule
-	return zero, notImplemented("Mutation", "updateDeploymentAutoScalingRule", "DeploymentAutoScalingRule")
+	in, err := ruleUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Deployments.UpdateRule(ctx, ruleID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return ruleNode(v), nil
 }
 
 // PurgeDeploymentAutoScalingRule is the resolver for the purgeDeploymentAutoScalingRule field.
 func (r *mutationResolver) PurgeDeploymentAutoScalingRule(ctx context.Context, id uuid.UUID) (*gen.DeploymentAutoScalingRule, error) {
-	var zero *gen.DeploymentAutoScalingRule
-	return zero, notImplemented("Mutation", "purgeDeploymentAutoScalingRule", "DeploymentAutoScalingRule")
+	v, err := r.Deployments.PurgeRule(ctx, ruleID(id))
+	if err != nil {
+		return nil, err
+	}
+	return ruleNode(v), nil
 }
 
 // PartialBulkUpdateDeploymentAutoScalingRule is the resolver for the partialBulkUpdateDeploymentAutoScalingRule field.
 func (r *mutationResolver) PartialBulkUpdateDeploymentAutoScalingRule(ctx context.Context, input gen.PartialBulkUpdateDeploymentAutoScalingRuleInput) (*gen.PartialBulkDeploymentAutoScalingRulePayload, error) {
-	var zero *gen.PartialBulkDeploymentAutoScalingRulePayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateDeploymentAutoScalingRule", "PartialBulkDeploymentAutoScalingRulePayload")
+	items := make([]deployment.RuleUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		if it.Input == nil {
+			return nil, deploymentapi.InvalidInput(errcode.Update, "input is needed")
+		}
+		in, err := ruleUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = deployment.RuleUpdateItem{ID: ruleID(it.ID), Input: in}
+	}
+	res, err := r.Deployments.PartialBulkUpdateRule(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return rulePayload(res), nil
 }
 
 // PartialBulkPurgeDeploymentAutoScalingRule is the resolver for the partialBulkPurgeDeploymentAutoScalingRule field.
 func (r *mutationResolver) PartialBulkPurgeDeploymentAutoScalingRule(ctx context.Context, input gen.PartialBulkPurgeDeploymentAutoScalingRuleInput) (*gen.PartialBulkDeploymentAutoScalingRulePayload, error) {
-	var zero *gen.PartialBulkDeploymentAutoScalingRulePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeDeploymentAutoScalingRule", "PartialBulkDeploymentAutoScalingRulePayload")
+	res, err := r.Deployments.PartialBulkPurgeRule(ctx, ruleIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return rulePayload(res), nil
 }
 
 // Deployment is the resolver for the deployment field.

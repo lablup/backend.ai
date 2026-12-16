@@ -169,3 +169,31 @@ func ReadVFolderOperation(op errcode.Operation) rbac.SingleOp {
 func ReadAgentOperation(op errcode.Operation) rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{EntityType: entity.AgentKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_agent_of_deployment", CodeOperation: op}}
 }
+
+// The partial bulk gets of the rows of a deployment, which the node loaders of the GraphQL
+// API read: a READ of the deployment of each row.
+
+// BulkGetRevisionOperation is the partial bulk get of revisions.
+func BulkGetRevisionOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_deployment_revisions", errcode.Read)}
+}
+
+// BulkGetGroupOperation is the partial bulk get of replica groups.
+func BulkGetGroupOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_replica_groups", errcode.Read)}
+}
+
+// BulkGetReplicaOperation is the partial bulk get of replicas.
+func BulkGetReplicaOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_replicas", errcode.Read)}
+}
+
+// BulkGetTokenOperation is the partial bulk get of access tokens.
+func BulkGetTokenOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_deployment_access_tokens", errcode.Read)}
+}
+
+// BulkGetRuleOperation is the partial bulk get of auto scaling rules.
+func BulkGetRuleOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_deployment_auto_scaling_rules", errcode.Read)}
+}

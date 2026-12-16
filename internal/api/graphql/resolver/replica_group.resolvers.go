@@ -9,37 +9,69 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // UpdateReplicaGroup is the resolver for the updateReplicaGroup field.
 func (r *mutationResolver) UpdateReplicaGroup(ctx context.Context, id uuid.UUID, input gen.UpdateReplicaGroupInput) (*gen.ReplicaGroup, error) {
-	var zero *gen.ReplicaGroup
-	return zero, notImplemented("Mutation", "updateReplicaGroup", "ReplicaGroup")
+	w, err := deploymentapi.Int32(errcode.Update, "trafficWeight", input.TrafficWeight)
+	if err != nil {
+		return nil, err
+	}
+	g, err := r.Deployments.UpdateGroupWeight(ctx, replicaGroupID(id), w)
+	if err != nil {
+		return nil, err
+	}
+	return groupNode(g), nil
 }
 
 // ReplicaGroup is the resolver for the replicaGroup field.
 func (r *queryResolver) ReplicaGroup(ctx context.Context, id uuid.UUID) (*gen.ReplicaGroup, error) {
-	var zero *gen.ReplicaGroup
-	return zero, notImplemented("Query", "replicaGroup", "ReplicaGroup")
+	g, err := r.Deployments.GetGroup(ctx, replicaGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return groupNode(g), nil
 }
 
 // CurrentRevision is the resolver for the currentRevision field.
 func (r *replicaGroupResolver) CurrentRevision(ctx context.Context, obj *gen.ReplicaGroup) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("ReplicaGroup", "currentRevision", "DeploymentRevision")
+	if obj.CurrentRevisionID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeploymentRevision](ctx, r.Resolver, deploymentRevisionTypeName, *obj.CurrentRevisionID)
 }
 
 // TargetRevision is the resolver for the targetRevision field.
 func (r *replicaGroupResolver) TargetRevision(ctx context.Context, obj *gen.ReplicaGroup) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("ReplicaGroup", "targetRevision", "DeploymentRevision")
+	if obj.TargetRevisionID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeploymentRevision](ctx, r.Resolver, deploymentRevisionTypeName, *obj.TargetRevisionID)
 }
 
 // Replicas is the resolver for the replicas field.
 func (r *replicaGroupResolver) Replicas(ctx context.Context, obj *gen.ReplicaGroup, filter *gen.ReplicaFilter, orderBy []*gen.ReplicaOrderBy, limit *int, offset *int) (*gen.ReplicaPage, error) {
-	var zero *gen.ReplicaPage
-	return zero, notImplemented("ReplicaGroup", "replicas", "ReplicaPage")
+	f := replicaFilterOf(filter)
+	if f == nil {
+		f = &gen.AdminReplicaFilter{}
+	}
+	group := gen.UUIDFilter{Equals: &obj.FieldID}
+	if f.ReplicaGroupID != nil {
+		return nil, deploymentapi.InvalidFilter(deploymentapi.UnsupportedFilter("replicaGroupId under a replica group"))
+	}
+	f.ReplicaGroupID = &group
+	in, err := replicaSearch(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.SearchReplicas(ctx, deploymentID(obj.DeploymentID), in)
+	if err != nil {
+		return nil, err
+	}
+	return replicaPage(res), nil
 }
 
 // ReplicaGroup returns gen.ReplicaGroupResolver implementation.

@@ -104,7 +104,7 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 		}
 		presets[v.RuntimeVariantPresetID] = true
 	}
-	if err := checkMount(op, "modelMountConfig", in.ModelMount.Destination, in.ModelMount.Subpath, in.ModelMount.Permission); err != nil {
+	if err := checkMount(op, "modelMountConfig", mountText{in.ModelMount.Destination, in.ModelMount.Subpath, in.ModelMount.Permission}); err != nil {
 		return err
 	}
 	if p := in.ModelMount.DefinitionPath; p != nil && utf8.RuneCountInString(*p) > MaxDefinitionPath {
@@ -114,7 +114,7 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 		return invalid(op, fmt.Sprintf("mounts takes at most %d folders", MaxMounts))
 	}
 	for _, m := range in.Mounts {
-		if err := checkMount(op, "mounts", m.Destination, m.Subpath, m.Permission); err != nil {
+		if err := checkMount(op, "mounts", mountText{m.Destination, m.Subpath, m.Permission}); err != nil {
 			return err
 		}
 	}
@@ -132,7 +132,13 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 	return nil
 }
 
-func checkMount(op errcode.Operation, field string, dest, sub, perm *string) error {
+// mountText is the destination, the subpath and the permission of a mount request.
+type mountText struct {
+	dest, sub, perm *string
+}
+
+func checkMount(op errcode.Operation, field string, m mountText) error {
+	dest, sub, perm := m.dest, m.sub, m.perm
 	for _, p := range []*string{dest, sub} {
 		if p != nil && utf8.RuneCountInString(*p) > MaxMountPathLength {
 			return invalid(op, fmt.Sprintf("a path of %s is at most %d characters", field, MaxMountPathLength))
@@ -159,10 +165,17 @@ func (in RuleInput) Validate(op errcode.Operation) error {
 	if in.StepSize < minRuleStepAndCooled || in.CooldownSeconds < minRuleStepAndCooled {
 		return invalid(op, "stepSize and cooldownSeconds are 1 or more")
 	}
-	return checkRule(op, in.MinThreshold, in.MaxThreshold, in.MinReplicas, in.MaxReplicas)
+	return checkRule(op, ruleBounds{in.MinThreshold, in.MaxThreshold, in.MinReplicas, in.MaxReplicas})
 }
 
-func checkRule(op errcode.Operation, minT, maxT *string, minR, maxR *int32) error {
+// ruleBounds are the thresholds and the replica bounds of a rule.
+type ruleBounds struct {
+	minT, maxT *string
+	minR, maxR *int32
+}
+
+func checkRule(op errcode.Operation, b ruleBounds) error {
+	minT, maxT, minR, maxR := b.minT, b.maxT, b.minR, b.maxR
 	if minT == nil && maxT == nil {
 		return invalid(op, "at least one of minThreshold and maxThreshold is needed")
 	}
@@ -202,7 +215,7 @@ func (u RuleUpdate) Apply(cur AutoScalingRule) (AutoScalingRule, error) {
 	if cur.StepSize < minRuleStepAndCooled || cur.CooldownSeconds < minRuleStepAndCooled {
 		return cur, invalid(errcode.Update, "stepSize and cooldownSeconds are 1 or more")
 	}
-	return cur, checkRule(errcode.Update, cur.MinThreshold, cur.MaxThreshold, cur.MinReplicas, cur.MaxReplicas)
+	return cur, checkRule(errcode.Update, ruleBounds{cur.MinThreshold, cur.MaxThreshold, cur.MinReplicas, cur.MaxReplicas})
 }
 
 func applyNullable[T any](n Nullable[T], cur *T) *T {
@@ -224,10 +237,20 @@ func ValidateWeight(weight int32) error {
 	return nil
 }
 
-// CheckWeightChange returns the conflict a replica group refuses a hand promotion with: the
+// WeightChange is the state a hand promotion of a replica group is checked against.
+type WeightChange struct {
+	Strategy string
+	Settings []byte
+	Desired  DesiredState
+	IsTarget bool
+	State    GroupState
+}
+
+// Check returns the conflict a replica group refuses a hand promotion with: the
 // group is not the target group of the deployment, it is not ready, the strategy is rolling,
 // or it is blue_green with auto_promote.
-func CheckWeightChange(strategy string, settings []byte, desired DesiredState, isTarget bool, state GroupState) error {
+func (w WeightChange) Check() error {
+	strategy, settings, desired, isTarget, state := w.Strategy, w.Settings, w.Desired, w.IsTarget, w.State
 	switch {
 	case desired == DesiredTerminated:
 		return Conflict(errcode.Update, "the termination of the deployment is requested")
@@ -266,12 +289,12 @@ func checkTextObject(op errcode.Operation, name string, raw []byte) error {
 	if t == "" || t == "null" {
 		return nil
 	}
-	var obj map[string]any
+	var obj map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(t), &obj); err != nil || obj == nil {
 		return invalid(op, name+" is a JSON object")
 	}
 	for k, v := range obj {
-		if _, ok := v.(string); !ok {
+		if !strings.HasPrefix(string(v), `"`) {
 			return invalid(op, fmt.Sprintf("%s: the value of %q is text", name, k))
 		}
 	}

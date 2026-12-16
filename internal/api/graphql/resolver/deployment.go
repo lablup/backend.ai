@@ -32,6 +32,7 @@ func (r *Resolver) UseDeployments(ops deploymentapi.Ops) {
 
 func (*deploymentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[deploymentTypeName] = dataloadgen.NewLoader(r.deploymentNodes, opts...)
+	r.addDeploymentChildLoaders(opts, nodes)
 }
 
 // deploymentTypeName is the GraphQL type name of a deployment, the type name of its Relay id.

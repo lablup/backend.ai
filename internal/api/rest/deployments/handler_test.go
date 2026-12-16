@@ -25,6 +25,9 @@ type fakeOps struct {
 	updated []deployment.UpdateItem
 	search  []deployment.SearchInput
 	stopped []deployment.BulkTerminateInput
+
+	revisionScopes []entity.DeploymentID
+	tokenScopes    []entity.DeploymentID
 }
 
 func (f *fakeOps) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
@@ -158,10 +161,30 @@ func TestUpdateOutOfRangeCountIsInvalid(t *testing.T) {
 	}
 }
 
-func TestOperationsNotWrittenYetAnswer501(t *testing.T) {
-	srv, _ := newServer(t)
-	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+uuid.Must(uuid.NewV7()).String()+"/revisions/search", map[string]any{})
-	if status != http.StatusNotImplemented {
-		t.Fatalf("revisions = %d %v", status, got)
+func (f *fakeOps) SearchRevisions(_ context.Context, id entity.DeploymentID, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error) {
+	f.revisionScopes = append(f.revisionScopes, id)
+	return query.Result[deployment.Revision]{Total: 0}, nil
+}
+
+func (f *fakeOps) CreateToken(_ context.Context, id entity.DeploymentID, in deployment.AccessTokenInput) (deployment.CreatedAccessToken, error) {
+	f.tokenScopes = append(f.tokenScopes, id)
+	return deployment.CreatedAccessToken{Token: "plaintext"}, nil
+}
+
+func TestRevisionSearchKeepsTheDeployment(t *testing.T) {
+	srv, ops := newServer(t)
+	id := uuid.Must(uuid.NewV7())
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+id.String()+"/revisions/search", map[string]any{})
+	if status != http.StatusOK || len(ops.revisionScopes) != 1 || ops.revisionScopes[0].UUID() != id {
+		t.Fatalf("revisions = %d %v %v", status, got, ops.revisionScopes)
+	}
+}
+
+func TestTokenCreateReturnsThePlaintext(t *testing.T) {
+	srv, ops := newServer(t)
+	id := uuid.Must(uuid.NewV7())
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+id.String()+"/access-tokens", map[string]any{})
+	if status != http.StatusCreated || got["token"] != "plaintext" || len(ops.tokenScopes) != 1 {
+		t.Fatalf("token = %d %v", status, got)
 	}
 }

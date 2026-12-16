@@ -47,6 +47,25 @@ type Store struct {
 	agentSpec     *search.Spec
 	agentSearcher *search.Searcher[deployment.Agent]
 	agentOrders   search.OrderMap[deployment.AgentOrder]
+
+	revisionSpec   *search.Spec
+	revisionSearch searchOf[deployment.Revision]
+	revisionOrders search.OrderMap[deployment.RevisionOrder]
+
+	tokenSpec   *search.Spec
+	tokenSearch searchOf[deployment.AccessToken]
+	tokenOrders search.OrderMap[deployment.AccessTokenOrder]
+
+	ruleSpec   *search.Spec
+	ruleSearch searchOf[deployment.AutoScalingRule]
+	ruleOrders search.OrderMap[deployment.RuleOrder]
+
+	groupSpec     *search.Spec
+	groupSearch   searchOf[deployment.Group]
+	groupOrders   search.OrderMap[deployment.GroupOrder]
+	replicaSpec   *search.Spec
+	replicaSearch searchOf[deployment.Replica]
+	replicaOrders search.OrderMap[deployment.ReplicaOrder]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -98,6 +117,18 @@ func New(d Deps) (*Store, error) {
 	}
 	s.rows = deploymentRows{s: s}
 	if err := s.initAgents(); err != nil {
+		return nil, err
+	}
+	if err := s.initRevisions(); err != nil {
+		return nil, err
+	}
+	if err := s.initTokens(); err != nil {
+		return nil, err
+	}
+	if err := s.initRules(); err != nil {
+		return nil, err
+	}
+	if err := s.initGroups(); err != nil {
 		return nil, err
 	}
 	return s, nil

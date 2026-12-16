@@ -172,18 +172,41 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	} else if !ok {
 		return v, invalid("the image does not exist or is not ready")
 	}
-	if v.slots, err = s.resolveSlots(ctx, tx, op, slotByType, in.Slots); err != nil {
+	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{fromPreset: slotByType, in: in.Slots}); err != nil {
 		return v, err
 	}
-	if v.presets, err = s.resolvePresetValues(ctx, tx, op, v.variant, values, in.PresetValues); err != nil {
+	if v.presets, err = s.resolvePresetValues(ctx, tx, op, presetRequest{variant: v.variant, fromPreset: values, in: in.PresetValues}); err != nil {
 		return v, err
 	}
 	return v, nil
 }
 
+// slotRequest is the slots of a preset and the slots of a request.
+type slotRequest struct {
+	fromPreset map[entity.ResourceSlotTypeID]string
+	in         []deployment.SlotInput
+}
+
+// presetRequest is the preset values of a revision and the values of a request, of one runtime
+// variant.
+type presetRequest struct {
+	variant    entity.RuntimeVariantID
+	fromPreset map[entity.RuntimeVariantPresetID]string
+	in         []deployment.PresetValueInput
+}
+
+// newRevision is a revision to write: the deployment and its resource group, the request and
+// the values after the preset and the defaults.
+type newRevision struct {
+	dep   entity.DeploymentID
+	group entity.ResourceGroupID
+	in    deployment.RevisionInput
+	v     revisionValues
+}
+
 // resolveSlots merges the slots of the preset with those of the request by slot type.
-func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, fromPreset map[entity.ResourceSlotTypeID]string, in []deployment.SlotInput) ([]deployment.SlotQuantity, error) {
-	typ := deployment.Type()
+func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, req slotRequest) ([]deployment.SlotQuantity, error) {
+	typ, fromPreset, in := deployment.Type(), req.fromPreset, req.in
 	byType := map[entity.ResourceSlotTypeID]string{}
 	for k, q := range fromPreset {
 		byType[k] = q
@@ -231,8 +254,8 @@ func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operatio
 // resolvePresetValues merges the values of the preset with those of the request and reads the
 // target, the type and the key of each runtime variant preset. A runtime variant preset of
 // another variant is invalid.
-func (s *Store) resolvePresetValues(ctx context.Context, tx pgx.Tx, op errcode.Operation, variant entity.RuntimeVariantID, fromPreset map[entity.RuntimeVariantPresetID]string, in []deployment.PresetValueInput) ([]deployment.PresetValue, error) {
-	typ := deployment.Type()
+func (s *Store) resolvePresetValues(ctx context.Context, tx pgx.Tx, op errcode.Operation, req presetRequest) ([]deployment.PresetValue, error) {
+	typ, variant, fromPreset, in := deployment.Type(), req.variant, req.fromPreset, req.in
 	merged := map[entity.RuntimeVariantPresetID]string{}
 	for k, v := range fromPreset {
 		merged[k] = v
@@ -267,8 +290,8 @@ func (s *Store) resolvePresetValues(ctx context.Context, tx pgx.Tx, op errcode.O
 
 // insertRevision writes the revision row with its slots, mounts and preset values. The caller
 // holds the lock of the deployment, which gives the revision number.
-func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, dep entity.DeploymentID, group entity.ResourceGroupID, in deployment.RevisionInput, v revisionValues) (uuid.UUID, error) {
-	typ := deployment.Type()
+func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, nr newRevision) (uuid.UUID, error) {
+	typ, dep, group, in, v := deployment.Type(), nr.dep, nr.group, nr.in, nr.v
 	num, err := s.q.NextRevisionNumber(ctx, tx, dep)
 	if err != nil {
 		return uuid.Nil, db.TranslateError(err, typ, op)

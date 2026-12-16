@@ -77,7 +77,7 @@ func int32Ptr(op errcode.Operation, field string, v *int) (*int32, error) {
 }
 
 // rawJSON encodes a JSON value of a request.
-func rawJSON(op errcode.Operation, field string, v any) (json.RawMessage, error) {
+func rawJSON(op errcode.Operation, field string, v gen.JSON) (json.RawMessage, error) {
 	if v == nil {
 		return nil, nil
 	}

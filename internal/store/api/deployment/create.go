@@ -68,7 +68,7 @@ func (w createWrite) References() []rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.Deployment, error) {
-	return row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user})
+	return row.Create(ctx, w.s.std.Graph, tx, createSpec(w))
 }
 
 func (createWrite) AuditTargets(d deployment.Deployment) []entity.RuntimeID {
@@ -103,7 +103,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	case !active:
 		return deployment.Deployment{}, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("the resource group is not active")
 	}
-	if err := s.checkAgentsInGroup(ctx, tx, op, in.ResourceGroupID, in.AgentIDs); err != nil {
+	if err := s.checkAgentsInGroup(ctx, tx, agentGroup{group: in.ResourceGroupID, agents: in.AgentIDs}); err != nil {
 		return deployment.Deployment{}, err
 	}
 	rv, err := s.resolveRevision(ctx, tx, op, in.Revision)
@@ -126,7 +126,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
-	rev, err := s.insertRevision(ctx, tx, op, id, in.ResourceGroupID, in.Revision, rv)
+	rev, err := s.insertRevision(ctx, tx, op, newRevision{dep: id, group: in.ResourceGroupID, in: in.Revision, v: rv})
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
@@ -216,8 +216,15 @@ func (c createSpec) CreatedIn(deployment.Deployment) []entity.RuntimeID {
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
+// agentGroup is a resource group and the agents a deployment of it links.
+type agentGroup struct {
+	group  entity.ResourceGroupID
+	agents []entity.AgentID
+}
+
 // checkAgentsInGroup refuses an agent that is not in the resource group of the deployment.
-func (s *Store) checkAgentsInGroup(ctx context.Context, tx pgx.Tx, op errcode.Operation, group entity.ResourceGroupID, agents []entity.AgentID) error {
+func (s *Store) checkAgentsInGroup(ctx context.Context, tx pgx.Tx, in agentGroup) error {
+	group, agents, op := in.group, in.agents, errcode.Create
 	if len(agents) == 0 {
 		return nil
 	}

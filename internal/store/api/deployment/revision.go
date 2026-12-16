@@ -1,0 +1,322 @@
+package deploymentstore
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+)
+
+// revisionColumns are the columns revisionScanner reads, in order. The slots, the mounts and the
+// preset values are in other tables and are read after the page.
+func revisionColumns() []schema.AnyCol {
+	return []schema.AnyCol{
+		schema.DeploymentRevisionsID, schema.DeploymentRevisionsDeploymentID, schema.DeploymentRevisionsRevisionNumber,
+		schema.DeploymentRevisionsImageID, schema.DeploymentRevisionsResourceGroupID, schema.DeploymentRevisionsClusterMode,
+		schema.DeploymentRevisionsClusterSize, schema.DeploymentRevisionsResourceOpts, schema.DeploymentRevisionsRuntimeVariantID,
+		schema.DeploymentRevisionsEnviron, schema.DeploymentRevisionsModelVfolderID, schema.DeploymentRevisionsModelMountDestination,
+		schema.DeploymentRevisionsModelMountSubpath, schema.DeploymentRevisionsModelMountPermission,
+		schema.DeploymentRevisionsModelDefinitionPath, schema.DeploymentRevisionsModelDefinition,
+		schema.DeploymentRevisionsStartupCommand, schema.DeploymentRevisionsBootstrapScript, schema.DeploymentRevisionsCallbackURL,
+		schema.DeploymentRevisionsTerminationGracePeriod, schema.DeploymentRevisionsRevisionPresetID, schema.DeploymentRevisionsCreatedAt,
+	}
+}
+
+type revisionScanner struct{}
+
+func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
+	var v deployment.Revision
+	var id uuid.UUID
+	var mode string
+	var opts, environ, def []byte
+	if err := r.Scan(
+		&id, &v.DeploymentID, &v.RevisionNumber, &v.ImageID, &v.ResourceGroupID, &mode, &v.ClusterSize, &opts, &v.RuntimeVariantID,
+		&environ, &v.ModelMount.VFolderID, &v.ModelMount.Destination, &v.ModelMount.Subpath, &v.ModelMount.Permission,
+		&v.ModelMount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
+		&v.RevisionPresetID, &v.CreatedAt,
+	); err != nil {
+		return deployment.Revision{}, err
+	}
+	v.ID = entity.NewFieldID[deployment.RevisionKind](id)
+	v.ClusterMode, v.ResourceOpts, v.Environ, v.ModelDefinition = deployment.ClusterMode(mode), opts, environ, def
+	return v, nil
+}
+
+func (s *Store) initRevisions() error {
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table: schema.DeploymentRevisions, Entity: deployment.Type(), ID: schema.DeploymentRevisionsID,
+		CreatedAt: schema.DeploymentRevisionsCreatedAt,
+		Scopes:    map[entity.Type]schema.AnyCol{deployment.Type(): schema.DeploymentRevisionsDeploymentID},
+	})
+	if err != nil {
+		return err
+	}
+	s.revisionSpec = spec
+	s.revisionSearch = searchOf[deployment.Revision]{searcher: search.New(spec, revisionScanner{}), fill: s.fillRevisions}
+	s.revisionOrders = search.OrderMap[deployment.RevisionOrder]{
+		deployment.OrderRevisionNumber:    search.Col(schema.DeploymentRevisionsRevisionNumber),
+		deployment.OrderRevisionCreatedAt: search.Col(schema.DeploymentRevisionsCreatedAt),
+	}
+	return nil
+}
+
+// revisionCond turns a revision filter into a condition.
+func revisionCond(f deployment.RevisionFilter) search.Cond {
+	var cs []search.Cond
+	if f.ID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsID, *f.ID, plainUUID, false))
+	}
+	if f.DeploymentID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsDeploymentID, *f.DeploymentID, entity.NewID[entity.DeploymentKind], false))
+	}
+	if f.RevisionNumber != nil {
+		cs = append(cs, search.Int(schema.DeploymentRevisionsRevisionNumber, *f.RevisionNumber))
+	}
+	if f.ImageID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsImageID, *f.ImageID, entity.NewID[entity.ImageKind], true))
+	}
+	if f.ModelVFolderID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true))
+	}
+	if f.ResourceGroupID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsResourceGroupID, *f.ResourceGroupID, entity.NewID[entity.ResourceGroupKind], true))
+	}
+	if f.RuntimeVariantID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], false))
+	}
+	if f.RevisionPresetID != nil {
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true))
+	}
+	if f.ClusterMode != nil {
+		cs = append(cs, enumCond(schema.DeploymentRevisionsClusterMode, f.ClusterMode))
+	}
+	if f.ClusterSize != nil {
+		cs = append(cs, search.Int(schema.DeploymentRevisionsClusterSize, *f.ClusterSize))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.DeploymentRevisionsCreatedAt, *f.CreatedAt))
+	}
+	return search.And(cs...)
+}
+
+func (s *Store) revisionQuery(in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (search.Query, error) {
+	order, err := search.Resolve(s.revisionSpec, s.revisionOrders, in.Order)
+	if err != nil {
+		return search.Query{}, err
+	}
+	return search.Query{Where: revisionCond(in.Filter), Order: order, Page: in.Page, Skip: in.Skip, Columns: revisionColumns()}, nil
+}
+
+// SearchRevisions searches the revisions of one deployment, with the READ of it.
+func (s *Store) SearchRevisions(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error) {
+	q, err := s.revisionQuery(in)
+	if err != nil {
+		return query.Result[deployment.Revision]{}, err
+	}
+	run := s.revisionSearch.scoped(toRuntime(id), q)
+	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.Revision]{req: rbac.SingleRequirement{Op: deployment.SearchRevisionsOperation(), ID: id.Runtime()}, run: run})
+}
+
+// AdminSearchRevisions searches the revisions of the whole table (a superadmin or a monitor).
+func (s *Store) AdminSearchRevisions(ctx context.Context, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error) {
+	q, err := s.revisionQuery(in)
+	if err != nil {
+		return query.Result[deployment.Revision]{}, err
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.Revision]{req: rbac.GlobalRequirement{Op: deployment.AdminSearchRevisionsOperation()}, run: s.revisionSearch.global(q)})
+}
+
+// GetRevision reads a revision by id with the READ of its deployment. A revision that does not
+// exist and one of a deployment the caller may not read answer the same.
+func (s *Store) GetRevision(ctx context.Context, id deployment.RevisionID) (deployment.Revision, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, revisionRead{s: s, id: id})
+}
+
+type revisionRead struct {
+	s  *Store
+	id deployment.RevisionID
+}
+
+func (revisionRead) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: deployment.GetRevisionOperation()}
+}
+
+func (revisionRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r revisionRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	owners, err := r.s.q.RevisionOwners(ctx, tx, []uuid.UUID{r.id.UUID()})
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), errcode.Read)
+	}
+	if len(owners) == 0 {
+		return nil, deployment.NotFound(errcode.Read)
+	}
+	return []entity.RuntimeID{owners[0].DeploymentID.Runtime()}, nil
+}
+
+func (r revisionRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.Revision, error) {
+	return r.s.readRevision(ctx, tx, r.id.UUID(), errcode.Read)
+}
+
+func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op errcode.Operation) (deployment.Revision, error) {
+	got, err := s.q.GetRevision(ctx, tx, id)
+	if err != nil {
+		return deployment.Revision{}, db.TranslateError(err, deployment.Type(), op)
+	}
+	v := deployment.Revision{
+		ID: entity.NewFieldID[deployment.RevisionKind](got.ID), DeploymentID: got.DeploymentID, RevisionNumber: got.RevisionNumber,
+		ImageID: got.ImageID, ResourceGroupID: got.ResourceGroupID, ClusterMode: deployment.ClusterMode(got.ClusterMode),
+		ClusterSize: got.ClusterSize, ResourceOpts: got.ResourceOpts, RuntimeVariantID: got.RuntimeVariantID, Environ: got.Environ,
+		ModelMount: deployment.ModelMount{
+			VFolderID: got.ModelVfolderID, Destination: got.ModelMountDestination, Subpath: textPtr(got.ModelMountSubpath),
+			Permission: got.ModelMountPermission, DefinitionPath: textPtr(got.ModelDefinitionPath),
+		},
+		ModelDefinition: got.ModelDefinition, StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
+		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod, RevisionPresetID: got.RevisionPresetID,
+		CreatedAt: got.CreatedAt.Time,
+	}
+	items := []deployment.Revision{v}
+	if err := s.fillRevisions(ctx, tx, items); err != nil {
+		return deployment.Revision{}, err
+	}
+	return items[0], nil
+}
+
+// fillRevisions reads the slots, the mounts and the preset values of the revisions in one
+// statement each.
+func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment.Revision) error {
+	typ, op := deployment.Type(), errcode.Read
+	ids := make([]uuid.UUID, len(items))
+	at := make(map[uuid.UUID]int, len(items))
+	for i, v := range items {
+		ids[i] = v.ID.UUID()
+		at[ids[i]] = i
+	}
+	slots, err := s.q.ListRevisionSlots(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	typeIDs := make([]uuid.UUID, len(slots))
+	for i, sl := range slots {
+		typeIDs[i] = sl.ResourceSlotTypeID.UUID()
+	}
+	names := map[entity.ResourceSlotTypeID]string{}
+	if len(typeIDs) > 0 {
+		list, err := s.q.ListResourceSlotTypesByID(ctx, tx, typeIDs)
+		if err != nil {
+			return db.TranslateError(err, typ, op)
+		}
+		for _, n := range list {
+			names[n.ID] = n.SlotName
+		}
+	}
+	for _, sl := range slots {
+		i := at[sl.DeploymentRevisionID]
+		items[i].Slots = append(items[i].Slots, deployment.SlotQuantity{TypeID: sl.ResourceSlotTypeID, SlotName: names[sl.ResourceSlotTypeID], Quantity: sl.Quantity})
+	}
+	mounts, err := s.q.ListRevisionMounts(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	for _, m := range mounts {
+		i := at[m.DeploymentRevisionID]
+		items[i].Mounts = append(items[i].Mounts, deployment.RevisionMount{VFolderID: m.VfolderID, Destination: textPtr(m.MountDestination), Permission: m.MountPermission, Subpath: textPtr(m.Subpath)})
+	}
+	values, err := s.q.ListRevisionPresetValuesOf(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	for _, v := range values {
+		i := at[v.DeploymentRevisionID]
+		items[i].PresetValues = append(items[i].PresetValues, deployment.PresetValue{
+			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value,
+		})
+	}
+	return nil
+}
+
+// AddRevision adds a revision to a deployment. The gate is the UPDATE of the deployment with
+// the READ of the image and the folders. With Activate the revision becomes the target
+// revision, and the worker is woken after the commit. The revisions past revision_history_limit
+// are removed, the target revision and the revisions in use kept.
+func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
+	if err := in.Revision.Validate(errcode.Update); err != nil {
+		return deployment.Revision{}, err
+	}
+	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in})
+	if err != nil {
+		return deployment.Revision{}, err
+	}
+	if res.activated {
+		s.std.Wakeup.Notify(deployment.Type())
+	}
+	return res.revision, nil
+}
+
+type addedRevision struct {
+	revision  deployment.Revision
+	activated bool
+}
+
+type addRevisionWrite struct {
+	s  *Store
+	in deployment.AddRevisionInput
+}
+
+func (w addRevisionWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: deployment.AddRevisionOperation(), ID: w.in.DeploymentID.Runtime()}
+}
+
+func (w addRevisionWrite) References() []rbac.Requirement {
+	return revisionReferences(errcode.Update, w.in.Revision)
+}
+
+func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (addedRevision, error) {
+	typ, op, s := deployment.Type(), errcode.Update, w.s
+	cur, found, err := db.Optional(s.q.LockDeploymentForRevision(ctx, tx, w.in.DeploymentID))
+	switch {
+	case err != nil:
+		return addedRevision{}, db.TranslateError(err, typ, op)
+	case !found:
+		return addedRevision{}, deployment.NotFound(op)
+	}
+	if err := deployment.CheckActivatable(op, deployment.DesiredState(cur.DesiredState)); err != nil {
+		return addedRevision{}, err
+	}
+	rv, err := s.resolveRevision(ctx, tx, op, w.in.Revision)
+	if err != nil {
+		return addedRevision{}, err
+	}
+	id, err := s.insertRevision(ctx, tx, op, newRevision{dep: w.in.DeploymentID, group: cur.ResourceGroupID, in: w.in.Revision, v: rv})
+	if err != nil {
+		return addedRevision{}, err
+	}
+	if w.in.Revision.Activate {
+		if err := s.setTarget(ctx, tx, w.in.DeploymentID, id); err != nil {
+			return addedRevision{}, err
+		}
+	}
+	if _, err := s.q.PruneRevisions(ctx, tx, sqlgen.PruneRevisionsParams{DeploymentID: w.in.DeploymentID, Keep: cur.RevisionHistoryLimit}); err != nil {
+		return addedRevision{}, db.TranslateError(err, typ, op)
+	}
+	v, err := s.readRevision(ctx, tx, id, op)
+	if err != nil {
+		return addedRevision{}, err
+	}
+	return addedRevision{revision: v, activated: w.in.Revision.Activate}, nil
+}
+
+func (w addRevisionWrite) AuditTargets(addedRevision) []entity.RuntimeID {
+	return []entity.RuntimeID{w.in.DeploymentID.Runtime()}
+}
