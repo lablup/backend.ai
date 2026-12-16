@@ -41,7 +41,7 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 		return err
 	}
 	notification, err := notificationjob.New(notificationjob.Deps{
-		Store: notificationStore, Sender: notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(nil)), Renderer: notificationdispatch.NewRenderer(), Clock: clock,
+		Store: notificationStore, Sender: notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(notificationservice.EmailOptions{})), Renderer: notificationdispatch.NewRenderer(), Clock: clock,
 	}, d.notification)
 	if err != nil {
 		return err

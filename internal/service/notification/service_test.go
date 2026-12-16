@@ -39,11 +39,18 @@ func (f *fakeChannels) SendTarget(_ context.Context, id entity.NotificationChann
 }
 
 type fakeRules struct {
-	rule notificationrule.Rule
-	err  error
+	rule    notificationrule.Rule
+	err     error
+	getErr  error
+	audited bool
+}
+
+func (f *fakeRules) Get(context.Context, entity.NotificationRuleID) (notificationrule.Rule, error) {
+	return f.rule, f.getErr
 }
 
 func (f *fakeRules) TestTarget(context.Context, entity.NotificationRuleID) (notificationrule.Rule, error) {
+	f.audited = true
 	return f.rule, f.err
 }
 
@@ -80,7 +87,7 @@ func newServiceEnv(t *testing.T) serviceEnv {
 	s, err := notificationservice.New(notificationservice.Deps{
 		Channels: e.channels, Rules: e.rules, Sender: e.sender,
 		Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
-	})
+	}, notificationservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +167,7 @@ func TestTestRuleFailures(t *testing.T) {
 	}{
 		{"rule refused", func(e serviceEnv) { e.rules.err = forbidden }, map[string]string{"session_name": "x"}, errcode.Forbidden, ""},
 		{"channel refused", func(e serviceEnv) { e.channels.sendErr = forbidden }, map[string]string{"session_name": "x"}, errcode.Forbidden, ""},
+		{"rule not readable", func(e serviceEnv) { e.rules.getErr = forbidden }, map[string]string{"session_name": "x"}, errcode.Forbidden, ""},
 		{"template needs a value", func(serviceEnv) {}, map[string]string{}, errcode.InvalidInput, "does not render"},
 		{"send fails", func(e serviceEnv) { e.sender.err = errors.New("down") }, map[string]string{"session_name": "x"}, errcode.InvalidInput, "down"},
 	} {
@@ -173,6 +181,9 @@ func TestTestRuleFailures(t *testing.T) {
 			if tt.name != "send fails" && len(e.sender.sent) != 0 {
 				t.Errorf("sent = %+v, want nothing", e.sender.sent)
 			}
+			if tt.name == "channel refused" && e.rules.audited {
+				t.Error("the rule decided its UPDATE and audit entry after the channel was refused")
+			}
 		})
 	}
 }
@@ -184,7 +195,7 @@ func TestNewNeedsItsObjects(t *testing.T) {
 		"rules":    {Channels: e.channels, Sender: e.sender},
 		"sender":   {Channels: e.channels, Rules: e.rules},
 	} {
-		if _, err := notificationservice.New(d); err == nil {
+		if _, err := notificationservice.New(d, notificationservice.Options{}); err == nil {
 			t.Errorf("New() without %s: error = nil", name)
 		}
 	}
@@ -193,7 +204,7 @@ func TestNewNeedsItsObjects(t *testing.T) {
 // The router sends with the sender of the channel type and fails for a type with none.
 func TestRouter(t *testing.T) {
 	hook := &recordingSender{}
-	r := notificationservice.NewRouter(hook, notificationservice.NewEmail(nil))
+	r := notificationservice.NewRouter(hook, notificationservice.NewEmail(notificationservice.EmailOptions{}))
 	if got := strings.Join(r.Types(), ","); got != "webhook,email" {
 		t.Errorf("Types() = %q, want webhook,email", got)
 	}
@@ -224,8 +235,8 @@ func TestTestChannelThroughTheRealSenders(t *testing.T) {
 	e.channels.channel = notificationdispatch.Channel{Type: "webhook", Settings: webhookSettings}
 	s, err := notificationservice.New(notificationservice.Deps{
 		Channels: e.channels, Rules: e.rules,
-		Sender: notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(nil)),
-	})
+		Sender: notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(notificationservice.EmailOptions{})),
+	}, notificationservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,4 +265,50 @@ func mustSettings(t *testing.T, raw string) entityext.Settings {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// A test message ends at the timeout of the options, whatever the sender would take.
+func TestTestChannelEndsAtTheTimeout(t *testing.T) {
+	e := newServiceEnv(t)
+	slow := &blockingSender{}
+	s, err := notificationservice.New(notificationservice.Deps{Channels: e.channels, Rules: e.rules, Sender: slow}, notificationservice.Options{TestTimeout: 50 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TestChannel(t.Context(), channelID(), "x"); err == nil || !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("TestChannel() error = %v, want invalid input after the timeout", err)
+	}
+	if !slow.ended {
+		t.Error("the sender was not stopped")
+	}
+}
+
+type blockingSender struct{ ended bool }
+
+func (*blockingSender) Types() []string { return []string{"webhook"} }
+
+func (b *blockingSender) Send(ctx context.Context, _ notificationdispatch.Message) error {
+	<-ctx.Done()
+	b.ended = true
+	return ctx.Err()
+}
+
+// A webhook that answers with a failure gives its status code and no body to the API server.
+func TestTestChannelDoesNotReturnTheWebhookBody(t *testing.T) {
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "internal-secret-body", http.StatusInternalServerError)
+	}))
+	defer hook.Close()
+	e := newServiceEnv(t)
+	e.channels.channel = notificationdispatch.Channel{Type: "webhook", Settings: mustSettings(t, `{"url":"`+hook.URL+`"}`)}
+	s, err := notificationservice.New(notificationservice.Deps{
+		Channels: e.channels, Rules: e.rules, Sender: notificationservice.NewWebhook(nil).StatusOnly(),
+	}, notificationservice.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.TestChannel(t.Context(), channelID(), "x")
+	if err == nil || !strings.Contains(err.Error(), "answered 500") || strings.Contains(err.Error(), "internal-secret-body") {
+		t.Errorf("TestChannel() error = %v, want the status and not the body", err)
+	}
 }

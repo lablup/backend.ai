@@ -2,6 +2,7 @@ package notificationservice_test
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -36,6 +37,7 @@ type received struct {
 	User     string
 	Password string
 	TLS      bool
+	Hello    string
 }
 
 // smtpServer is a minimal SMTP server on the loopback interface. It answers one message per
@@ -46,6 +48,7 @@ type smtpServer struct {
 	user      string
 	password  string
 	rejectTo  string
+	mechanism string
 	silent    bool
 	results   chan received
 }
@@ -96,12 +99,13 @@ func (s *smtpServer) handle(conn net.Conn) {
 		upper := strings.ToUpper(line)
 		switch {
 		case strings.HasPrefix(upper, "EHLO"):
+			got.Hello = strings.TrimSpace(line[len("EHLO"):])
 			say("250-localhost")
 			if s.tlsConfig != nil && !got.TLS {
 				say("250-STARTTLS")
 			}
 			if s.user != "" {
-				say("250-AUTH PLAIN")
+				say("250-AUTH " + cmp.Or(s.mechanism, "PLAIN"))
 			}
 			say("250 OK")
 		case upper == "STARTTLS" && s.tlsConfig == nil:
@@ -121,6 +125,19 @@ func (s *smtpServer) handle(conn net.Conn) {
 				continue
 			}
 			got.User, got.Password = parts[1], parts[2]
+			say("235 2.7.0 ok")
+		case upper == "AUTH LOGIN":
+			say("334 " + base64.StdEncoding.EncodeToString([]byte("Username:")))
+			user, _ := r.ReadString('\n')
+			say("334 " + base64.StdEncoding.EncodeToString([]byte("Password:")))
+			pass, _ := r.ReadString('\n')
+			u, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(user))
+			p, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(pass))
+			if string(u) != s.user || string(p) != s.password {
+				say("535 5.7.8 authentication failed")
+				continue
+			}
+			got.User, got.Password = string(u), string(p)
 			say("235 2.7.0 ok")
 		case strings.HasPrefix(upper, "MAIL FROM:"):
 			got.From = strings.Trim(line[len("MAIL FROM:"):], "<> ")
@@ -263,7 +280,7 @@ func (s *smtpServer) wait(t *testing.T) received {
 func TestEmailSend(t *testing.T) {
 	srv := newSMTPServer(t, nil)
 	m := emailMessage(t, plainSettings(srv.port()), "", "Session train terminated\nat 2026-01-02\n.dot line")
-	if err := notificationservice.NewEmail(nil).Send(t.Context(), m); err != nil {
+	if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), m); err != nil {
 		t.Fatal(err)
 	}
 	got := srv.wait(t)
@@ -306,7 +323,7 @@ func TestEmailSubject(t *testing.T) {
 			if tt.template != "" {
 				s["subject_template"] = tt.template
 			}
-			if err := notificationservice.NewEmail(nil).Send(t.Context(), emailMessage(t, s, "", tt.body)); err != nil {
+			if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, "", tt.body)); err != nil {
 				t.Fatal(err)
 			}
 			msg := srv.wait(t).parse(t)
@@ -333,10 +350,13 @@ func TestEmailStartTLSAndLogin(t *testing.T) {
 	delete(s, "use_tls")
 	s["username"] = "mailer"
 	m := emailMessage(t, s, `{"password":"s3cret"}`, "hello")
-	if err := notificationservice.NewEmail(&tls.Config{RootCAs: pool}).Send(t.Context(), m); err != nil {
+	if err := notificationservice.NewEmail(notificationservice.EmailOptions{TLSConfig: &tls.Config{RootCAs: pool}, Hello: "sender.test"}).Send(t.Context(), m); err != nil {
 		t.Fatal(err)
 	}
 	got := srv.wait(t)
+	if got.Hello != "sender.test" {
+		t.Errorf("EHLO = %q, want the name of the options", got.Hello)
+	}
 	if !got.TLS || got.User != "mailer" || got.Password != "s3cret" || len(got.To) != 2 {
 		t.Errorf("server got %+v, want a TLS session with the login and both recipients", got)
 	}
@@ -351,6 +371,59 @@ func unusedPort(t *testing.T) int {
 	}
 	defer func() { _ = ln.Close() }()
 	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// The LOGIN login reaches a server that offers no PLAIN, and a login is made only when the
+// settings have a username and the secret a password.
+func TestEmailLoginMechanisms(t *testing.T) {
+	srv := newSMTPServer(t, func(s *smtpServer) { s.user, s.password, s.mechanism = "mailer", "pw", "LOGIN" })
+	s := plainSettings(srv.port())
+	s["username"] = "mailer"
+	if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, `{"password":"pw"}`, "hi")); err != nil {
+		t.Fatal(err)
+	}
+	if got := srv.wait(t); got.User != "mailer" || got.Password != "pw" {
+		t.Errorf("server got %+v, want the LOGIN credentials", got)
+	}
+
+	open := newSMTPServer(t, nil)
+	s = plainSettings(open.port())
+	s["username"] = "mailer"
+	if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, "", "hi")); err != nil {
+		t.Fatalf("a username with no password logs in no one: %v", err)
+	}
+	if got := open.wait(t); got.User != "" {
+		t.Errorf("server got a login %+v, want none", got)
+	}
+}
+
+// A long non-ASCII subject and a long list of recipients are folded: no line of the message is
+// longer than 998 characters, and both read back whole.
+func TestEmailFoldsLongHeaders(t *testing.T) {
+	srv := newSMTPServer(t, nil)
+	s := plainSettings(srv.port())
+	var to []string
+	for i := range 50 {
+		to = append(to, fmt.Sprintf("Recipient Number %d <recipient-with-a-long-name-%d@example.com>", i, i))
+	}
+	s["to_emails"] = to
+	subject := strings.Repeat("세션이 종료되었습니다 ", 10)
+	if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, "", subject+"\nbody")); err != nil {
+		t.Fatal(err)
+	}
+	got := srv.wait(t)
+	for _, line := range strings.Split(got.Data, "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("a line is %d characters long", len(line))
+		}
+	}
+	msg := got.parse(t)
+	if want := strings.Join(strings.Fields(subject), " "); msg.subject != want {
+		t.Errorf("subject = %q, want %q", msg.subject, want)
+	}
+	if list, err := msg.header.AddressList("To"); err != nil || len(list) != 50 || len(got.To) != 50 {
+		t.Errorf("To = %d addresses (%v), envelope %d, want 50", len(list), err, len(got.To))
+	}
 }
 
 // A refused login, a refused recipient, a server with no STARTTLS, a certificate that is not
@@ -380,7 +453,7 @@ func TestEmailFailures(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := newSMTPServer(t, tt.configure)
-			err := notificationservice.NewEmail(nil).Send(t.Context(), emailMessage(t, tt.settings(srv.port()), tt.secret, "hi"))
+			err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, tt.settings(srv.port()), tt.secret, "hi"))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("Send() error = %v, want it to contain %q", err, tt.want)
 			}
@@ -399,7 +472,7 @@ func TestEmailTimeout(t *testing.T) {
 	s := plainSettings(srv.port())
 	s["timeout_seconds"] = 1
 	start := time.Now()
-	err := notificationservice.NewEmail(nil).Send(t.Context(), emailMessage(t, s, "", "hi"))
+	err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, "", "hi"))
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("Send() error = %v, want a timeout", err)
 	}
@@ -421,7 +494,7 @@ func TestEmailRejectsBadSettings(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := plainSettings(1)
 			mutate(s)
-			if err := notificationservice.NewEmail(nil).Send(t.Context(), emailMessage(t, s, "", "hi")); err == nil {
+			if err := notificationservice.NewEmail(notificationservice.EmailOptions{}).Send(t.Context(), emailMessage(t, s, "", "hi")); err == nil {
 				t.Error("Send() error = nil, want an error")
 			}
 		})
@@ -429,7 +502,7 @@ func TestEmailRejectsBadSettings(t *testing.T) {
 }
 
 func TestEmailTypes(t *testing.T) {
-	if got := notificationservice.NewEmail(nil).Types(); len(got) != 1 || got[0] != "email" {
+	if got := notificationservice.NewEmail(notificationservice.EmailOptions{}).Types(); len(got) != 1 || got[0] != "email" {
 		t.Errorf("Types() = %v, want [email]", got)
 	}
 }

@@ -50,8 +50,8 @@ func (s *notificationChannelSlot) build(d storeDeps) error {
 	tester, err := notificationservice.New(notificationservice.Deps{
 		Channels: st,
 		Rules:    rules.store,
-		Sender:   notificationservice.NewRouter(notificationservice.NewWebhook(nil), notificationservice.NewEmail(nil)),
-	})
+		Sender:   notificationservice.NewRouter(notificationservice.NewWebhook(nil).StatusOnly(), notificationservice.NewEmail(notificationservice.EmailOptions{})),
+	}, notificationservice.Options{})
 	if err != nil {
 		return err
 	}

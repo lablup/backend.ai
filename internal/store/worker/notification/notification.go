@@ -85,7 +85,7 @@ func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, s
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		n, err := s.q.CollectDeliveries(ctx, tx, sqlgen.CollectDeliveriesParams{
 			RuleID: id, ChannelTypes: scope.channelTypes, ChannelKind: channelKind(), TargetType: sel.TargetType,
-			FromStates: sel.FromStates, ToStates: sel.ToStates, IncludeFailure: sel.IncludeFailure,
+			FromStates: nonNil(sel.FromStates), ToStates: nonNil(sel.ToStates), IncludeFailure: sel.IncludeFailure,
 		})
 		if err != nil {
 			return fmt.Errorf("collect the deliveries of the notification rule %s: %w", id, err)
@@ -100,6 +100,15 @@ func (s *Store) collectRule(ctx context.Context, id entity.NotificationRuleID, s
 		return 0, err
 	}
 	return added, nil
+}
+
+// nonNil returns an empty slice for nil: pgx sends a nil slice as NULL, and cardinality(NULL) is
+// NULL, which no row matches.
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 // Due returns at most limit pending deliveries whose next attempt has come and whose rule,

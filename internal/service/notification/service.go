@@ -28,6 +28,8 @@ type ChannelStore interface {
 // RuleStore is what the service asks the database about rules. The store of the notification
 // rule implements it.
 type RuleStore interface {
+	// Get reads the rule (the READ of the rule). It records no audit entry.
+	Get(ctx context.Context, id entity.NotificationRuleID) (notificationrule.Rule, error)
 	// TestTarget decides the send of a test message of the rule (the UPDATE of the rule),
 	// records it in the audit log and returns the rule.
 	TestTarget(ctx context.Context, id entity.NotificationRuleID) (notificationrule.Rule, error)
@@ -45,6 +47,16 @@ type Deps struct {
 	Now func() time.Time
 }
 
+// DefaultTestTimeout is the longest a test message takes to send when Options leaves it out.
+const DefaultTestTimeout = 30 * time.Second
+
+// Options tune the service. A zero field takes the default.
+type Options struct {
+	// TestTimeout is the longest the send of a test message takes, whatever the settings of the
+	// channel say. The worker has no such limit.
+	TestTimeout time.Duration
+}
+
 // Service runs the test messages of the channels and the rules. Build it with New.
 type Service struct {
 	channels ChannelStore
@@ -52,10 +64,11 @@ type Service struct {
 	sender   Sender
 	renderer notificationdispatch.Renderer
 	now      func() time.Time
+	timeout  time.Duration
 }
 
 // New returns the Service.
-func New(d Deps) (*Service, error) {
+func New(d Deps, opts Options) (*Service, error) {
 	switch {
 	case d.Channels == nil:
 		return nil, errors.New("notification service: Channels is required")
@@ -64,7 +77,13 @@ func New(d Deps) (*Service, error) {
 	case d.Sender == nil:
 		return nil, errors.New("notification service: Sender is required")
 	}
-	s := &Service{channels: d.Channels, rules: d.Rules, sender: d.Sender, renderer: d.Renderer, now: d.Now}
+	if opts.TestTimeout < 0 {
+		return nil, errors.New("notification service: TestTimeout must not be negative")
+	}
+	s := &Service{channels: d.Channels, rules: d.Rules, sender: d.Sender, renderer: d.Renderer, now: d.Now, timeout: opts.TestTimeout}
+	if s.timeout == 0 {
+		s.timeout = DefaultTestTimeout
+	}
 	if s.renderer == nil {
 		s.renderer = notificationdispatch.NewRenderer()
 	}
@@ -85,15 +104,20 @@ func (s *Service) TestChannel(ctx context.Context, id entity.NotificationChannel
 }
 
 // TestRule renders the message template of the rule with data, sends the message through the
-// channel of the rule and returns it. data holds the values the template reads as `.Data`. A
-// template that does not render with data and a channel that does not accept the message are
+// channel of the rule and returns it. data holds the values the template reads as `.Data`. The
+// READ of the channel is decided before the UPDATE of the rule, which records the audit entry.
+// A template that does not render with data and a channel that does not accept the message are
 // invalid input with the reason.
 func (s *Service) TestRule(ctx context.Context, id entity.NotificationRuleID, data map[string]string) (string, error) {
-	rule, err := s.rules.TestTarget(ctx, id)
+	named, err := s.rules.Get(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	channel, err := s.channels.SendTarget(ctx, rule.ChannelID)
+	channel, err := s.channels.SendTarget(ctx, named.ChannelID)
+	if err != nil {
+		return "", err
+	}
+	rule, err := s.rules.TestTarget(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -109,6 +133,8 @@ func (s *Service) TestRule(ctx context.Context, id entity.NotificationRuleID, da
 }
 
 func (s *Service) send(ctx context.Context, op errcode.Operation, channel notificationdispatch.Channel, body string) error {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
 	id, err := uuid.NewV7()
 	if err != nil {
 		return errcode.NewEntity(notificationchannel.Type(), op, errcode.Internal).Wrap(err)

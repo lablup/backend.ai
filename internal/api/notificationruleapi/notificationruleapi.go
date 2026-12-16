@@ -4,9 +4,11 @@
 package notificationruleapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
@@ -53,14 +55,42 @@ type Tester interface {
 	TestRule(ctx context.Context, id entity.NotificationRuleID, data map[string]string) (string, error)
 }
 
-// TestData returns the data of a test message from its JSON: an object whose values are
-// strings, as the data of a rule type is.
+// TestData returns the data of a test message from its JSON object, with each value as the
+// text the worker gives a template: a string as it is, a number, a bool or null as its JSON
+// text (`3`, `true`, an empty text for null), and an object or an array as compact JSON text.
 func TestData(raw json.RawMessage) (map[string]string, error) {
-	var data map[string]string
-	if err := json.Unmarshal(raw, &data); err != nil || data == nil {
-		return nil, InvalidInput(errcode.Update, "data must be an object of strings")
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return nil, InvalidInput(errcode.Update, "data must be an object")
+	}
+	data := make(map[string]string, len(fields))
+	for k, v := range fields {
+		text, err := dataText(v)
+		if err != nil {
+			return nil, InvalidInput(errcode.Update, "data."+k+" is not valid JSON")
+		}
+		data[k] = text
 	}
 	return data, nil
+}
+
+func dataText(v json.RawMessage) (string, error) {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, v); err != nil {
+		return "", err
+	}
+	text := buf.String()
+	switch {
+	case text == "null":
+		return "", nil
+	case strings.HasPrefix(text, `"`):
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			return "", err
+		}
+		return s, nil
+	}
+	return text, nil
 }
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the message

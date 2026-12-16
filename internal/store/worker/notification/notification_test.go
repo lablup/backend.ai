@@ -291,6 +291,22 @@ func (e env) artifact(t *testing.T, name string) uuid.UUID {
 	return revision
 }
 
+// A rule type that names no state (the deployment rule) collects every state change: the
+// empty state lists reach the query as empty arrays, not NULL.
+func TestCollectRuleWithNoStateLists(t *testing.T) {
+	e := newEnv(t)
+	rule := e.rule(t, e.channel(t, "webhook", true, ""), "deployment.state.changed")
+	target := uuid.Must(uuid.NewV7())
+	e.history(t, historyRow{"deployment", target, "creating", "ready", "success", 10 * time.Minute})
+	e.history(t, historyRow{"deployment", target, "ready", "ready", "success", 9 * time.Minute})
+	if added, err := e.store.Collect(t.Context(), overlap, channelTypes()); err != nil || added != 1 {
+		t.Fatalf("Collect() = %d, %v, want the one state change", added, err)
+	}
+	if n := e.deliveries(t, rule); n != 1 {
+		t.Errorf("deliveries = %d, want 1", n)
+	}
+}
+
 // The end of an import is one delivery with the values of the artifact: the import that
 // finished and the one that failed, each with its status and success. A move that is not the end
 // of an import (a cleanup, an approval) is not collected.
