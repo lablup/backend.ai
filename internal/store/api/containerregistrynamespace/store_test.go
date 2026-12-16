@@ -1,6 +1,7 @@
 package namespacestore_test
 
 import (
+	"bytes"
 	"context"
 	"net/netip"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -47,6 +49,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 
 type env struct {
 	store        *namespacestore.Store
+	registry     *registryclient.Fake
 	pool         *pgxpool.Pool
 	admin, user  context.Context
 	requestPurge func(id entity.ContainerRegistryID)
@@ -59,9 +62,11 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	registry := registryclient.NewFake()
 	store, err := namespacestore.New(namespacestore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{},
 		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: dropWake{},
+		Registry: registry, Random: bytes.NewReader(bytes.Repeat([]byte{7}, 1024)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +77,7 @@ func newEnv(t *testing.T) env {
 			t.Fatal(err)
 		}
 	}
-	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
+	return env{store: store, registry: registry, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
 }
 
 // newServer inserts a ready container registry server row.

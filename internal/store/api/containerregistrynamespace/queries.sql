@@ -84,3 +84,17 @@ FROM project_container_registry_relations
 WHERE namespace_id = ANY(@namespace_ids::uuid[])
     AND (cardinality(@included::uuid[]) = 0 OR project_id = ANY(@included::uuid[]))
     AND NOT (project_id = ANY(@excluded::uuid[]));
+
+-- name: IssueContainerRegistryNamespaceWebhookSecret :one
+UPDATE container_registry_namespaces
+SET webhook_secret_hash = @webhook_secret_hash,
+    updated_at = now()
+WHERE id = @id AND desired_state IS NULL AND state <> 'purging'
+RETURNING id, registry_id, namespace, settings, (webhook_secret_hash IS NOT NULL)::boolean AS has_webhook_secret, is_global, desired_state, state, created_at, updated_at;
+
+-- name: GetContainerRegistryNamespaceTarget :one
+SELECT n.namespace, n.settings AS namespace_settings, n.state AS namespace_state, COALESCE(n.desired_state, '')::text AS namespace_desired_state,
+    r.type, r.url, r.ssl_verify, r.settings AS server_settings
+FROM container_registry_namespaces n
+JOIN container_registries r ON r.id = n.registry_id
+WHERE n.id = @id;

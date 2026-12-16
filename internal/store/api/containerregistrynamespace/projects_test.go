@@ -133,3 +133,21 @@ func TestProjectLinkErrors(t *testing.T) {
 		t.Fatalf("PartialBulkLink() = %+v, %v", res, err)
 	}
 }
+
+// newNamespaceOfType is newNamespace under a server of the type.
+func (e env) newNamespaceOfType(t *testing.T, name, typ string) entity.ContainerRegistryNamespaceID {
+	t.Helper()
+	ns, err := e.store.Create(e.admin, registrynamespace.CreateInput{RegistryID: e.newServerOfType(t, name, typ), Namespace: "library"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ns.ID
+}
+
+// requestNamespacePurge asks the purge of the namespace.
+func (e env) requestNamespacePurge(t *testing.T, id entity.ContainerRegistryNamespaceID) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET desired_state = 'purged' WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+}

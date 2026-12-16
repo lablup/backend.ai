@@ -2,10 +2,12 @@ package namespacestore
 
 import (
 	"errors"
+	"io"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace/internal/sqlgen"
@@ -30,6 +32,10 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
+	// Registry makes the quota calls. Nil is registryclient.Unconfigured.
+	Registry registryclient.QuotaClient
+	// Random is the source of the webhook secret. Nil is crypto/rand.
+	Random io.Reader
 }
 
 // Store runs the operations of the container registry namespace. Build it with New.
@@ -40,6 +46,8 @@ type Store struct {
 	graph    *graph.Writer
 	history  *history.Writer
 	q        *sqlgen.Queries
+	registry registryclient.QuotaClient
+	random   io.Reader
 	spec     *search.Spec
 	searcher *search.Searcher[registrynamespace.Namespace]
 	orders   search.OrderMap[registrynamespace.OrderField]
@@ -83,7 +91,16 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
+	registry, random := d.Registry, d.Random
+	if registry == nil {
+		registry = registryclient.Unconfigured{}
+	}
+	if random == nil {
+		random = registrynamespace.RandomSource()
+	}
 	s := &Store{
+		registry: registry,
+		random:   random,
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:   d.Gate.GlobalID(),
 		graph:    d.Graph,

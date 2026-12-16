@@ -136,6 +136,41 @@ func (q *Queries) GetContainerRegistryNamespace(ctx context.Context, db DBTX, id
 	return i, err
 }
 
+const getContainerRegistryNamespaceTarget = `-- name: GetContainerRegistryNamespaceTarget :one
+SELECT n.namespace, n.settings AS namespace_settings, n.state AS namespace_state, COALESCE(n.desired_state, '')::text AS namespace_desired_state,
+    r.type, r.url, r.ssl_verify, r.settings AS server_settings
+FROM container_registry_namespaces n
+JOIN container_registries r ON r.id = n.registry_id
+WHERE n.id = $1
+`
+
+type GetContainerRegistryNamespaceTargetRow struct {
+	Namespace             string
+	NamespaceSettings     []byte
+	NamespaceState        string
+	NamespaceDesiredState string
+	Type                  string
+	Url                   string
+	SslVerify             bool
+	ServerSettings        []byte
+}
+
+func (q *Queries) GetContainerRegistryNamespaceTarget(ctx context.Context, db DBTX, id entity.ContainerRegistryNamespaceID) (GetContainerRegistryNamespaceTargetRow, error) {
+	row := db.QueryRow(ctx, getContainerRegistryNamespaceTarget, id)
+	var i GetContainerRegistryNamespaceTargetRow
+	err := row.Scan(
+		&i.Namespace,
+		&i.NamespaceSettings,
+		&i.NamespaceState,
+		&i.NamespaceDesiredState,
+		&i.Type,
+		&i.Url,
+		&i.SslVerify,
+		&i.ServerSettings,
+	)
+	return i, err
+}
+
 const getContainerRegistryTypeOfNamespace = `-- name: GetContainerRegistryTypeOfNamespace :one
 SELECT r.type
 FROM container_registry_namespaces n
@@ -204,6 +239,50 @@ func (q *Queries) InsertProjectRegistryRelation(ctx context.Context, db DBTX, ar
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const issueContainerRegistryNamespaceWebhookSecret = `-- name: IssueContainerRegistryNamespaceWebhookSecret :one
+UPDATE container_registry_namespaces
+SET webhook_secret_hash = $1,
+    updated_at = now()
+WHERE id = $2 AND desired_state IS NULL AND state <> 'purging'
+RETURNING id, registry_id, namespace, settings, (webhook_secret_hash IS NOT NULL)::boolean AS has_webhook_secret, is_global, desired_state, state, created_at, updated_at
+`
+
+type IssueContainerRegistryNamespaceWebhookSecretParams struct {
+	WebhookSecretHash []byte
+	ID                entity.ContainerRegistryNamespaceID
+}
+
+type IssueContainerRegistryNamespaceWebhookSecretRow struct {
+	ID               entity.ContainerRegistryNamespaceID
+	RegistryID       entity.ContainerRegistryID
+	Namespace        string
+	Settings         []byte
+	HasWebhookSecret bool
+	IsGlobal         bool
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) IssueContainerRegistryNamespaceWebhookSecret(ctx context.Context, db DBTX, arg IssueContainerRegistryNamespaceWebhookSecretParams) (IssueContainerRegistryNamespaceWebhookSecretRow, error) {
+	row := db.QueryRow(ctx, issueContainerRegistryNamespaceWebhookSecret, arg.WebhookSecretHash, arg.ID)
+	var i IssueContainerRegistryNamespaceWebhookSecretRow
+	err := row.Scan(
+		&i.ID,
+		&i.RegistryID,
+		&i.Namespace,
+		&i.Settings,
+		&i.HasWebhookSecret,
+		&i.IsGlobal,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const listRelatedNamespaceProjects = `-- name: ListRelatedNamespaceProjects :many
