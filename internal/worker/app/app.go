@@ -23,6 +23,8 @@ import (
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
+	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
+	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentlost"
 )
 
@@ -65,6 +67,11 @@ type Options struct {
 	// SecretEncryption configures the encryption of the secret columns, in the format of the
 	// manager. The zero value stores plaintext.
 	SecretEncryption secretcol.Config
+	// Retention tunes the retention sweep (period, batch, rows per pass); a zero field takes the
+	// default of retentionjob.
+	Retention retentionjob.Options
+	// Notification tunes the notification sender; a zero field takes the default of notificationjob.
+	Notification notificationjob.Options
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -76,6 +83,8 @@ type Completed struct {
 	listen          listenstore.Options
 	secrets         *secret.Pool
 	agentLost       agentlost.Options
+	retention       retentionjob.Options
+	notification    notificationjob.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -107,8 +116,18 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	retention, err := o.Retention.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
+	notification, err := o.Notification.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	c := Completed{
 		secrets:         secrets,
+		retention:       retention,
+		notification:    notification,
 		postgres:        pg,
 		shutdownTimeout: o.ShutdownTimeout,
 		reconcile: reconcile.Config{
@@ -194,6 +213,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		return nil, err
 	}
 	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
+		return nil, err
+	}
+	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification}); err != nil {
 		return nil, err
 	}
 	return &Worker{pool: pool, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
