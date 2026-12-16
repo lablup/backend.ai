@@ -11,9 +11,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -39,20 +39,32 @@ func (r computeRead) Requirement() rbac.Requirement {
 	return rbac.ScopeRequirement{Op: session.ComputeScheduleOperation(), Scopes: []entity.RuntimeID{r.in.ProjectID.Runtime()}}
 }
 
-func (computeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+// ReadTarget is the standby: the free quantity of the agents of a dry run may be a little old,
+// as the answer is for a session that is not created yet.
+func (computeRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]session.KernelFit, error) {
-	c, err := r.s.settleCompute(ctx, tx, r.in)
+	user, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.Unauthorized)
+	}
+	groups := make([]session.KernelGroupInput, len(r.in.Kernels))
+	for i, k := range r.in.Kernels {
+		groups[i] = session.KernelGroupInput{Role: session.MainRole, ImageID: k.ImageID, Resources: k.Resources}
+		if i > 0 {
+			groups[i].Role = fmt.Sprintf("sub%d", i)
+		}
+	}
+	c, err := r.s.resolve(ctx, tx, resolveSpec{user: user.ID, in: session.CreateInput{
+		ProjectID: r.in.ProjectID, KernelGroups: groups, ClusterMode: &r.in.ClusterMode,
+		ResourceGroupID: &r.in.ResourceGroupID, AgentSelectionPolicy: r.in.AgentSelectionPolicy,
+	}})
 	if err != nil {
-		return nil, err
+		return nil, asRead(err)
 	}
 	placement, err := r.s.placement(ctx, tx, r.in)
 	if err != nil {
 		return nil, err
-	}
-	policy := c.defaults.AgentSelectionPolicy
-	if r.in.AgentSelectionPolicy != nil {
-		policy = *r.in.AgentSelectionPolicy
 	}
 	kernels := make([]session.FitKernel, len(c.plan.Groups))
 	out := make([]session.KernelFit, len(c.plan.Groups))
@@ -63,13 +75,13 @@ func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 			if !ok {
 				return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.InvalidInput).WithMsg(fmt.Sprintf("the quantity of %s is not a decimal number", slot.SlotName))
 			}
-			demand[slot.SlotName] = q
+			demand[slot.SlotName] = roundToScale(q)
 		}
 		arch := c.images[g.ImageID].Architecture
 		kernels[i] = session.FitKernel{Demand: demand, Architecture: arch}
 		out[i] = session.KernelFit{Resources: g.Resources, Architecture: arch}
 	}
-	only := policy == session.AgentStrict && len(r.in.DesignatedAgents) > 0
+	only := c.plan.AgentSelectionPolicy == session.AgentStrict && len(r.in.DesignatedAgents) > 0
 	fits, err := session.Fit(placement, r.in.ClusterMode, only, kernels)
 	if err != nil {
 		return nil, err
@@ -92,76 +104,24 @@ func slotOrder(asked []session.SlotInput, short session.Quantities) []session.Sl
 	return out
 }
 
-// slotScale is the number of decimals a quantity of a slot is written with.
+// slotScale is the number of decimals a quantity of a slot has in the database (numeric(24,6)).
 const slotScale = 6
 
-// computed is what a schedule computation settled: the plan of the kernels and the defaults of
-// the resource group.
-type computed struct {
-	created
-	defaults session.Defaults
+// roundToScale rounds a requested quantity to slotScale decimals, as the database does when the
+// worker reads what the create wrote, so the answer is the one the worker gives.
+func roundToScale(q *big.Rat) *big.Rat {
+	r, _ := new(big.Rat).SetString(q.FloatString(slotScale))
+	return r
 }
 
-// settleCompute resolves the kernels of the request the way a create does: the profiles of the
-// resource group, the project and the domain fill the image and the slots the request leaves
-// out, and the image and the slots must exist. It checks no policy.
-func (s *Store) settleCompute(ctx context.Context, tx pgx.Tx, in session.ComputeInput) (computed, error) {
-	op := errcode.Read
-	bad := func(msg string) error {
-		return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg(msg)
+// asRead gives an error of the shared resolve the operation of this read.
+func asRead(err error) error {
+	if e, ok := err.(*errcode.Error); ok {
+		c := *e
+		c.Operation = errcode.Read
+		return &c
 	}
-	project, err := s.q.GetCreateProject(ctx, tx, in.ProjectID)
-	if err != nil {
-		return computed{}, db.TranslateError(err, entity.ProjectKind{}.Type(), op)
-	}
-	rg, err := s.q.GetCreateResourceGroup(ctx, tx, in.ResourceGroupID)
-	if err != nil {
-		return computed{}, db.TranslateError(err, entity.ResourceGroupKind{}.Type(), op)
-	}
-	usable, err := s.q.IsResourceGroupOfProject(ctx, tx, sqlgen.IsResourceGroupOfProjectParams{
-		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, DomainID: project.DomainID,
-	})
-	if err != nil {
-		return computed{}, db.TranslateError(err, session.Type(), op)
-	}
-	if !usable.Valid || !usable.Bool {
-		return computed{}, bad("the resource group is not usable")
-	}
-	domain, err := s.q.GetCreateDomain(ctx, tx, project.DomainID)
-	if err != nil {
-		return computed{}, db.TranslateError(err, entity.DomainKind{}.Type(), op)
-	}
-	c := computed{created: created{projectID: in.ProjectID, domainID: project.DomainID, resourceGroup: in.ResourceGroupID}}
-	assigns, err := s.assignments(ctx, tx, c.created)
-	if err != nil {
-		return c, err
-	}
-	profiles, err := s.profiles(ctx, tx, []*entity.SessionProfileID{
-		targetProfile(assigns.profiles.project, project.SessionProfileID), nil,
-		targetProfile(assigns.profiles.domain, domain.SessionProfileID), rg.SessionProfileID,
-	}, session.Profile{})
-	if err != nil {
-		return c, err
-	}
-	c.defaults = groupDefaults(rg)
-	groups := make([]session.KernelGroupInput, len(in.Kernels))
-	for i, k := range in.Kernels {
-		groups[i] = session.KernelGroupInput{Role: session.MainRole, ImageID: k.ImageID, Resources: k.Resources}
-		if i > 0 {
-			groups[i].Role = fmt.Sprintf("sub%d", i)
-		}
-	}
-	c.plan, err = session.CreateInput{ProjectID: in.ProjectID, KernelGroups: groups, ClusterMode: &in.ClusterMode}.Resolve(c.defaults, profiles, "compute")
-	if err != nil {
-		return c, err
-	}
-	if err := s.settleSlots(ctx, tx, &c.created); err != nil {
-		return c, err
-	}
-	if err := s.settleImages(ctx, tx, &c.created); err != nil {
-		return c, err
-	}
-	return c, nil
+	return err
 }
 
 // placement reads the agents of the resource group and their free quantity, keyed by the name of

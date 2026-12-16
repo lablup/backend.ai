@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
@@ -13,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
@@ -197,78 +197,14 @@ func (p placing) agents(ctx context.Context, kernels []uuid.UUID) ([]uuid.UUID, 
 	return out, true, nil
 }
 
-// findAgent picks the agent for the kernels with the rule of session.Placement, from the rows it
-// reads in the transaction of the placement, so a quantity reserved by the kernels placed before
-// is counted.
 func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool) (uuid.UUID, bool, error) {
-	fail := func(what string, err error) (uuid.UUID, bool, error) {
-		return uuid.Nil, false, fmt.Errorf("find an agent, %s: %w", what, err)
-	}
-	rows, err := p.q.PlacementAgents(ctx, p.tx, sqlgen.PlacementAgentsParams{ResourceGroupID: p.row.ResourceGroupID, SessionID: p.row.ID})
+	id, ok, err := db.Optional(p.q.FindAgent(ctx, p.tx, sqlgen.FindAgentParams{
+		ResourceGroupID: p.row.ResourceGroupID, Strict: strict, SessionID: p.row.ID, KernelIds: kernels,
+	}))
 	if err != nil {
-		return fail("read the agents", err)
+		return uuid.Nil, false, fmt.Errorf("find an agent: %w", err)
 	}
-	if len(rows) == 0 {
-		return uuid.Nil, false, nil
-	}
-	nodes, err := p.nodes(ctx, rows)
-	if err != nil {
-		return fail("read the free quantity", err)
-	}
-	demand, err := p.q.PlacementDemand(ctx, p.tx, kernels)
-	if err != nil {
-		return fail("read the demand", err)
-	}
-	archs, err := p.q.PlacementArchitectures(ctx, p.tx, kernels)
-	if err != nil {
-		return fail("read the architectures", err)
-	}
-	names, err := p.q.SessionNamesAgents(ctx, p.tx, p.row.ID)
-	if err != nil {
-		return fail("read the designated agents", err)
-	}
-	req := session.PlacementRequest{Demand: session.Quantities{}, Architectures: archs, OnlyDesignated: strict && names}
-	for _, d := range demand {
-		q, err := rat(d.Demand)
-		if err != nil {
-			return fail("read the demand", err)
-		}
-		req.Demand[d.ResourceSlotTypeID.UUID().String()] = q
-	}
-	node, ok := session.Placement{Nodes: nodes}.Pick(req)
-	return node.ID, ok, nil
-}
-
-// nodes turns the agents and their free quantities into the nodes of session.Placement, whose
-// quantities are keyed by the id of the slot type.
-func (p placing) nodes(ctx context.Context, rows []sqlgen.PlacementAgentsRow) ([]session.PlacementNode, error) {
-	ids := make([]uuid.UUID, len(rows))
-	nodes := make([]session.PlacementNode, len(rows))
-	at := make(map[entity.AgentID]int, len(rows))
-	for i, r := range rows {
-		ids[i], at[r.ID] = r.ID.UUID(), i
-		nodes[i] = session.PlacementNode{ID: r.ID.UUID(), Architecture: r.Architecture, Designated: r.Designated, Free: session.Quantities{}}
-	}
-	free, err := p.q.PlacementFree(ctx, p.tx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range free {
-		q, err := rat(f.Free)
-		if err != nil {
-			return nil, err
-		}
-		nodes[at[f.AgentID]].Free[f.ResourceSlotTypeID.UUID().String()] = q
-	}
-	return nodes, nil
-}
-
-func rat(s string) (*big.Rat, error) {
-	q, ok := new(big.Rat).SetString(s)
-	if !ok {
-		return nil, fmt.Errorf("%q is not a decimal number", s)
-	}
-	return q, nil
+	return id.UUID(), ok, nil
 }
 
 // withinLimits reports whether the session, with the sessions that hold resources, stays within

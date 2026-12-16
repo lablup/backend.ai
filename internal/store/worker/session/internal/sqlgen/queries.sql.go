@@ -1040,6 +1040,58 @@ func (q *Queries) FailedReasons(ctx context.Context, db DBTX, sessionIds []uuid.
 	return items, nil
 }
 
+const findAgent = `-- name: FindAgent :one
+SELECT a.id
+FROM agents a
+WHERE a.resource_group_id = $1 AND a.schedulable
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.id = ANY($2::uuid[]) AND g.architecture IS NOT NULL AND g.architecture <> a.architecture
+    )
+    AND (
+        NOT $3::bool
+        OR NOT EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4)
+        OR EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id)
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            FROM resource_allocations al
+            WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL
+            GROUP BY al.resource_slot_type_id
+        ) d
+        LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
+        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+    )
+ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
+LIMIT 1
+`
+
+type FindAgentParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	KernelIds       []uuid.UUID
+	Strict          bool
+	SessionID       entity.SessionID
+}
+
+// The first agent of the resource group whose free quantity covers the requested quantity of
+// the kernels, a designated agent first. A strict policy takes only the designated agents.
+func (q *Queries) FindAgent(ctx context.Context, db DBTX, arg FindAgentParams) (entity.AgentID, error) {
+	row := db.QueryRow(ctx, findAgent,
+		arg.ResourceGroupID,
+		arg.KernelIds,
+		arg.Strict,
+		arg.SessionID,
+	)
+	var id entity.AgentID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const forceCandidates = `-- name: ForceCandidates :many
 SELECT s.id
 FROM sessions s
@@ -1907,143 +1959,6 @@ func (q *Queries) ObservedKernels(ctx context.Context, db DBTX, arg ObservedKern
 	return items, nil
 }
 
-const placementAgents = `-- name: PlacementAgents :many
-SELECT a.id, a.architecture,
-    EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $1 AND d.agent_id = a.id) AS designated
-FROM agents a
-WHERE a.resource_group_id = $2 AND a.schedulable
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
-`
-
-type PlacementAgentsParams struct {
-	SessionID       entity.SessionID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type PlacementAgentsRow struct {
-	ID           entity.AgentID
-	Architecture string
-	Designated   bool
-}
-
-// The agents of the resource group a session may be placed on: schedulable and with an alive
-// runtime object, with whether the session names each. The rule that picks among them is
-// session.Placement.
-func (q *Queries) PlacementAgents(ctx context.Context, db DBTX, arg PlacementAgentsParams) ([]PlacementAgentsRow, error) {
-	rows, err := db.Query(ctx, placementAgents, arg.SessionID, arg.ResourceGroupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PlacementAgentsRow{}
-	for rows.Next() {
-		var i PlacementAgentsRow
-		if err := rows.Scan(&i.ID, &i.Architecture, &i.Designated); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const placementArchitectures = `-- name: PlacementArchitectures :many
-SELECT DISTINCT g.architecture::text AS architecture
-FROM kernels k
-JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.id = ANY($1::uuid[]) AND g.architecture IS NOT NULL
-`
-
-// The architectures the kernel groups of the kernels need.
-func (q *Queries) PlacementArchitectures(ctx context.Context, db DBTX, kernelIds []uuid.UUID) ([]string, error) {
-	rows, err := db.Query(ctx, placementArchitectures, kernelIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var architecture string
-		if err := rows.Scan(&architecture); err != nil {
-			return nil, err
-		}
-		items = append(items, architecture)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const placementDemand = `-- name: PlacementDemand :many
-SELECT resource_slot_type_id, sum(requested)::text AS demand
-FROM resource_allocations
-WHERE kernel_id = ANY($1::uuid[]) AND freed_at IS NULL
-GROUP BY resource_slot_type_id
-`
-
-type PlacementDemandRow struct {
-	ResourceSlotTypeID entity.ResourceSlotTypeID
-	Demand             string
-}
-
-// The quantity the kernels ask of each slot.
-func (q *Queries) PlacementDemand(ctx context.Context, db DBTX, kernelIds []uuid.UUID) ([]PlacementDemandRow, error) {
-	rows, err := db.Query(ctx, placementDemand, kernelIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PlacementDemandRow{}
-	for rows.Next() {
-		var i PlacementDemandRow
-		if err := rows.Scan(&i.ResourceSlotTypeID, &i.Demand); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const placementFree = `-- name: PlacementFree :many
-SELECT agent_id, resource_slot_type_id, (capacity - prereserved - reserved - used)::text AS free
-FROM agent_resources
-WHERE agent_id = ANY($1::uuid[])
-`
-
-type PlacementFreeRow struct {
-	AgentID            entity.AgentID
-	ResourceSlotTypeID entity.ResourceSlotTypeID
-	Free               string
-}
-
-// The free quantity of each slot of the agents: capacity less what is prereserved, reserved and
-// used. A slot an agent has no row for is zero.
-func (q *Queries) PlacementFree(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]PlacementFreeRow, error) {
-	rows, err := db.Query(ctx, placementFree, agentIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PlacementFreeRow{}
-	for rows.Next() {
-		var i PlacementFreeRow
-		if err := rows.Scan(&i.AgentID, &i.ResourceSlotTypeID, &i.Free); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const prepareImagesCandidates = `-- name: PrepareImagesCandidates :many
 SELECT s.id
 FROM sessions s
@@ -2636,17 +2551,6 @@ func (q *Queries) SessionKernels(ctx context.Context, db DBTX, sessionIds []uuid
 		return nil, err
 	}
 	return items, nil
-}
-
-const sessionNamesAgents = `-- name: SessionNamesAgents :one
-SELECT EXISTS (SELECT 1 FROM session_agent_relations WHERE session_id = $1)
-`
-
-func (q *Queries) SessionNamesAgents(ctx context.Context, db DBTX, sessionID entity.SessionID) (bool, error) {
-	row := db.QueryRow(ctx, sessionNamesAgents, sessionID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const unknownAgentKernels = `-- name: UnknownAgentKernels :many

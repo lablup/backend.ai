@@ -74,7 +74,8 @@ func (p Placement) Pick(req PlacementRequest) (PlacementNode, bool) {
 }
 
 // Shortfall returns, for the eligible node with the least total shortage, how much of each slot
-// the demand is over its free quantity. It is empty when a node covers the demand or no node is
+// the demand is over its free quantity, the rule of `_missing_slots` of the dry run of main: the
+// shortfall against the best fitting node. It is empty when a node covers the demand or no node is
 // eligible.
 func (p Placement) Shortfall(req PlacementRequest) Quantities {
 	var best Quantities

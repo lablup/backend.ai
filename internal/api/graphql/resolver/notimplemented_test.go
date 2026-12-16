@@ -41,7 +41,11 @@ func TestListArgumentsKeepTheirBounds(t *testing.T) {
 		wantCode(t, a.admin(t, query, scopes(0)), "request_validate_bad-request")
 	})
 	t.Run("100 scopes", func(t *testing.T) {
-		wantCode(t, a.admin(t, query, scopes(100)), "session_read_not-implemented")
+		for _, e := range a.admin(t, query, scopes(100)).Errors {
+			if e.Extensions["code"] == "request_validate_bad-request" {
+				t.Fatalf("100 scopes are refused by the bound: %+v", e)
+			}
+		}
 	})
 	t.Run("101 scopes", func(t *testing.T) {
 		wantCode(t, a.admin(t, query, scopes(101)), "request_validate_bad-request")

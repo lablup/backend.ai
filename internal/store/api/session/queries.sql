@@ -368,11 +368,6 @@ FROM projects
 WHERE domain_id = ANY(@domain_ids::uuid[])
 ORDER BY id;
 
--- name: IsResourceGroupOfProject :one
-SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
-   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
-   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
-
 -- name: ComputeAgents :many
 -- The agents of the resource group a session may be placed on: schedulable and with an alive
 -- runtime object. The rule that picks among them is session.Placement, as in the worker.

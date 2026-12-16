@@ -332,7 +332,7 @@ func (r *sessionResolver) Network(ctx context.Context, obj *gen.Session) (*gen.N
 	if err != nil || row.NetworkID == nil {
 		return nil, err
 	}
-	return linkNode[*gen.Network](r.Resolver, ctx, "Network", row.NetworkID.UUID())
+	return linkNode[*gen.Network](r.Resolver, ctx, networkTypeName, row.NetworkID.UUID())
 }
 
 // Domain is the resolver for the domain field.

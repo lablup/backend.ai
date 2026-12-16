@@ -877,25 +877,6 @@ func (q *Queries) GetUserGroupProfile(ctx context.Context, db DBTX, arg GetUserG
 	return i, err
 }
 
-const isResourceGroupOfProject = `-- name: IsResourceGroupOfProject :one
-SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
-   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
-   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
-`
-
-type IsResourceGroupOfProjectParams struct {
-	ProjectID       entity.ProjectID
-	ResourceGroupID entity.ResourceGroupID
-	DomainID        entity.DomainID
-}
-
-func (q *Queries) IsResourceGroupOfProject(ctx context.Context, db DBTX, arg IsResourceGroupOfProjectParams) (pgtype.Bool, error) {
-	row := db.QueryRow(ctx, isResourceGroupOfProject, arg.ProjectID, arg.ResourceGroupID, arg.DomainID)
-	var usable pgtype.Bool
-	err := row.Scan(&usable)
-	return usable, err
-}
-
 const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)

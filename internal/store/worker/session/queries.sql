@@ -452,39 +452,37 @@ FROM (
 WHERE k.id = t.kernel_id AND k.is_current AND k.state = 'pending'
 RETURNING k.id;
 
--- name: PlacementAgents :many
--- The agents of the resource group a session may be placed on: schedulable and with an alive
--- runtime object, with whether the session names each. The rule that picks among them is
--- session.Placement.
-SELECT a.id, a.architecture,
-    EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id) AS designated
+-- name: FindAgent :one
+-- The first agent of the resource group whose free quantity covers the requested quantity of
+-- the kernels, a designated agent first. A strict policy takes only the designated agents.
+SELECT a.id
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive');
-
--- name: PlacementFree :many
--- The free quantity of each slot of the agents: capacity less what is prereserved, reserved and
--- used. A slot an agent has no row for is zero.
-SELECT agent_id, resource_slot_type_id, (capacity - prereserved - reserved - used)::text AS free
-FROM agent_resources
-WHERE agent_id = ANY(@agent_ids::uuid[]);
-
--- name: PlacementDemand :many
--- The quantity the kernels ask of each slot.
-SELECT resource_slot_type_id, sum(requested)::text AS demand
-FROM resource_allocations
-WHERE kernel_id = ANY(@kernel_ids::uuid[]) AND freed_at IS NULL
-GROUP BY resource_slot_type_id;
-
--- name: PlacementArchitectures :many
--- The architectures the kernel groups of the kernels need.
-SELECT DISTINCT g.architecture::text AS architecture
-FROM kernels k
-JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.id = ANY(@kernel_ids::uuid[]) AND g.architecture IS NOT NULL;
-
--- name: SessionNamesAgents :one
-SELECT EXISTS (SELECT 1 FROM session_agent_relations WHERE session_id = @session_id);
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.id = ANY(@kernel_ids::uuid[]) AND g.architecture IS NOT NULL AND g.architecture <> a.architecture
+    )
+    AND (
+        NOT @strict::bool
+        OR NOT EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id)
+        OR EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id)
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            FROM resource_allocations al
+            WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL
+            GROUP BY al.resource_slot_type_id
+        ) d
+        LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
+        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+    )
+ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id) DESC, a.id
+LIMIT 1;
 
 -- name: ApplicablePolicies :many
 -- The resource policies of the owner, the project and the domain of a session: the one of

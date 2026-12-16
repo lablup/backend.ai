@@ -2,7 +2,9 @@ package sessionstore_test
 
 import (
 	"context"
+	"math/big"
 	"net/netip"
+	"reflect"
 	"sync"
 	"testing"
 
@@ -19,11 +21,11 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
-	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
 type dropAudit struct{}
@@ -52,17 +54,16 @@ func (w *waker) count() int {
 }
 
 type env struct {
-	*sessiontest.Env
-	store  *sessionstore.Store
-	wake   *waker
-	admin  context.Context
-	global entity.RuntimeID
+	*sessionstoretest.World
+	store *sessionstore.Store
+	wake  *waker
+	admin context.Context
 }
 
-func userCtx(role rbac.SystemRole) (context.Context, entity.UserID) {
+func userCtx(role rbac.SystemRole, id uuid.UUID) (context.Context, entity.UserID) {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	user := entity.NewID[entity.UserKind](id)
 	u := requestctx.ActorUser{ID: user, Role: role}
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u)), user
 }
@@ -83,8 +84,9 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, _ := userCtx(rbac.Superadmin)
-	return &env{Env: sessiontest.New(t, pool), store: store, wake: w, admin: admin, global: gate.GlobalID()}
+	world := sessionstoretest.New(t, pool)
+	admin, _ := userCtx(rbac.Superadmin, world.User)
+	return &env{World: world, store: store, wake: w, admin: admin}
 }
 
 func (e *env) historyRows(t *testing.T, id uuid.UUID) int {
@@ -94,6 +96,13 @@ func (e *env) historyRows(t *testing.T, id uuid.UUID) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// add inserts a pending session of the world and returns it with its kernel.
+func (e *env) add(t *testing.T, name string) (id, kernel uuid.UUID) {
+	t.Helper()
+	r := e.Session(t, e.Group, name)
+	return r.ID, r.Kernel
 }
 
 func (e *env) set(t *testing.T, id uuid.UUID, sql string) {
@@ -121,7 +130,7 @@ func wantKind(t *testing.T, err error, want errcode.Kind) {
 // request again writes nothing: no history row and no wake-up.
 func TestStopRecordsTheChangeAndRepeatingItChangesNothing(t *testing.T) {
 	e := newEnv(t)
-	id, _ := e.AddSession(e.GroupA, "stop")
+	id, _ := e.add(t, "stop")
 	e.set(t, id, `UPDATE sessions SET state = 'running' WHERE id = $1`)
 	got, err := e.store.Stop(e.admin, sid(id))
 	if err != nil || got.DesiredState != session.DesiredStopped {
@@ -142,7 +151,7 @@ func TestStopRecordsTheChangeAndRepeatingItChangesNothing(t *testing.T) {
 // already changes nothing.
 func TestStartRecordsTheChangeAndRepeatingItChangesNothing(t *testing.T) {
 	e := newEnv(t)
-	id, _ := e.AddSession(e.GroupA, "start")
+	id, _ := e.add(t, "start")
 	e.set(t, id, `UPDATE sessions SET state = 'stopped', desired_state = 'stopped' WHERE id = $1`)
 	got, err := e.store.Start(e.admin, sid(id))
 	if err != nil || got.DesiredState != session.DesiredRunning {
@@ -163,19 +172,19 @@ func TestStartRecordsTheChangeAndRepeatingItChangesNothing(t *testing.T) {
 // a start of a session that is not stopping or stopped is a conflict. None writes or wakes.
 func TestStopAndStartRefuseWhatTheyCannotChange(t *testing.T) {
 	e := newEnv(t)
-	ending, _ := e.AddSession(e.GroupA, "ending")
+	ending, _ := e.add(t, "ending")
 	e.set(t, ending, `UPDATE sessions SET state = 'terminating', desired_state = 'terminated' WHERE id = $1`)
 	_, err := e.store.Stop(e.admin, sid(ending))
 	wantKind(t, err, errcode.Conflict)
 	_, err = e.store.Start(e.admin, sid(ending))
 	wantKind(t, err, errcode.Conflict)
 
-	batch, _ := e.AddSession(e.GroupA, "batch")
+	batch, _ := e.add(t, "batch")
 	e.set(t, batch, `UPDATE sessions SET session_type = 'batch' WHERE id = $1`)
 	_, err = e.store.Stop(e.admin, sid(batch))
 	wantKind(t, err, errcode.InvalidInput)
 
-	pending, _ := e.AddSession(e.GroupA, "pending")
+	pending, _ := e.add(t, "pending")
 	e.set(t, pending, `UPDATE sessions SET desired_state = 'stopped' WHERE id = $1`)
 	_, err = e.store.Start(e.admin, sid(pending))
 	wantKind(t, err, errcode.Conflict)
@@ -184,34 +193,21 @@ func TestStopAndStartRefuseWhatTheyCannotChange(t *testing.T) {
 	}
 }
 
-// scope makes a project node in the permission graph, and member returns a user with a role of it
-// that holds READ on the sessions.
-func (e *env) member(t *testing.T, project uuid.UUID) context.Context {
+// member returns the context of a new user with a role of the scope that holds READ on the
+// sessions.
+func (e *env) member(t *testing.T, scopeType string, scope uuid.UUID) context.Context {
 	t.Helper()
 	ctx := t.Context()
-	tx, err := e.Pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := graph.New().ProvisionIn(ctx, tx, entity.RuntimeID{Type: entity.ProjectKind{}.Type(), UUID: project}, []entity.RuntimeID{e.global}); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.Pool.Exec(ctx, `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
-		t.Fatal(err)
-	}
 	var role uuid.UUID
 	if err := e.Pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ('member-' || $1::text, 'custom', 'ready', 'project', $1) RETURNING id`, project).Scan(&role); err != nil {
+		VALUES ('member-' || $2::text, 'custom', 'ready', $1, $2) RETURNING id`, scopeType, scope).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
 		role, string(session.Type()), int16(rbac.PermissionRead)); err != nil {
 		t.Fatal(err)
 	}
-	uctx, user := userCtx(rbac.User)
+	uctx, user := userCtx(rbac.User, e.NewUser(t))
 	if _, err := e.Pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +218,7 @@ func (e *env) member(t *testing.T, project uuid.UUID) context.Context {
 // of the project, a domain with no project finds none.
 func TestDomainScopeSearchReadsTheProjectsOfTheDomain(t *testing.T) {
 	e := newEnv(t)
-	id, _ := e.AddSession(e.GroupA, "in-domain")
+	id, _ := e.add(t, "in-domain")
 	domainScope := session.DomainScope(entity.NewID[entity.DomainKind](e.Domain))
 	res, err := e.store.ScopedSearch(e.admin, []session.Scope{domainScope}, session.SearchInput{Page: firstPage()})
 	if err != nil || res.Total != 1 || res.Items[0].ID.UUID() != id {
@@ -239,8 +235,8 @@ func TestDomainScopeSearchReadsTheProjectsOfTheDomain(t *testing.T) {
 // count, and the one it does not has the error in Err.
 func TestScopedAggregatesAnswerEachScopeOnItsOwn(t *testing.T) {
 	e := newEnv(t)
-	e.AddSession(e.GroupA, "counted")
-	user := e.member(t, e.Project)
+	e.add(t, "counted")
+	user := e.member(t, "project", e.Project)
 	other := session.ProjectScope(entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())))
 	own := session.ProjectScope(entity.NewID[entity.ProjectKind](e.Project))
 	got, err := e.store.ScopedAggregates(user, session.ScopedAggregateInput{Scopes: []session.Scope{own, other}})
@@ -250,7 +246,113 @@ func TestScopedAggregatesAnswerEachScopeOnItsOwn(t *testing.T) {
 	if got[0].Err != nil || got[0].Result.Total.Count != 1 {
 		t.Errorf("own scope = %+v, want a count of 1", got[0])
 	}
-	if got[1].Err == nil {
-		t.Errorf("a scope the caller does not read = %+v, want an error", got[1])
+	wantKind(t, got[1].Err, errcode.Forbidden)
+}
+
+// A member of the domain with a role of the domain scope finds the sessions of its projects, and
+// a member of another project finds none of them.
+func TestDomainScopeSearchOfAMemberOfTheDomain(t *testing.T) {
+	e := newEnv(t)
+	id, _ := e.add(t, "in-domain")
+	scope := []session.Scope{session.DomainScope(entity.NewID[entity.DomainKind](e.Domain))}
+	res, err := e.store.ScopedSearch(e.member(t, "domain", e.Domain), scope, session.SearchInput{Page: firstPage()})
+	if err != nil || res.Total != 1 || res.Items[0].ID.UUID() != id {
+		t.Fatalf("search of a domain member = %+v, %v, want the session", res, err)
+	}
+	_, err = e.store.ScopedSearch(e.member(t, "project", e.Project), scope, session.SearchInput{Page: firstPage()})
+	wantKind(t, err, errcode.Forbidden)
+}
+
+// compute is the input of a computeSchedule of the world with the kernels asking cpu each.
+func (e *env) compute(mode session.ClusterMode, cpus ...string) session.ComputeInput {
+	in := session.ComputeInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.Project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.Group),
+		ClusterMode: mode,
+	}
+	image := entity.NewID[entity.ImageKind](e.Image)
+	for _, c := range cpus {
+		in.Kernels = append(in.Kernels, session.ComputeKernel{ImageID: &image, Resources: []session.SlotInput{{SlotName: "cpu", Quantity: c}}})
+	}
+	return in
+}
+
+func successes(fits []session.KernelFit) []bool {
+	out := make([]bool, len(fits))
+	for i, f := range fits {
+		out[i] = f.Success
+	}
+	return out
+}
+
+// A resource group the project, the domain and the user may not all use is invalid input, and a
+// resource group with no agent that is eligible is a conflict.
+func TestComputeScheduleRefusesAnUnusableGroupAndAGroupWithNoNode(t *testing.T) {
+	e := newEnv(t)
+	in := e.compute(session.SingleNode, "1")
+	in.ResourceGroupID = entity.NewID[entity.ResourceGroupKind](e.NewGroup(t, false))
+	_, err := e.store.ComputeSchedule(e.admin, in)
+	wantKind(t, err, errcode.InvalidInput)
+	_, err = e.store.ComputeSchedule(e.admin, e.compute(session.SingleNode, "1"))
+	wantKind(t, err, errcode.Conflict)
+}
+
+// A single-node request fits the sum of the kernels on one agent; a multi-node request places each
+// kernel on the agent that has room, one after the other.
+func TestComputeScheduleSingleNodeAndMultiNode(t *testing.T) {
+	e := newEnv(t)
+	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "4"})
+	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "4"})
+	single, err := e.store.ComputeSchedule(e.admin, e.compute(session.SingleNode, "3", "3"))
+	if err != nil || !reflect.DeepEqual(successes(single), []bool{false, false}) {
+		t.Fatalf("single-node = %+v, %v, want both to fail together", single, err)
+	}
+	multi, err := e.store.ComputeSchedule(e.admin, e.compute(session.MultiNode, "3", "3"))
+	if err != nil || !reflect.DeepEqual(successes(multi), []bool{true, true}) {
+		t.Fatalf("multi-node = %+v, %v, want both to fit", multi, err)
+	}
+	third, err := e.store.ComputeSchedule(e.admin, e.compute(session.MultiNode, "3", "3", "3"))
+	if err != nil || !reflect.DeepEqual(successes(third), []bool{true, true, false}) {
+		t.Fatalf("three kernels = %+v, %v, want the third not to fit", third, err)
+	}
+}
+
+// A kernel with no slots of its own takes those of the session profile of the resource group.
+func TestComputeScheduleFillsTheSlotsFromTheProfile(t *testing.T) {
+	e := newEnv(t)
+	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "8"})
+	var profile uuid.UUID
+	e.Scan(t, &profile, `INSERT INTO session_profiles (name, kernel_image_id) VALUES ('sp-'||gen_random_uuid()::text, @p1) RETURNING id`, pgx.NamedArgs{"p1": e.Image})
+	e.Exec(t, `INSERT INTO session_profile_kernel_slots (session_profile_id, resource_slot_type_id, quantity) VALUES (@p1, @p2, 5)`, pgx.NamedArgs{"p1": profile, "p2": e.CPU})
+	e.Exec(t, `UPDATE resource_groups SET session_profile_id = @p1 WHERE id = @p2`, pgx.NamedArgs{"p1": profile, "p2": e.Group})
+	in := e.compute(session.SingleNode, "1")
+	in.Kernels = []session.ComputeKernel{{}}
+	fits, err := e.store.ComputeSchedule(e.admin, in)
+	if err != nil || len(fits) != 1 || !fits[0].Success || len(fits[0].Resources) != 1 || fits[0].Resources[0].SlotName != "cpu" {
+		t.Fatalf("fits = %+v, %v, want one kernel that asks the cpu of the profile", fits, err)
+	}
+	if q, ok := new(big.Rat).SetString(fits[0].Resources[0].Quantity); !ok || q.Cmp(big.NewRat(5, 1)) != 0 {
+		t.Errorf("quantity = %s, want 5", fits[0].Resources[0].Quantity)
+	}
+}
+
+// The required reduction is the shortage against the best fitting agent, in the order of the slots
+// the kernel asked, with six decimals; a request is rounded to six decimals first.
+func TestComputeScheduleRequiredReduction(t *testing.T) {
+	e := newEnv(t)
+	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "4", e.Mem: "6"})
+	in := e.compute(session.SingleNode, "6.5")
+	in.Kernels[0].Resources = append(in.Kernels[0].Resources, session.SlotInput{SlotName: "mem", Quantity: "8"})
+	fits, err := e.store.ComputeSchedule(e.admin, in)
+	if err != nil || len(fits) != 1 || fits[0].Success {
+		t.Fatalf("fits = %+v, %v, want a kernel that does not fit", fits, err)
+	}
+	want := []session.SlotInput{{SlotName: "cpu", Quantity: "2.500000"}, {SlotName: "mem", Quantity: "2.000000"}}
+	if !reflect.DeepEqual(fits[0].RequiredReduction, want) {
+		t.Errorf("reduction = %+v, want %+v", fits[0].RequiredReduction, want)
+	}
+	in = e.compute(session.SingleNode, "4.0000004")
+	fits, err = e.store.ComputeSchedule(e.admin, in)
+	if err != nil || !fits[0].Success {
+		t.Errorf("a request of 4.0000004 = %+v, %v, want to fit like 4.000000 does", fits, err)
 	}
 }
