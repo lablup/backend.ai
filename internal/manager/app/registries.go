@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
@@ -15,6 +16,7 @@ import (
 type registries struct {
 	schedulingProfile schedulingprofile.Kinds
 	idleChecker       *entityext.Registry[idlechecker.Spec]
+	artifactRegistry  *artifactregistry.Extensions
 }
 
 // newRegistries builds the registries and registers the built-in entity extensions of each.
@@ -27,6 +29,9 @@ func newRegistries() (registries, error) {
 	if r.idleChecker, err = idlechecker.NewRegistry(); err != nil {
 		return r, fmt.Errorf("idle checker registry: %w", err)
 	}
+	if r.artifactRegistry, err = artifactregistry.NewExtensions(); err != nil {
+		return r, fmt.Errorf("artifact registry extensions: %w", err)
+	}
 	return r, nil
 }
 
@@ -36,5 +41,6 @@ func (r registries) switchables() []entityext.Switchable {
 	out := []entityext.Switchable{}
 	out = append(out, r.schedulingProfile.Switchables()...)
 	out = append(out, r.idleChecker)
+	out = append(out, r.artifactRegistry)
 	return out
 }
