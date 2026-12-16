@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	metricpresetsrest "github.com/lablup/backend.ai/internal/api/rest/metricpresets"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	metricpresetcategorystore "github.com/lablup/backend.ai/internal/store/api/metricpresetcategory"
@@ -18,6 +19,7 @@ type metricPresetSlot struct {
 	emptySlot
 	presets    *metricpresetstore.Store
 	categories *metricpresetcategorystore.Store
+	runner     *metricpresetservice.Service
 }
 
 func (s *metricPresetSlot) build(d storeDeps) error {
@@ -41,16 +43,21 @@ func (s *metricPresetSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.presets, s.categories = presets, categories
+	runner, err := metricpresetservice.New(metricpresetservice.Deps{Store: presets, Metrics: metricpresetservice.Unconfigured{}}, metricpresetservice.Options{})
+	if err != nil {
+		return err
+	}
+	s.presets, s.categories, s.runner = presets, categories, runner
 	return nil
 }
 
 func (s *metricPresetSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	metricpresetsrest.Mount(mux, baseURL, metricpresetsrest.Ops{Presets: s.presets, Categories: s.categories}, v)
+	metricpresetsrest.Mount(mux, baseURL, metricpresetsrest.Ops{Presets: s.presets, Categories: s.categories, Runner: s.runner}, v)
 }
 
 func (s *metricPresetSlot) connect(r *resolver.Resolver) error {
 	r.UseMetricPresets(s.presets)
 	r.UseMetricPresetCategories(s.categories)
+	r.UseMetricPresetRunner(s.runner)
 	return nil
 }
