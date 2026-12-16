@@ -26,6 +26,11 @@
 //   - SearchSessions reads the sessions that have a current kernel on the agents (the READ of the
 //     sessions in the scope of each agent). It filters and orders by the fields of the session
 //     search and reads the rows with its own query, apart from the session store.
+//   - PurgeImages inserts a pending row of `agent_image_purges`: a request to delete images from
+//     the disk of an agent (a write on the agent entity type as a whole, a superadmin). It
+//     answers with the agent. The row holds the canonical names of the images, in the order of
+//     the request, and the flags. An image that does not exist is invalid input. The worker
+//     sends the request to the runtime and ends the row; the rows go with the agent.
 //   - The report an agent sends is stored by internal/store/worker/agent, not here: it has no
 //     acting user and no gate.
 //

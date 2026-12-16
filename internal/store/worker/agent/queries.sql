@@ -77,3 +77,27 @@ WHERE agent_id = @agent_id AND observed_at < @observed_at AND image_id <> ALL(@i
 -- name: DeleteAgentImages :exec
 DELETE FROM agent_image_relations
 WHERE agent_id = @agent_id AND observed_at < @observed_at AND image_id = ANY(@image_ids::uuid[]);
+
+-- name: ListPendingImagePurges :many
+SELECT id, agent_id, force, no_prune, (now() - created_at) > @expiry::interval AS expired
+FROM agent_image_purges
+WHERE status = 'pending'
+ORDER BY created_at, id
+LIMIT @batch_size;
+
+-- name: ListImagePurgeImages :many
+SELECT purge_id, image_id, name
+FROM agent_image_purge_images
+WHERE purge_id = ANY(@purge_ids::uuid[])
+ORDER BY purge_id, ordinal;
+
+-- name: FinishImagePurge :execrows
+UPDATE agent_image_purges
+SET status = @status, error_message = sqlc.narg(error_message), updated_at = now()
+WHERE id = @id AND status = 'pending';
+
+-- name: SetImagePurgeImageErrors :exec
+UPDATE agent_image_purge_images i
+SET error = t.error
+FROM jsonb_to_recordset(@errors::jsonb) AS t(ordinal int, error text)
+WHERE i.purge_id = @purge_id AND i.ordinal = t.ordinal AND t.error <> '';

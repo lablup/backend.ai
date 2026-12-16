@@ -111,6 +111,26 @@ func (q *Queries) FindImageIDs(ctx context.Context, db DBTX, arg FindImageIDsPar
 	return items, nil
 }
 
+const finishImagePurge = `-- name: FinishImagePurge :execrows
+UPDATE agent_image_purges
+SET status = $1, error_message = $2, updated_at = now()
+WHERE id = $3 AND status = 'pending'
+`
+
+type FinishImagePurgeParams struct {
+	Status       string
+	ErrorMessage pgtype.Text
+	ID           uuid.UUID
+}
+
+func (q *Queries) FinishImagePurge(ctx context.Context, db DBTX, arg FinishImagePurgeParams) (int64, error) {
+	result, err := db.Exec(ctx, finishImagePurge, arg.Status, arg.ErrorMessage, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAgentByName = `-- name: GetAgentByName :one
 SELECT id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
     compute_plugins, created_at, updated_at
@@ -191,6 +211,86 @@ func (q *Queries) InsertAgent(ctx context.Context, db DBTX, arg InsertAgentParam
 	return id, err
 }
 
+const listImagePurgeImages = `-- name: ListImagePurgeImages :many
+SELECT purge_id, image_id, name
+FROM agent_image_purge_images
+WHERE purge_id = ANY($1::uuid[])
+ORDER BY purge_id, ordinal
+`
+
+type ListImagePurgeImagesRow struct {
+	PurgeID uuid.UUID
+	ImageID *entity.ImageID
+	Name    string
+}
+
+func (q *Queries) ListImagePurgeImages(ctx context.Context, db DBTX, purgeIds []uuid.UUID) ([]ListImagePurgeImagesRow, error) {
+	rows, err := db.Query(ctx, listImagePurgeImages, purgeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImagePurgeImagesRow{}
+	for rows.Next() {
+		var i ListImagePurgeImagesRow
+		if err := rows.Scan(&i.PurgeID, &i.ImageID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingImagePurges = `-- name: ListPendingImagePurges :many
+SELECT id, agent_id, force, no_prune, (now() - created_at) > $1::interval AS expired
+FROM agent_image_purges
+WHERE status = 'pending'
+ORDER BY created_at, id
+LIMIT $2
+`
+
+type ListPendingImagePurgesParams struct {
+	Expiry    pgtype.Interval
+	BatchSize int32
+}
+
+type ListPendingImagePurgesRow struct {
+	ID      uuid.UUID
+	AgentID entity.AgentID
+	Force   bool
+	NoPrune bool
+	Expired bool
+}
+
+func (q *Queries) ListPendingImagePurges(ctx context.Context, db DBTX, arg ListPendingImagePurgesParams) ([]ListPendingImagePurgesRow, error) {
+	rows, err := db.Query(ctx, listPendingImagePurges, arg.Expiry, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPendingImagePurgesRow{}
+	for rows.Next() {
+		var i ListPendingImagePurgesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.Force,
+			&i.NoPrune,
+			&i.Expired,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markLostAgents = `-- name: MarkLostAgents :many
 WITH stale AS (
     SELECT id FROM runtime_objects
@@ -246,6 +346,23 @@ func (q *Queries) ResourceGroupIDByName(ctx context.Context, db DBTX, name strin
 	var id entity.ResourceGroupID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const setImagePurgeImageErrors = `-- name: SetImagePurgeImageErrors :exec
+UPDATE agent_image_purge_images i
+SET error = t.error
+FROM jsonb_to_recordset($2::jsonb) AS t(ordinal int, error text)
+WHERE i.purge_id = $1 AND i.ordinal = t.ordinal AND t.error <> ''
+`
+
+type SetImagePurgeImageErrorsParams struct {
+	PurgeID uuid.UUID
+	Errors  []byte
+}
+
+func (q *Queries) SetImagePurgeImageErrors(ctx context.Context, db DBTX, arg SetImagePurgeImageErrorsParams) error {
+	_, err := db.Exec(ctx, setImagePurgeImageErrors, arg.PurgeID, arg.Errors)
+	return err
 }
 
 const unknownSlotNames = `-- name: UnknownSlotNames :many

@@ -32,6 +32,8 @@ sql:
           # `go test ./tools/dbschema` fails when a foreign key to one of them is missing.
           - {column: agent_deployment_relations.agent_id, go_type: &agent_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: agent_deployment_relations.deployment_id, go_type: &deployment_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentID}}
+          - {column: agent_image_purge_images.image_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
+          - {column: agent_image_purges.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: agent_image_relations.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: agent_image_relations.image_id, go_type: &image_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID}}
           - {column: agent_resources.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
