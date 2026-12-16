@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Ops are the operations of the deployment the API calls. The store methods document the
@@ -20,6 +21,79 @@ type Ops interface {
 	capability.Updater[entity.DeploymentID, deployment.UpdateInput, deployment.UpdateItem, deployment.Deployment]
 	capability.GlobalOffsetSearcher[deployment.SearchInput, deployment.Deployment]
 	Terminator
+	Creator
+	Scoped
+	Agents
+	Revisions
+	Tokens
+	Rules
+	Groups
+}
+
+// Creator creates a deployment and changes its target revision.
+type Creator interface {
+	Create(ctx context.Context, in deployment.CreateInput) (deployment.Deployment, error)
+	ActivateRevision(ctx context.Context, in deployment.ActivateInput) (deployment.Deployment, error)
+}
+
+// Scoped is the search and the aggregate of the deployments of scopes and of the acting user.
+type Scoped interface {
+	ScopedSearch(ctx context.Context, scope deployment.Scope, in deployment.SearchInput) (query.Result[deployment.Deployment], error)
+	MySearch(ctx context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error)
+	GlobalAggregate(ctx context.Context, in deployment.AggregateInput) (query.AggregateResult, error)
+	ScopedAggregate(ctx context.Context, scopes []deployment.Scope, in deployment.AggregateInput) ([]deployment.ScopedAggregate, error)
+}
+
+// Agents is the link of agents to a deployment.
+type Agents interface {
+	LinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error)
+	UnlinkAgent(ctx context.Context, p deployment.AgentPair) (deployment.AgentPair, error)
+	PartialBulkLinkAgent(ctx context.Context, pairs []deployment.AgentPair) (deployment.AgentPairs, error)
+	PartialBulkUnlinkAgent(ctx context.Context, pairs []deployment.AgentPair) (deployment.AgentPairs, error)
+	BulkGetAgent(ctx context.Context, pairs []deployment.AgentPair) (query.Partial[deployment.AgentPair, deployment.AgentPair], error)
+	SearchAgents(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.AgentFilter, deployment.AgentOrder]) (query.Result[deployment.Agent], error)
+}
+
+// Revisions is the add and the read of the revisions of a deployment.
+type Revisions interface {
+	AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error)
+	GetRevision(ctx context.Context, id deployment.RevisionID) (deployment.Revision, error)
+	SearchRevisions(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error)
+	AdminSearchRevisions(ctx context.Context, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error)
+	BulkGetRevision(ctx context.Context, ids []deployment.RevisionID) (query.Partial[deployment.RevisionID, deployment.Revision], error)
+}
+
+// Tokens is the access tokens of a deployment.
+type Tokens interface {
+	CreateToken(ctx context.Context, id entity.DeploymentID, in deployment.AccessTokenInput) (deployment.CreatedAccessToken, error)
+	SearchTokens(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]) (query.Result[deployment.AccessToken], error)
+	PurgeToken(ctx context.Context, id deployment.AccessTokenID) (deployment.AccessToken, error)
+	BulkGetToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error)
+	PartialBulkPurgeToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error)
+}
+
+// Rules is the auto scaling rules of a deployment.
+type Rules interface {
+	CreateRule(ctx context.Context, id entity.DeploymentID, in deployment.RuleInput) (deployment.AutoScalingRule, error)
+	SearchRules(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.RuleFilter, deployment.RuleOrder]) (query.Result[deployment.AutoScalingRule], error)
+	UpdateRule(ctx context.Context, id deployment.AutoScalingRuleID, in deployment.RuleUpdate) (deployment.AutoScalingRule, error)
+	PurgeRule(ctx context.Context, id deployment.AutoScalingRuleID) (deployment.AutoScalingRule, error)
+	PartialBulkUpdateRule(ctx context.Context, items []deployment.RuleUpdateItem) (query.Partial[deployment.AutoScalingRuleID, deployment.AutoScalingRule], error)
+	BulkGetRule(ctx context.Context, ids []deployment.AutoScalingRuleID) (query.Partial[deployment.AutoScalingRuleID, deployment.AutoScalingRule], error)
+	PartialBulkPurgeRule(ctx context.Context, ids []deployment.AutoScalingRuleID) (query.Partial[deployment.AutoScalingRuleID, deployment.AutoScalingRule], error)
+}
+
+// Groups is the replica groups and the replicas of a deployment.
+type Groups interface {
+	GetGroup(ctx context.Context, id deployment.ReplicaGroupID) (deployment.Group, error)
+	SearchGroups(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.GroupFilter, deployment.GroupOrder]) (query.Result[deployment.Group], error)
+	UpdateGroupWeight(ctx context.Context, id deployment.ReplicaGroupID, weight int32) (deployment.Group, error)
+	GetReplica(ctx context.Context, id deployment.ReplicaID) (deployment.Replica, error)
+	SearchReplicas(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]) (query.Result[deployment.Replica], error)
+	AdminSearchReplicas(ctx context.Context, in deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]) (query.Result[deployment.Replica], error)
+	BulkGetGroup(ctx context.Context, ids []deployment.ReplicaGroupID) (query.Partial[deployment.ReplicaGroupID, deployment.Group], error)
+	BulkGetReplica(ctx context.Context, ids []deployment.ReplicaID) (query.Partial[deployment.ReplicaID, deployment.Replica], error)
+	ListSessions(ctx context.Context, id entity.DeploymentID, in session.SearchInput) (query.Result[session.Session], error)
 }
 
 // Terminator is the termination request of deployments.
@@ -28,7 +102,7 @@ type Terminator interface {
 	PartialBulkTerminate(ctx context.Context, in deployment.BulkTerminateInput) (query.Partial[entity.DeploymentID, deployment.Deployment], error)
 }
 
-// UnsupportedFilter is the message of a filter field the search does not support yet.
+// UnsupportedFilter is the message of a filter field the search does not support.
 func UnsupportedFilter(field string) string {
 	return "the filter field " + field + " is not supported"
 }

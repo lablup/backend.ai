@@ -50,6 +50,24 @@ func (in UpdateInput) IsEmpty() bool {
 		in.AgentSelectionPolicy.IsOmitted()
 }
 
+// EffectiveReplicaCount is the replica count the worker aims at: the desired count when an
+// auto scaling rule set one, else the count the user set.
+func (d Deployment) EffectiveReplicaCount() int32 {
+	if d.DesiredReplicaCount != nil {
+		return *d.DesiredReplicaCount
+	}
+	return d.ReplicaCount
+}
+
+// WorkerFieldsDiffer reports whether two states of a deployment differ in a field the worker
+// reads: the effective replica count, the strategy and its settings, the public flag, the deploying
+// timeout and the agent selection policy. A name, tags or history limit change needs no worker.
+func WorkerFieldsDiffer(before, after Deployment) bool {
+	return before.EffectiveReplicaCount() != after.EffectiveReplicaCount() || before.Strategy != after.Strategy ||
+		!bytes.Equal(before.StrategySettings, after.StrategySettings) || before.OpenToPublic != after.OpenToPublic ||
+		before.DeployingTimeoutSecs != after.DeployingTimeoutSecs || before.AgentSelectionPolicy != after.AgentSelectionPolicy
+}
+
 // Validate checks the input. A field of the update is not null.
 func (in UpdateInput) Validate() error {
 	invalid := func(msg string) error {

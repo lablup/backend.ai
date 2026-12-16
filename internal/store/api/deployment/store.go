@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -13,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -29,6 +31,8 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
+	// Graph writes the permission graph node of a deployment.
+	Graph *graph.Writer
 }
 
 // Store runs the operations of the deployment entity. Build it with New.
@@ -40,6 +44,33 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[deployment.Deployment]
 	orders   search.OrderMap[deployment.OrderField]
+
+	agentSpec     *search.Spec
+	agentSearcher *search.Searcher[deployment.Agent]
+	agentOrders   search.OrderMap[deployment.AgentOrder]
+
+	revisionSpec   *search.Spec
+	revisionSearch searchOf[deployment.Revision]
+	revisionOrders search.OrderMap[deployment.RevisionOrder]
+
+	tokenSpec   *search.Spec
+	tokenSearch searchOf[deployment.AccessToken]
+	tokenOrders search.OrderMap[deployment.AccessTokenOrder]
+
+	ruleSpec   *search.Spec
+	ruleSearch searchOf[deployment.AutoScalingRule]
+	ruleOrders search.OrderMap[deployment.RuleOrder]
+
+	groupSpec     *search.Spec
+	groupSearch   searchOf[deployment.Group]
+	groupOrders   search.OrderMap[deployment.GroupOrder]
+	replicaSpec   *search.Spec
+	replicaSearch searchOf[deployment.Replica]
+	replicaOrders search.OrderMap[deployment.ReplicaOrder]
+
+	sessionSpec     *search.Spec
+	sessionSearcher *search.Searcher[session.Session]
+	sessionOrders   search.OrderMap[session.OrderField]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -57,19 +88,26 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("deployment store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("deployment store: Wakeup is required")
+	case d.Graph == nil:
+		return nil, errors.New("deployment store: Graph is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.Deployments,
 		Entity:    deployment.Type(),
 		ID:        schema.DeploymentsID,
 		CreatedAt: schema.DeploymentsCreatedAt,
+		Scopes: map[entity.Type]schema.AnyCol{
+			entity.DomainKind{}.Type():  schema.DeploymentsDomainID,
+			entity.ProjectKind{}.Type(): schema.DeploymentsProjectID,
+			entity.UserKind{}.Type():    schema.DeploymentsOwnerID,
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:        sqlgen.New(),
 		history:  d.History,
 		spec:     spec,
@@ -83,6 +121,28 @@ func New(d Deps) (*Store, error) {
 		},
 	}
 	s.rows = deploymentRows{s: s}
+	if err := s.initAgents(); err != nil {
+		return nil, err
+	}
+	if err := s.initRevisions(); err != nil {
+		return nil, err
+	}
+	if err := s.initTokens(); err != nil {
+		return nil, err
+	}
+	if err := s.initRules(); err != nil {
+		return nil, err
+	}
+	if err := s.initGroups(); err != nil {
+		return nil, err
+	}
+	sessionSpec, err := search.NewSpec(search.SpecOptions{
+		Table: schema.Sessions, Entity: session.Type(), ID: schema.SessionsID, CreatedAt: schema.SessionsCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.sessionSpec, s.sessionSearcher, s.sessionOrders = sessionSpec, search.New(sessionSpec, sessionScanner{}), sessionOrderMap()
 	return s, nil
 }
 

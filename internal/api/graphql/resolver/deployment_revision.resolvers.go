@@ -10,60 +10,93 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Deployment is the resolver for the deployment field.
 func (r *deploymentRevisionResolver) Deployment(ctx context.Context, obj *gen.DeploymentRevision) (*gen.Deployment, error) {
-	var zero *gen.Deployment
-	return zero, notImplemented("DeploymentRevision", "deployment", "Deployment")
+	return linkedNode[*gen.Deployment](ctx, r.Resolver, deploymentTypeName, obj.DeploymentID)
 }
 
 // Image is the resolver for the image field.
 func (r *deploymentRevisionResolver) Image(ctx context.Context, obj *gen.DeploymentRevision) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("DeploymentRevision", "image", "Image")
+	if obj.ImageID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.Image](ctx, r.Resolver, imageTypeName, *obj.ImageID)
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *deploymentRevisionResolver) ResourceGroup(ctx context.Context, obj *gen.DeploymentRevision) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("DeploymentRevision", "resourceGroup", "ResourceGroup")
+	if obj.ResourceGroupID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, *obj.ResourceGroupID)
 }
 
 // RuntimeVariant is the resolver for the runtimeVariant field.
 func (r *deploymentRevisionResolver) RuntimeVariant(ctx context.Context, obj *gen.DeploymentRevision) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("DeploymentRevision", "runtimeVariant", "RuntimeVariant")
+	return linkedNode[*gen.RuntimeVariant](ctx, r.Resolver, runtimeVariantTypeName, obj.RuntimeVariantID)
 }
 
 // RevisionPreset is the resolver for the revisionPreset field.
 func (r *deploymentRevisionResolver) RevisionPreset(ctx context.Context, obj *gen.DeploymentRevision) (*gen.DeploymentRevisionPreset, error) {
-	var zero *gen.DeploymentRevisionPreset
-	return zero, notImplemented("DeploymentRevision", "revisionPreset", "DeploymentRevisionPreset")
+	if obj.RevisionPresetID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeploymentRevisionPreset](ctx, r.Resolver, deploymentRevisionPresetTypeName, *obj.RevisionPresetID)
 }
 
 // Vfolder is the resolver for the vfolder field.
 func (r *modelMountConfigResolver) Vfolder(ctx context.Context, obj *gen.ModelMountConfig) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("ModelMountConfig", "vfolder", "VFolder")
+	if obj.VfolderID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.VFolder](ctx, r.Resolver, vfolderTypeName, *obj.VfolderID)
 }
 
 // AddDeploymentRevision is the resolver for the addDeploymentRevision field.
 func (r *mutationResolver) AddDeploymentRevision(ctx context.Context, deploymentID uuid.UUID, input gen.AddDeploymentRevisionInput) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("Mutation", "addDeploymentRevision", "DeploymentRevision")
+	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
+		RevisionPresetID: input.RevisionPresetID, RuntimeVariantID: input.RuntimeVariantID, ImageID: input.ImageID, ClusterMode: input.ClusterMode,
+		ClusterSize: input.ClusterSize, ResourceSlots: input.ResourceSlots, ResourceOpts: input.ResourceOpts, Environ: input.Environ,
+		PresetValues: input.PresetValues, ModelMountConfig: input.ModelMountConfig, ModelDefinition: input.ModelDefinition, Mounts: input.Mounts,
+		StartupCommand: input.StartupCommand, BootstrapScript: input.BootstrapScript, CallbackURL: input.CallbackURL,
+		TerminationGracePeriod: input.TerminationGracePeriod,
+	})
+	if err != nil {
+		return nil, err
+	}
+	rev.Activate = input.Activate != nil && *input.Activate
+	v, err := r.Deployments.AddRevision(ctx, deployment.AddRevisionInput{DeploymentID: entity.NewID[entity.DeploymentKind](deploymentID), Revision: rev})
+	if err != nil {
+		return nil, err
+	}
+	return revisionNode(v), nil
 }
 
 // DeploymentRevision is the resolver for the deploymentRevision field.
 func (r *queryResolver) DeploymentRevision(ctx context.Context, id uuid.UUID) (*gen.DeploymentRevision, error) {
-	var zero *gen.DeploymentRevision
-	return zero, notImplemented("Query", "deploymentRevision", "DeploymentRevision")
+	v, err := r.Deployments.GetRevision(ctx, revisionID(id))
+	if err != nil {
+		return nil, err
+	}
+	return revisionNode(v), nil
 }
 
 // AdminDeploymentRevisions is the resolver for the adminDeploymentRevisions field.
 func (r *queryResolver) AdminDeploymentRevisions(ctx context.Context, filter *gen.AdminDeploymentRevisionFilter, orderBy []*gen.DeploymentRevisionOrderBy, limit *int, offset *int) (*gen.DeploymentRevisionPage, error) {
-	var zero *gen.DeploymentRevisionPage
-	return zero, notImplemented("Query", "adminDeploymentRevisions", "DeploymentRevisionPage")
+	in, err := revisionSearch(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.AdminSearchRevisions(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return revisionPage(res), nil
 }
 
 // DeploymentRevision returns gen.DeploymentRevisionResolver implementation.
