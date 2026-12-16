@@ -7,81 +7,198 @@ package resolver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
 )
 
 // CreateSessionGroup is the resolver for the createSessionGroup field.
 func (r *mutationResolver) CreateSessionGroup(ctx context.Context, input gen.CreateSessionGroupInput) (*gen.SessionGroup, error) {
-	var zero *gen.SessionGroup
-	return zero, notImplemented("Mutation", "createSessionGroup", "SessionGroup")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	g, err := ops.Create(ctx, sessiongroup.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](input.ProjectID),
+		Direction: sessiongroup.Direction(strings.ToLower(string(input.PlacementDirection))), Enforcement: sessiongroup.Enforcement(strings.ToLower(string(input.PlacementEnforcement))),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupNode(g), nil
 }
 
 // UpdateSessionGroup is the resolver for the updateSessionGroup field.
 func (r *mutationResolver) UpdateSessionGroup(ctx context.Context, id uuid.UUID, input gen.UpdateSessionGroupInput) (*gen.SessionGroup, error) {
-	var zero *gen.SessionGroup
-	return zero, notImplemented("Mutation", "updateSessionGroup", "SessionGroup")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	g, err := ops.Update(ctx, sessionGroupID(id), sessionGroupUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupNode(g), nil
 }
 
 // PurgeSessionGroup is the resolver for the purgeSessionGroup field.
 func (r *mutationResolver) PurgeSessionGroup(ctx context.Context, id uuid.UUID) (*gen.SessionGroup, error) {
-	var zero *gen.SessionGroup
-	return zero, notImplemented("Mutation", "purgeSessionGroup", "SessionGroup")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	g, err := ops.Purge(ctx, sessionGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupNode(g), nil
 }
 
 // PartialBulkPurgeSessionGroup is the resolver for the partialBulkPurgeSessionGroup field.
 func (r *mutationResolver) PartialBulkPurgeSessionGroup(ctx context.Context, input gen.PartialBulkPurgeSessionGroupInput) (*gen.PartialBulkSessionGroupPayload, error) {
-	var zero *gen.PartialBulkSessionGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeSessionGroup", "PartialBulkSessionGroupPayload")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]entity.SessionGroupID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = sessionGroupID(id)
+	}
+	res, err := ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupPayload(res), nil
 }
 
 // SessionGroup is the resolver for the sessionGroup field.
 func (r *queryResolver) SessionGroup(ctx context.Context, id uuid.UUID) (*gen.SessionGroup, error) {
-	var zero *gen.SessionGroup
-	return zero, notImplemented("Query", "sessionGroup", "SessionGroup")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	g, err := ops.Get(ctx, sessionGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupNode(g), nil
 }
 
 // AdminSessionGroups is the resolver for the adminSessionGroups field.
 func (r *queryResolver) AdminSessionGroups(ctx context.Context, filter *gen.AdminSessionGroupFilter, orderBy []*gen.SessionGroupOrderBy, limit *int, offset *int) (*gen.SessionGroupPage, error) {
-	var zero *gen.SessionGroupPage
-	return zero, notImplemented("Query", "adminSessionGroups", "SessionGroupPage")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionGroupSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = sessionGroupAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupPage(res), nil
 }
 
 // ScopedSessionGroups is the resolver for the scopedSessionGroups field.
 func (r *queryResolver) ScopedSessionGroups(ctx context.Context, scope gen.SessionGroupScope, filter *gen.ScopedSessionGroupFilter, orderBy []*gen.SessionGroupOrderBy, limit *int, offset *int) (*gen.SessionGroupPage, error) {
-	var zero *gen.SessionGroupPage
-	return zero, notImplemented("Query", "scopedSessionGroups", "SessionGroupPage")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	scopes, err := sessionGroupScopes(scope)
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionGroupSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = sessionGroupScopedFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupPage(res), nil
 }
 
 // Project is the resolver for the project field.
 func (r *sessionGroupResolver) Project(ctx context.Context, obj *gen.SessionGroup) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("SessionGroup", "project", "Project")
+	n, err := r.loadNode(ctx, projectTypeName, obj.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Project)
+	return v, nil
 }
 
-// Domain is the resolver for the domain field.
+// Domain is the resolver for the domain field. The domain is the one of the project node, which
+// the loaders of the request read for every group at once.
 func (r *sessionGroupResolver) Domain(ctx context.Context, obj *gen.SessionGroup) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("SessionGroup", "domain", "Domain")
+	p, err := r.Project(ctx, obj)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	n, err := r.loadNode(ctx, domainTypeName, p.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Domain)
+	return v, nil
 }
 
 // Owner is the resolver for the owner field.
 func (r *sessionGroupResolver) Owner(ctx context.Context, obj *gen.SessionGroup) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("SessionGroup", "owner", "User")
+	n, err := r.loadNode(ctx, userTypeName, obj.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.User)
+	return v, nil
 }
 
 // Sessions is the resolver for the sessions field.
 func (r *sessionGroupResolver) Sessions(ctx context.Context, obj *gen.SessionGroup, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
-	var zero *gen.SessionPage
-	return zero, notImplemented("SessionGroup", "sessions", "SessionPage")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		if in.Filter, err = scopedSessionFilter(sessionFilterScoped(*filter)); err != nil {
+			return nil, err
+		}
+	}
+	id := obj.EntityID
+	in.Filter = session.Filter{And: []session.Filter{in.Filter, {SessionGroupID: &query.UUIDFilter{Equals: &id}}}}
+	res, err := ops.ScopedSearch(ctx, []session.Scope{session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *sessionGroupResolver) EntityLabels(ctx context.Context, obj *gen.SessionGroup, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("SessionGroup", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, sessiongroup.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // SessionGroup returns gen.SessionGroupResolver implementation.

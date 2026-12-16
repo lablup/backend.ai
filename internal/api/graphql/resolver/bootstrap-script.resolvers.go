@@ -9,67 +9,144 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/api/bootstrapscriptapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/bootstrapscript"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // LatestRevision is the resolver for the latestRevision field.
 func (r *bootstrapScriptResolver) LatestRevision(ctx context.Context, obj *gen.BootstrapScript) (*gen.BootstrapScriptRevision, error) {
-	var zero *gen.BootstrapScriptRevision
-	return zero, notImplemented("BootstrapScript", "latestRevision", "BootstrapScriptRevision")
+	return r.loadersOf(ctx).latest.scripts.Load(ctx, obj.FieldID)
 }
 
 // Revisions is the resolver for the revisions field.
 func (r *bootstrapScriptResolver) Revisions(ctx context.Context, obj *gen.BootstrapScript, filter *gen.BootstrapScriptRevisionFilter, orderBy []*gen.BootstrapScriptRevisionOrderBy, limit *int, offset *int) (*gen.BootstrapScriptRevisionPage, error) {
-	var zero *gen.BootstrapScriptRevisionPage
-	return zero, notImplemented("BootstrapScript", "revisions", "BootstrapScriptRevisionPage")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	in, err := bootstrapScriptRevisionInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.SearchRevisions(ctx, bootstrapScriptID(obj.FieldID), in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.BootstrapScriptRevisionPage{Items: make([]*gen.BootstrapScriptRevision, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, bootstrapScriptRevisionNode(v))
+	}
+	return out, nil
 }
 
 // CreateBootstrapScript is the resolver for the createBootstrapScript field.
 func (r *mutationResolver) CreateBootstrapScript(ctx context.Context, input gen.CreateBootstrapScriptInput) (*gen.BootstrapScript, error) {
-	var zero *gen.BootstrapScript
-	return zero, notImplemented("Mutation", "createBootstrapScript", "BootstrapScript")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Create(ctx, bootstrapscript.CreateInput{UserID: entity.NewID[entity.UserKind](input.UserID), Script: input.Script})
+	if err != nil {
+		return nil, err
+	}
+	return bootstrapScriptNode(s), nil
 }
 
 // AddBootstrapScriptRevision is the resolver for the addBootstrapScriptRevision field.
 func (r *mutationResolver) AddBootstrapScriptRevision(ctx context.Context, id uuid.UUID, input gen.AddBootstrapScriptRevisionInput) (*gen.BootstrapScriptRevision, error) {
-	var zero *gen.BootstrapScriptRevision
-	return zero, notImplemented("Mutation", "addBootstrapScriptRevision", "BootstrapScriptRevision")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.AddRevision(ctx, bootstrapScriptID(id), bootstrapscript.RevisionInput{Script: input.Script})
+	if err != nil {
+		return nil, err
+	}
+	return bootstrapScriptRevisionNode(v), nil
 }
 
 // SwitchDefaultBootstrapScript is the resolver for the switchDefaultBootstrapScript field.
 func (r *mutationResolver) SwitchDefaultBootstrapScript(ctx context.Context, id uuid.UUID) (*gen.BootstrapScript, error) {
-	var zero *gen.BootstrapScript
-	return zero, notImplemented("Mutation", "switchDefaultBootstrapScript", "BootstrapScript")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.SwitchDefault(ctx, bootstrapScriptID(id))
+	if err != nil {
+		return nil, err
+	}
+	return bootstrapScriptNode(s), nil
 }
 
 // UnsetDefaultBootstrapScript is the resolver for the unsetDefaultBootstrapScript field.
 func (r *mutationResolver) UnsetDefaultBootstrapScript(ctx context.Context, id uuid.UUID) (*gen.BootstrapScript, error) {
-	var zero *gen.BootstrapScript
-	return zero, notImplemented("Mutation", "unsetDefaultBootstrapScript", "BootstrapScript")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.UnsetDefault(ctx, bootstrapScriptID(id))
+	if err != nil {
+		return nil, err
+	}
+	return bootstrapScriptNode(s), nil
 }
 
 // PurgeBootstrapScript is the resolver for the purgeBootstrapScript field.
 func (r *mutationResolver) PurgeBootstrapScript(ctx context.Context, id uuid.UUID) (*gen.BootstrapScript, error) {
-	var zero *gen.BootstrapScript
-	return zero, notImplemented("Mutation", "purgeBootstrapScript", "BootstrapScript")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Purge(ctx, bootstrapScriptID(id))
+	if err != nil {
+		return nil, err
+	}
+	return bootstrapScriptNode(s), nil
 }
 
 // BootstrapScript is the resolver for the bootstrapScript field.
 func (r *queryResolver) BootstrapScript(ctx context.Context, id uuid.UUID) (*gen.BootstrapScript, error) {
-	var zero *gen.BootstrapScript
-	return zero, notImplemented("Query", "bootstrapScript", "BootstrapScript")
+	ops, err := r.bootstrapScripts()
+	if err != nil {
+		return nil, err
+	}
+	s, err := ops.Get(ctx, bootstrapScriptID(id))
+	if err != nil {
+		return nil, err
+	}
+	return bootstrapScriptNode(s), nil
 }
 
 // ScopedBootstrapScripts is the resolver for the scopedBootstrapScripts field.
 func (r *queryResolver) ScopedBootstrapScripts(ctx context.Context, scope gen.BootstrapScriptScope, filter *gen.ScopedBootstrapScriptFilter, orderBy []*gen.BootstrapScriptOrderBy, limit *int, offset *int) (*gen.BootstrapScriptPage, error) {
-	var zero *gen.BootstrapScriptPage
-	return zero, notImplemented("Query", "scopedBootstrapScripts", "BootstrapScriptPage")
+	ids := make([]entity.UserID, len(scope.UserIds))
+	for i, id := range scope.UserIds {
+		ids[i] = entity.NewID[entity.UserKind](id)
+	}
+	users, err := bootstrapscriptapi.Users(ids)
+	if err != nil {
+		return nil, err
+	}
+	var f bootstrapscript.Filter
+	if filter != nil {
+		f = bootstrapScriptScopedFilter(*filter)
+	}
+	return r.bootstrapScriptsOf(ctx, users, f, orderBy, limit, offset)
 }
 
 // MyBootstrapScripts is the resolver for the myBootstrapScripts field.
 func (r *queryResolver) MyBootstrapScripts(ctx context.Context, filter *gen.ScopedBootstrapScriptFilter, orderBy []*gen.BootstrapScriptOrderBy, limit *int, offset *int) (*gen.BootstrapScriptPage, error) {
-	var zero *gen.BootstrapScriptPage
-	return zero, notImplemented("Query", "myBootstrapScripts", "BootstrapScriptPage")
+	users, err := bootstrapscriptapi.MyUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var f bootstrapscript.Filter
+	if filter != nil {
+		f = bootstrapScriptScopedFilter(*filter)
+	}
+	return r.bootstrapScriptsOf(ctx, users, f, orderBy, limit, offset)
 }
 
 // BootstrapScript returns gen.BootstrapScriptResolver implementation.

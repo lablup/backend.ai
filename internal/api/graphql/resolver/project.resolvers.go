@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
@@ -207,8 +208,29 @@ func (r *projectResolver) Networks(ctx context.Context, obj *gen.Project, filter
 
 // SessionGroups is the resolver for the sessionGroups field.
 func (r *projectResolver) SessionGroups(ctx context.Context, obj *gen.Project, filter *gen.SessionGroupFilter, orderBy []*gen.SessionGroupOrderBy, limit *int, offset *int) (*gen.SessionGroupPage, error) {
-	var zero *gen.SessionGroupPage
-	return zero, notImplemented("Project", "sessionGroups", "SessionGroupPage")
+	ops, err := r.sessionGroups()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionGroupSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter, err = sessionGroupFilterOf(sessionGroupFilterParts{
+			entityID: filter.EntityID, projectID: filter.ProjectID, ownerUserID: filter.OwnerUserID,
+			direction: filter.PlacementDirection, enforcement: filter.PlacementEnforcement,
+			createdAt: filter.CreatedAt, updatedAt: filter.UpdatedAt, deletedAt: filter.DeletedAt,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	res, err := ops.ScopedSearch(ctx, []sessiongroup.Scope{sessiongroup.ProjectScope(entity.NewID[entity.ProjectKind](obj.EntityID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return sessionGroupPage(res), nil
 }
 
 // VfolderAutoMounts is the resolver for the vfolderAutoMounts field.

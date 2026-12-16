@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/bootstrapscript"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -258,8 +259,11 @@ func (r *userResolver) ResourceGroups(ctx context.Context, obj *gen.User, filter
 
 // BootstrapScripts is the resolver for the bootstrapScripts field.
 func (r *userResolver) BootstrapScripts(ctx context.Context, obj *gen.User, filter *gen.BootstrapScriptFilter, orderBy []*gen.BootstrapScriptOrderBy, limit *int, offset *int) (*gen.BootstrapScriptPage, error) {
-	var zero *gen.BootstrapScriptPage
-	return zero, notImplemented("User", "bootstrapScripts", "BootstrapScriptPage")
+	var f bootstrapscript.Filter
+	if filter != nil {
+		f = bootstrapScriptFilterOf(filter.FieldID, filter.IsDefault, filter.CreatedAt)
+	}
+	return r.bootstrapScriptsOf(ctx, []entity.UserID{entity.NewID[entity.UserKind](obj.EntityID)}, f, orderBy, limit, offset)
 }
 
 // IdleCheckers is the resolver for the idleCheckers field.

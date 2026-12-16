@@ -7,99 +7,233 @@ package resolver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/systemsessionenvironapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/systemsessionenviron"
 )
 
 // AdminCreateSystemSessionEnviron is the resolver for the adminCreateSystemSessionEnviron field.
 func (r *mutationResolver) AdminCreateSystemSessionEnviron(ctx context.Context, input gen.AdminCreateSystemSessionEnvironInput) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Mutation", "adminCreateSystemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.PublicCreate(ctx, systemsessionenviron.PublicInput{Key: input.Key, ValueSource: systemsessionenviron.ValueSource(input.ValueSource)})
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // CreateSystemSessionEnviron is the resolver for the createSystemSessionEnviron field.
 func (r *mutationResolver) CreateSystemSessionEnviron(ctx context.Context, input gen.CreateSystemSessionEnvironInput) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Mutation", "createSystemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.Create(ctx, systemsessionenviron.CreateInput{
+		ScopeType: systemsessionenviron.ScopeType(strings.ToLower(string(input.ScopeType))), ScopeID: input.ScopeID,
+		Key: input.Key, ValueSource: systemsessionenviron.ValueSource(input.ValueSource),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // UpdateSystemSessionEnviron is the resolver for the updateSystemSessionEnviron field.
 func (r *mutationResolver) UpdateSystemSessionEnviron(ctx context.Context, id uuid.UUID, input gen.UpdateSystemSessionEnvironInput) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Mutation", "updateSystemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.Update(ctx, systemSessionEnvironID(id), systemsessionenviron.UpdateInput{Key: input.Key})
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // DeleteSystemSessionEnviron is the resolver for the deleteSystemSessionEnviron field.
 func (r *mutationResolver) DeleteSystemSessionEnviron(ctx context.Context, id uuid.UUID) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Mutation", "deleteSystemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.SoftDelete(ctx, systemSessionEnvironID(id))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // RestoreSystemSessionEnviron is the resolver for the restoreSystemSessionEnviron field.
 func (r *mutationResolver) RestoreSystemSessionEnviron(ctx context.Context, id uuid.UUID) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Mutation", "restoreSystemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.Restore(ctx, systemSessionEnvironID(id))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // PurgeSystemSessionEnviron is the resolver for the purgeSystemSessionEnviron field.
 func (r *mutationResolver) PurgeSystemSessionEnviron(ctx context.Context, id uuid.UUID) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Mutation", "purgeSystemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.Purge(ctx, systemSessionEnvironID(id))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // PartialBulkDeleteSystemSessionEnviron is the resolver for the partialBulkDeleteSystemSessionEnviron field.
 func (r *mutationResolver) PartialBulkDeleteSystemSessionEnviron(ctx context.Context, input gen.PartialBulkDeleteSystemSessionEnvironInput) (*gen.PartialBulkSystemSessionEnvironPayload, error) {
-	var zero *gen.PartialBulkSystemSessionEnvironPayload
-	return zero, notImplemented("Mutation", "partialBulkDeleteSystemSessionEnviron", "PartialBulkSystemSessionEnvironPayload")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.PartialBulkSoftDelete(ctx, systemSessionEnvironIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironPayload(res), nil
 }
 
 // PartialBulkRestoreSystemSessionEnviron is the resolver for the partialBulkRestoreSystemSessionEnviron field.
 func (r *mutationResolver) PartialBulkRestoreSystemSessionEnviron(ctx context.Context, input gen.PartialBulkRestoreSystemSessionEnvironInput) (*gen.PartialBulkSystemSessionEnvironPayload, error) {
-	var zero *gen.PartialBulkSystemSessionEnvironPayload
-	return zero, notImplemented("Mutation", "partialBulkRestoreSystemSessionEnviron", "PartialBulkSystemSessionEnvironPayload")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.PartialBulkRestore(ctx, systemSessionEnvironIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironPayload(res), nil
 }
 
 // PartialBulkPurgeSystemSessionEnviron is the resolver for the partialBulkPurgeSystemSessionEnviron field.
 func (r *mutationResolver) PartialBulkPurgeSystemSessionEnviron(ctx context.Context, input gen.PartialBulkPurgeSystemSessionEnvironInput) (*gen.PartialBulkSystemSessionEnvironPayload, error) {
-	var zero *gen.PartialBulkSystemSessionEnvironPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeSystemSessionEnviron", "PartialBulkSystemSessionEnvironPayload")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.PartialBulkPurge(ctx, systemSessionEnvironIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironPayload(res), nil
 }
 
 // SystemSessionEnviron is the resolver for the systemSessionEnviron field.
 func (r *queryResolver) SystemSessionEnviron(ctx context.Context, id uuid.UUID) (*gen.SystemSessionEnviron, error) {
-	var zero *gen.SystemSessionEnviron
-	return zero, notImplemented("Query", "systemSessionEnviron", "SystemSessionEnviron")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.Get(ctx, systemSessionEnvironID(id))
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironNode(v), nil
 }
 
 // AdminSystemSessionEnvirons is the resolver for the adminSystemSessionEnvirons field.
 func (r *queryResolver) AdminSystemSessionEnvirons(ctx context.Context, filter *gen.AdminSystemSessionEnvironFilter, orderBy []*gen.SystemSessionEnvironOrderBy, limit *int, offset *int) (*gen.SystemSessionEnvironPage, error) {
-	var zero *gen.SystemSessionEnvironPage
-	return zero, notImplemented("Query", "adminSystemSessionEnvirons", "SystemSessionEnvironPage")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	in, err := systemSessionEnvironSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = systemSessionEnvironAdminFilter(*filter)
+	}
+	res, err := ops.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironPage(res), nil
 }
 
 // ScopedSystemSessionEnvirons is the resolver for the scopedSystemSessionEnvirons field.
 func (r *queryResolver) ScopedSystemSessionEnvirons(ctx context.Context, scope gen.SystemSessionEnvironScope, filter *gen.ScopedSystemSessionEnvironFilter, orderBy []*gen.SystemSessionEnvironOrderBy, limit *int, offset *int) (*gen.SystemSessionEnvironPage, error) {
-	var zero *gen.SystemSessionEnvironPage
-	return zero, notImplemented("Query", "scopedSystemSessionEnvirons", "SystemSessionEnvironPage")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	domains := make([]entity.DomainID, len(scope.DomainIds))
+	for i, id := range scope.DomainIds {
+		domains[i] = entity.NewID[entity.DomainKind](id)
+	}
+	projects := make([]entity.ProjectID, len(scope.ProjectIds))
+	for i, id := range scope.ProjectIds {
+		projects[i] = entity.NewID[entity.ProjectKind](id)
+	}
+	scopes, err := systemsessionenvironapi.Scopes(domains, projects)
+	if err != nil {
+		return nil, err
+	}
+	in, err := systemSessionEnvironSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = systemSessionEnvironScopedFilter(*filter)
+	}
+	res, err := ops.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironPage(res), nil
 }
 
 // PublicSystemSessionEnvirons is the resolver for the publicSystemSessionEnvirons field.
 func (r *queryResolver) PublicSystemSessionEnvirons(ctx context.Context, filter *gen.SystemSessionEnvironFilter, orderBy []*gen.SystemSessionEnvironOrderBy, limit *int, offset *int) (*gen.SystemSessionEnvironPage, error) {
-	var zero *gen.SystemSessionEnvironPage
-	return zero, notImplemented("Query", "publicSystemSessionEnvirons", "SystemSessionEnvironPage")
+	ops, err := r.systemSessionEnvirons()
+	if err != nil {
+		return nil, err
+	}
+	in, err := systemSessionEnvironSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = systemSessionEnvironPublicFilter(*filter)
+	}
+	res, err := ops.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return systemSessionEnvironPage(res), nil
 }
 
 // SystemSessionEnvironValueSources is the resolver for the systemSessionEnvironValueSources field.
 func (r *queryResolver) SystemSessionEnvironValueSources(ctx context.Context) ([]string, error) {
-	var zero []string
-	return zero, notImplemented("Query", "systemSessionEnvironValueSources", "String")
+	sources := systemsessionenviron.ValueSources()
+	out := make([]string, len(sources))
+	for i, v := range sources {
+		out[i] = string(v)
+	}
+	return out, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *systemSessionEnvironResolver) EntityLabels(ctx context.Context, obj *gen.SystemSessionEnviron, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("SystemSessionEnviron", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, systemsessionenviron.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // SystemSessionEnviron returns gen.SystemSessionEnvironResolver implementation.
