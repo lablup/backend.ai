@@ -8,121 +8,218 @@ package resolver
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/api/fairshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/fairshare"
 )
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *domainFairShareResolver) ResourceGroup(ctx context.Context, obj *gen.DomainFairShare) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("DomainFairShare", "resourceGroup", "ResourceGroup")
+	return r.fairShareResourceGroup(ctx, obj.ResourceGroupID)
 }
 
 // Domain is the resolver for the domain field.
 func (r *domainFairShareResolver) Domain(ctx context.Context, obj *gen.DomainFairShare) (*gen.Domain, error) {
-	var zero *gen.Domain
-	return zero, notImplemented("DomainFairShare", "domain", "Domain")
+	return relatedNode[*gen.Domain](ctx, r.Resolver, domainTypeName, obj.DomainID)
 }
 
 // UpsertDomainFairShareWeight is the resolver for the upsertDomainFairShareWeight field.
 func (r *mutationResolver) UpsertDomainFairShareWeight(ctx context.Context, input gen.UpsertDomainFairShareWeightInput) (*gen.DomainFairShare, error) {
-	var zero *gen.DomainFairShare
-	return zero, notImplemented("Mutation", "upsertDomainFairShareWeight", "DomainFairShare")
+	v, err := r.DomainFairShares.Upsert(ctx, fairshare.UpsertDomainWeight{
+		ResourceGroupID: resourceGroupID(input.ResourceGroupID), DomainID: domainID(input.DomainID), Weight: decimalIn(input.Weight),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return domainFairShareNode(v), nil
 }
 
 // AtomicBulkUpsertDomainFairShareWeights is the resolver for the atomicBulkUpsertDomainFairShareWeights field.
 func (r *mutationResolver) AtomicBulkUpsertDomainFairShareWeights(ctx context.Context, input gen.AtomicBulkUpsertDomainFairShareWeightsInput) ([]*gen.DomainFairShare, error) {
-	var zero []*gen.DomainFairShare
-	return zero, notImplemented("Mutation", "atomicBulkUpsertDomainFairShareWeights", "DomainFairShare")
+	in := fairshare.BulkUpsertDomainWeights{ResourceGroupID: resourceGroupID(input.ResourceGroupID)}
+	for _, it := range input.Items {
+		in.Items = append(in.Items, fairshare.DomainWeightItem{DomainID: domainID(it.DomainID), Weight: decimalIn(it.Weight)})
+	}
+	vs, err := r.DomainFairShares.AtomicBulkUpsert(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return domainFairShareNodesOf(vs), nil
 }
 
 // UpsertProjectFairShareWeight is the resolver for the upsertProjectFairShareWeight field.
 func (r *mutationResolver) UpsertProjectFairShareWeight(ctx context.Context, input gen.UpsertProjectFairShareWeightInput) (*gen.ProjectFairShare, error) {
-	var zero *gen.ProjectFairShare
-	return zero, notImplemented("Mutation", "upsertProjectFairShareWeight", "ProjectFairShare")
+	v, err := r.ProjectFairShares.Upsert(ctx, fairshare.UpsertProjectWeight{
+		ResourceGroupID: resourceGroupID(input.ResourceGroupID), ProjectID: projectID(input.ProjectID), Weight: decimalIn(input.Weight),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return projectFairShareNode(v), nil
 }
 
 // AtomicBulkUpsertProjectFairShareWeights is the resolver for the atomicBulkUpsertProjectFairShareWeights field.
 func (r *mutationResolver) AtomicBulkUpsertProjectFairShareWeights(ctx context.Context, input gen.AtomicBulkUpsertProjectFairShareWeightsInput) ([]*gen.ProjectFairShare, error) {
-	var zero []*gen.ProjectFairShare
-	return zero, notImplemented("Mutation", "atomicBulkUpsertProjectFairShareWeights", "ProjectFairShare")
+	in := fairshare.BulkUpsertProjectWeights{ResourceGroupID: resourceGroupID(input.ResourceGroupID)}
+	for _, it := range input.Items {
+		in.Items = append(in.Items, fairshare.ProjectWeightItem{ProjectID: projectID(it.ProjectID), Weight: decimalIn(it.Weight)})
+	}
+	vs, err := r.ProjectFairShares.AtomicBulkUpsert(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectFairShareNodesOf(vs), nil
 }
 
 // UpsertUserFairShareWeight is the resolver for the upsertUserFairShareWeight field.
 func (r *mutationResolver) UpsertUserFairShareWeight(ctx context.Context, input gen.UpsertUserFairShareWeightInput) (*gen.UserFairShare, error) {
-	var zero *gen.UserFairShare
-	return zero, notImplemented("Mutation", "upsertUserFairShareWeight", "UserFairShare")
+	v, err := r.UserFairShares.Upsert(ctx, fairshare.UpsertUserWeight{
+		ResourceGroupID: resourceGroupID(input.ResourceGroupID), UserID: userID(input.UserID), ProjectID: projectID(input.ProjectID), Weight: decimalIn(input.Weight),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return userFairShareNode(v), nil
 }
 
 // AtomicBulkUpsertUserFairShareWeights is the resolver for the atomicBulkUpsertUserFairShareWeights field.
 func (r *mutationResolver) AtomicBulkUpsertUserFairShareWeights(ctx context.Context, input gen.AtomicBulkUpsertUserFairShareWeightsInput) ([]*gen.UserFairShare, error) {
-	var zero []*gen.UserFairShare
-	return zero, notImplemented("Mutation", "atomicBulkUpsertUserFairShareWeights", "UserFairShare")
+	in := fairshare.BulkUpsertUserWeights{ResourceGroupID: resourceGroupID(input.ResourceGroupID)}
+	for _, it := range input.Items {
+		in.Items = append(in.Items, fairshare.UserWeightItem{UserID: userID(it.UserID), ProjectID: projectID(it.ProjectID), Weight: decimalIn(it.Weight)})
+	}
+	vs, err := r.UserFairShares.AtomicBulkUpsert(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return userFairShareNodesOf(vs), nil
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *projectFairShareResolver) ResourceGroup(ctx context.Context, obj *gen.ProjectFairShare) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("ProjectFairShare", "resourceGroup", "ResourceGroup")
+	return r.fairShareResourceGroup(ctx, obj.ResourceGroupID)
 }
 
 // Project is the resolver for the project field.
 func (r *projectFairShareResolver) Project(ctx context.Context, obj *gen.ProjectFairShare) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("ProjectFairShare", "project", "Project")
+	return relatedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // AdminDomainFairShares is the resolver for the adminDomainFairShares field.
 func (r *queryResolver) AdminDomainFairShares(ctx context.Context, filter *gen.AdminDomainFairShareFilter, orderBy []*gen.DomainFairShareOrderBy, limit *int, offset *int) (*gen.DomainFairSharePage, error) {
-	var zero *gen.DomainFairSharePage
-	return zero, notImplemented("Query", "adminDomainFairShares", "DomainFairSharePage")
+	var f fairshare.Filter
+	if filter != nil {
+		f = domainAdminFilter(*filter)
+	}
+	in, err := r.domainFairShareSearchOf(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.DomainFairShares.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return domainFairSharePageOf(res), nil
 }
 
 // ScopedDomainFairShares is the resolver for the scopedDomainFairShares field.
 func (r *queryResolver) ScopedDomainFairShares(ctx context.Context, scope gen.DomainFairShareScope, filter *gen.ScopedDomainFairShareFilter, orderBy []*gen.DomainFairShareOrderBy, limit *int, offset *int) (*gen.DomainFairSharePage, error) {
-	var zero *gen.DomainFairSharePage
-	return zero, notImplemented("Query", "scopedDomainFairShares", "DomainFairSharePage")
+	var f fairshare.Filter
+	if filter != nil {
+		f = domainScopedFilter(*filter)
+	}
+	in, err := r.domainFairShareSearchOf(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.DomainFairShares.ScopedSearch(ctx, fairshareapi.ScopedSearchInput{ResourceGroups: scopeOf(scope.ResourceGroupIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return domainFairSharePageOf(res), nil
 }
 
 // AdminProjectFairShares is the resolver for the adminProjectFairShares field.
 func (r *queryResolver) AdminProjectFairShares(ctx context.Context, filter *gen.AdminProjectFairShareFilter, orderBy []*gen.ProjectFairShareOrderBy, limit *int, offset *int) (*gen.ProjectFairSharePage, error) {
-	var zero *gen.ProjectFairSharePage
-	return zero, notImplemented("Query", "adminProjectFairShares", "ProjectFairSharePage")
+	var f fairshare.Filter
+	if filter != nil {
+		f = projectAdminFilter(*filter)
+	}
+	in, err := r.projectFairShareSearchOf(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.ProjectFairShares.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return projectFairSharePageOf(res), nil
 }
 
 // ScopedProjectFairShares is the resolver for the scopedProjectFairShares field.
 func (r *queryResolver) ScopedProjectFairShares(ctx context.Context, scope gen.ProjectFairShareScope, filter *gen.ScopedProjectFairShareFilter, orderBy []*gen.ProjectFairShareOrderBy, limit *int, offset *int) (*gen.ProjectFairSharePage, error) {
-	var zero *gen.ProjectFairSharePage
-	return zero, notImplemented("Query", "scopedProjectFairShares", "ProjectFairSharePage")
+	var f fairshare.Filter
+	if filter != nil {
+		f = projectScopedFilter(*filter)
+	}
+	in, err := r.projectFairShareSearchOf(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.ProjectFairShares.ScopedSearch(ctx, fairshareapi.ScopedSearchInput{ResourceGroups: scopeOf(scope.ResourceGroupIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return projectFairSharePageOf(res), nil
 }
 
 // AdminUserFairShares is the resolver for the adminUserFairShares field.
 func (r *queryResolver) AdminUserFairShares(ctx context.Context, filter *gen.AdminUserFairShareFilter, orderBy []*gen.UserFairShareOrderBy, limit *int, offset *int) (*gen.UserFairSharePage, error) {
-	var zero *gen.UserFairSharePage
-	return zero, notImplemented("Query", "adminUserFairShares", "UserFairSharePage")
+	var f fairshare.Filter
+	if filter != nil {
+		f = userAdminFilter(*filter)
+	}
+	in, err := r.userFairShareSearchOf(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.UserFairShares.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return userFairSharePageOf(res), nil
 }
 
 // ScopedUserFairShares is the resolver for the scopedUserFairShares field.
 func (r *queryResolver) ScopedUserFairShares(ctx context.Context, scope gen.UserFairShareScope, filter *gen.ScopedUserFairShareFilter, orderBy []*gen.UserFairShareOrderBy, limit *int, offset *int) (*gen.UserFairSharePage, error) {
-	var zero *gen.UserFairSharePage
-	return zero, notImplemented("Query", "scopedUserFairShares", "UserFairSharePage")
+	var f fairshare.Filter
+	if filter != nil {
+		f = userScopedFilter(*filter)
+	}
+	in, err := r.userFairShareSearchOf(ctx, f, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.UserFairShares.ScopedSearch(ctx, fairshareapi.ScopedSearchInput{ResourceGroups: scopeOf(scope.ResourceGroupIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return userFairSharePageOf(res), nil
 }
 
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *userFairShareResolver) ResourceGroup(ctx context.Context, obj *gen.UserFairShare) (*gen.ResourceGroup, error) {
-	var zero *gen.ResourceGroup
-	return zero, notImplemented("UserFairShare", "resourceGroup", "ResourceGroup")
+	return r.fairShareResourceGroup(ctx, obj.ResourceGroupID)
 }
 
 // User is the resolver for the user field.
 func (r *userFairShareResolver) User(ctx context.Context, obj *gen.UserFairShare) (*gen.User, error) {
-	var zero *gen.User
-	return zero, notImplemented("UserFairShare", "user", "User")
+	return relatedNode[*gen.User](ctx, r.Resolver, userTypeName, obj.UserID)
 }
 
 // Project is the resolver for the project field.
 func (r *userFairShareResolver) Project(ctx context.Context, obj *gen.UserFairShare) (*gen.Project, error) {
-	var zero *gen.Project
-	return zero, notImplemented("UserFairShare", "project", "Project")
+	return relatedNode[*gen.Project](ctx, r.Resolver, projectTypeName, obj.ProjectID)
 }
 
 // DomainFairShare returns gen.DomainFairShareResolver implementation.
