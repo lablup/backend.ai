@@ -45,7 +45,7 @@ func (r *artifactStorageResolver) EntityLabels(ctx context.Context, obj *gen.Art
 
 // AdminCreateArtifactStorage is the resolver for the adminCreateArtifactStorage field.
 func (r *mutationResolver) AdminCreateArtifactStorage(ctx context.Context, input gen.CreateArtifactStorageInput) (*gen.ArtifactStorage, error) {
-	settings, err := artifactStorageJSON(artifactstorage.Type(), errcode.Create, input.Settings)
+	settings, err := artifactStorageJSON(errcode.Create, input.Settings)
 	if err != nil {
 		return nil, err
 	}

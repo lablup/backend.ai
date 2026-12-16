@@ -74,7 +74,8 @@ func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 // undo the others. A bulk write has no References, so an item that sets the storage group runs
 // as an Update of its own, and the other items run as one bulk write. An error of an item that
 // is not an entity error (a failed audit record, no acting user, a canceled context) is
-// returned as the error of the call; the items done before it stay committed.
+// returned as the error of the call; the items done before it stay committed. A volume named
+// twice is invalid input.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []storagevolume.UpdateItem) (query.Partial[entity.StorageVolumeID, storagevolume.Volume], error) {
 	var plain, grouped []storagevolume.UpdateItem
 	for _, it := range items {

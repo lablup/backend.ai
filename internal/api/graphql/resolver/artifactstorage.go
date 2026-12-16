@@ -92,10 +92,10 @@ func artifactStoragePayload(res query.Partial[entity.ArtifactStorageID, artifact
 }
 
 // artifactStorageJSON converts a settings value of an input to JSON.
-func artifactStorageJSON(t entity.Type, op errcode.Operation, v any) (json.RawMessage, error) {
+func artifactStorageJSON(op errcode.Operation, v any) (json.RawMessage, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return nil, errcode.NewEntity(t, op, errcode.InvalidInput).WithMsg("settings is not valid JSON")
+		return nil, errcode.NewEntity(artifactstorage.Type(), op, errcode.InvalidInput).WithMsg("settings is not valid JSON")
 	}
 	return raw, nil
 }
@@ -111,7 +111,7 @@ func artifactStorageUpdateInput(in gen.UpdateArtifactStorageInput) (artifactstor
 		out.StorageProxyName = patch.Set(*in.StorageProxyName)
 	}
 	if in.Settings != nil {
-		raw, err := artifactStorageJSON(artifactstorage.Type(), errcode.Update, in.Settings)
+		raw, err := artifactStorageJSON(errcode.Update, in.Settings)
 		if err != nil {
 			return out, err
 		}
@@ -174,7 +174,7 @@ func adminArtifactStorageFilter(f gen.AdminArtifactStorageFilter) (artifactstora
 		Namespaces: artifactStorageNamespaceRelation(f.Namespaces), Labels: entityLabelRelationFilter(f.Labels),
 	}
 	if f.Settings != nil {
-		raw, err := artifactStorageJSON(artifactstorage.Type(), errcode.Search, f.Settings)
+		raw, err := artifactStorageJSON(errcode.Search, f.Settings)
 		if err != nil {
 			return out, err
 		}

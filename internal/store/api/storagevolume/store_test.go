@@ -107,6 +107,9 @@ func (e env) group(t *testing.T) uuid.UUID {
 func (e env) policy(t *testing.T, permissions ...string) uuid.UUID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
+	if permissions == nil {
+		permissions = []string{}
+	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO storage_policies (id, name, permissions) VALUES ($1, $2, $3)`, id, id.String(), permissions); err != nil {
 		t.Fatal(err)
 	}
@@ -287,6 +290,10 @@ func TestStorageGroupChangeNeedsTheSuperadmin(t *testing.T) {
 	res, err = e.store.PartialBulkUpdate(e.admin, items)
 	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 || res.Successes[0].ID != gated {
 		t.Errorf("bulk update by the superadmin: %+v, %v", res, err)
+	}
+	twice := []storagevolume.UpdateItem{items[0], {ID: gated, Input: storagevolume.UpdateInput{StatusStaleAfterSeconds: patch.Set(30)}}}
+	if _, err := e.store.PartialBulkUpdate(e.admin, twice); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a volume named twice: %v, want invalid input", err)
 	}
 }
 

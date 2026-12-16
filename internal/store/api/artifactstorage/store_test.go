@@ -182,6 +182,9 @@ func TestPurgeWithNamespacesIsAConflict(t *testing.T) {
 	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
 		t.Fatalf("Purge() error = %v, want a conflict", err)
 	}
+	if want := artifactstorage.HasNamespaces().Error(); err.Error() != want {
+		t.Errorf("Purge() error = %q, want %q", err.Error(), want)
+	}
 	res, err := s.PartialBulkPurge(admin, []entity.ArtifactStorageID{v.ID})
 	if err != nil || len(res.Failed) != 1 || len(res.Successes) != 0 {
 		t.Errorf("PartialBulkPurge() = %+v, %v; the storage with namespaces fails", res, err)
