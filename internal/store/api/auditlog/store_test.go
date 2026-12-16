@@ -42,16 +42,22 @@ func (o owners) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids [
 	return out, nil
 }
 
-func (owners) Governed(context.Context, pgx.Tx, requestctx.ActorUser, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	return nil, nil
+func (o owners) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
+	for _, scope := range q.Scopes {
+		out[scope] = o[scope]
+	}
+	return out, nil
 }
 
 type env struct {
 	pool  *pgxpool.Pool
 	store *auditlogstore.Store
 	grant owners
-	admin context.Context
-	user  context.Context
+	// global is the global singleton: a bit granted on it is the global READ of the records.
+	global entity.RuntimeID
+	admin  context.Context
+	user   context.Context
 }
 
 func userCtx(role rbac.SystemRole) context.Context {
@@ -79,7 +85,7 @@ func newEnv(t *testing.T, settle time.Duration) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: pool, store: store, grant: grant, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return &env{pool: pool, store: store, grant: grant, global: singletons.Global, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 }
 
 type logRow struct {
@@ -391,4 +397,113 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	e := newEnv(t, 0)
 	orders := search.OrderMap[int]{0: search.Col(schema.AuditLogsCreatedAt)}
 	searchtest.CheckOrderIndexes(t, e.pool, auditlogstore.SpecOf(e.store), orders)
+}
+
+func TestSearchScopesReadsThePageOfAReadableRecord(t *testing.T) {
+	e := newEnv(t, 0)
+	d := entity.RuntimeID{Type: typeDomain, UUID: uuid.Must(uuid.NewV7())}
+	scopes := []entity.RuntimeID{
+		{Type: "project", UUID: uuid.Must(uuid.NewV7())},
+		{Type: "project", UUID: uuid.Must(uuid.NewV7())},
+		{Type: "user", UUID: uuid.Must(uuid.NewV7())},
+	}
+	id := entity.NewFieldID[entity.AuditLogKind](e.insert(t, logRow{typ: typeDomain, id: d.UUID, scopes: scopes}))
+	e.grant[d] = rbac.PermissionRead
+	res, err := e.store.SearchScopes(e.user, id, query.Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 3 || len(res.Items) != 3 || res.HasNext {
+		t.Fatalf("items = %v total = %d next = %v", res.Items, res.Total, res.HasNext)
+	}
+	for i := 1; i < len(res.Items); i++ {
+		a, b := res.Items[i-1], res.Items[i]
+		if a.Type > b.Type || (a.Type == b.Type && bytes.Compare(a.ID[:], b.ID[:]) > 0) {
+			t.Fatalf("scopes are not in the order of type and id: %v", res.Items)
+		}
+	}
+	limit, offset := 2, 2
+	rest, err := e.store.SearchScopes(e.user, id, query.Page{Limit: &limit, Offset: &offset})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rest.Total != 3 || len(rest.Items) != 1 || rest.HasNext || !rest.HasPrevious || rest.Items[0] != res.Items[2] {
+		t.Fatalf("the last page = %v total = %d", rest.Items, rest.Total)
+	}
+}
+
+func TestSearchScopesPassesOnAnyOneCandidate(t *testing.T) {
+	scope := entity.RuntimeID{Type: "project", UUID: uuid.Must(uuid.NewV7())}
+	trigger := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	for name, readable := range map[string]entity.RuntimeID{
+		"the scope the record recorded":  scope,
+		"the user who triggered":         trigger.Runtime(),
+		"the entity the record is about": {Type: typeDomain, UUID: uuid.Nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, 0)
+			d := entity.RuntimeID{Type: typeDomain, UUID: uuid.Must(uuid.NewV7())}
+			if readable.UUID == uuid.Nil {
+				readable = d
+			}
+			tu := trigger.UUID()
+			id := entity.NewFieldID[entity.AuditLogKind](e.insert(t, logRow{typ: typeDomain, id: d.UUID, user: &tu, scopes: []entity.RuntimeID{scope}}))
+			if _, err := e.store.SearchScopes(e.user, id, query.Page{}); err == nil {
+				t.Fatal("a user that reads no candidate read the scopes")
+			}
+			e.grant[readable] = rbac.PermissionRead
+			if _, err := e.store.SearchScopes(e.user, id, query.Page{}); err != nil {
+				t.Fatalf("the READ of a candidate was refused: %v", err)
+			}
+		})
+	}
+}
+
+func TestSearchScopesNeedsAReadOrTheGlobalRead(t *testing.T) {
+	e := newEnv(t, 0)
+	d := entity.RuntimeID{Type: typeDomain, UUID: uuid.Must(uuid.NewV7())}
+	id := entity.NewFieldID[entity.AuditLogKind](e.insert(t, logRow{typ: typeDomain, id: d.UUID}))
+	e.grant[d] = rbac.PermissionUpdate
+	if _, err := e.store.SearchScopes(e.user, id, query.Page{}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a user with no READ on a candidate: %v", err)
+	}
+	res, err := e.store.SearchScopes(e.admin, id, query.Page{})
+	if err != nil || res.Total != 0 || res.Items == nil {
+		t.Fatalf("a superadmin read %v, %v", res, err)
+	}
+}
+
+func TestSearchScopesOfAMissingRecord(t *testing.T) {
+	e := newEnv(t, 0)
+	id := entity.NewFieldID[entity.AuditLogKind](uuid.Must(uuid.NewV7()))
+	if _, err := e.store.SearchScopes(e.admin, id, query.Page{}); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("a superadmin: %v, want NotFound", err)
+	}
+	if _, err := e.store.SearchScopes(e.user, id, query.Page{}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a user: %v, want the answer of a refusal", err)
+	}
+}
+
+func TestSearchScopesPassesOnTheGlobalReadAlone(t *testing.T) {
+	e := newEnv(t, 0)
+	d := entity.RuntimeID{Type: typeDomain, UUID: uuid.Must(uuid.NewV7())}
+	scope := entity.RuntimeID{Type: "project", UUID: uuid.Must(uuid.NewV7())}
+	id := entity.NewFieldID[entity.AuditLogKind](e.insert(t, logRow{typ: typeDomain, id: d.UUID, scopes: []entity.RuntimeID{scope}}))
+	if _, err := e.store.SearchScopes(e.user, id, query.Page{}); err == nil {
+		t.Fatal("a user with no READ read the scopes")
+	}
+	e.grant[e.global] = rbac.PermissionRead
+	res, err := e.store.SearchScopes(e.user, id, query.Page{})
+	if err != nil || res.Total != 1 {
+		t.Fatalf("the global READ was refused: %v, %v", res, err)
+	}
+}
+
+func TestSearchScopesOfAMissingRecordForTheGlobalRead(t *testing.T) {
+	e := newEnv(t, 0)
+	e.grant[e.global] = rbac.PermissionRead
+	id := entity.NewFieldID[entity.AuditLogKind](uuid.Must(uuid.NewV7()))
+	if _, err := e.store.SearchScopes(e.user, id, query.Page{}); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("got %v, want NotFound", err)
+	}
 }
