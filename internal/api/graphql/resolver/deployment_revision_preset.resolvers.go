@@ -10,72 +10,144 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 )
 
 // RuntimeVariant is the resolver for the runtimeVariant field.
 func (r *deploymentRevisionPresetResolver) RuntimeVariant(ctx context.Context, obj *gen.DeploymentRevisionPreset) (*gen.RuntimeVariant, error) {
-	var zero *gen.RuntimeVariant
-	return zero, notImplemented("DeploymentRevisionPreset", "runtimeVariant", "RuntimeVariant")
+	n, err := r.presetRelationNode(ctx, presetRuntimeVariantTypeName, obj.RuntimeVariantID)
+	if err != nil {
+		return nil, err
+	}
+	variant, _ := n.(*gen.RuntimeVariant)
+	return variant, nil
 }
 
 // Image is the resolver for the image field.
 func (r *deploymentRevisionPresetResolver) Image(ctx context.Context, obj *gen.DeploymentRevisionPreset) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("DeploymentRevisionPreset", "image", "Image")
+	n, err := r.presetRelationNode(ctx, presetImageTypeName, obj.ImageID)
+	if err != nil {
+		return nil, err
+	}
+	img, _ := n.(*gen.Image)
+	return img, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *deploymentRevisionPresetResolver) EntityLabels(ctx context.Context, obj *gen.DeploymentRevisionPreset, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("DeploymentRevisionPreset", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, deploymentrevisionpreset.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateDeploymentRevisionPreset is the resolver for the adminCreateDeploymentRevisionPreset field.
 func (r *mutationResolver) AdminCreateDeploymentRevisionPreset(ctx context.Context, input gen.CreateDeploymentRevisionPresetInput) (*gen.DeploymentRevisionPreset, error) {
-	var zero *gen.DeploymentRevisionPreset
-	return zero, notImplemented("Mutation", "adminCreateDeploymentRevisionPreset", "DeploymentRevisionPreset")
+	in, err := deploymentRevisionPresetCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.DeploymentRevisionPresets.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetNode(v), nil
 }
 
 // UpdateDeploymentRevisionPreset is the resolver for the updateDeploymentRevisionPreset field.
 func (r *mutationResolver) UpdateDeploymentRevisionPreset(ctx context.Context, id uuid.UUID, input gen.UpdateDeploymentRevisionPresetInput) (*gen.DeploymentRevisionPreset, error) {
-	var zero *gen.DeploymentRevisionPreset
-	return zero, notImplemented("Mutation", "updateDeploymentRevisionPreset", "DeploymentRevisionPreset")
+	in, err := deploymentRevisionPresetUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.DeploymentRevisionPresets.Update(ctx, deploymentRevisionPresetID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetNode(v), nil
 }
 
 // PurgeDeploymentRevisionPreset is the resolver for the purgeDeploymentRevisionPreset field.
 func (r *mutationResolver) PurgeDeploymentRevisionPreset(ctx context.Context, id uuid.UUID) (*gen.DeploymentRevisionPreset, error) {
-	var zero *gen.DeploymentRevisionPreset
-	return zero, notImplemented("Mutation", "purgeDeploymentRevisionPreset", "DeploymentRevisionPreset")
+	v, err := r.DeploymentRevisionPresets.Purge(ctx, deploymentRevisionPresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetNode(v), nil
 }
 
 // PartialBulkUpdateDeploymentRevisionPreset is the resolver for the partialBulkUpdateDeploymentRevisionPreset field.
 func (r *mutationResolver) PartialBulkUpdateDeploymentRevisionPreset(ctx context.Context, input gen.PartialBulkUpdateDeploymentRevisionPresetInput) (*gen.PartialBulkDeploymentRevisionPresetPayload, error) {
-	var zero *gen.PartialBulkDeploymentRevisionPresetPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateDeploymentRevisionPreset", "PartialBulkDeploymentRevisionPresetPayload")
+	items := make([]deploymentrevisionpreset.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := deploymentRevisionPresetUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = deploymentrevisionpreset.UpdateItem{ID: deploymentRevisionPresetID(it.ID), Input: in}
+	}
+	res, err := r.DeploymentRevisionPresets.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetPayload(res), nil
 }
 
 // PartialBulkPurgeDeploymentRevisionPreset is the resolver for the partialBulkPurgeDeploymentRevisionPreset field.
 func (r *mutationResolver) PartialBulkPurgeDeploymentRevisionPreset(ctx context.Context, input gen.PartialBulkPurgeDeploymentRevisionPresetInput) (*gen.PartialBulkDeploymentRevisionPresetPayload, error) {
-	var zero *gen.PartialBulkDeploymentRevisionPresetPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeDeploymentRevisionPreset", "PartialBulkDeploymentRevisionPresetPayload")
+	ids := deploymentRevisionPresetIDs(input.Ids)
+	res, err := r.DeploymentRevisionPresets.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetPayload(res), nil
 }
 
 // DeploymentRevisionPreset is the resolver for the deploymentRevisionPreset field.
 func (r *queryResolver) DeploymentRevisionPreset(ctx context.Context, id uuid.UUID) (*gen.DeploymentRevisionPreset, error) {
-	var zero *gen.DeploymentRevisionPreset
-	return zero, notImplemented("Query", "deploymentRevisionPreset", "DeploymentRevisionPreset")
+	v, err := r.DeploymentRevisionPresets.Get(ctx, deploymentRevisionPresetID(id))
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetNode(v), nil
 }
 
 // PublicDeploymentRevisionPresets is the resolver for the publicDeploymentRevisionPresets field.
 func (r *queryResolver) PublicDeploymentRevisionPresets(ctx context.Context, filter *gen.DeploymentRevisionPresetFilter, orderBy []*gen.DeploymentRevisionPresetOrderBy, limit *int, offset *int) (*gen.DeploymentRevisionPresetPage, error) {
-	var zero *gen.DeploymentRevisionPresetPage
-	return zero, notImplemented("Query", "publicDeploymentRevisionPresets", "DeploymentRevisionPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deploymentrevisionpreset.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = deploymentRevisionPresetBaseFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = deploymentRevisionPresetOrders(orderBy)
+	}
+	res, err := r.DeploymentRevisionPresets.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetPage(res), nil
 }
 
 // AdminDeploymentRevisionPresets is the resolver for the adminDeploymentRevisionPresets field.
 func (r *queryResolver) AdminDeploymentRevisionPresets(ctx context.Context, filter *gen.AdminDeploymentRevisionPresetFilter, orderBy []*gen.DeploymentRevisionPresetOrderBy, limit *int, offset *int) (*gen.DeploymentRevisionPresetPage, error) {
-	var zero *gen.DeploymentRevisionPresetPage
-	return zero, notImplemented("Query", "adminDeploymentRevisionPresets", "DeploymentRevisionPresetPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := deploymentrevisionpreset.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = deploymentRevisionPresetAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = deploymentRevisionPresetOrders(orderBy)
+	}
+	res, err := r.DeploymentRevisionPresets.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentRevisionPresetPage(res), nil
 }
 
 // DeploymentRevisionPreset returns gen.DeploymentRevisionPresetResolver implementation.
