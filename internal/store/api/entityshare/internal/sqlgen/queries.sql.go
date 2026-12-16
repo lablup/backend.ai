@@ -268,7 +268,7 @@ func (q *Queries) LockOwnEdge(ctx context.Context, db DBTX, arg LockOwnEdgeParam
 const replaceEntityShareOffer = `-- name: ReplaceEntityShareOffer :one
 UPDATE entity_shares
 SET sharer_user_id = $1, permission_cap = $2,
-    expires_at = CASE WHEN status = 'accepted' THEN NULL ELSE $3 END, updated_at = now()
+    expires_at = CASE WHEN status = 'accepted' THEN NULL ELSE $3::timestamptz END, updated_at = now()
 WHERE id = $4
 RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
           target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at
@@ -388,7 +388,7 @@ func (q *Queries) SelectUserEmail(ctx context.Context, db DBTX, id entity.UserID
 
 const setEntityShareStatus = `-- name: SetEntityShareStatus :one
 UPDATE entity_shares
-SET status = $1, expires_at = CASE WHEN $1 = 'accepted' THEN NULL ELSE expires_at END, updated_at = now()
+SET status = $1::varchar, expires_at = CASE WHEN $1::varchar = 'accepted' THEN NULL ELSE expires_at END, updated_at = now()
 WHERE id = $2
 RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
           target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at

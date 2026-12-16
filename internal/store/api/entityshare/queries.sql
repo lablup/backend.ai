@@ -40,14 +40,14 @@ RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipi
 -- name: ReplaceEntityShareOffer :one
 UPDATE entity_shares
 SET sharer_user_id = @sharer_user_id, permission_cap = @permission_cap,
-    expires_at = CASE WHEN status = 'accepted' THEN NULL ELSE @expires_at END, updated_at = now()
+    expires_at = CASE WHEN status = 'accepted' THEN NULL ELSE @expires_at::timestamptz END, updated_at = now()
 WHERE id = @id
 RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
           target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at;
 
 -- name: SetEntityShareStatus :one
 UPDATE entity_shares
-SET status = @status, expires_at = CASE WHEN @status = 'accepted' THEN NULL ELSE expires_at END, updated_at = now()
+SET status = @status::varchar, expires_at = CASE WHEN @status::varchar = 'accepted' THEN NULL ELSE expires_at END, updated_at = now()
 WHERE id = @id
 RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
           target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at;
