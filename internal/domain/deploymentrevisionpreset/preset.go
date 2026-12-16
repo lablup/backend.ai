@@ -18,6 +18,7 @@ const (
 
 // The deployment strategies a preset names.
 const (
+	// The strategies are the values of the deployment package and must stay equal to them.
 	StrategyRolling   = "rolling"
 	StrategyBlueGreen = "blue_green"
 	StrategyCanary    = "canary"

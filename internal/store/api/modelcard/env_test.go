@@ -62,13 +62,17 @@ func ctxOf(id entity.UserID, role rbac.SystemRole) context.Context {
 func newUserID() entity.UserID { return entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())) }
 
 // newEnv builds the store on a test database; the test is skipped under -short.
-func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
-
-// newEnvWith builds the store with the permission reader g, or the real one when g is nil.
-func newEnvWith(t *testing.T, g rbacstore.PermissionReader) *env {
+func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	return (&env{pool: pool}).withReader(t, nil)
+}
+
+// withReader builds a store on the pool of e that decides by the permission reader g, or the
+// real one when g is nil. The rows of e are the rows of the new env.
+func (e *env) withReader(t *testing.T, g rbacstore.PermissionReader) *env {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +80,7 @@ func newEnvWith(t *testing.T, g rbacstore.PermissionReader) *env {
 		g = rbacstore.NewReader()
 	}
 	store, err := modelcardstore.New(modelcardstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
+		Pools:     db.NewPools(e.pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(g, singletons),
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
@@ -85,7 +89,7 @@ func newEnvWith(t *testing.T, g rbacstore.PermissionReader) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: pool, store: store}
+	return &env{pool: e.pool, store: store}
 }
 
 // store is a model-store project with its virtual folders, and a creator user.

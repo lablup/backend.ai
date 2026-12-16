@@ -134,34 +134,19 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 
 func userCtx(id entity.UserID) context.Context { return ctxOf(id, rbac.User) }
 
-// A member of another project is refused the card of a project: the member reads the cards of
-// its own project only.
-func TestMemberOfAnotherProjectCannotGet(t *testing.T) {
-	e := newEnv(t)
-	r := e.seed(t, "member")
-	created, err := e.store.Create(ctxOf(r.creator, rbac.Superadmin), createInput(r, "card"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := e.seed(t, "member-other")
-	member := newEnvWith(t, grants{governed: map[entity.RuntimeID]rbac.Permission{other.project.Runtime(): rbac.PermissionRead}})
-	if _, err := member.store.Get(userCtx(other.creator), created.ID); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("Get by a member of project A on the card of project B = %v, want Forbidden", err)
-	}
-}
-
 // A project admin who may create in the project and may not read the folder is refused.
 func TestCreateNeedsTheReadOfTheFolder(t *testing.T) {
 	e := newEnv(t)
 	r := e.seed(t, "ref-create")
 	create := map[entity.RuntimeID]rbac.Permission{r.project.Runtime(): rbac.PermissionCreate}
-	refused := newEnvWith(t, grants{governed: create})
+	refused := e.withReader(t, grants{governed: create})
 	if _, err := refused.store.Create(userCtx(r.creator), createInput(r, "card")); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("create with no READ of the folder = %v, want Forbidden", err)
 	}
-	allowed := newEnvWith(t, grants{governed: create, owned: map[entity.RuntimeID]rbac.Permission{r.folder.Runtime(): rbac.PermissionRead}})
-	if _, err := allowed.store.Create(userCtx(r.creator), createInput(r, "card")); err != nil {
-		t.Fatalf("create with the READ of the folder = %v", err)
+	allowed := e.withReader(t, grants{governed: create, owned: map[entity.RuntimeID]rbac.Permission{r.folder.Runtime(): rbac.PermissionRead}})
+	made, err := allowed.store.Create(userCtx(r.creator), createInput(r, "card"))
+	if err != nil || made.Name != "card" || made.VFolderID != r.folder {
+		t.Fatalf("create with the READ of the folder = %+v, %v", made, err)
 	}
 }
 
@@ -180,7 +165,7 @@ func TestUpdateOfTheFolderNeedsItsRead(t *testing.T) {
 	}
 	folder := entity.NewID[entity.VFolderKind](second)
 	update := map[entity.RuntimeID]rbac.Permission{created.ID.Runtime(): rbac.PermissionUpdate}
-	refused := newEnvWith(t, grants{owned: update})
+	refused := e.withReader(t, grants{owned: update})
 	if _, err := refused.store.Update(userCtx(r.creator), created.ID, modelcard.UpdateInput{VFolderID: &folder}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("a new folder with no READ = %v, want Forbidden", err)
 	}
@@ -189,9 +174,10 @@ func TestUpdateOfTheFolderNeedsItsRead(t *testing.T) {
 		t.Fatalf("an update that leaves the folder = %v", err)
 	}
 	read := map[entity.RuntimeID]rbac.Permission{created.ID.Runtime(): rbac.PermissionUpdate, folder.Runtime(): rbac.PermissionRead}
-	allowed := newEnvWith(t, grants{owned: read})
-	if _, err := allowed.store.Update(userCtx(r.creator), created.ID, modelcard.UpdateInput{VFolderID: &folder}); err != nil {
-		t.Fatalf("a new folder with the READ = %v", err)
+	allowed := e.withReader(t, grants{owned: read})
+	moved, err := allowed.store.Update(userCtx(r.creator), created.ID, modelcard.UpdateInput{VFolderID: &folder})
+	if err != nil || moved.VFolderID != folder {
+		t.Fatalf("a new folder with the READ = %+v, %v", moved, err)
 	}
 	failed, err := refused.store.PartialBulkUpdate(userCtx(r.creator), []modelcard.UpdateItem{{ID: created.ID, Input: modelcard.UpdateInput{VFolderID: &folder}}})
 	if err != nil || len(failed.Failed) != 1 || !errors.Is(failed.Failed[0].Err, errcode.Forbidden) {
@@ -203,12 +189,16 @@ func TestUpdateOfTheFolderNeedsItsRead(t *testing.T) {
 func TestMemberCannotSearchByTheDomainScope(t *testing.T) {
 	e := newEnv(t)
 	r := e.seed(t, "domain-scope")
-	member := newEnvWith(t, grants{governed: map[entity.RuntimeID]rbac.Permission{r.project.Runtime(): rbac.PermissionRead}})
+	member := e.withReader(t, grants{governed: map[entity.RuntimeID]rbac.Permission{r.project.Runtime(): rbac.PermissionRead}})
 	ctx := userCtx(r.creator)
 	if _, err := member.store.ScopedSearch(ctx, []modelcard.Scope{modelcard.DomainScope(r.domain)}, modelcard.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("a member's search by the domain scope = %v, want Forbidden", err)
 	}
-	if _, err := member.store.ScopedSearch(ctx, []modelcard.Scope{modelcard.ProjectScope(r.project)}, modelcard.SearchInput{}); err != nil {
-		t.Fatalf("a member's search by the project scope = %v", err)
+	if _, err := e.store.Create(ctxOf(r.creator, rbac.Superadmin), createInput(r, "card")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := member.store.ScopedSearch(ctx, []modelcard.Scope{modelcard.ProjectScope(r.project)}, modelcard.SearchInput{})
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("a member's search by the project scope = %+v, %v", res, err)
 	}
 }

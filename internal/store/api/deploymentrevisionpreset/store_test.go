@@ -216,18 +216,24 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 // The model card READ is a reference of the available search: a user who may read the public
 // scope and not the card is refused, and one who may read both reads the presets.
 func TestAvailableSearchNeedsTheReadOfTheModelCard(t *testing.T) {
-	probe := newEnv(t)
-	card := seedModelCard(t, probe, "card-ref", nil)
-	user := userCtx(rbac.User)
-	publicRead := map[entity.RuntimeID]rbac.Permission{probe.public: rbac.PermissionRead}
+	e := newEnv(t)
+	f := e.seed(t, "v8")
+	preset, err := e.store.Create(e.admin, createInput(f, "small"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := seedModelCard(t, e, "card-ref", nil)
+	publicRead := map[entity.RuntimeID]rbac.Permission{e.public: rbac.PermissionRead}
+	in := deploymentrevisionpreset.SearchInput{Filter: nameIs("small")}
 
-	refused := newEnvWith(t, grants{governed: publicRead})
-	if _, err := refused.store.AvailableSearch(user, card, deploymentrevisionpreset.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+	refused := e.withReader(t, grants{governed: publicRead})
+	if _, err := refused.store.AvailableSearch(e.user, card, in); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("a user with no READ of the card = %v, want Forbidden", err)
 	}
-	allowed := newEnvWith(t, grants{governed: publicRead, owned: map[entity.RuntimeID]rbac.Permission{card.Runtime(): rbac.PermissionRead}})
-	if _, err := allowed.store.AvailableSearch(user, card, deploymentrevisionpreset.SearchInput{}); err != nil {
-		t.Fatalf("a user with the READ of the card = %v", err)
+	allowed := e.withReader(t, grants{governed: publicRead, owned: map[entity.RuntimeID]rbac.Permission{card.Runtime(): rbac.PermissionRead}})
+	res, err := allowed.store.AvailableSearch(e.user, card, in)
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != preset.ID {
+		t.Fatalf("a user with the READ of the card = %+v, %v, want the preset", res, err)
 	}
 }
 
