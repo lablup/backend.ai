@@ -1,0 +1,153 @@
+package workersession
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
+)
+
+// observedOf is the observed state a transition of a kernel reads.
+func observedOf(t session.KernelTransition) session.ObservedState {
+	switch t.Phase {
+	case session.PhasePrepared:
+		return session.ObservedPrepared
+	case session.PhaseKernelRun:
+		return session.ObservedRunning
+	default:
+		return session.ObservedTerminated
+	}
+}
+
+// KernelCandidates returns at most sc.Limit current kernels in the From of t whose runtime
+// object reports what the transition reads, and whose last failure row of the phase is not
+// within the backoff.
+func (s *Store) KernelCandidates(ctx context.Context, t session.KernelTransition, sc session.Scan) ([]entity.KernelID, error) {
+	bs, ms := sc.Base.Seconds(), sc.Maximum.Seconds()
+	if t.Phase == session.PhaseKernelEnd {
+		rows, err := s.q.EndedCandidates(ctx, s.pool, sqlgen.EndedCandidatesParams{
+			FromState: string(t.From), Phase: phaseOf(t.Phase), BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(sc.Limit),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("find the kernels to %s: %w", t.Phase, err)
+		}
+		return kernelIDs(rows), nil
+	}
+	rows, err := s.q.ObservedCandidates(ctx, s.pool, sqlgen.ObservedCandidatesParams{
+		FromState: string(t.From), Observed: string(observedOf(t)), Phase: phaseOf(t.Phase),
+		BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(sc.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the kernels to %s: %w", t.Phase, err)
+	}
+	return kernelIDs(rows), nil
+}
+
+// ApplyKernel applies t to the kernels of ids in one transaction: it locks the kernels in the
+// From of t, keeps the ones whose runtime object still reports what the transition reads, and
+// moves them with the allocations. It returns the kernels it moved.
+func (s *Store) ApplyKernel(ctx context.Context, t session.KernelTransition, ids []entity.KernelID) (session.KernelOutcome, error) {
+	var out session.KernelOutcome
+	err := s.inTx(ctx, func(tx pgx.Tx) ([]entity.Type, error) {
+		locked, err := s.q.LockKernels(ctx, tx, sqlgen.LockKernelsParams{Ids: kernelUUIDs(ids), FromState: string(t.From)})
+		if err != nil {
+			return nil, fmt.Errorf("lock the kernels: %w", err)
+		}
+		lockedIDs := make([]entity.KernelID, 0, len(locked))
+		for _, r := range locked {
+			lockedIDs = append(lockedIDs, entity.NewFieldID[entity.KernelKind](r.ID))
+		}
+		moved, err := s.moveKernelsOf(ctx, tx, t, lockedIDs)
+		if err != nil {
+			return nil, err
+		}
+		out.Moved = moved
+		changes := history.Changes{}
+		for _, id := range moved {
+			changes.States = append(changes.States, history.StateChange{
+				Target: kernelTarget(id.UUID()), From: lifecycle.State(t.From), To: lifecycle.State(t.To),
+			})
+		}
+		if err := s.history.Record(ctx, tx, changes); err != nil {
+			return nil, err
+		}
+		if len(moved) == 0 {
+			return nil, nil
+		}
+		return []entity.Type{sessionType()}, nil
+	})
+	if err != nil {
+		return session.KernelOutcome{}, fmt.Errorf("apply %s of the kernels from %s: %w", t.Phase, t.From, err)
+	}
+	return out, nil
+}
+
+// moveKernelsOf moves the locked kernels that meet the condition of t.
+func (s *Store) moveKernelsOf(ctx context.Context, tx pgx.Tx, t session.KernelTransition, ids []entity.KernelID) ([]entity.KernelID, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	uu := kernelUUIDs(ids)
+	var met []uuid.UUID
+	var err error
+	if t.Phase == session.PhaseKernelEnd {
+		met, err = s.q.UnobservedKernels(ctx, tx, uu)
+	} else {
+		met, err = s.q.ObservedKernels(ctx, tx, sqlgen.ObservedKernelsParams{Ids: uu, Observed: string(observedOf(t))})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the report of the kernels: %w", err)
+	}
+	if len(met) == 0 {
+		return nil, nil
+	}
+	switch t.Phase {
+	case session.PhaseKernelRun:
+		if err := s.q.RunAllocations(ctx, tx, met); err != nil {
+			return nil, fmt.Errorf("move the reserved quantity to used: %w", err)
+		}
+		rows, err := s.q.RunKernels(ctx, tx, met)
+		if err != nil {
+			return nil, fmt.Errorf("run the kernels: %w", err)
+		}
+		return runKernelIDs(rows), nil
+	case session.PhaseSelfTerminate, session.PhaseKernelEnd:
+		if err := s.q.FreeAllocations(ctx, tx, met); err != nil {
+			return nil, fmt.Errorf("free the allocations: %w", err)
+		}
+		rows, err := s.q.EndKernels(ctx, tx, sqlgen.EndKernelsParams{Ids: met, FromState: string(t.From)})
+		if err != nil {
+			return nil, fmt.Errorf("end the kernels: %w", err)
+		}
+		out := make([]entity.KernelID, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, entity.NewFieldID[entity.KernelKind](r.ID))
+		}
+		return out, nil
+	default:
+		rows, err := s.q.MoveKernelsByID(ctx, tx, sqlgen.MoveKernelsByIDParams{ToState: string(t.To), Ids: met, FromState: string(t.From)})
+		if err != nil {
+			return nil, fmt.Errorf("move the kernels: %w", err)
+		}
+		out := make([]entity.KernelID, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, entity.NewFieldID[entity.KernelKind](r.ID))
+		}
+		return out, nil
+	}
+}
+
+func runKernelIDs(rows []sqlgen.RunKernelsRow) []entity.KernelID {
+	out := make([]entity.KernelID, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, entity.NewFieldID[entity.KernelKind](r.ID))
+	}
+	return out
+}
