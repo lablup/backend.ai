@@ -21,6 +21,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | role preset 의 이름, template, `autoAssign`(`propagateFields`)과 권한(`propagatePermissions`)의 변경은 그 preset 으로 만든 role 에 같은 트랜잭션에서 전파한다. `rolepreset.PropagationBatch`(200)개씩 id 순서로 처리한다 | `internal/store/api/rolepreset/propagate.go` |
 | source 가 system 인 role 의 권한 변경은 409 이다 | `internal/store/api/permission/write.go`, `internal/domain/role/rules.go` |
 | `role_user_relations` 는 role store 가 `granted_by` 와 함께 쓰고 graph row 를 만들지 않는다. project role 은 그 project 의 member 에게만 부여하고, 마지막 role 을 unlink 해도 membership 은 남는다 | `internal/store/api/role/users.go` |
+| entity 의 READ 는 그 entity 가 속한 scope 에 걸린 role 의 권한으로만 판정하고 상위 scope 로 올라가지 않는다. global scope 의 role 은 domain 에 만든 role 을 읽지 못하고, 파생 role 은 그 domain scope 의 role 이 읽는다 | `internal/store/api/rbac/queries.sql` (`SelectGrantedBits`) |
 
 ## label 과 부모 아래 목록
 
