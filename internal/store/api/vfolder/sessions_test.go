@@ -44,7 +44,7 @@ func (w world) mountedSession(t *testing.T, id entity.VFolderID, project entity.
 		}{
 			{`SET LOCAL session_replication_role = replica`, nil},
 			{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-			  VALUES ($1, 's-'||$1::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), project.UUID()}},
+			  VALUES ($1, 's-'||$1::uuid::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), project.UUID()}},
 			{`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES ($1, $2, 'main', 1)`, []any{group, sid}},
 			{`INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm) VALUES ($1, $2, '.', '/home/work/data', 'rw')`, []any{group, id.UUID()}},
 		} {
