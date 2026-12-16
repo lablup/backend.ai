@@ -251,6 +251,19 @@ func TestSiblingImport(t *testing.T) {
 			stubs: stub("internal/store/worker/agent")},
 		{name: "outside a group", file: "internal/store/common/graph/g.go", src: imp("internal/store/api/domain"),
 			stubs: stub("internal/store/api/domain")},
+		{name: "test-support package imported by a test file", file: "internal/store/api/kernel/k_test.go",
+			src: imp("internal/store/api/session/sessionstoretest"), stubs: stub("internal/store/api/session/sessionstoretest")},
+		{name: "test-support package imported by a test-support package", file: "internal/store/api/kernel/kerneltest/k.go",
+			src: imp("internal/store/api/session/sessionstoretest"), stubs: stub("internal/store/api/session/sessionstoretest")},
+		{name: "subpackage that is no test-support package imports one", file: "internal/store/api/kernel/latest/l.go",
+			src: imp("internal/store/api/session/sessionstoretest"), stubs: stub("internal/store/api/session/sessionstoretest"),
+			want: hit("internal/store/api/session/sessionstoretest")},
+		{name: "test-support package imported by running code", file: "internal/store/api/kernel/k.go",
+			src: imp("internal/store/api/session/sessionstoretest"), stubs: stub("internal/store/api/session/sessionstoretest"),
+			want: hit("internal/store/api/session/sessionstoretest")},
+		{name: "subpackage that only ends in test", file: "internal/store/api/kernel/k_test.go",
+			src: imp("internal/store/api/session/latest"), stubs: stub("internal/store/api/session/latest"),
+			want: hit("internal/store/api/session/latest")},
 	})
 }
 

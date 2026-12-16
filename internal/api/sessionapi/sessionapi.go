@@ -49,9 +49,6 @@ type Ops interface {
 	BulkGetKernels(ctx context.Context, ids []entity.KernelID) (query.Partial[entity.KernelID, session.Kernel], error)
 	// BulkGetKernelGroups reads kernel groups by id under the READ of the session of each group.
 	BulkGetKernelGroups(ctx context.Context, ids []entity.KernelGroupID) (query.Partial[entity.KernelGroupID, session.KernelGroup], error)
-	// AllocationsOf reads the resource allocations of the current kernels of each session of ids
-	// in one read.
-	AllocationsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// Kernels reads the kernels of a session.

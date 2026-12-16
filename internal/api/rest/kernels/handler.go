@@ -4,25 +4,36 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/kernelapi"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/kernels/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/kernel"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Handler implements the generated strict server interface of the tag. GetKernel reads the
-// kernel under the READ of its session; the search is not implemented.
+// kernel under the READ of its session; AdminSearchKernels searches every kernel.
 type Handler struct {
-	ops sessionapi.Ops
+	ops     sessionapi.Ops
+	kernels kernelapi.Ops
+}
+
+// Stores are the stores the handlers of the tag call.
+type Stores struct {
+	// Sessions reads one kernel under the READ of its session: the session Ops.
+	Sessions sessionapi.Ops
+	// Kernels searches the kernels: the kernel Ops.
+	Kernels kernelapi.Ops
 }
 
 // Mount registers the routes of the tag on mux below baseURL. It is the line the routes of
 // the manager app add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops sessionapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Sessions, kernels: stores.Kernels}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -33,9 +44,36 @@ func Mount(mux *http.ServeMux, baseURL string, ops sessionapi.Ops, v *validate.V
 	})
 }
 
-// AdminSearchKernels is not implemented: the error is kernel_search_not-implemented.
-func (h *Handler) AdminSearchKernels(context.Context, gen.AdminSearchKernelsRequestObject) (gen.AdminSearchKernelsResponseObject, error) {
-	return nil, errcode.NewEntity(entity.KernelKind{}.FieldType(), errcode.Search, errcode.NotImplemented).WithMsg("the kernel search is not implemented")
+// AdminSearchKernels searches every kernel under the global READ of the sessions. A search with
+// no condition on the state returns the current kernels.
+func (h *Handler) AdminSearchKernels(ctx context.Context, req gen.AdminSearchKernelsRequestObject) (gen.AdminSearchKernelsResponseObject, error) {
+	var in kernel.SearchInput
+	if b := req.Body; b != nil {
+		page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+		if err != nil {
+			return nil, err
+		}
+		in.Page = page
+		if b.Filter != nil {
+			if in.Filter, err = adminFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+		if b.OrderBy != nil {
+			if in.Order, err = orders(*b.OrderBy); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.kernels.Search(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.KernelPage{Items: make([]gen.Kernel, 0, len(res.Items)), TotalCount: res.Total}
+	for _, k := range res.Items {
+		out.Items = append(out.Items, kernelResponse(k))
+	}
+	return gen.AdminSearchKernels200JSONResponse(out), nil
 }
 
 // GetKernel reads a kernel under the READ of its session.

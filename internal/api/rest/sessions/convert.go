@@ -26,6 +26,16 @@ func failureMessage(err error) string {
 	return body.Msg
 }
 
+// Responses converts sessions as the handlers of the tag do: the details, the sessions they
+// depend on and the agents they are designated to are read once for all of them. Another tag that
+// lists sessions uses it.
+func Responses(ctx context.Context, st Stores, ss []session.Session) ([]gen.Session, error) {
+	if len(ss) == 0 {
+		return []gen.Session{}, nil
+	}
+	return (&Handler{ops: st.Sessions, agents: st.Agents, checks: st.IdleCheckers}).responses(ctx, ss)
+}
+
 // response converts one session.
 func (h *Handler) response(ctx context.Context, s session.Session) (gen.Session, error) {
 	out, err := h.responses(ctx, []session.Session{s})

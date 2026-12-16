@@ -585,9 +585,9 @@ sql:
   # image
   # - {<<: *store, queries: internal/store/api/image/queries.sql, gen: {go: {<<: *go, out: internal/store/api/image/internal/sqlgen}}}
   # kernelgroup
-  # - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
   # kernel
-  # - {<<: *store, queries: internal/store/api/kernel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernel/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/kernel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernel/internal/sqlgen}}}
   # loginclienttype
   # - {<<: *store, queries: internal/store/api/loginclienttype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginclienttype/internal/sqlgen}}}
   # loginhistory
@@ -615,7 +615,7 @@ sql:
   # projectusagebucket
   # - {<<: *store, queries: internal/store/api/projectusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/projectusagebucket/internal/sqlgen}}}
   # resourceallocation
-  # - {<<: *store, queries: internal/store/api/resourceallocation/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceallocation/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/api/resourceallocation/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceallocation/internal/sqlgen}}}
   # resourcegroup
   # - {<<: *store, queries: internal/store/api/resourcegroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcegroup/internal/sqlgen}}}
   # resourcepolicy

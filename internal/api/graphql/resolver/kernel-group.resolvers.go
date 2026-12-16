@@ -20,26 +20,30 @@ func (r *kernelGroupResolver) Session(ctx context.Context, obj *gen.KernelGroup)
 
 // Image is the resolver for the image field.
 func (r *kernelGroupResolver) Image(ctx context.Context, obj *gen.KernelGroup) (*gen.Image, error) {
-	var zero *gen.Image
-	return zero, notImplemented("KernelGroup", "image", "Image")
+	if obj.ImageID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[imageTypeName].Load(ctx, nodeKey{First: *obj.ImageID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Image)
+	return v, nil
 }
 
 // Environ is the resolver for the environ field.
 func (r *kernelGroupResolver) Environ(ctx context.Context, obj *gen.KernelGroup, filter *gen.KernelGroupEnvironFilter, orderBy []*gen.KernelGroupEnvironOrderBy, limit *int, offset *int) (*gen.KernelGroupEnvironPage, error) {
-	var zero *gen.KernelGroupEnvironPage
-	return zero, notImplemented("KernelGroup", "environ", "KernelGroupEnvironPage")
+	return r.kernelGroupEnvirons(ctx, obj, filter, orderBy, limit, offset)
 }
 
 // ResourceSlots is the resolver for the resourceSlots field.
 func (r *kernelGroupResolver) ResourceSlots(ctx context.Context, obj *gen.KernelGroup, filter *gen.KernelGroupResourceSlotFilter, orderBy []*gen.KernelGroupResourceSlotOrderBy, limit *int, offset *int) (*gen.KernelGroupResourceSlotPage, error) {
-	var zero *gen.KernelGroupResourceSlotPage
-	return zero, notImplemented("KernelGroup", "resourceSlots", "KernelGroupResourceSlotPage")
+	return r.kernelGroupResourceSlots(ctx, obj, filter, orderBy, limit, offset)
 }
 
 // VfolderMounts is the resolver for the vfolderMounts field.
 func (r *kernelGroupResolver) VfolderMounts(ctx context.Context, obj *gen.KernelGroup, filter *gen.KernelGroupVFolderMountFilter, limit *int, offset *int) (*gen.KernelGroupVFolderMountPage, error) {
-	var zero *gen.KernelGroupVFolderMountPage
-	return zero, notImplemented("KernelGroup", "vfolderMounts", "KernelGroupVFolderMountPage")
+	return r.kernelGroupVFolderMounts(ctx, obj, filter, limit, offset)
 }
 
 // Kernels is the resolver for the kernels field.
@@ -57,8 +61,12 @@ func (r *kernelGroupResolver) Kernels(ctx context.Context, obj *gen.KernelGroup,
 
 // Vfolder is the resolver for the vfolder field.
 func (r *kernelGroupVFolderMountResolver) Vfolder(ctx context.Context, obj *gen.KernelGroupVFolderMount) (*gen.VFolder, error) {
-	var zero *gen.VFolder
-	return zero, notImplemented("KernelGroupVFolderMount", "vfolder", "VFolder")
+	n, err := r.loadersOf(ctx).nodes[vfolderTypeName].Load(ctx, nodeKey{First: obj.VfolderID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.VFolder)
+	return v, nil
 }
 
 // KernelGroup returns gen.KernelGroupResolver implementation.

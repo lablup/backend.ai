@@ -34,26 +34,64 @@ func (r *kernelResolver) KernelGroup(ctx context.Context, obj *gen.Kernel) (*gen
 
 // Agent is the resolver for the agent field.
 func (r *kernelResolver) Agent(ctx context.Context, obj *gen.Kernel) (*gen.Agent, error) {
-	var zero *gen.Agent
-	return zero, notImplemented("Kernel", "agent", "Agent")
+	agentID, err := r.kernelAgentID(ctx, obj)
+	if err != nil || agentID == nil {
+		return nil, err
+	}
+	n, err := r.loadersOf(ctx).nodes[agentTypeName].Load(ctx, nodeKey{First: *agentID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Agent)
+	return v, nil
 }
 
 // ResourceAllocations is the resolver for the resourceAllocations field.
 func (r *kernelResolver) ResourceAllocations(ctx context.Context, obj *gen.Kernel, filter *gen.ResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
-	var zero *gen.ResourceAllocationPage
-	return zero, notImplemented("Kernel", "resourceAllocations", "ResourceAllocationPage")
+	in, err := resourceAllocationSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourceAllocationFilter(*filter)
+	}
+	res, err := r.Resolver.ResourceAllocations.SearchOfKernel(ctx, kernelEntityID(obj.FieldID), in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceAllocationPage(res), nil
 }
 
 // Kernel is the resolver for the kernel field.
 func (r *queryResolver) Kernel(ctx context.Context, id uuid.UUID) (*gen.Kernel, error) {
-	var zero *gen.Kernel
-	return zero, notImplemented("Query", "kernel", "Kernel")
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.BulkGetKernels(ctx, []entity.KernelID{entity.NewFieldID[entity.KernelKind](id)})
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	return kernelNode(res.Successes[0]), nil
 }
 
 // AdminKernels is the resolver for the adminKernels field.
 func (r *queryResolver) AdminKernels(ctx context.Context, filter *gen.AdminKernelFilter, orderBy []*gen.KernelOrderBy, limit *int, offset *int) (*gen.KernelPage, error) {
-	var zero *gen.KernelPage
-	return zero, notImplemented("Query", "adminKernels", "KernelPage")
+	in, err := kernelSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = kernelAdminFilter(*filter)
+	}
+	res, err := r.Kernels.Search(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return kernelPage(res), nil
 }
 
 // Kernel returns gen.KernelResolver implementation.

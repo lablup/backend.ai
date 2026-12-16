@@ -4,6 +4,7 @@ import (
 	"maps"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 )
 
@@ -20,4 +21,15 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[agent.OrderField]) {
 // ResourceSpecOf exposes the search Spec and the order map of the agent resources to the tests.
 func ResourceSpecOf(s *Store) (*search.Spec, search.OrderMap[agent.ResourceOrderField]) {
 	return s.resSpec, s.resOrders
+}
+
+// SessionSpecOf exposes the search Spec and the order map of the sessions of an agent to the
+// tests, without the orders by tier, priority, state and requested_starts_at: sessions has no
+// index for them. Remove the exclusions when a migration adds the indexes.
+func SessionSpecOf(s *Store) (*search.Spec, search.OrderMap[session.OrderField]) {
+	m := maps.Clone(s.sessionOrders)
+	for _, f := range []session.OrderField{session.OrderTier, session.OrderPriority, session.OrderState, session.OrderRequestedStartsAt} {
+		delete(m, f)
+	}
+	return s.sessionSpec, m
 }

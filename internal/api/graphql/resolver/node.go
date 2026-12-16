@@ -68,6 +68,7 @@ type requestLoaders struct {
 	presetRoles       *presetRoleListLoader
 	presets           *metricPresetListLoader
 	sessions          *sessionLoaders
+	kernelAgents      *kernelAgentLoader
 	// storageAssignments are the loaders of `User.storageGroupAssignments` and
 	// `Project.storageGroupAssignments`.
 	storageAssignments *storageAssignmentLoaders
@@ -110,6 +111,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		presetRoles:         newListLoader(r.presetRoleLists, opts...),
 		presets:             newMetricPresetListLoader(r, opts...),
 		sessions:            newSessionLoaders(r, opts...),
+		kernelAgents:        dataloadgen.NewLoader(r.kernelAgentBatch, opts...),
 		storageAssignments:  newStorageAssignmentLoaders(r, opts...),
 		resourceAssignments: newResourceAssignmentLoaders(r, opts...),
 		resourceGroups:      newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),

@@ -9,46 +9,118 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
 )
 
 // AdminResourceAllocations is the resolver for the adminResourceAllocations field.
 func (r *queryResolver) AdminResourceAllocations(ctx context.Context, filter *gen.AdminResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
-	var zero *gen.ResourceAllocationPage
-	return zero, notImplemented("Query", "adminResourceAllocations", "ResourceAllocationPage")
+	in, err := resourceAllocationSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourceAllocationAdminFilter(*filter)
+	}
+	res, err := r.ResourceAllocations.Search(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceAllocationPage(res), nil
 }
 
 // ScopedResourceAllocations is the resolver for the scopedResourceAllocations field.
 func (r *queryResolver) ScopedResourceAllocations(ctx context.Context, scope gen.ResourceAllocationScope, filter *gen.ScopedResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
-	var zero *gen.ResourceAllocationPage
-	return zero, notImplemented("Query", "scopedResourceAllocations", "ResourceAllocationPage")
+	in, err := resourceAllocationSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = resourceAllocationScopedFilter(*filter)
+	}
+	res, err := r.ResourceAllocations.ScopedSearch(ctx, resourceallocation.ScopedSearchInput{Sessions: sessionIDs(scope.SessionIds), SearchInput: in})
+	if err != nil {
+		return nil, err
+	}
+	return resourceAllocationPage(res), nil
 }
 
 // AdminResourceAllocationAggregate is the resolver for the adminResourceAllocationAggregate field.
 func (r *queryResolver) AdminResourceAllocationAggregate(ctx context.Context, filter *gen.AdminResourceAllocationFilter, groupBy *gen.ResourceAllocationGroupBy, orderBy []*gen.ResourceAllocationAggregateOrderBy, limit *int) (*gen.ResourceAllocationAggregate, error) {
-	var zero *gen.ResourceAllocationAggregate
-	return zero, notImplemented("Query", "adminResourceAllocationAggregate", "ResourceAllocationAggregate")
+	in := resourceallocation.AggregateInput{Limit: limit, GroupBy: resourceAllocationGroups(groupBy)}
+	if filter != nil {
+		in.Filter = resourceAllocationAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = resourceAllocationAggregateOrders(orderBy)
+	}
+	res, err := r.ResourceAllocations.Aggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return resourceAllocationAggregate(in.GroupBy, res), nil
 }
 
 // ScopedResourceAllocationAggregates is the resolver for the scopedResourceAllocationAggregates field.
 func (r *queryResolver) ScopedResourceAllocationAggregates(ctx context.Context, scope []*gen.ResourceAllocationAggregateScope, filter *gen.ScopedResourceAllocationFilter, groupBy *gen.ResourceAllocationGroupBy, orderBy []*gen.ResourceAllocationAggregateOrderBy, limit *int) ([]*gen.ScopedResourceAllocationAggregate, error) {
-	var zero []*gen.ScopedResourceAllocationAggregate
-	return zero, notImplemented("Query", "scopedResourceAllocationAggregates", "ScopedResourceAllocationAggregate")
+	in := resourceallocation.ScopedAggregateInput{
+		Scopes:         make([]resourceallocation.AggregateScope, len(scope)),
+		AggregateInput: resourceallocation.AggregateInput{Limit: limit, GroupBy: resourceAllocationGroups(groupBy)},
+	}
+	for i, sc := range scope {
+		in.Scopes[i] = resourceAllocationScope(*sc)
+	}
+	if filter != nil {
+		in.Filter = resourceAllocationScopedFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = resourceAllocationAggregateOrders(orderBy)
+	}
+	res, err := r.ResourceAllocations.ScopedAggregates(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return scopedResourceAllocationAggregates(in.GroupBy, res), nil
 }
 
 // EffectiveResourceLimits is the resolver for the effectiveResourceLimits field.
 func (r *queryResolver) EffectiveResourceLimits(ctx context.Context, input gen.EffectiveResourceLimitsInput) (*gen.EffectiveResourceLimits, error) {
-	var zero *gen.EffectiveResourceLimits
-	return zero, notImplemented("Query", "effectiveResourceLimits", "EffectiveResourceLimits")
+	res, err := r.ResourceAllocations.EffectiveLimits(ctx, resourceallocation.LimitsInput{
+		ProjectID: projectID(input.ProjectID), ResourceGroupID: resourceGroupID(input.ResourceGroupID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return limitsOut(res), nil
 }
 
 // AdminEffectiveResourceLimits is the resolver for the adminEffectiveResourceLimits field.
 func (r *queryResolver) AdminEffectiveResourceLimits(ctx context.Context, input gen.AdminEffectiveResourceLimitsInput) (*gen.EffectiveResourceLimits, error) {
-	var zero *gen.EffectiveResourceLimits
-	return zero, notImplemented("Query", "adminEffectiveResourceLimits", "EffectiveResourceLimits")
+	res, err := r.ResourceAllocations.AdminEffectiveLimits(ctx, resourceallocation.LimitsInput{
+		UserID: new(userID(input.UserID)), ProjectID: projectID(input.ProjectID), ResourceGroupID: resourceGroupID(input.ResourceGroupID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return limitsOut(res), nil
 }
 
 // ResourcePresetAvailabilities is the resolver for the resourcePresetAvailabilities field.
 func (r *queryResolver) ResourcePresetAvailabilities(ctx context.Context, input gen.ResourcePresetAvailabilitiesInput) (*gen.ResourcePresetAvailabilitiesPayload, error) {
-	var zero *gen.ResourcePresetAvailabilitiesPayload
-	return zero, notImplemented("Query", "resourcePresetAvailabilities", "ResourcePresetAvailabilitiesPayload")
+	res, err := r.ResourceAllocations.PresetAvailabilities(ctx, resourceallocation.LimitsInput{
+		ProjectID: projectID(input.ProjectID), ResourceGroupID: resourceGroupID(input.ResourceGroupID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ResourcePresetAvailabilitiesPayload{Presets: make([]*gen.ResourcePresetAvailability, len(res))}
+	for i, p := range res {
+		a := &gen.ResourcePresetAvailability{
+			ID: p.ID.UUID(), Name: p.Name, ResourceSlots: slotQuantitiesOut(p.ResourceSlots), SharedMemory: p.SharedMemory, Available: p.Available,
+		}
+		if p.ResourceGroupID != nil {
+			a.ResourceGroupID = new(p.ResourceGroupID.UUID())
+		}
+		out.Presets[i] = a
+	}
+	return out, nil
 }

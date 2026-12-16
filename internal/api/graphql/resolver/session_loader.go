@@ -22,15 +22,14 @@ import (
 // (the rows of a session are few), and the arguments of the field (filter, order, page) apply in
 // memory to the list of the parent (`session.SelectKernelGroups`, `session.SelectKernels`).
 //
-// The session row, its detail and its resource allocations are read the
+// The session row and its detail are read the
 // same way, by session id, so a field of a list of sessions (the project, the domain, the user,
 // the session group and the others) reads once for all the sessions of the request.
 type sessionLoaders struct {
-	groups      *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
-	kernels     *dataloadgen.Loader[uuid.UUID, []session.Kernel]
-	rows        *dataloadgen.Loader[uuid.UUID, session.Session]
-	details     *dataloadgen.Loader[uuid.UUID, session.Detail]
-	allocations *dataloadgen.Loader[uuid.UUID, []session.Allocation]
+	groups  *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
+	kernels *dataloadgen.Loader[uuid.UUID, []session.Kernel]
+	rows    *dataloadgen.Loader[uuid.UUID, session.Session]
+	details *dataloadgen.Loader[uuid.UUID, session.Detail]
 }
 
 func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders {
@@ -56,13 +55,6 @@ func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders 
 			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
 				return ops.Details(ctx, ids)
 			}, func(d session.Detail) (entity.SessionID, session.Detail) { return d.SessionID, d })
-		}, opts...),
-		allocations: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.Allocation, []error) {
-			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error) {
-				return ops.AllocationsOf(ctx, ids)
-			}, func(l session.AllocationList) (entity.SessionID, []session.Allocation) {
-				return l.SessionID, l.Allocations
-			})
 		}, opts...),
 	}
 }

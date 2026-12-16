@@ -1,0 +1,234 @@
+package resourceallocationstore
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
+)
+
+const gib = 1 << 30
+
+func ptr(s string) *string { return &s }
+
+// limitsScenario adds to the env the rows the limits read: an agent of group A with 8 cpu and
+// 4 GiB, a second running session of the user in group B asking 3 cpu, and a pending session in
+// group A asking 100 cpu, which holds nothing.
+func (e *env) limitsScenario(t *testing.T) {
+	t.Helper()
+	groupA := entity.NewID[entity.ResourceGroupKind](e.groupA)
+	agent := e.f.Agent(groupA)
+	e.f.Capacity(agent, "cpu", 8)
+	e.f.Capacity(agent, "mem", 4*gib)
+	for _, s := range []struct {
+		group entity.ResourceGroupID
+		state string
+		cpu   int
+	}{{entity.NewID[entity.ResourceGroupKind](e.groupB), "running", 3}, {groupA, "pending", 100}} {
+		session := e.f.Session(sessionstoretest.SessionSpec{Project: e.project, User: e.userID, Group: s.group, State: s.state})
+		kernel, _ := e.f.Kernel(sessionstoretest.KernelSpec{Session: session, State: s.state})
+		e.f.Allocate(kernel, "cpu", s.cpu)
+	}
+}
+
+func limitOf(limits []resourceallocation.Limit, slot string) *string {
+	for _, l := range limits {
+		if l.SlotName == slot {
+			return l.Quantity
+		}
+	}
+	return nil
+}
+
+func quantityOf(list []resourceallocation.SlotQuantity, slot string) string {
+	for _, q := range list {
+		if q.SlotName == slot {
+			return q.Quantity
+		}
+	}
+	return ""
+}
+
+func equalText(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+
+// The effective limits take the smallest of the six policies of the user, the project and the
+// domain, each with its policy for the resource group, and the resource group's free resources.
+// A policy of the whole scope counts every session of the scope, and a policy of the resource
+// group the sessions of the group; a session that is not in a holding state counts for none.
+func TestEffectiveLimitsTakeTheSmallestOfTheSixPolicies(t *testing.T) {
+	e := newEnv(t)
+	e.limitsScenario(t)
+	groupA := entity.NewID[entity.ResourceGroupKind](e.groupA)
+	for _, p := range []struct {
+		scope entity.RuntimeID
+		whole string
+		group string
+	}{
+		{e.userID.Runtime(), "10", "6"}, {e.project.Runtime(), "20", "5"}, {e.domain.Runtime(), "30", "40"},
+	} {
+		whole, group := e.f.Policy("UNLIMITED"), e.f.Policy("UNLIMITED")
+		e.f.Limit(whole, "cpu", ptr(p.whole))
+		e.f.Limit(group, "cpu", ptr(p.group))
+		e.f.SetPolicy(p.scope, whole)
+		e.f.AssignPolicy(p.scope, groupA, group)
+	}
+	got, err := e.store.EffectiveLimits(e.user, resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: groupA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := limitOf(got.Assignable, "cpu"); !equalText(q, ptr("3")) {
+		t.Errorf("assignable cpu = %v, want 3 (the project policy of the group: 5 less 2)", q)
+	}
+	if q := limitOf(got.Assignable, "mem"); !equalText(q, ptr("4294967296")) {
+		t.Errorf("assignable mem = %v, want what the group has free", q)
+	}
+	for name, tc := range map[string]struct {
+		usage                 resourceallocation.ScopeUsage
+		limit, used, assigned string
+	}{
+		"user (the group policy binds)":    {got.User, "6", "2", "4"},
+		"project (the group policy binds)": {*got.Project, "5", "2", "3"},
+		"domain (the whole policy binds)":  {got.Domain, "30", "5", "25"},
+	} {
+		if l := limitOf(tc.usage.Limits, "cpu"); !equalText(l, ptr(tc.limit)) {
+			t.Errorf("%s: limit = %v, want %s", name, l, tc.limit)
+		}
+		if u := quantityOf(tc.usage.Used, "cpu"); u != tc.used {
+			t.Errorf("%s: used = %s, want %s", name, u, tc.used)
+		}
+		if a := limitOf(tc.usage.Assignable, "cpu"); !equalText(a, ptr(tc.assigned)) {
+			t.Errorf("%s: assignable = %v, want %s", name, a, tc.assigned)
+		}
+	}
+	if got.ResourceGroup == nil || quantityOf(got.ResourceGroup.Free, "cpu") != "8" {
+		t.Errorf("resource group = %+v, want 8 cpu free", got.ResourceGroup)
+	}
+	admin, err := e.store.AdminEffectiveLimits(e.admin, resourceallocation.LimitsInput{UserID: &e.userID, ProjectID: e.project, ResourceGroupID: groupA})
+	if err != nil || !equalText(limitOf(admin.Assignable, "cpu"), ptr("3")) || admin.Project == nil {
+		t.Errorf("AdminEffectiveLimits = %+v, %v; want the same limits with the project", admin, err)
+	}
+}
+
+// A policy slot with no quantity is no limit, and a slot the policy does not list takes the
+// default of the policy.
+func TestAPolicyQuantityOfNULLIsNoLimit(t *testing.T) {
+	e := newEnv(t)
+	e.limitsScenario(t)
+	user := e.f.User(e.domain)
+	e.f.Grant(user, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
+	e.f.Relate(user.Runtime(), entity.NewID[entity.ResourceGroupKind](e.groupA))
+	policy := e.f.Policy("LIMITED")
+	e.f.Limit(policy, "mem", nil)
+	e.f.SetPolicy(user.Runtime(), policy)
+	got, err := e.store.EffectiveLimits(sessionstoretest.Actor(user, rbac.User), resourceallocation.LimitsInput{
+		ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := limitOf(got.User.Limits, "mem"); l != nil {
+		t.Errorf("mem limit = %v, want none for a quantity of NULL", *l)
+	}
+	if l := limitOf(got.User.Limits, "cpu"); !equalText(l, ptr("0")) {
+		t.Errorf("cpu limit = %v, want 0 from the LIMITED default", l)
+	}
+}
+
+// The breakdown of the project is for a superadmin and for a user with the READ of the sessions
+// in the project.
+func TestTheProjectBreakdownNeedsTheReadOfItsSessions(t *testing.T) {
+	e := newEnv(t)
+	viewer := e.f.User(e.domain)
+	e.f.Grant(viewer, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
+	e.f.Relate(viewer.Runtime(), entity.NewID[entity.ResourceGroupKind](e.groupA))
+	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
+	got, err := e.store.EffectiveLimits(sessionstoretest.Actor(viewer, rbac.User), in)
+	if err != nil || got.Project != nil {
+		t.Fatalf("a viewer without the READ of the sessions = %+v, %v; want no project breakdown", got, err)
+	}
+	e.f.Grant(viewer, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	got, err = e.store.EffectiveLimits(sessionstoretest.Actor(viewer, rbac.User), in)
+	if err != nil || got.Project == nil {
+		t.Fatalf("a viewer with the READ of the sessions = %+v, %v; want the project breakdown", got, err)
+	}
+}
+
+// A resource group is usable when it is active and assigned to the project, its domain and the
+// user together; one assignment missing, an inactive group, a group that does not exist and a
+// user that does not exist are not found.
+func TestEffectiveLimitsNeedAUsableResourceGroup(t *testing.T) {
+	e := newEnv(t)
+	assign := []struct {
+		name  string
+		scope entity.RuntimeID
+	}{{"project", e.project.Runtime()}, {"domain", e.domain.Runtime()}, {"user", e.userID.Runtime()}}
+	for skip := range assign {
+		group := e.f.Group("partial")
+		for i, a := range assign {
+			if i != skip {
+				e.f.Relate(a.scope, group)
+			}
+		}
+		in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
+		if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {
+			t.Errorf("a group not assigned to the %s = %v, want not found", assign[skip].name, err)
+		}
+	}
+	group := e.f.Group("usable")
+	for _, a := range assign {
+		e.f.Relate(a.scope, group)
+	}
+	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
+	if _, err := e.store.EffectiveLimits(e.user, in); err != nil {
+		t.Fatalf("a group assigned to all three: %v", err)
+	}
+	e.f.Deactivate(group)
+	if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("an inactive group = %v, want not found", err)
+	}
+	missing := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))}
+	if _, err := e.store.EffectiveLimits(e.user, missing); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("a group that does not exist = %v, want not found", err)
+	}
+	unknown := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	usable := resourceallocation.LimitsInput{UserID: &unknown, ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
+	if _, err := e.store.AdminEffectiveLimits(e.admin, usable); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("AdminEffectiveLimits of a user that does not exist = %v, want not found", err)
+	}
+}
+
+// A preset is available when the effective limits and the largest agent allow it; a slot that is
+// not active is ignored.
+func TestPresetAvailabilities(t *testing.T) {
+	e := newEnv(t)
+	e.limitsScenario(t)
+	groupA := entity.NewID[entity.ResourceGroupKind](e.groupA)
+	policy := e.f.Policy("UNLIMITED")
+	e.f.Limit(policy, "cpu", ptr("10"))
+	e.f.SetPolicy(e.userID.Runtime(), policy)
+	e.f.Slot("gpu")
+	e.f.Disable("gpu")
+	e.f.Preset("small", groupA, map[string]int{"cpu": 2})
+	e.f.Preset("big", groupA, map[string]int{"cpu": 100})
+	e.f.Preset("inactive-slot", groupA, map[string]int{"gpu": 1})
+	got, err := e.store.PresetAvailabilities(e.user, resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: groupA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"small": true, "big": false, "inactive-slot": true}
+	for _, p := range got {
+		if w, ok := want[p.Name]; !ok || p.Available != w {
+			t.Errorf("preset %s available = %v, want %v", p.Name, p.Available, w)
+		}
+		delete(want, p.Name)
+	}
+	if len(want) != 0 {
+		t.Errorf("presets missing from the answer: %v", want)
+	}
+}

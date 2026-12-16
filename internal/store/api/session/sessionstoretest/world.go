@@ -1,5 +1,7 @@
-// Package sessionstoretest inserts the rows the tests of the session store read, with every
-// foreign key: a domain, a project, a user, a resource group, agents, images and sessions.
+// Package sessionstoretest inserts the rows the tests of the session store and of the stores of
+// its fields read, with every foreign key: a domain, a project, a user, a resource group,
+// agents, images and sessions. World is one fixed set of rows; Fixture builds the rows a test
+// names, with the permission graph and the resource policies.
 package sessionstoretest
 
 import (
@@ -56,8 +58,8 @@ func (w *World) Exec(t *testing.T, sql string, named ...pgx.NamedArgs) {
 func New(t *testing.T, pool *pgxpool.Pool) *World {
 	t.Helper()
 	w := &World{Pool: pool}
-	w.Scan(t, &w.CPU, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count') RETURNING id`)
-	w.Scan(t, &w.Mem, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('mem', 'bytes') RETURNING id`)
+	w.slotType(t, &w.CPU, "cpu", "count")
+	w.slotType(t, &w.Mem, "mem", "bytes")
 	w.Scan(t, &w.Domain, `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`)
 	w.Exec(t, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count) VALUES ('up', 0, 0, 0, 0)`)
 	w.User = w.NewUser(t)
@@ -86,6 +88,13 @@ func New(t *testing.T, pool *pgxpool.Pool) *World {
 		t.Fatal(err)
 	}
 	return w
+}
+
+// slotType inserts the slot type of the name unless one exists and reads its id.
+func (w *World) slotType(t *testing.T, dest *uuid.UUID, name, kind string) {
+	t.Helper()
+	w.Exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES (@name, @kind) ON CONFLICT (slot_name) DO NOTHING`, pgx.NamedArgs{"name": name, "kind": kind})
+	w.Scan(t, dest, `SELECT id FROM resource_slot_types WHERE slot_name = @name`, pgx.NamedArgs{"name": name})
 }
 
 // NewUser inserts a user of the domain and returns its id.

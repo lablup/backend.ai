@@ -1,0 +1,314 @@
+package resourceallocationstore
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+type noAudit struct{}
+
+func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+// env is a store over two sessions of two users, projects and resource groups: the first user
+// reads the first only. Each session has one kernel with an allocation of two slots; the cpu
+// slot of the first is used and the one of the second is freed. The rows are real rows with
+// their nodes in the permission graph.
+type env struct {
+	pool      *pgxpool.Pool
+	f         *sessionstoretest.Fixture
+	store     *Store
+	user      context.Context
+	admin     context.Context
+	domain    entity.DomainID
+	userID    entity.UserID
+	otherUser entity.UserID
+	project   entity.ProjectID
+	other     entity.ProjectID
+	mine      entity.SessionID
+	theirs    entity.SessionID
+	kernel    entity.KernelID
+	groupA    uuid.UUID
+	groupB    uuid.UUID
+	cpuName   string
+	memName   string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	pool := dbtest.New(t)
+	f := sessionstoretest.NewFixture(t, pool)
+	e := &env{pool: pool, f: f, cpuName: "cpu", memName: "mem"}
+	e.domain = f.Domain()
+	e.userID, e.otherUser = f.User(e.domain), f.User(e.domain)
+	e.project, e.other = f.Project(e.domain), f.Project(e.domain)
+	groupA, groupB := f.Group("allocations-a"), f.Group("allocations-b")
+	e.groupA, e.groupB = groupA.UUID(), groupB.UUID()
+	for _, g := range []entity.ResourceGroupID{groupA, groupB} {
+		f.Relate(e.domain.Runtime(), g)
+		f.Relate(e.project.Runtime(), g)
+		f.Relate(e.userID.Runtime(), g)
+	}
+	var kernels [2]uuid.UUID
+	for i, s := range []sessionstoretest.SessionSpec{
+		{Project: e.project, User: e.userID, Group: groupA},
+		{Project: e.other, User: e.otherUser, Group: groupB},
+	} {
+		session := f.Session(s)
+		kernels[i], _ = f.Kernel(sessionstoretest.KernelSpec{Session: session})
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested, prereserved, reserved, used, freed_at)
+			  VALUES ($1, $2, $3, 0, $3, $4, CASE WHEN $5 THEN now() END)`, []any{kernels[i], f.Slots["cpu"], 2 + i, 1 + i, i == 1}},
+			{`INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested, prereserved, reserved)
+			  VALUES ($1, $2, 1073741824, 0, 1073741824)`, []any{kernels[i], f.Slots["mem"]}},
+		} {
+			if _, err := pool.Exec(t.Context(), st.sql, st.args...); err != nil {
+				t.Fatalf("%s: %v", st.sql, err)
+			}
+		}
+		if i == 0 {
+			e.mine = session
+		} else {
+			e.theirs = session
+		}
+	}
+	e.kernel = entity.NewFieldID[entity.KernelKind](kernels[0])
+	f.Grant(e.userID, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	f.Grant(e.userID, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
+	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.store = s
+	e.user = sessionstoretest.Actor(e.userID, rbac.User)
+	e.admin = sessionstoretest.Actor(e.userID, rbac.Superadmin)
+	return e
+}
+
+func TestNewBuildsTheSearchSpecs(t *testing.T) {
+	if _, err := New(Deps{
+		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Audit: noAudit{}, Positions: writepos.New(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSearchFiltersAndOrders(t *testing.T) {
+	e := newEnv(t)
+	name := e.cpuName
+	res, err := e.store.Search(e.admin, resourceallocation.SearchInput{
+		Filter: resourceallocation.Filter{SlotName: &query.StringFilter{Equals: &name}},
+		Order:  []query.Order[resourceallocation.OrderField]{{Field: resourceallocation.OrderRequested, Direction: query.Desc}},
+	})
+	if err != nil || res.Total != 2 || res.Items[0].Requested != "3" || res.Items[1].Requested != "2" {
+		t.Fatalf("Search by slot name = %+v, %v; want the cpu rows, requested 3 then 2", res, err)
+	}
+	if res.Items[0].Used == nil || *res.Items[0].Used != "2" {
+		t.Fatalf("Search used = %v, want 2", res.Items[0].Used)
+	}
+	group := e.groupA
+	res, err = e.store.Search(e.admin, resourceallocation.SearchInput{
+		Filter: resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &group}, SlotName: &query.StringFilter{Equals: &name}},
+	})
+	if err != nil || res.Total != 1 || res.Items[0].KernelID != e.kernel {
+		t.Fatalf("Search by resource group = %+v, %v; want the row of the first kernel", res, err)
+	}
+	mem := e.memName
+	res, err = e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{
+		Or:  []resourceallocation.Filter{{SlotName: &query.StringFilter{Equals: &name}}, {SlotName: &query.StringFilter{Equals: &mem}}},
+		Not: []resourceallocation.Filter{{ResourceGroupID: &query.UUIDFilter{Equals: &group}}},
+	}})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("Search with or and not = %+v, %v; want the 2 rows of the second session", res, err)
+	}
+}
+
+// A user without the global READ cannot search every row, and the scoped search reads the
+// sessions it may read.
+func TestSearchIsGated(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.store.Search(e.user, resourceallocation.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("Search as a user = %v, want forbidden", err)
+	}
+	res, err := e.store.ScopedSearch(e.user, resourceallocation.ScopedSearchInput{Sessions: []entity.SessionID{e.mine}})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("ScopedSearch of the session the user reads = %+v, %v; want 2", res, err)
+	}
+	if _, err := e.store.ScopedSearch(e.user, resourceallocation.ScopedSearchInput{Sessions: []entity.SessionID{e.mine, e.theirs}}); err == nil {
+		t.Fatal("ScopedSearch with a session the user may not read passed")
+	}
+	if res, err := e.store.ScopedSearch(e.admin, resourceallocation.ScopedSearchInput{Sessions: []entity.SessionID{e.theirs}}); err != nil || res.Total != 2 {
+		t.Fatalf("ScopedSearch as a superadmin = %+v, %v; want 2", res, err)
+	}
+	if _, err := e.store.ScopedSearch(e.user, resourceallocation.ScopedSearchInput{}); err == nil {
+		t.Fatal("ScopedSearch with no session passed")
+	}
+}
+
+func TestSearchOfKernel(t *testing.T) {
+	e := newEnv(t)
+	res, err := e.store.SearchOfKernel(e.user, e.kernel, resourceallocation.SearchInput{})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("SearchOfKernel = %+v, %v; want 2", res, err)
+	}
+	missing := entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7()))
+	if _, err := e.store.SearchOfKernel(e.user, missing, resourceallocation.SearchInput{}); err == nil {
+		t.Fatal("SearchOfKernel of a missing kernel passed")
+	}
+}
+
+// The allocations of a session are the ones of its current kernels, the same ids as
+// SearchOfKernel answers for the current kernel, and a kernel of an earlier run has none of them
+// in the list.
+func TestSearchOfSession(t *testing.T) {
+	e := newEnv(t)
+	earlier, _ := e.f.Kernel(sessionstoretest.KernelSpec{Session: e.mine, Earlier: true})
+	e.f.Allocate(earlier, "cpu", 7)
+	in := resourceallocation.SearchInput{Order: []query.Order[resourceallocation.OrderField]{{Field: resourceallocation.OrderCreatedAt, Direction: query.Asc}}}
+	got, err := e.store.SearchOfSession(e.user, e.mine, in)
+	if err != nil || got.Total != 2 {
+		t.Fatalf("SearchOfSession = %+v, %v; want the 2 allocations of the current kernel", got, err)
+	}
+	kernel, err := e.store.SearchOfKernel(e.user, e.kernel, in)
+	if err != nil || len(kernel.Items) != len(got.Items) {
+		t.Fatalf("SearchOfKernel = %+v, %v; want the rows of SearchOfSession", kernel, err)
+	}
+	for i := range got.Items {
+		if got.Items[i].ID != kernel.Items[i].ID {
+			t.Errorf("row %d of the session is %v, of the kernel %v", i, got.Items[i].ID, kernel.Items[i].ID)
+		}
+	}
+	if _, err := e.store.SearchOfSession(e.user, e.theirs, in); err == nil {
+		t.Fatal("SearchOfSession of a session the user may not read passed")
+	}
+	if _, err := e.store.SearchOfSession(e.admin, e.theirs, in); err != nil {
+		t.Fatalf("SearchOfSession by a superadmin = %v", err)
+	}
+}
+
+func TestAggregateByTheSlotName(t *testing.T) {
+	e := newEnv(t)
+	slot := resourceallocation.GroupSlotName
+	res, err := e.store.Aggregate(e.admin, resourceallocation.AggregateInput{
+		Filter:  resourceallocation.Filter{SlotName: &query.StringFilter{Equals: &e.cpuName}},
+		GroupBy: []query.Group[resourceallocation.GroupField]{{Field: slot}},
+	})
+	if err != nil || res.Total.Count != 2 || len(res.Groups) != 1 || res.Groups[0].Keys[0].Text == nil || *res.Groups[0].Keys[0].Text != e.cpuName {
+		t.Fatalf("Aggregate = %+v, %v; want one group named after the cpu slot", res, err)
+	}
+	if sum := res.Total.Decimals[resourceallocation.MeasureRequested].Sum; sum == nil || *sum != "5" {
+		t.Fatalf("Aggregate requested sum = %v, want 5", sum)
+	}
+}
+
+// A scope the user may not read has the reason in its entry, and the other is answered.
+func TestScopedAggregatesAnswerEachScope(t *testing.T) {
+	e := newEnv(t)
+	mine, theirs := e.mine, e.theirs
+	res, err := e.store.ScopedAggregates(e.user, resourceallocation.ScopedAggregateInput{
+		Scopes: []resourceallocation.AggregateScope{{Session: &mine}, {Session: &theirs}},
+	})
+	if err != nil || len(res) != 2 {
+		t.Fatalf("ScopedAggregates = %+v, %v", res, err)
+	}
+	if res[0].Err != nil || res[0].Result.Total.Count != 2 {
+		t.Fatalf("the session the user reads = %+v, want 2 rows and no error", res[0])
+	}
+	if res[1].Err == nil {
+		t.Fatal("the session the user may not read has no error")
+	}
+	if _, err := e.store.ScopedAggregates(e.user, resourceallocation.ScopedAggregateInput{}); err == nil {
+		t.Fatal("ScopedAggregates with no scope passed")
+	}
+}
+
+func TestOrderIndexes(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// The aggregate of a user, a project and a domain counts the rows of the kernels of their
+// sessions, and a filter on the resource group narrows them.
+func TestScopedAggregatesOfAUserProjectAndDomain(t *testing.T) {
+	e := newEnv(t)
+	user, other, project, domain := e.userID, e.otherUser, e.project, e.domain
+	groupB := e.groupB
+	for name, tc := range map[string]struct {
+		scope  resourceallocation.AggregateScope
+		filter resourceallocation.Filter
+		want   int
+	}{
+		"user":                  {resourceallocation.AggregateScope{User: &user}, resourceallocation.Filter{}, 2},
+		"other user":            {resourceallocation.AggregateScope{User: &other}, resourceallocation.Filter{}, 2},
+		"project":               {resourceallocation.AggregateScope{Project: &project}, resourceallocation.Filter{}, 2},
+		"domain":                {resourceallocation.AggregateScope{Domain: &domain}, resourceallocation.Filter{}, 4},
+		"domain in group B":     {resourceallocation.AggregateScope{Domain: &domain}, resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &groupB}}, 2},
+		"project in group B":    {resourceallocation.AggregateScope{Project: &project}, resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &groupB}}, 0},
+		"domain not in group B": {resourceallocation.AggregateScope{Domain: &domain}, resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{NotEquals: &groupB}}, 2},
+	} {
+		res, err := e.store.ScopedAggregates(e.admin, resourceallocation.ScopedAggregateInput{
+			Scopes: []resourceallocation.AggregateScope{tc.scope}, AggregateInput: resourceallocation.AggregateInput{Filter: tc.filter},
+		})
+		if err != nil || len(res) != 1 || res[0].Err != nil || res[0].Result.Total.Count != tc.want {
+			t.Errorf("%s: ScopedAggregates = %+v, %v; want %d rows", name, res, err, tc.want)
+		}
+	}
+}
+
+// A user reads the aggregate of the project it holds the READ of the sessions in, and not the
+// aggregate of the domain, which it holds no role in.
+func TestScopedAggregatesAreGatedByTheScope(t *testing.T) {
+	e := newEnv(t)
+	project, domain := e.project, e.domain
+	res, err := e.store.ScopedAggregates(e.user, resourceallocation.ScopedAggregateInput{
+		Scopes: []resourceallocation.AggregateScope{{Project: &project}, {Domain: &domain}},
+	})
+	if err != nil || len(res) != 2 {
+		t.Fatalf("ScopedAggregates = %+v, %v", res, err)
+	}
+	if res[0].Err != nil || res[0].Result.Total.Count != 2 {
+		t.Errorf("the project = %+v, want 2 rows", res[0])
+	}
+	if !errors.Is(res[1].Err, errcode.Forbidden) {
+		t.Errorf("the domain = %+v, want forbidden", res[1])
+	}
+}
+
+// A slot name filter that selects more slot types than a page reads is refused, not cut.
+func TestASlotNameFilterIsNotCut(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) SELECT 'bulk-' || g, 'count' FROM generate_series(1, $1::int) g`, search.DefaultMaxLimit+1); err != nil {
+		t.Fatal(err)
+	}
+	prefix := "bulk-"
+	if _, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{SlotName: &query.StringFilter{StartsWith: &prefix}}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("Search by a slot name prefix of too many slot types = %v, want invalid input", err)
+	}
+	name := "cpu"
+	if _, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{SlotName: &query.StringFilter{Equals: &name}}}); err != nil {
+		t.Fatalf("Search by one slot name: %v", err)
+	}
+}

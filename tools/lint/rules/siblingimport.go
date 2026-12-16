@@ -11,6 +11,8 @@ import (
 // `internal/store/api/`, under `internal/store/worker/`, under
 // `internal/worker/machines/` (the entities) and under `internal/domain/` (the shared
 // `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker` and `entityext` excepted) are siblings.
+// A test file, or a test-support package, may import the test-support package of another entity
+// (`<entity>storetest` or `<entity>test` under the entity directory).
 // The shared packages of `internal/store/api` (`pipeline`, `standard`, `search`, `rbac`, `audit`, `writepos`)
 // and of `internal/store/worker` (`lease`, `listen`, `history`) are not.
 func SiblingImport() *analysis.Analyzer {
@@ -22,11 +24,16 @@ func SiblingImport() *analysis.Analyzer {
 			if !ok {
 				return nil, nil
 			}
+			ownSupport := testSupport(pkgDir(pass))
 			for _, file := range files(pass, false) {
+				mayImportSupport := ownSupport || isTestFile(pass, file)
 				for _, spec := range file.Imports {
 					path := strings.Trim(spec.Path.Value, "\"`")
 					rel, found := strings.CutPrefix(path, modulePath)
 					if !found {
+						continue
+					}
+					if mayImportSupport && testSupport(rel) {
 						continue
 					}
 					if other, isEntity := entityOf(rel); isEntity && other.group == own.group && other.name != own.name {
@@ -37,6 +44,18 @@ func SiblingImport() *analysis.Analyzer {
 			return nil, nil
 		},
 	}
+}
+
+// testSupport reports whether a path is a test-support package inside an entity directory: its
+// last element is `<entity>test` or `<entity>storetest` (`sessionstoretest`). A subpackage whose
+// name only ends in `test` (`latest`) is not one.
+func testSupport(p string) bool {
+	e, ok := entityOf(p)
+	if !ok || strings.Count(p, "/") <= strings.Count(e.group+"/"+e.name, "/") {
+		return false
+	}
+	last := p[strings.LastIndex(p, "/")+1:]
+	return last == e.name+"test" || last == e.name+"storetest"
 }
 
 // siblingGroups lists the directories whose subdirectories are the packages of one entity each.

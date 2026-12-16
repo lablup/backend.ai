@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Ops are the operations of the agent the API calls. The store methods document the permission
@@ -28,6 +29,8 @@ type Ops interface {
 	Move(ctx context.Context, in agent.MoveInput) (agent.MoveResult, error)
 	// ListUnderGroups reads one page of the agents under each resource group.
 	ListUnderGroups(ctx context.Context, in agent.GroupListInput) ([]agent.GroupList, error)
+	// SearchSessions reads one page of the sessions that have a current kernel on the agents.
+	SearchSessions(ctx context.Context, agents []entity.AgentID, in session.SearchInput) (query.Result[session.Session], error)
 	// InstalledImages returns the ids of the images installed on an agent.
 	InstalledImages(ctx context.Context, id entity.AgentID) ([]entity.ImageID, error)
 	// InstalledAgents returns one page of the agents an image is installed on.
