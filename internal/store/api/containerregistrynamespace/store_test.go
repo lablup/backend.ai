@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/netip"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -18,7 +19,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -31,9 +31,28 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
-type dropAudit struct{}
+// auditLog keeps the audit entries of the writes.
+type auditLog struct {
+	mu      sync.Mutex
+	entries []audit.Entry
+}
 
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+func (a *auditLog) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.entries = append(a.entries, e)
+	return nil
+}
+
+func (a *auditLog) actions() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]string, len(a.entries))
+	for i, e := range a.entries {
+		out[i] = e.Operation.ActionName
+	}
+	return out
+}
 
 type dropWake struct{}
 
@@ -49,7 +68,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 
 type env struct {
 	store        *namespacestore.Store
-	registry     *registryclient.Fake
+	audits       *auditLog
 	pool         *pgxpool.Pool
 	admin, user  context.Context
 	requestPurge func(id entity.ContainerRegistryID)
@@ -62,11 +81,11 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry := registryclient.NewFake()
+	audits := &auditLog{}
 	store, err := namespacestore.New(namespacestore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{},
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audits,
 		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: dropWake{},
-		Registry: registry, Random: bytes.NewReader(bytes.Repeat([]byte{7}, 1024)),
+		Random: bytes.NewReader(bytes.Repeat([]byte{7}, 1024)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +96,7 @@ func newEnv(t *testing.T) env {
 			t.Fatal(err)
 		}
 	}
-	return env{store: store, registry: registry, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
+	return env{store: store, audits: audits, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), requestPurge: requestPurge}
 }
 
 // newServer inserts a ready container registry server row.

@@ -143,7 +143,7 @@ func (r *mutationResolver) ScanContainerRegistryNamespace(ctx context.Context, i
 
 // UpdateContainerRegistryNamespaceQuota is the resolver for the updateContainerRegistryNamespaceQuota field.
 func (r *mutationResolver) UpdateContainerRegistryNamespaceQuota(ctx context.Context, id uuid.UUID, input gen.UpdateContainerRegistryNamespaceQuotaInput) (*gen.ContainerRegistryNamespaceQuota, error) {
-	q, err := r.ContainerRegistryNamespaces.SetQuota(ctx, containerRegistryNamespaceID(id), input.LimitBytes)
+	q, err := r.NamespaceQuota.SetQuota(ctx, containerRegistryNamespaceID(id), input.LimitBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (r *mutationResolver) UpdateContainerRegistryNamespaceQuota(ctx context.Con
 
 // DeleteContainerRegistryNamespaceQuota is the resolver for the deleteContainerRegistryNamespaceQuota field.
 func (r *mutationResolver) DeleteContainerRegistryNamespaceQuota(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespaceQuota, error) {
-	q, err := r.ContainerRegistryNamespaces.DeleteQuota(ctx, containerRegistryNamespaceID(id))
+	q, err := r.NamespaceQuota.DeleteQuota(ctx, containerRegistryNamespaceID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func (r *queryResolver) AdminContainerRegistryNamespaceAggregate(ctx context.Con
 
 // ContainerRegistryNamespaceQuota is the resolver for the containerRegistryNamespaceQuota field.
 func (r *queryResolver) ContainerRegistryNamespaceQuota(ctx context.Context, id uuid.UUID) (*gen.ContainerRegistryNamespaceQuota, error) {
-	q, err := r.ContainerRegistryNamespaces.GetQuota(ctx, containerRegistryNamespaceID(id))
+	q, err := r.NamespaceQuota.GetQuota(ctx, containerRegistryNamespaceID(id))
 	if err != nil {
 		return nil, err
 	}

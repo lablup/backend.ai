@@ -16,59 +16,25 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// MinQuotaBytes is the least limit a quota takes.
-const MinQuotaBytes = 1
-
-// GetQuota reads the storage quota of the namespace from the registry. The gate is the READ of
-// the entity type as a whole: a superadmin and a monitor pass. A type with no quota is a
-// conflict. The registry is called after the transaction ends.
-func (s *Store) GetQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error) {
-	op := registrynamespace.GetQuotaOperation()
-	target, err := pipeline.Read(ctx, s.std.Pipeline, quotaRead{s: s, id: id, op: op})
-	if err != nil {
-		return registryclient.Quota{}, err
-	}
-	q, err := s.registry.Quota(ctx, target)
-	if err != nil {
-		return registryclient.Quota{}, registrynamespace.QuotaFailed(op.CodeOperation, err.Error())
-	}
-	return q, nil
+// QuotaTarget decides the read of the quota of the namespace and returns the registry
+// namespace the call reaches. The gate is the READ of the entity type as a whole: a
+// superadmin and a monitor pass. A type with no quota is a conflict. It makes no call to
+// the registry and records no audit entry.
+func (s *Store) QuotaTarget(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Target, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, quotaRead{s: s, id: id, op: registrynamespace.GetQuotaOperation()})
 }
 
-// SetQuota sets the storage quota of the namespace in the registry to limitBytes, at least 1,
-// and returns it. The gate is the UPDATE of the entity type as a whole: a superadmin passes. A
-// namespace whose purge is requested or under way is a conflict.
-func (s *Store) SetQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID, limitBytes int64) (registryclient.Quota, error) {
-	op := registrynamespace.UpdateQuotaOperation()
-	if limitBytes < MinQuotaBytes {
-		return registryclient.Quota{}, errcode.NewEntity(registrynamespace.Type(), op.CodeOperation, errcode.InvalidInput).WithMsg("limit_bytes must be at least 1")
-	}
-	target, err := pipeline.Read(ctx, s.std.Pipeline, quotaRead{s: s, id: id, op: op, writes: true})
-	if err != nil {
-		return registryclient.Quota{}, err
-	}
-	if err := s.registry.SetQuota(ctx, target, limitBytes); err != nil {
-		return registryclient.Quota{}, registrynamespace.QuotaFailed(op.CodeOperation, err.Error())
-	}
-	return registryclient.Quota{LimitBytes: &limitBytes}, nil
+// ChangeQuota decides the change of the quota of the namespace, records it in the audit log
+// and returns the registry namespace the call reaches. The gate is the UPDATE of the entity
+// type as a whole: a superadmin passes. A type with no quota, and a namespace whose purge is
+// requested or under way, are a conflict. It makes no call to the registry: the caller makes
+// it after the transaction commits.
+func (s *Store) ChangeQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Target, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, quotaWrite{quotaRead: quotaRead{s: s, id: id, op: registrynamespace.UpdateQuotaOperation(), writes: true}})
 }
 
-// DeleteQuota removes the storage quota of the namespace in the registry and returns a quota
-// with no limit. The gate and the failures are those of SetQuota.
-func (s *Store) DeleteQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error) {
-	op := registrynamespace.UpdateQuotaOperation()
-	target, err := pipeline.Read(ctx, s.std.Pipeline, quotaRead{s: s, id: id, op: op, writes: true})
-	if err != nil {
-		return registryclient.Quota{}, err
-	}
-	if err := s.registry.DeleteQuota(ctx, target); err != nil {
-		return registryclient.Quota{}, registrynamespace.QuotaFailed(op.CodeOperation, err.Error())
-	}
-	return registryclient.Quota{}, nil
-}
-
-// quotaRead is the read of the three quota operations: the gate, then the target the registry
-// call needs. The call runs after it returns.
+// quotaRead is the read of the quota operations: the gate, then the target the registry call
+// needs.
 type quotaRead struct {
 	s      *Store
 	id     entity.ContainerRegistryNamespaceID
@@ -109,4 +75,18 @@ func (r quotaRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (reg
 		Type: got.Type, URL: got.Url, SSLVerify: got.SslVerify, Namespace: got.Namespace,
 		ServerSettings: serverSettings, NamespaceSettings: nsSettings,
 	}, nil
+}
+
+// quotaWrite is the write of ChangeQuota: it reads the target as quotaRead does, and the audit
+// entry names the namespace.
+type quotaWrite struct {
+	quotaRead
+}
+
+func (w quotaWrite) Write(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (registryclient.Target, error) {
+	return w.Read(ctx, tx, g)
+}
+
+func (w quotaWrite) AuditTargets(registryclient.Target) []entity.RuntimeID {
+	return []entity.RuntimeID{w.id.Runtime()}
 }

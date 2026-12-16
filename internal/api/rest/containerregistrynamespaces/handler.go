@@ -25,19 +25,21 @@ import (
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
 	ops   registryapi.NamespaceOps
+	quota registryapi.QuotaOps
 	scans registryapi.ScanOps
 }
 
-// Ops are the operations the routes of the tag call: the namespace and its scans.
+// Ops are the operations the routes of the tag call: the namespace, its quota and its scans.
 type Ops struct {
 	Namespaces registryapi.NamespaceOps
+	Quota      registryapi.QuotaOps
 	Scans      registryapi.ScanOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
 func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops.Namespaces, scans: ops.Scans}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops.Namespaces, quota: ops.Quota, scans: ops.Scans}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -284,7 +286,7 @@ func orders(keys []gen.ContainerRegistryNamespaceOrderBy) ([]query.Order[registr
 
 // GetContainerRegistryNamespaceQuota reads the quota of a namespace from the registry.
 func (h *Handler) GetContainerRegistryNamespaceQuota(ctx context.Context, req gen.GetContainerRegistryNamespaceQuotaRequestObject) (gen.GetContainerRegistryNamespaceQuotaResponseObject, error) {
-	q, err := h.ops.GetQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId))
+	q, err := h.quota.GetQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId))
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +295,7 @@ func (h *Handler) GetContainerRegistryNamespaceQuota(ctx context.Context, req ge
 
 // UpdateContainerRegistryNamespaceQuota sets the quota of a namespace in the registry.
 func (h *Handler) UpdateContainerRegistryNamespaceQuota(ctx context.Context, req gen.UpdateContainerRegistryNamespaceQuotaRequestObject) (gen.UpdateContainerRegistryNamespaceQuotaResponseObject, error) {
-	q, err := h.ops.SetQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId), req.Body.LimitBytes)
+	q, err := h.quota.SetQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId), req.Body.LimitBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +304,7 @@ func (h *Handler) UpdateContainerRegistryNamespaceQuota(ctx context.Context, req
 
 // DeleteContainerRegistryNamespaceQuota removes the quota of a namespace in the registry.
 func (h *Handler) DeleteContainerRegistryNamespaceQuota(ctx context.Context, req gen.DeleteContainerRegistryNamespaceQuotaRequestObject) (gen.DeleteContainerRegistryNamespaceQuotaResponseObject, error) {
-	q, err := h.ops.DeleteQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId))
+	q, err := h.quota.DeleteQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId))
 	if err != nil {
 		return nil, err
 	}

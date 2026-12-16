@@ -47,6 +47,11 @@ type NamespaceOps interface {
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
 	// IssueWebhookSecret makes a webhook secret and returns it, shown once.
 	IssueWebhookSecret(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registrynamespace.IssuedSecret, error)
+}
+
+// QuotaOps are the quota operations of the container registry namespace the API calls. Each
+// calls the registry after the decision.
+type QuotaOps interface {
 	// GetQuota reads the storage quota of the namespace from the registry.
 	GetQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error)
 	// SetQuota sets the storage quota of the namespace in the registry.
